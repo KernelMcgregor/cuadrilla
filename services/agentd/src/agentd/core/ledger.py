@@ -74,7 +74,7 @@ def ledger(orch: Facade, today: date | None = None) -> dict[str, Any]:
 # -- tasks ------------------------------------------------------------------------------------
 
 
-def _root(agent: Agent, agents: dict[str, Agent]) -> Agent:
+def root_of(agent: Agent, agents: dict[str, Agent]) -> Agent:
     """The agent at the top of `agent`'s tree within its project (itself for the
     orchestrator); a parent cycle stops where it closes."""
     seen = {agent.id}
@@ -128,7 +128,7 @@ def _tasks(orch: Facade, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 key, _task_row(None, costs.REMOVED_LABEL, row["project"], True, None)
             )
         else:
-            root = _root(agent, agents)
+            root = root_of(agent, agents)
             key = (False, root.project, root.id)
             task = tasks.setdefault(
                 key,
@@ -146,7 +146,7 @@ def set_task_estimate(orch: Facade, agent_id: str, amount: Any) -> dict[str, Any
     except ValueError as exc:
         raise OrchestratorError(str(exc)) from None
     agents = {agent.id: agent for agent in orch.store.list_agents()}
-    root = _root(orch.agent(agent_id), agents)
+    root = root_of(orch.agent(agent_id), agents)
     orch.store.set_estimate(root.id, estimate)
     return {"task": root.id, "estimate_usd": estimate}
 
@@ -155,7 +155,7 @@ def task_estimate(orch: Facade, agent_id: str) -> dict[str, Any]:
     """The estimate of the task `agent_id` belongs to and what it spent: {task (the root's
     id), estimate_usd, cost_usd} (cost None while no turn of it reported one)."""
     agents = {agent.id: agent for agent in orch.store.list_agents()}
-    root = _root(orch.agent(agent_id), agents)
+    root = root_of(orch.agent(agent_id), agents)
     rows = _tasks(orch, costs.report(orch, by="agent")["rows"])
     cost = next((row["cost_usd"] for row in rows if row["key"] == root.id), None)
     return {"task": root.id, "estimate_usd": root.estimate_usd, "cost_usd": cost}

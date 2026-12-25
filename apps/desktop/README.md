@@ -1143,23 +1143,34 @@ when an agent of the project changes status, and on **Refresh**.
 
 ## The Usage view
 
-The Usage view (`src/renderer/usage/`) shows the recorded spend: the service's ledger
-(`GET /api/ledger`, `core/ledger.py`) for the week, its limit, the chats and the flags, and its
-cost report by model (`GET /api/cost?by=model`, `core/costs.py`) for the spend per day. It reads
-them when it opens, when the service starts, and after the live state changes, at most every
-10 seconds. Plans that don't bill per token are shown at API prices, as each program reports
-them; Codex reports no cost, so its turns count as turns without one.
+The Usage view (`src/renderer/usage/`) shows the recorded spend, as `docs/design/20` draws it: what a
+period was spent on (`GET /api/usage`, `core/usage.py`), the service's ledger (`GET /api/ledger`,
+`core/ledger.py`) for the weekly limit, every chat and the flags, and its cost report
+(`GET /api/cost?by=model`, `core/costs.py`). It reads them when it opens, when the service starts,
+and after the live state changes, at most every 10 seconds. Plans that don't bill per token are shown
+at API prices, as each program reports them; Codex reports no cost, and the money says so.
 
-- **This week** (from Monday, local time) and **This month:** what was spent, the turns and the
-  tokens; the spend of each day as a bar stacked by model, the three models that cost most and
-  Other for the rest, each day's figures in its tooltip; and the same spend by model as a table.
-  This week also has the weekly limit, how much of it is used, **Set a limit** or **Change the
-  limit** (which open [Settings, Usage and limits](#settings)), and the flags: a lead whose
-  context keeps growing towards compaction, a task over its estimate.
+- **This week** (from Monday, local time) and **This month:** what was spent; the chats, and how many
+  were merged; the time the agents' ended turns took; and the workflow whose merged chats cost least
+  on average. Below, each day as a bar stacked by program, in dollars, or in tokens once a program
+  without costs worked, with each day's figures in its tooltip; and the five costliest chats.
+  **Export CSV** saves the period's chats.
+- **Limits**, beside them: how much is used of the weekly limit and of each budget, amber from the
+  percent that alerts you, and the flags: a lead whose context keeps growing towards compaction, a
+  task over its estimate. No program reports its plan's own limit, so none shows.
 - **By chat:** every chat's recorded spend, the costliest first, with its agents, turns, tokens
   and cost. A chat is an agent at the top of its project's tree with every agent under it;
   deleted agents have one row per project.
-- **By model:** every model's recorded spend.
+- **By model:** every model's recorded spend. **By workflow:** every workflow's chats, those merged,
+  what a merged one cost on average, and its spend.
+- **Budgets and alerts:** the weekly limit, and the folder's budget (`POST /api/budgets`): its amount,
+  its period, the percent that alerts you, and whether new turns are refused at the amount
+  ([configuration.md](../../docs/configuration.md#budgets)). A budget for every project is set on the
+  command line and shows here.
+
+A chat counts as merged once its workflow merged it, or once it was cleaned up after its pull
+request. One merged elsewhere and never cleaned up is not counted. What a chat's deleted workers spent
+keeps no date, so a period leaves it out, while the average of a merged chat has it.
 
 Before the first turn of any chat the view keeps its frame: the week's or month's figures at zero
 and the chart without bars, with **Start a chat** in it.

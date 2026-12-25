@@ -370,6 +370,19 @@ CREATE TABLE IF NOT EXISTS budgets (
 );
 -- The spend of a period (Store.spent_since) reads the usage records from a time on.
 CREATE INDEX IF NOT EXISTS run_usage_created ON run_usage(created_at);
+-- The time agents worked in a period (Store.turn_times) reads the turns that ended in it.
+CREATE INDEX IF NOT EXISTS runs_ended ON runs(ended_at);
+-- The chats that were merged (core/usage.py), each once, when it first was: chat_id: the lead's;
+-- workflow: its workflow's name (NULL: it is no chat); cost_usd: what the chat had cost by then,
+-- its workers too, whose spend loses its dates when they are deleted (NULL: none reported). Kept
+-- when the chat is deleted. A table of its own, unknown to older code.
+CREATE TABLE IF NOT EXISTS chat_merges (
+    chat_id TEXT PRIMARY KEY,
+    project TEXT NOT NULL,
+    workflow TEXT,
+    cost_usd REAL,
+    merged_at TEXT NOT NULL
+);
 -- MCP servers (mcp.py, core/mcp.py), each the capability mcp:<name>. origin: 'spartito'
 -- (added here, the name from before the rename; the only one so far); transport: 'stdio' | 'http'; definition: JSON,
 -- stdio {"command", "args", "env"}, http {"url", "headers"}, never with a secret (env and
@@ -1177,6 +1190,7 @@ class Store:
             conn.execute("DELETE FROM corrections WHERE project = ?", (name,))
             conn.execute("DELETE FROM settings WHERE scope = ?", (name,))
             conn.execute("DELETE FROM budgets WHERE scope = ?", (name,))
+            conn.execute("DELETE FROM chat_merges WHERE project = ?", (name,))
             conn.execute("DELETE FROM projects WHERE name = ?", (name,))
 
     # -- settings ---------------------------------------------------------
@@ -2173,6 +2187,49 @@ class Store:
             conditions.append("a.project = ?")
             args.append(project)
         return (" WHERE " + " AND ".join(conditions) if conditions else ""), args
+
+    def turn_times(self, since: str) -> list[dict]:
+        """The turns that ended at or after this UTC time: agent_id, started_at and ended_at."""
+        with self._read() as conn:
+            rows = conn.execute(
+                "SELECT agent_id, started_at, ended_at FROM runs WHERE started_at IS NOT NULL"
+                " AND ended_at >= ?",
+                (since,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def add_merge(
+        self, chat_id: str, project: str, workflow: str | None, cost_usd: float | None
+    ) -> None:
+        """Record that the chat was merged now (table chat_merges). Told again, by a cleanup after a
+        workflow's merge or one that is run again, it keeps when it first was, and the higher cost:
+        a worker already deleted took its own with it."""
+        with self._conn() as conn:
+            conn.execute(
+                "INSERT INTO chat_merges (chat_id, project, workflow, cost_usd, merged_at)"
+                " VALUES (?, ?, ?, ?, ?) ON CONFLICT(chat_id) DO UPDATE SET cost_usd ="
+                " MAX(COALESCE(cost_usd, excluded.cost_usd), COALESCE(excluded.cost_usd, cost_usd))",
+                (chat_id, project, workflow, cost_usd, now()),
+            )
+
+    def cost_of(self, agent_ids: list[str]) -> float | None:
+        """What the agents' recorded turns cost; None: none reported a cost."""
+        marks = ", ".join("?" * len(agent_ids))
+        with self._read() as conn:
+            row = conn.execute(
+                f"SELECT SUM(cost_usd) FROM run_usage WHERE agent_id IN ({marks})", agent_ids
+            ).fetchone()
+        return row[0]
+
+    def merges(self, since: str) -> list[dict]:
+        """The chats merged at or after this UTC time: chat_id, project, workflow, cost_usd."""
+        with self._read() as conn:
+            rows = conn.execute(
+                "SELECT chat_id, project, workflow, cost_usd FROM chat_merges WHERE merged_at >= ?"
+                " ORDER BY merged_at, chat_id",
+                (since,),
+            ).fetchall()
+        return [dict(row) for row in rows]
 
     def removed_spend(self, project: str | None = None) -> list[dict]:
         """What the agents deleted for good had spent (spent_removed), one row per deletion:

@@ -985,6 +985,12 @@ convenient from scripts:
   agent and the last 14 days (each task with its `estimate_usd`), the week's spend against
   the weekly limit, and flags: `lead_context` (a lead's context keeps growing) and
   `task_estimate` (a task spent past its estimate).
+  `GET /api/usage?since=YYYY-MM-DD` is what the days since were spent on (`core/usage.py`): the
+  total, the chats, the agents' time, the spend per day and program, each workflow with the
+  average cost of a chat merged with it, and the budgets. `POST /api/budgets` with
+  `{"project": "<name>", "amount_usd": 25, "period": "month", "warn_at": 80, "hard_stop": false}`
+  (what is left out stays) sets a project's budget, the global one without `project`;
+  `POST /api/budgets/remove` removes it.
   `POST /api/ledger/limit` with `{"limit_usd": 40}` (`null`: none) sets the weekly limit, the
   global setting `weekly_limit_usd`.
 - `GET /api/agents/<id>/code/changes`, `…/code/patch?path=<path>`, `…/code/tree` and

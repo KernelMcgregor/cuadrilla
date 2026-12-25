@@ -64,6 +64,7 @@ from .core import overnight as overnight_ops
 from .core import ports as port_ops
 from .core import setup as agent_setup
 from .core import state as state_backups
+from .core import usage as usages
 from .core.dispatch import ORCHESTRATOR_ID as ORCHESTRATOR_ID  # old import path
 from .core.dispatch import slug as slug  # old import path
 from .core.setup import cache_effect as cache_effect  # old import path
@@ -814,6 +815,10 @@ class Orchestrator:
     budget_list = costs.budget_list
     set_budget = costs.set_budget
     remove_budget = costs.remove_budget
+
+    # -- a period's usage (core/usage.py) ----------------------------------
+
+    usage = usages.usage
 
     # -- the token ledger (core/ledger.py) ----------------------------------
 

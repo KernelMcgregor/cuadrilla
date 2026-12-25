@@ -1373,7 +1373,7 @@ div.chat-settings-row {
   flex: 1;
 }
 
-.usage-main > :is(.stale, .error):first-child {
+.usage-main > :is(.stale, .error, .usage-card):first-child {
   margin-top: 18px;
 }
 
@@ -1416,6 +1416,7 @@ div.chat-settings-row {
 
 .usage-header p {
   color: var(--text-muted);
+  font-size: var(--text-small);
 }
 
 .usage-tiles {
@@ -1444,7 +1445,7 @@ div.chat-settings-row {
 
 .usage-tile strong {
   display: block;
-  margin-top: 4px;
+  margin: 2px 0;
   font-size: var(--text-2xl);
   font-weight: var(--weight-strong);
   font-variant-numeric: tabular-nums;
@@ -1453,7 +1454,20 @@ div.chat-settings-row {
 
 /* Nothing counted yet: the design's grey is too faint to read (2.6:1), so the quietest text. */
 .usage-tiles[data-empty] strong {
+  margin: 3px 0 1px;
   color: var(--text-faint);
+}
+
+.usage-header[data-export] {
+  height: 57px;
+  padding-bottom: 1px;
+}
+
+.usage-header > .ui-button {
+  height: 28px;
+  margin-left: auto;
+  padding: 0 11px;
+  font-size: var(--text-small);
 }
 
 /* The chart without a bar: three lines and the baseline, the words and the button over them. */
@@ -1498,11 +1512,20 @@ div.chat-settings-row {
   text-align: center;
 }
 
-.usage-panels {
+/* The chart's card goes down to the status bar, as the design has it. */
+.usage-main:has(.usage-panels) {
+  padding-bottom: 0;
+}
+
+.usage-main > .usage-panels {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(220px, 1fr);
-  gap: var(--space-3);
-  align-items: start;
+  flex: 1 0 auto;
+  grid-template-columns: minmax(0, 1.5685fr) minmax(220px, 1fr);
+  gap: 18px;
+}
+
+.usage-limits {
+  align-self: start;
 }
 
 .usage-card {
@@ -1519,6 +1542,10 @@ div.chat-settings-row {
 
 .usage-card h4 {
   margin: 0;
+  font-size: var(--text-small);
+}
+
+.usage-card[data-empty] h4 {
   font-size: var(--text-md);
 }
 
@@ -1526,53 +1553,61 @@ div.chat-settings-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-4);
+  gap: 14px;
+  line-height: 18px;
 }
 
 .usage-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-3);
+  gap: 14px;
   margin: 0;
   padding: 0;
-  list-style: none;
   color: var(--text-muted);
   font-size: var(--text-sm);
+  list-style: none;
+}
+
+.usage-legend li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.usage-legend .usage-unit {
+  color: var(--text-faint);
 }
 
 .usage-swatch {
   display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: var(--radius-sm);
+  width: 9px;
+  height: 9px;
+  border-radius: var(--radius-swatch);
 }
 
 .usage-bars {
   display: grid;
   grid-auto-columns: minmax(0, 1fr);
   grid-auto-flow: column;
-  gap: var(--space-2);
-  height: 200px;
-  margin: 0;
+  height: 182px;
+  margin: 27px -7px 0;
   padding: 0;
   list-style: none;
-  border-bottom: 1px solid var(--line);
 }
 
 .usage-bars li {
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr) 26px;
   justify-items: center;
   min-width: 0;
 }
 
-/* A bar: its models stacked from the baseline, a surface gap between them, the top rounded. */
+/* A bar: its programs stacked from the baseline, the one with most tokens first. */
 .usage-bar {
   display: flex;
   flex-direction: column-reverse;
   justify-content: flex-start;
-  gap: 2px;
-  width: min(24px, 100%);
+  width: min(38px, 72%);
   height: 100%;
 }
 
@@ -1581,48 +1616,146 @@ div.chat-settings-row {
   min-height: 2px;
 }
 
-.usage-segment:last-child {
-  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+.usage-segment:first-child {
+  border-radius: var(--radius-check) var(--radius-check) 0 0;
 }
 
 .usage-day {
-  padding-top: var(--space-1);
-  color: var(--text-muted);
+  align-self: center;
+  color: var(--text-faint);
   font-size: var(--text-xs);
   white-space: nowrap;
 }
 
-.usage-view [data-series="1"] {
+.usage-view [data-program="1"] {
+  background: var(--accent);
+}
+
+.usage-view [data-program="2"] {
+  background: var(--program-2);
+}
+
+.usage-view [data-program="3"] {
   background: var(--series-1);
 }
 
-.usage-view [data-series="2"] {
-  background: var(--series-2);
-}
-
-.usage-view [data-series="3"] {
+.usage-view [data-program="4"] {
   background: var(--series-3);
 }
 
-.usage-view [data-series="4"] {
+.usage-view [data-program="5"] {
   background: var(--series-4);
+}
+
+.usage-top {
+  width: 100%;
+  margin-top: 5px;
+  border-collapse: collapse;
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-top caption {
+  color: var(--text);
+  font-size: var(--text-small);
+  font-weight: var(--weight-strong);
+  line-height: 18px;
+  text-align: left;
+}
+
+.usage-top :is(th, td) {
+  padding: 8px 0;
+  border-top: 1px solid var(--line-soft);
+  font-weight: var(--weight-normal);
+  line-height: 18px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.usage-top th {
+  overflow-wrap: anywhere;
+}
+
+.usage-top td {
+  width: 110px;
+  color: var(--text-muted);
+}
+
+.usage-top td:last-child {
+  width: 80px;
+  color: var(--text);
+  text-align: right;
+}
+
+.usage-budgets {
+  max-width: 660px;
+  padding-top: 18px;
+}
+
+.usage-budgets > h3 {
+  margin: 0 0 14px;
+  font-size: var(--text-title);
+}
+
+.usage-meter {
+  margin-top: 3px;
+}
+
+.usage-meter + .usage-meter {
+  margin-top: 10px;
 }
 
 .usage-meter p {
   display: flex;
   justify-content: space-between;
-  gap: var(--space-3);
-  margin: 0 0 var(--space-1);
-  font-size: var(--text-sm);
+  gap: 8px;
+  margin: 0 0 5px;
+  font-size: var(--text-small);
+  line-height: 18px;
+}
+
+.usage-meter p > :first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.usage-meter p > :last-child {
+  flex: none;
+  color: var(--text-muted);
 }
 
 .usage-meter progress {
+  display: block;
   width: 100%;
-  accent-color: var(--accent);
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--track);
+  appearance: none;
 }
 
-.usage-meter progress[data-over="true"] {
-  accent-color: var(--failed);
+.usage-meter progress::-webkit-progress-bar {
+  background: none;
+}
+
+.usage-meter progress::-webkit-progress-value {
+  background: var(--accent);
+}
+
+.usage-meter progress[data-state="near"]::-webkit-progress-value {
+  background: var(--dot-waiting);
+}
+
+.usage-meter progress[data-state="over"]::-webkit-progress-value {
+  background: var(--failed);
+}
+
+.usage-limits > .usage-alerts {
+  margin: 8px 0 0;
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+  line-height: 18px;
 }
 
 .usage-card > .ui-button {

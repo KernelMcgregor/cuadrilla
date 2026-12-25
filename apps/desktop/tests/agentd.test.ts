@@ -317,6 +317,18 @@ describe("AgentdClient.call", () => {
     expect(sent).toHaveLength(1);
   });
 
+  it("changes the budget of a folder only", async () => {
+    const { deps, sent } = fakeDeps(() => reply(200, {}));
+    const client = new AgentdClient(deps, BASE);
+    for (const path of ["/api/budgets", "/api/budgets/remove"]) {
+      await expect(client.call("POST", path, { amount_usd: 5 })).rejects.toThrow("not allowed");
+      await client.call("POST", path, { project: "my-app", amount_usd: 5 });
+    }
+    expect(sent).toHaveLength(2);
+    expect(allowed("GET", "/api/usage?since=2026-12-14")).toBe(true);
+    expect(allowed("GET", "/api/usage?since=2026-12-14&project=x")).toBe(false);
+  });
+
   it("turns only the switches Settings shows, not the consent to spend credits", async () => {
     const { deps, sent } = fakeDeps(() => reply(200, {}));
     const client = new AgentdClient(deps, BASE);

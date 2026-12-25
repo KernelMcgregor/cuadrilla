@@ -29,7 +29,9 @@ done and the chat is In review.
 
 from __future__ import annotations
 
+import contextlib
 import fnmatch
+import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -39,7 +41,7 @@ from ..models import Agent, Project
 from ..step_runs import StepRun, WorkflowRun
 from ..store import Store
 from ..textfmt import fit_line
-from . import steps
+from . import steps, usage
 
 REPORT_FILE = "report.md"
 NONE, REPORT, PULL_REQUEST, MERGE = "none", "report", "pull_request", "merge"
@@ -76,7 +78,14 @@ def carry_out(store: Store, run: WorkflowRun, rules_fail: Check) -> str:
         return _held_back(store, run)
     if run.end["action"] == MERGE:
         try:
-            return _merge(store, run, rules_fail)
+            work = _deliveries(store, run)
+            said = _merge(store, run, rules_fail)
+            # Not in several repositories until all of them are merged: an end that stopped
+            # half-way is no merged chat yet. What fails here can't undo the merge.
+            if work:
+                with contextlib.suppress(sqlite3.Error):
+                    usage.note_merged(store, _chat(store, run)[0])
+            return said
         finally:
             _measure(store, run)
     if why := rules_fail():

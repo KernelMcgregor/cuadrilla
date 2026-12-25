@@ -40,6 +40,7 @@ def openticker(seed: Seed, root: Path, *, later: bool) -> dict[str, tuple[str, s
     finished(seed, root)
     week(seed, root)
     corrected(seed)
+    spent(seed)
     base = repo.git(root, "rev-parse", "origin/main")
     pulls = {}
     for key in ["team-logos", "espn-fix", *(["number-roll"] if later else [])]:
@@ -408,6 +409,22 @@ def espn(seed: Seed, tree: Path) -> None:
         ],
         running=True,
     )
+
+
+def spent(seed: Seed) -> None:
+    """OpenTicker's budget and the week's merges (screen 20)."""
+    with seed.store.transaction() as conn:
+        conn.execute(
+            "INSERT INTO budgets (scope, amount_usd, period, warn_at, updated_at)"
+            " VALUES (?, 25, 'month', 80, ?)",
+            (seed.project.name, seed.at(0)),
+        )
+        for i, (_, workflow, _, cost, _) in enumerate(WEEK):
+            conn.execute(
+                "INSERT INTO chat_merges (chat_id, project, workflow, cost_usd, merged_at)"
+                " VALUES (?, ?, ?, ?, ?)",
+                (f"week-{i}", seed.project.name, workflow, cost, seed.at(30 + i)),
+            )
 
 
 def corrected(seed: Seed) -> None:

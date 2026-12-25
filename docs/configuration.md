@@ -299,8 +299,8 @@ this, override the `lead` role (see [Roles](#roles)).
 A budget limits what the recorded turns may cost: one global budget, counting every agent and
 the orchestrator, and one per project, counting that project's agents. Budgets are kept in a
 table of their own in the database, not among the settings, and are set with
-`cuadrilla budget set` ([usage.md](usage.md#cost-and-budgets)); the dashboard's **Cost** view
-shows them.
+`cuadrilla budget set` ([usage.md](usage.md#cost-and-budgets)), or a folder's in the desktop app's
+Usage view; the dashboard's **Cost** view shows them.
 
 | field | values | default |
 |---|---|---|

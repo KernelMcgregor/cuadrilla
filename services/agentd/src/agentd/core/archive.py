@@ -33,7 +33,7 @@ from .. import (
 from ..errors import ConfirmAgents, NeedsConfirmation, OrchestratorError
 from ..models import Agent, Project, Run, RunStatus
 from ..store import ARCHIVE_AUTO, ARCHIVE_MANUAL, Store
-from . import bus, memories, steps, worktrees
+from . import bus, memories, steps, usage, worktrees
 from .dispatch import LEAD_ROLE
 
 
@@ -448,6 +448,7 @@ def clean_up_task(
             problems.append(f"{agent.id} has {changes} uncommitted {plural} in {agent.cwd}")
     if problems:
         raise OrchestratorError(f"the task was not cleaned up: {'; '.join(problems)}")
+    usage.note_merged(orch.store, lead)  # before its workers go, with what they spent
     return {"removed": delete_task(orch, lead, keep_lead=True), "archived": lead.id}
 
 
