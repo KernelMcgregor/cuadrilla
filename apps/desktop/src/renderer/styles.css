@@ -677,7 +677,7 @@ body {
 }
 
 .settings > nav > h2 {
-  margin: 0 0 14px;
+  margin: 0 0 13.3px;
   padding: 0 10px;
   font-size: var(--text-lg);
   line-height: 18px;
@@ -739,6 +739,12 @@ body {
   min-height: 0;
   overflow: auto;
   padding: 0 26px 26px;
+}
+
+.settings-body > .placeholder {
+  margin: 0;
+  padding: 14px 0;
+  border-top: 1px solid var(--line-soft);
 }
 
 .settings-key {

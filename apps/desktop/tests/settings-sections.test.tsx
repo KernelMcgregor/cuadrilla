@@ -7,6 +7,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { ChatsSettings } from "../src/renderer/settings/ChatsSettings";
+import { SettingsDialog } from "../src/renderer/settings/SettingsDialog";
 import { NotificationSettings } from "../src/renderer/settings/GeneralSettings";
 import { GitSettings } from "../src/renderer/settings/GitSettings";
 import { agent, live } from "./fixtures/live";
@@ -98,4 +99,13 @@ it("lets agents change GitHub's issues, and keeps the board's columns", async ()
       columns: ["Todo"],
     }),
   );
+});
+
+it("waits for the service instead of showing settings nobody has read", async () => {
+  window.openfleet.agentd.current = async () => null;
+  render(<SettingsDialog section="Chats" actions={{ openWorkflows() {} }} onClose={() => {}} />);
+  expect(await screen.findByText("Waiting for the service.")).toBeTruthy();
+  expect(screen.queryByLabelText("Move to Done")).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Keyboard" }));
+  expect(screen.getByText("New chat")).toBeTruthy();
 });
