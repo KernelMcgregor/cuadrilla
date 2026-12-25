@@ -102,7 +102,7 @@ export const DRAFT_FORMAT = [
 
 /** The lead's first message: what to review, where, and the answer to give. The host's text is
  *  quoted as untrusted data; everything else is the IDE's own. */
-export function reviewTask(remote: Remote, pr: PullRequest): string {
+export function reviewTask(remote: Remote, pr: PullRequest, repo?: string): string {
   const kind = remote.kind === "github" ? "pull request" : "merge request";
   const mark = remote.kind === "github" ? "#" : "!";
   const target = SAFE_BRANCH.test(pr.targetBranch) ? `\`${pr.targetBranch}\`` : "its base branch";
@@ -112,6 +112,12 @@ export function reviewTask(remote: Remote, pr: PullRequest): string {
   return [
     `Review ${kind} ${mark}${pr.number} on ${remote.host}, which targets ${target}. Your`,
     `worktree is at its head, \`${pr.headSha}\`. ${diff}`,
+    ...(repo === undefined
+      ? []
+      : [
+          `It is in the repository \`${repo}\`: run git in that folder of your working directory,`,
+          "and name files from its top.",
+        ]),
     "",
     "Its title and description, written by its author:",
     "",
@@ -137,6 +143,8 @@ export async function startReview(
   repoPath: string,
   project: string,
   number: number,
+  /** Its name, in a folder of several repositories. */
+  repo?: string,
 ): Promise<StartReviewResult> {
   const remote = await originOf(deps.run, repoPath);
   if (typeof remote === "string") return { ok: false, error: remote };
@@ -166,11 +174,12 @@ export async function startReview(
   try {
     const { agent_id: agentId } = await deps.spawn({
       project,
-      task: reviewTask(remote, pr),
-      name: reviewName(number),
+      task: reviewTask(remote, pr, repo),
+      name: reviewName(number, repo),
       role: "lead",
       worktree: true,
       base: pr.headSha,
+      ...(repo !== undefined && { repo }),
       workflow: REVIEW_WORKFLOW,
     });
     return { ok: true, agentId };

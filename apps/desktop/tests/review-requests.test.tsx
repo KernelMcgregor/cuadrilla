@@ -102,7 +102,7 @@ describe("Review requests", () => {
     const list = await screen.findByRole("list");
     const [, eight] = within(list).getAllByRole("listitem");
     await userEvent.click(within(eight).getByRole("button", { name: "Review with agents" }));
-    expect(start).toHaveBeenCalledWith("my-app", 8);
+    expect(start).toHaveBeenCalledWith("my-app", 8, undefined);
     await waitFor(() => expect(selected).toEqual(["review-8-9f3c"]));
     expect(screen.queryByText(/^Started/)).toBeNull();
   });
@@ -146,7 +146,8 @@ describe("Review requests", () => {
       "frontend #7",
     ]);
     expect(screen.getByText("docs: no remote")).toBeTruthy();
-    // A review is a chat on the repository's branch (#585).
-    expect(screen.queryByRole("button", { name: "Review with agents" })).toBeNull();
+    // The same number in another repository is another review.
+    await userEvent.click(within(rows[1]).getByRole("button", { name: "Review with agents" }));
+    expect(start).toHaveBeenCalledWith("my-app", 7, "frontend");
   });
 });

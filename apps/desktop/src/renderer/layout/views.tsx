@@ -41,8 +41,9 @@ export interface Opened {
 
 /** What a view may ask of the window. */
 export interface ViewActions {
-  /** Opens New chat in the Chats view, starting from the branch. */
-  startChatOn(branch: string): void;
+  /** Opens New chat in the Chats view, starting from the branch, of `repo` in a folder of
+   *  several repositories. */
+  startChatOn(branch: string, repo?: string): void;
   /** The Issues view as a list or a board, and the way to change it: the layout keeps it. */
   issuesLayout: IssuesLayout;
   showIssues(layout: IssuesLayout): void;

@@ -65,7 +65,7 @@ interface Seen {
   changes: readonly Change[] | null;
 }
 
-export function SourcePanel({ onStartChat }: { onStartChat(branch: string): void }) {
+export function SourcePanel({ onStartChat }: { onStartChat(branch: string, repo?: string): void }) {
   const { state } = useLiveState();
   const repos = useRepos(state);
   const [picked, setPicked] = useState<{ repo: string | null } | null>(null);
@@ -253,7 +253,7 @@ function SourceSide({
   repo?: string;
   run: Run;
   onRun: RunIn;
-  onStartChat(branch: string): void;
+  onStartChat(branch: string, repo?: string): void;
   /** The file open beside it. */
   file: Picked | null;
   onPick(file: Picked): void;

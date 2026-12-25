@@ -15,7 +15,7 @@ import {
 
 import { originOf, type PullDeps, type Remote } from "./forge";
 import { type DiffFile, splitDiff } from "./diff";
-import { reviewNumber, type TaskAgent, taskLeadOf } from "./task";
+import { reposOf, reviewOf, type TaskAgent, taskLeadOf } from "./task";
 
 export interface DraftComment {
   path: string;
@@ -122,6 +122,8 @@ export interface ReviewTask {
   /** The lead's branch: the commit the team reviewed, since a review commits nothing. */
   branch: string;
   number: number;
+  /** The repository it is in, in a folder of several. */
+  repo?: string;
 }
 
 // A task branch as agentd names it (`orch/<agent id>`), safe to give git.
@@ -154,10 +156,15 @@ export function reviewTaskOf(
     );
     if (!listed.some((agent) => agent.id === agentId)) continue;
     const lead = taskLeadOf(listed, agentId);
-    const number = lead ? reviewNumber(lead.name) : null;
-    if (lead === null || number === null) return null;
-    // taskLeadOf only finds an agent with a branch.
-    return { project: name, leadId: lead.id, branch: lead.branch as string, number };
+    const review = lead ? reviewOf(lead) : null;
+    if (lead === null || review === null) return null;
+    const { number, repo } = review;
+    if (repo === undefined) {
+      // taskLeadOf only finds an agent with a branch.
+      return lead.branch ? { project: name, leadId: lead.id, branch: lead.branch as string, number } : null;
+    }
+    const { branch } = reposOf(lead).find((each) => each.name === repo)!;
+    return { project: name, leadId: lead.id, branch, number, repo };
   }
   return null;
 }
@@ -216,6 +223,14 @@ export function placeComments(
   return { body: body === "" ? outside : `${body}\n\n${outside}`, comments: placed };
 }
 
+/** A comment whose file the lead named from its workspace's top (`frontend/src/app.ts`), as the
+ *  pull request names it. */
+function inRepo(comment: DraftComment, files: DiffFile[], repo?: string): DraftComment {
+  if (repo === undefined || !comment.path.startsWith(`${repo}/`)) return comment;
+  if (files.some((file) => file.path === comment.path)) return comment;
+  return { ...comment, path: comment.path.slice(repo.length + 1) };
+}
+
 function failure(error: unknown, fallback: string): string {
   if (error instanceof ForgeAuthError || error instanceof ForgeUnsupportedError) return error.message;
   return fallback;
@@ -269,7 +284,9 @@ export async function readDraft(
         forge.getPullRequest(remote.repo, review.number),
         forge.getPullRequestDiff(remote.repo, review.number),
       ]);
-      const placed = placeComments(splitDiff(diff), parsed.body, parsed.comments);
+      const files = splitDiff(diff);
+      const comments = parsed.comments.map((each) => inRepo(each, files, review.repo));
+      const placed = placeComments(files, parsed.body, comments);
       const posted = deps.posted.get(review.leadId, reviewed);
       return {
         ok: true,

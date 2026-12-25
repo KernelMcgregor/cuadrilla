@@ -662,6 +662,25 @@ describe("taskWorktree", () => {
     expect(taskWorktree(busy, "lead-1")?.busy).toEqual(["lead", "worker"]);
   });
 
+  it("gives a repository of the workspace, named or the first the chat changed", () => {
+    const repo = (name: string, changed: boolean) => ({ name, changed, branch: "orch/chat", base: "main" });
+    const repos = [repo("backend", false), repo("frontend", true)];
+    const chat = { id: "chat", name: "lead", role: "lead", branch: "", cwd: "/w/chat", repos };
+    const worker = { id: "w", name: "web", parent_id: "chat", branch: null, cwd: "/w/chat", status: "running" };
+    const several = { projects: [{ name: "my-app", agents: [chat, worker] }] };
+    const front = { project: "my-app", branch: "orch/chat", repo: "frontend" };
+    expect(taskBranch(several, "w")).toEqual(front);
+    expect(taskBranch(several, "chat", "backend")).toEqual({ ...front, repo: "backend" });
+    expect(taskBranch(several, "chat", "../other")).toBeNull();
+    expect(taskWorktree(several, "chat")).toEqual({
+      ...front,
+      worktree: "/w/chat/frontend",
+      busy: ["web"],
+    });
+    // A repository named in a folder that is one.
+    expect(taskBranch(state(), "lead-1", "frontend")).toBeNull();
+  });
+
   it("gives null without a task branch or its worktree", () => {
     expect(taskWorktree(state(), "nobody")).toBeNull();
     const none = state();

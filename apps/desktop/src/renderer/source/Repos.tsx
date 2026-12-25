@@ -82,11 +82,14 @@ export function RepoSwitcher({
   repos,
   current,
   onPick,
+  all = true,
 }: {
-  repos: RepoSummary[];
+  repos: readonly (Pick<RepoSummary, "name"> & { changes?: number })[];
   current: string | null;
   /** Null: all of them. */
   onPick(name: string | null): void;
+  /** Whether all of them can be picked at once. */
+  all?: boolean;
 }) {
   return (
     <Menu
@@ -101,13 +104,21 @@ export function RepoSwitcher({
         </>
       }
       items={[
-        ...repos.map(({ name, changes }): Parameters<typeof Menu>[0]["items"][number] => [
+        ...repos.map(({ name, changes = 0 }): Parameters<typeof Menu>[0]["items"][number] => [
           name,
           () => onPick(name),
           name === current,
           { note: changes > 0 ? changesOf(changes) : undefined },
         ]),
-        ["All repositories", () => onPick(null), current === null],
+        ...(all
+          ? [
+              [
+                "All repositories",
+                () => onPick(null),
+                current === null,
+              ] satisfies Parameters<typeof Menu>[0]["items"][number],
+            ]
+          : []),
       ]}
     />
   );

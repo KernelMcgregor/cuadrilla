@@ -22,6 +22,7 @@ import { useReveal } from "../layout/reveal";
 import { label, withAttachments, type Attachment } from "../session/attachments";
 import { FilePicker } from "../session/Composer";
 import { selectAgent } from "../session/selection";
+import { childRepos } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { workflowTitle } from "../workflows/library";
 import { problem } from "./api";
@@ -62,6 +63,8 @@ export function NewChat({
   // base branch.
   const [workflow, setWorkflow] = useDraft("new-chat:workflow", "");
   const [branch, setBranch] = useDraft<string | null>("new-chat:branch", null);
+  // In a folder of several repositories, the one that branch is in.
+  const [repo, setRepo] = useDraft<string | null>("new-chat:repo", null);
   // The program, model and effort: "", the folder's.
   const [program, setProgram] = useDraft("new-chat:program", "");
   const [model, setModel] = useDraft("new-chat:model", "");
@@ -133,6 +136,7 @@ export function NewChat({
     if (shown === null || asked === null || branchApplied.current === shown) return;
     branchApplied.current = shown;
     setBranch(asked);
+    setRepo(shown.repo);
   }, [shown]);
 
   // The folder's own branches, the base first, read again when New chat opens: a pull request's
@@ -189,6 +193,12 @@ export function NewChat({
     };
   }, []);
 
+  // A pull request's branch in one repository; the others start from what is checked out.
+  const inRepo =
+    !git && branch !== null && childRepos(project).some((each) => each.name === repo)
+      ? { branch, repo: repo! }
+      : null;
+
   const empty = text.trim() === "" && attachments.length === 0 && issue === null;
   const ready = !empty && !busy && !dictating && running && name !== undefined;
 
@@ -200,7 +210,8 @@ export function NewChat({
       const id = await startChat(name, withAttachments(text, attachments), {
         issue,
         ...(workflow !== "" && { workflow }),
-        ...(branch !== null && branch !== base && { branch }),
+        ...(git && branch !== null && branch !== base && { branch }),
+        ...(inRepo !== null && inRepo),
         // A model or an effort is the shown program's, so that program goes with it.
         ...((picked !== "" || pickedModel !== "" || pickedEffort !== "") && { provider: runsOn }),
         ...(pickedModel !== "" && { model: pickedModel }),
@@ -290,6 +301,20 @@ export function NewChat({
     ],
     error: noBranches,
   };
+  // A pull request's branch in one of several repositories, or none.
+  const inRepoChoice: Choice | null = inRepo && {
+    label: "Branch",
+    value: `${inRepo.repo} from ${inRepo.branch}`,
+    groups: [
+      {
+        title: "Branches",
+        options: [
+          { key: "asked", text: inRepo.branch, chosen: true, pick: () => {} },
+          { key: "", text: "What is checked out", chosen: false, pick: () => setBranch(null) },
+        ],
+      },
+    ],
+  };
   const runsWith =
     programs.length === 0
       ? []
@@ -373,7 +398,7 @@ export function NewChat({
                   : null
               }
               workflow={workflowChoice}
-              branch={git && base !== "" ? branchChoice : null}
+              branch={git && base !== "" ? branchChoice : inRepoChoice}
               disabled={state === null}
             />
             <Dictation value={text} onChange={setText} onActive={setDictating} />

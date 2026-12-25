@@ -39,6 +39,20 @@ export interface AgentView {
   children_running: number;
   queued_runs: number;
   context: ContextView | null;
+  /** The repositories of its own workspace, in a folder that holds several (ADR 0024). */
+  repos?: RepoView[];
+}
+
+/** A repository of a chat's workspace, as of the last edit or turn. */
+export interface RepoView {
+  name: string;
+  /** The chat's branch in it, and what that started from. */
+  branch: string;
+  base: string;
+  /** The chat changed it. */
+  changed: boolean;
+  added: number;
+  removed: number;
 }
 
 export interface ProjectView {

@@ -602,6 +602,12 @@ was copied, or last applied to:
 - **Apply to folder** writes the changes to the folder. If a file changed there since, it names
   the file and writes nothing until you pick **Overwrite**.
 
+In a folder with several repositories
+([ADR 0024](../../docs/adr/0024-chats-across-repositories.md)) the tab has both. A file is named with
+its repository, "frontend · src/app.ts", and is reverted there; the folder's other files are undone
+and applied. **By commit** has the commits of every repository, and "pushed" means that each branch
+is.
+
 ## Dictation
 
 The composer and New chat have a microphone button
@@ -743,9 +749,10 @@ with something to do first. A click, or the switcher above the graph, picks the 
 view is about; **All repositories** in the switcher shows the changes and pull requests of each
 under its name. The repositories are found one level down each time they are read
 (`src/main/repos.ts`), so one you clone into the folder shows up by itself. The top bar says how
-many there are in place of a branch, and pull requests of all of them are kept in sync. A chat has a
-branch in each repository ([ADR 0024](../../docs/adr/0024-chats-across-repositories.md)), but a pull
-request can't be opened as a chat or reviewed with agents there yet.
+many there are in place of a branch, and pull requests of all of them are kept in sync. A chat's
+branch ([ADR 0024](../../docs/adr/0024-chats-across-repositories.md)) is listed in each repository the
+chat changed. A pull request opened as a chat starts the chat's branch from it in its repository,
+and in the others from what is checked out.
 
 In a folder without Git the view has **Initialize Git** where the branches would be
 (`src/renderer/source/NoGit.tsx`). It asks the service (`POST /api/projects/<name>/init-git`)
@@ -991,6 +998,10 @@ nothing. A failed read leaves what is shown, and a reply you are writing stays.
 that wait for your review: those on which you are still a requested reviewer. Under a chat's own
 pull request it is folded, and there only when some wait. With several projects, a menu picks the project;
 in a folder with several repositories, each request names its own.
+
+In such a folder a chat has a pull request in each repository it changed, merged by itself. A
+switcher at the top of the tab picks the one shown. **Clean up the task** is refused while one of
+them has work that is not merged.
 
 **Review with agents** gives one of them a first pass by the read-only `review-pr` team
 ([workflows.md](../../docs/workflows.md#built-in-workflows)):

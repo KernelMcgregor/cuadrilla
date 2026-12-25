@@ -48,7 +48,16 @@ function sayOf(check: Check): string {
 /** Those that failed first, those still to come last. */
 const ORDER = { failed: 0, passed: 1, none: 1, pending: 2 };
 
-export function Checks({ agentId, view }: { agentId: string; view: PullView }) {
+export function Checks({
+  agentId,
+  repo,
+  view,
+}: {
+  agentId: string;
+  /** The repository the pull request is in, in a folder of several. */
+  repo?: string;
+  view: PullView;
+}) {
   return (
     <section className="pr-side-card" aria-label="Checks">
       <h3>Checks</h3>
@@ -62,7 +71,12 @@ export function Checks({ agentId, view }: { agentId: string; view: PullView }) {
             .toSorted((a, b) => ORDER[checkState(a)] - ORDER[checkState(b)])
             .map((check) => (
             // A new head is a new row: a log read for an earlier commit is not kept.
-            <CheckRow key={`${view.pull.headSha}:${check.id}`} agentId={agentId} check={check} />
+            <CheckRow
+              key={`${view.pull.headSha}:${check.id}`}
+              agentId={agentId}
+              repo={repo}
+              check={check}
+            />
           ))}
         </ul>
       )}
@@ -70,7 +84,7 @@ export function Checks({ agentId, view }: { agentId: string; view: PullView }) {
   );
 }
 
-function CheckRow({ agentId, check }: { agentId: string; check: Check }) {
+function CheckRow({ agentId, repo, check }: { agentId: string; repo?: string; check: Check }) {
   const [log, setLog] = useState<{ text: string; error: boolean } | null>(null);
   const [open, setOpen] = useState(false);
   const state = checkState(check);
@@ -80,7 +94,7 @@ function CheckRow({ agentId, check }: { agentId: string; check: Check }) {
     setOpen(next);
     if (!next || log !== null) return;
     try {
-      const result = await window.openfleet.git.checkLog(agentId, check.id);
+      const result = await window.openfleet.git.checkLog(agentId, check.id, repo);
       setLog(result.ok ? { text: result.log, error: false } : { text: result.error, error: true });
     } catch (failure) {
       setLog({ text: message(failure), error: true });

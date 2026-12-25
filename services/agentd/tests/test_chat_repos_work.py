@@ -130,6 +130,11 @@ def test_the_chat_lists_the_repositories_it_changed(orch: Orchestrator, folder: 
     commit(root / "backend", "api.txt", "a\nb\n")
     turn(orch, lead, "TOUCH frontend/new.txt")
     assert repos() == [("backend", "trunk", 2, 0), ("frontend", "main", 1, 0)]
+    (agent,) = orch.overview("my-app")
+    assert [(repo["name"], repo["changed"], repo["added"]) for repo in agent["repos"]] == [
+        ("backend", True, 2),
+        ("frontend", True, 1),
+    ]
 
 
 def test_an_edit_makes_its_repository_the_chats_at_once(orch: Orchestrator, folder: Path) -> None:

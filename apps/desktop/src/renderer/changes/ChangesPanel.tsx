@@ -6,7 +6,8 @@
 // message to that agent (ask.ts). In a repository a file can be
 // reverted to its base (`code/revert`, core/code_view.py in services/agentd). In a folder
 // without Git, what the chat changed in its copy, where one file can be undone and the changes
-// applied to the folder (core/folders.py).
+// applied to the folder (core/folders.py). In a folder of several repositories (ADR 0024) it is
+// both: each repository's files, reverted in it, and the folder's other files, which are applied.
 
 import { Fragment, useCallback, useContext, useEffect, useRef, useState } from "react";
 
@@ -33,7 +34,9 @@ import {
   type ChangedFile,
   type ChangeList,
   type OpenChanges,
+  repoOf,
   useEveryOwner,
+  written,
 } from "./changes";
 import { openChange, usePicked } from "./selection";
 
@@ -58,6 +61,10 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
   const copy = useCopy(chat, owner, refresh);
   // The copy is the lead's.
   const inCopy = !chat.git && owner === chat.id;
+  const repos = changes?.repos ?? [];
+  // Whether the file is in a repository's worktree: reverted there, not applied to the folder.
+  const inGit = (each: string) => chat.git || repoOf(each, repos) !== null;
+  const loose = changes?.files.filter((each) => !inGit(each.path)).length ?? 0;
   // Before its first turn has made it, there is no worktree to read.
   const starting =
     changes === null && chat.team.some((each) => ["running", "waiting", "new"].includes(each.status));
@@ -107,7 +114,7 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
       <section className="changes-files" aria-label="Changed files">
         <Segmented<Group>
           label="Group the files"
-          options={chat.git ? GROUPS : GROUPS.filter(([value]) => value !== "commit")}
+          options={chat.git || chat.repos.length > 0 ? GROUPS : GROUPS.filter(([value]) => value !== "commit")}
           value={group}
           onChange={setGroup}
         />
@@ -128,17 +135,25 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
             {error}
           </p>
         )}
+        {changes !== null && changes.unreadable.length > 0 && (
+          <p className="error" role="alert">
+            Git can&rsquo;t read {changes.unreadable.join(", ")}.
+          </p>
+        )}
         {changes !== null && (
           <>
             <Limits changes={changes} />
             <div className="changes-list">
               {group === "file" &&
-                folders.map(([folder, files]) => (
-                  <section key={folder} aria-label={folder || "Top folder"}>
-                    <h3>{folder || "Top folder"}</h3>
-                    {rows(folder || "Top folder", files, owner)}
-                  </section>
-                ))}
+                folders.map(([folder, files]) => {
+                  const label = written(folder, repos) || "Top folder";
+                  return (
+                    <section key={folder} aria-label={label}>
+                      <h3>{label}</h3>
+                      {rows(label, files, owner)}
+                    </section>
+                  );
+                })}
               {group === "agent" &&
                 byAgent(chat, every).map(({ id, lists }) => (
                   <section key={id} aria-label={nameOf(id)}>
@@ -159,8 +174,9 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
                   <p className="placeholder">The commits could not be read.</p>
                 ) : (
                   byCommit(changes.files, commits).map(({ commit, files }) => {
-                    const label =
+                    const subject =
                       commit === null ? "Not committed" : commit.subject || "(no message)";
+                    const label = commit?.repo ? `${commit.repo} · ${subject}` : subject;
                     return (
                       <section key={commit?.sha ?? "none"} aria-label={label}>
                         <h3 className="changes-commit">
@@ -175,7 +191,9 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
             </div>
             <footer>
               <p className="changes-branch">{branchLine(changes, commits)}</p>
-              {inCopy && <Apply copy={copy} none={changes.files.length === 0} />}
+              {inCopy && (chat.repos.length === 0 || loose > 0) && (
+                <Apply copy={copy} none={loose === 0} />
+              )}
             </footer>
           </>
         )}
@@ -220,7 +238,7 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
         {changes !== null && file !== null && (
           <>
             <header>
-              <code className="path">{file.path}</code>
+              <code className="path">{written(file.path, repos)}</code>
               {several && <Badge>{nameOf(of)}</Badge>}
               <Meta file={file} />
               <span className="changes-actions">
@@ -239,9 +257,12 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
                 >
                   Ask for a change
                 </Button>
-                {(inCopy || chat.git) && (
-                  <Button disabled={copy.busy} onClick={() => copy.undo(file.path)}>
-                    {chat.git ? "Revert file" : "Undo changes"}
+                {(inCopy || inGit(file.path)) && (
+                  <Button
+                    disabled={copy.busy}
+                    onClick={() => copy.undo(file.path, inGit(file.path))}
+                  >
+                    {inGit(file.path) ? "Revert file" : "Undo changes"}
                   </Button>
                 )}
               </span>
@@ -309,12 +330,17 @@ function byAgent(
 /** What the list leaves out, or is not counted against; nothing for a list that is whole. */
 function Limits({ changes }: { changes: ChangeList }) {
   const { files, truncated } = changes;
-  if (!truncated && !changes.base_fallback) return null;
+  const gone = [changes, ...changes.repos].filter((each) => each.base_fallback);
+  if (!truncated && gone.length === 0) return null;
   return (
     <p className="changes-limits">
       {truncated && `Only the first ${files.length} files are listed. `}
-      {changes.base_fallback &&
-        `The branch ${changes.requested_base} is gone: compared with ${changes.base}.`}
+      {gone
+        .map((each) => {
+          const where = "name" in each ? ` of ${each.name}` : "";
+          return `The branch ${each.requested_base}${where} is gone: compared with ${each.base}.`;
+        })
+        .join(" ")}
     </p>
   );
 }
@@ -550,7 +576,8 @@ interface Copy {
   back: { path: string; undo(): void } | null;
   /** What an apply would overwrite, to be confirmed. */
   asking: string | null;
-  undo(path: string): void;
+  /** `inGit`: it is in a repository's worktree. */
+  undo(path: string, inGit: boolean): void;
   apply(confirm: boolean): void;
   cancel(): void;
 }
@@ -564,7 +591,11 @@ function useCopy(chat: OpenChat, owner: string, refresh: () => Promise<void>): C
   const [asking, setAsking] = useState<string | null>(null);
   const working = useRef(false);
 
-  async function act(action: "undo" | "apply", body: object, done: (reply: Reply) => void) {
+  async function act(
+    action: "revert" | "undo" | "apply",
+    body: object,
+    done: (reply: Reply) => void,
+  ) {
     if (working.current) return;
     working.current = true;
     setBusy(true);
@@ -572,7 +603,7 @@ function useCopy(chat: OpenChat, owner: string, refresh: () => Promise<void>): C
     setAsking(null);
     try {
       const path =
-        chat.git && action === "undo"
+        action === "revert"
           ? `/api/agents/${encodeURIComponent(owner)}/code/revert`
           : `${chatPath(chat.project, chat.id)}/${action}`;
       done(((await window.openfleet.agentd.call("POST", path, body)) ?? {}) as Reply);
@@ -585,10 +616,10 @@ function useCopy(chat: OpenChat, owner: string, refresh: () => Promise<void>): C
     }
   }
 
-  const undo = (path: string, to?: string) =>
-    void act("undo", { path, ...(to !== undefined && { to }) }, ({ snapshot }) => {
+  const undo = (path: string, inGit: boolean, to?: string) =>
+    void act(inGit ? "revert" : "undo", { path, ...(to !== undefined && { to }) }, ({ snapshot }) => {
       const undone = to === undefined && snapshot !== undefined;
-      setBack(undone ? { path, undo: () => undo(path, snapshot) } : null);
+      setBack(undone ? { path, undo: () => undo(path, inGit, snapshot) } : null);
     });
 
   return {
@@ -596,7 +627,7 @@ function useCopy(chat: OpenChat, owner: string, refresh: () => Promise<void>): C
     error,
     back,
     asking,
-    undo: (path) => undo(path),
+    undo: (path, inGit) => undo(path, inGit),
     apply: (confirm) =>
       void act("apply", { confirm }, ({ confirm: question, too_large = [] }) => {
         if (question !== undefined) return setAsking(question);

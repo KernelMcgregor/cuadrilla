@@ -27,6 +27,8 @@ export interface StartWith {
   issue: ListedIssue | null;
   workflow?: string;
   branch?: string;
+  /** The repository the branch is in, in a folder of several. */
+  repo?: string;
   /** The program its model and effort belong to. */
   provider?: string;
   model?: string;

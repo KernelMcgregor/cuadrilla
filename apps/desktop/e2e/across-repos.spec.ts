@@ -1,0 +1,84 @@
+// A chat across the repositories of a folder (#585, ADR 0024), in the built app against the real
+// service and the suite's fake Claude CLI: it changes two of three repositories and the folder's
+// own file; each repository's changes are reverted in it, and the file is applied to the folder.
+
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
+
+import { expect, test } from "@playwright/test";
+
+import { fakeClaude, freePort, launch, openFolder, startChat, teamWorkflow } from "./helpers";
+
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], {
+    cwd,
+    encoding: "utf8",
+  });
+
+test("changes two of a folder's repositories in one chat", async () => {
+  test.setTimeout(240_000);
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "desktop-e2e-")));
+  const bin = fakeClaude(dir);
+  const folder = join(dir, "my-app");
+  mkdirSync(folder);
+  teamWorkflow(folder);
+  writeFileSync(join(folder, "compose.yml"), "services: {}\n");
+  for (const name of ["backend", "docs", "frontend"]) {
+    const path = join(folder, name);
+    git(folder, "init", "-q", "-b", "main", name);
+    writeFileSync(join(path, "index.ts"), "export {};\n");
+    git(path, "add", ".");
+    git(path, "commit", "-q", "-m", "start");
+  }
+  const app = await launch(join(dir, "home"), await freePort(), {
+    PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`,
+    FAKE_CLAUDE_LOG: join(dir, "fake-claude.jsonl"),
+  });
+  try {
+    const page = await app.firstWindow();
+    await expect(page.getByTestId("service-state")).toHaveAttribute("data-state", "running", {
+      timeout: 60_000,
+    });
+    await openFolder(app, page, folder);
+    await expect(page.getByTestId("repos")).toHaveText("3 repositories");
+    const writes = [
+      'WRITE frontend/src/login.ts "export const login = 1;\\n"',
+      'WRITE backend/index.ts "export const api = 1;\\n"',
+      'WRITE compose.yml "services: {web: {}}\\n"',
+    ];
+    await startChat(page, `Add a login\n${writes.join("\n")}`);
+
+    await page.getByRole("tab", { name: /^Changes/ }).click();
+    const files = page.getByRole("region", { name: "Changed files" });
+    await expect(files.getByRole("region", { name: "frontend · src" })).toBeVisible({ timeout: 60_000 });
+    await expect(files.getByRole("region", { name: "backend" })).toBeVisible();
+    await expect(files.getByRole("region", { name: "docs" })).toHaveCount(0);
+    // Your own checkouts are as they were.
+    expect(existsSync(join(folder, "frontend/src"))).toBe(false);
+
+    await files.getByRole("button", { name: /index\.ts/ }).click();
+    const diff = page.getByRole("region", { name: "Diff" });
+    await expect(diff.getByText("backend · index.ts")).toBeVisible();
+    await diff.getByRole("button", { name: "Revert file" }).click();
+    await expect(files.getByRole("region", { name: "backend" })).toHaveCount(0);
+
+    await files.getByRole("button", { name: "Apply to folder" }).click();
+    await expect(files.getByRole("button", { name: /compose\.yml/ })).toHaveCount(0);
+    expect(readFileSync(join(folder, "compose.yml"), "utf8")).toBe("services: {web: {}}\n");
+    expect(git(join(folder, "backend"), "status", "--porcelain")).toBe("");
+
+    // The branch is listed in the repository it changed, and in no other.
+    await page.getByRole("navigation", { name: "Views" }).getByRole("button", { name: "Source control" }).click();
+    const repos = page.getByRole("region", { name: "Repositories" });
+    const branches = page.getByRole("region", { name: "Chats' branches" });
+    await repos.getByRole("button", { name: /^frontend/ }).click();
+    await expect(branches.getByText(/^orch\//)).toBeVisible();
+    await repos.getByRole("button", { name: /^docs/ }).click();
+    await expect(branches).toHaveCount(0);
+  } finally {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+  }
+});

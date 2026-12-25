@@ -250,7 +250,9 @@ def overview(
     with `archived` only the archived ones (with `archived_at` and `archived_how`).
     The default listing first runs the automatic archive check and the chats' idle rule
     (chats.auto_done) and the removal of finished
-    chats' worktrees (chats.clear_worktrees) when they are due, and overnight mode's tick (core/overnight.py)."""
+    chats' worktrees (chats.clear_worktrees) when they are due, and overnight mode's tick
+    (core/overnight.py). An agent with a workspace in a folder of several repositories has
+    `repos` too (repo_trees.py): [{name, branch, base, changed, added, removed}]."""
     orch.store.reconcile()
     if not archived:
         orch.tidy()
@@ -260,10 +262,19 @@ def overview(
         orch.board_sync()  # throttled, never raises
     marks = orch.store.archived(project)
     views = []
+    trees: dict[str, dict[str, list[repo_trees.Tree]]] = {}  # by project, each read once
     for agent in orch.store.list_agents(project):
         if (agent.id in marks) != archived:
             continue
         view = orch.view(agent, result_limit=400)
+        if agent.owns_copy and agent.project:
+            if agent.project not in trees:
+                trees[agent.project] = repo_trees.of_project(orch.store, agent.project)
+            view["repos"] = [
+                {"name": tree.name, "branch": tree.branch, "base": tree.base_ref}
+                | {"changed": tree.changed, "added": tree.added, "removed": tree.removed}
+                for tree in trees[agent.project].get(agent.id, [])
+            ]
         if archived:
             view["archived_at"] = marks[agent.id]["archived_at"]
             view["archived_how"] = marks[agent.id]["how"]

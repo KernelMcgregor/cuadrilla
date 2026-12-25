@@ -68,7 +68,7 @@ export function ReviewRequests({
   const [chosen, setChosen] = useState<string | null>(null);
   const [result, setResult] = useState<Requests | null>(null);
   const [reading, setReading] = useState(false);
-  const [starting, setStarting] = useState<number | null>(null);
+  const [starting, setStarting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const latest = useRef(0);
 
@@ -105,16 +105,16 @@ export function ReviewRequests({
   if (project === null) return null;
 
   /** The request's review lead, when one was started and not archived. */
-  const reviewOf = (number: number) =>
+  const reviewOf = (number: number, repo?: string) =>
     project.agents.find(
-      (agent) => agent.name === reviewName(number) && !archived.includes(agent.id),
+      (agent) => agent.name === reviewName(number, repo) && !archived.includes(agent.id),
     ) ?? null;
 
-  const start = async (number: number) => {
-    setStarting(number);
+  const start = async (number: number, repo?: string) => {
+    setStarting(reviewName(number, repo));
     setError(null);
     try {
-      const started = await window.openfleet.git.startReview(project.name, number);
+      const started = await window.openfleet.git.startReview(project.name, number, repo);
       if (started.ok) selectAgent(started.agentId);
       else setError(started.error);
     } catch (failure) {
@@ -179,7 +179,7 @@ export function ReviewRequests({
       ) : (
         <ul className="pr-request-list">
           {requests.map((request) => {
-            const review = reviewOf(request.number);
+            const review = reviewOf(request.number, request.repo);
             return (
               <li key={`${request.repo ?? ""}#${request.number}`}>
                 <span className="number">
@@ -189,8 +189,7 @@ export function ReviewRequests({
                   by {request.author}
                   {request.draft ? " · draft" : ""}
                 </span>{" "}
-                {/* A review is a chat on the repository's branch: in one of several, #585. */}
-                {request.repo !== undefined ? null : review !== null ? (
+                {review !== null ? (
                   <button type="button" onClick={() => selectAgent(review.id)}>
                     Open review
                   </button>
@@ -198,9 +197,9 @@ export function ReviewRequests({
                   <button
                     type="button"
                     disabled={starting !== null}
-                    onClick={() => void start(request.number)}
+                    onClick={() => void start(request.number, request.repo)}
                   >
-                    {starting === request.number ? "Starting…" : "Review with agents"}
+                    {starting === reviewName(request.number, request.repo) ? "Starting…" : "Review with agents"}
                   </button>
                 )}
               </li>

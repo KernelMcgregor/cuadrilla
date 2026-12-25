@@ -97,8 +97,8 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
     (id) => applies.includes(id) || (id !== "file" && layout?.added.includes(id)),
   );
   const waiting = state === null ? 0 : chatsWaiting(state).size;
-  const newChat = (branch: string | null = null) => {
-    openNewChat(null, null, branch);
+  const newChat = (branch: string | null = null, repo: string | null = null) => {
+    openNewChat(null, null, branch, repo);
     update((current) => showView(current, "chats"));
   };
   useNewChatKey(() => newChat());
@@ -326,8 +326,8 @@ const tabTitle = (id: TabId, file: string | null) =>
 
 /** The open chat's tabs that have something to show (ADR 0015): Chat, Changes and Terminal always,
  *  Team with more than one agent, Preview while it has a server or a page, Plan when its workflow
- *  plans or a plan of it waits or was answered, Pull request in a repository with a remote. The
- *  chats of a folder that only holds repositories have no branch in them yet (#585). */
+ *  plans or a plan of it waits or was answered, Pull request in a repository with a remote: in a
+ *  folder that only holds some, once the chat changed one. */
 export function tabsThatApply(
   chat: OpenChat | null,
   state: LiveState | null,
@@ -340,7 +340,9 @@ export function tabsThatApply(
     team: agents > 1,
     preview: previewShown(chat, previews),
     plan: chat !== null && (chat.plans || chatPlan(chat, state?.decisions ?? []) !== null),
-    pr: head?.remote === true && state?.projects[0]?.git !== false,
+    pr:
+      head?.remote === true &&
+      (state?.projects[0]?.git !== false || (chat?.repos.some((repo) => repo.changed) ?? false)),
     file: file !== null,
   };
   return TAB_IDS.filter((id) => applies[id] ?? true);
