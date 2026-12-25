@@ -288,6 +288,17 @@ describe("what a row says", () => {
     );
   });
 
+  it("only the state when the steps can't be read: they are extra", async () => {
+    answers["/api/projects/my-app/chats/lead-1a2b/checklists"] = new Error("no such chat");
+    await open();
+    await waitFor(() =>
+      expect(call).toHaveBeenCalledWith("GET", "/api/projects/my-app/chats/lead-1a2b/checklists"),
+    );
+    await userEvent.type(box(), "number roll");
+    expect(options()).toEqual(["Number roll for scoresworking"]);
+    expect(within(dialog()!).queryByText(/no such chat/)).toBeNull();
+  });
+
   it("finds a memory by what it says", async () => {
     await open();
     await userEvent.type(box(), "from main");
