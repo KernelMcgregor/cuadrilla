@@ -22,6 +22,7 @@ import { label, withAttachments, type Attachment } from "../session/attachments"
 import { FilePicker } from "../session/Composer";
 import { selectAgent } from "../session/selection";
 import { useLiveState } from "../tasks/useLiveState";
+import { summary } from "../workflows/library";
 import { problem } from "./api";
 import { folderDefaults, folderProgram, modelLabel, offered, programLabel } from "./models";
 import { type NewChatShown, openNewChat, useNewChat } from "./newChatStore";
@@ -212,7 +213,7 @@ export function NewChat({
         each.name,
         () => setWorkflow(each.name),
         workflow === each.name,
-        { detail: each.description },
+        { detail: summary(each.description) },
       ],
     ),
     ["Manage workflows…", onManageWorkflows],

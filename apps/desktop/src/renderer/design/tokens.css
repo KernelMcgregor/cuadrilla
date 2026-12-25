@@ -141,6 +141,8 @@
   --text-pull: 1.462rem;
   --text-2xl: 1.692rem;
   --text-display: 2rem;
+  /* A role's name, over what it does. */
+  --text-role: 1.385rem;
   /* A chat's title, and the text of its composer. */
   --text-title: 1.231rem;
   --text-box: 1.077rem;

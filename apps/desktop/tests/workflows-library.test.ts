@@ -1,10 +1,17 @@
 import { describe, expect, it } from "vitest";
 
-import { copyName, countSources, stepLabels, usedIn } from "../src/renderer/workflows/library";
+import {
+  copyName,
+  countSources,
+  listed,
+  stepLabels,
+  summary,
+  usedIn,
+  workflowTitle,
+} from "../src/renderer/workflows/library";
 import type { WorkflowRow } from "../src/renderer/workflows/workflows";
 
-const labels = (data: Record<string, unknown>) =>
-  stepLabels(data).map((step) => (step.loops ? `${step.label} ↺` : step.label));
+const labels = (data: Record<string, unknown>) => stepLabels(data).map((step) => step.label);
 
 describe("stepLabels", () => {
   it("names each step, a gate as yours, a parallel block by its size, and the end", () => {
@@ -18,11 +25,25 @@ describe("stepLabels", () => {
             parallel: { steps: [{ id: "a", agent: {} }, { id: "b", agent: {} }, { id: "c" }] },
           },
           { id: "route", branch: { cases: [] } },
-          { id: "approve", agent: { role: "approver" }, loop: { back_to: "try", max_rounds: 2 } },
+          {
+            id: "approve",
+            agent: { role: "approver" },
+            loop: { back_to: "try", until: { step: "approve", result: "approved" }, max_rounds: 2 },
+          },
         ],
         end: { action: "merge", when: ["checks_pass"], otherwise: "ask" },
       }),
-    ).toEqual(["Spec", "You approve", "3 × Try", "Route", "Approve ↺", "Merge or ask"]);
+    ).toEqual(["Spec", "You approve", "3 × Try", "Route", "Approve", "Merge or ask"]);
+  });
+
+  it("shows a loop until a check passes as a repeat", () => {
+    const loop = { back_to: "build", until: "checks_pass", max_rounds: 8 };
+    expect(
+      labels({
+        steps: [{ id: "build", agent: {} }, { id: "test", agent: {}, loop }],
+        end: { action: "none" },
+      }),
+    ).toEqual(["Build", "Test", "repeat"]);
   });
 
   it("leaves out an end that does nothing", () => {
@@ -42,8 +63,35 @@ describe("stepLabels", () => {
         review: { reviewer: "reviewer" },
         finish: { pr: true },
       }),
-    ).toEqual(["Plan", "You approve", "Build", "Review", "Pull request"]);
+    ).toEqual(["Plan", "You approve", "Build", "Review", "PR"]);
     expect(labels({ roles: { lead: {} } })).toEqual(["Build"]);
+  });
+});
+
+describe("a card's words", () => {
+  it("reads a file name as people do", () => {
+    expect(["spec-build-approve", "review-pr", "loop-until-green"].map(workflowTitle)).toEqual([
+      "Spec, build, approve",
+      "Review a PR",
+      "Loop until green",
+    ]);
+  });
+
+  it("says a description's first paragraph", () => {
+    expect(summary("One agent. No plan.\nUse it for small issues.")).toBe("One agent. No plan.");
+  });
+
+  it("lists the default first, then the repo's, yours and the built-in ones", () => {
+    const rows = [
+      { name: "budget", origin: "built-in" as const },
+      { name: "default", origin: "built-in" as const },
+      { name: "mine", origin: "user" as const },
+      { name: "ours", origin: "repo" as const },
+    ];
+    const names = (source: "all" | "built-in") =>
+      listed(rows, source, "default").map((row) => row.name);
+    expect(names("all")).toEqual(["default", "ours", "mine", "budget"]);
+    expect(names("built-in")).toEqual(["default", "budget"]);
   });
 });
 

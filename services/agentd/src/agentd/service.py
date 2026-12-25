@@ -44,6 +44,7 @@ from .core import (
     lifecycle,
     memories,
     reads,
+    role_editor,
     run_view,
     skill_list,
     steps,
@@ -702,6 +703,10 @@ class Orchestrator:
     workflow_schema = workflow_editor.workflow_schema
     workflow_check = workflow_editor.workflow_check
     workflow_save = workflow_editor.workflow_save
+
+    # the IDE's Roles page (core/role_editor.py)
+    role_list = role_editor.role_list
+    role_save = role_editor.role_save
 
     # copying and importing workflows and roles (core/workflow_share.py)
     workflow_copy = workflow_share.workflow_copy

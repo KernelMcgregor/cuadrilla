@@ -65,8 +65,18 @@ ROLES = {
 }
 
 
-def role(description: str, model: str, body: str) -> str:
-    return f"---\ndescription: {description}\nmodel: {model}\n---\n{body}\n"
+# What else the roles' files set, by role.
+MORE = {
+    "frontend": "advisor: opus\neffort: medium\nowns: [packages/ui/**, packages/core/src/**]\n"
+    "tools: [Read, Edit, Bash]\nskills: [preview-check, a11y-review]\n",
+    "backend": "owns: [src-tauri/**]\n",
+    "approver": "tools: [Bash, Read, Glob, Grep]\n",
+}
+
+
+def role(name: str) -> str:
+    description, model, body = ROLES[name]
+    return f"---\ndescription: {description}\nprogram: claude\nmodel: {model}\n{MORE[name]}---\n{body}\n"
 
 
 # Memory entries: (location, topic, id, title, type, source, origin, days ago, body).
@@ -162,7 +172,7 @@ def project(now: datetime) -> dict[str, str]:
     tree = {
         ".agents/config.yaml": "workflow: default\n",
         ".agents/workflows/spec-build-approve.yaml": SPEC_BUILD_APPROVE,
-        **{f".agents/roles/{name}.md": role(*spec) for name, spec in ROLES.items()},
+        **{f".agents/roles/{name}.md": role(name) for name in ROLES},
     }
     topics: dict[str, str] = {}
     for where, topic, id_, title, type_, source, origin, ago, body in MEMORY:
@@ -194,6 +204,19 @@ roles:
 team: {max_subagents: 1, hard_slice_worker: false, worktrees: shared}
 gates: {questions: wait}
 finish: {commits: lead, curator: false}
+steps:
+  - id: build
+    agent:
+      role: lead
+      instructions: Make the tests pass. Fix the cause, not the test.
+  - id: test
+    agent:
+      role: test-runner
+      instructions: Run the whole test suite and write what fails.
+    output: tests.md
+    loop: {back_to: build, until: checks_pass, max_rounds: 8}
+end:
+  action: none
 """
 
 

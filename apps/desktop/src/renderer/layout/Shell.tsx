@@ -59,10 +59,13 @@ import { Splitter } from "./Splitter";
 import { TopBar } from "./TopBar";
 import { useHead } from "./useHead";
 import { useSavedLayout } from "./useSavedLayout";
-import { HEADED, TABS, TOOLS, VIEWS, type Opened, type ToolId, type ViewActions } from "./views";
+import { TABS, TOOLS, VIEWS, type Opened, type ToolId, type ViewActions } from "./views";
 
 /** Views that stay as they were left, filters and unsaved edits included, once opened. */
 const KEPT: readonly ToolId[] = ["issues", "memory", "workflows", "usage"];
+
+/** Views that draw their own heading, `view-<id>`, in their own sidebar. */
+const OWN_HEADING: readonly ToolId[] = ["source", "issues", "workflows"];
 
 export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactNode }) {
   const [layout, update] = useSavedLayout(folder.path);
@@ -471,8 +474,8 @@ function Tools({
     .filter((id) => id === view || kept.includes(id))
     .map((id) => (
       <main key={id} className="main" aria-labelledby={`view-${id}`} hidden={id !== view}>
-        {/* The folder without Git has no sidebar to name Source control in. */}
-        {(!HEADED.includes(id) || (id === "source" && noGit !== null)) && (
+        {/* A folder without Git has no Source control to name itself. */}
+        {(!OWN_HEADING.includes(id) || (id === "source" && noGit !== null)) && (
           <h2 id={`view-${id}`}>{VIEWS[id].title}</h2>
         )}
         <div className="view-body">

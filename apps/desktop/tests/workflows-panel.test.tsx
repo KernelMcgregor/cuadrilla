@@ -159,9 +159,21 @@ const library = () => screen.findByRole("region", { name: "Workflow library" });
 const cards = async () => within(await library()).findByRole("list", { name: "Workflows" });
 const card = async (name: string) => within(await cards()).getByRole("article", { name });
 
+/** Picks an item of a card's menu. */
+async function pick(user: ReturnType<typeof userEvent.setup>, name: string, item: string) {
+  const menu = within(await card(name));
+  await user.click(menu.getByRole("button", { name: `More for ${name}` }));
+  await user.click(menu.getByRole("menuitem", { name: item }));
+}
+
+/** No folder's project: only yours and the built-in ones. */
+function withoutProject() {
+  window.openfleet.agentd.current = async () => live([], { projects: [] });
+}
+
 async function openFast(user: ReturnType<typeof userEvent.setup>) {
   render(<WorkflowsPanel />);
-  await user.click(await within(await cards()).findByRole("button", { name: "fast" }));
+  await user.click(await within(await cards()).findByRole("button", { name: "Fast" }));
   return screen.getByRole("region", { name: "Workflow editor" });
 }
 
@@ -179,11 +191,10 @@ describe("WorkflowsPanel", () => {
   });
 
   it("reads the user's and built-in ones with no project", async () => {
-    const user = userEvent.setup();
+    withoutProject();
     render(<WorkflowsPanel />);
-    await screen.findByRole("option", { name: "my-app" });
-    await user.selectOptions(screen.getByLabelText("Project"), "");
-    expect(call).toHaveBeenLastCalledWith("GET", "/api/workflows", undefined);
+    await cards();
+    expect(call).toHaveBeenCalledWith("GET", "/api/workflows", undefined);
   });
 
   it("opens a workflow in the generated form", async () => {
@@ -311,7 +322,7 @@ describe("WorkflowsPanel", () => {
   it("saves a built-in workflow as a copy, never over it", async () => {
     const user = userEvent.setup();
     render(<WorkflowsPanel />);
-    await user.click(within(await card("default")).getByRole("button", { name: "default" }));
+    await user.click(within(await card("default")).getByRole("button", { name: "Default" }));
     const editor = screen.getByRole("region", { name: "Workflow editor" });
     await user.selectOptions(within(editor).getByLabelText("Save to"), "user");
     await user.click(within(editor).getByRole("button", { name: "Save" }));
@@ -357,11 +368,11 @@ describe("the library", () => {
     const loop = await card("loop-green");
     const steps = within(loop).getByRole("list", { name: "Steps" });
     expect(within(steps).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-      "Build ↺",
-      "Pull request",
+      "Build",
+      "repeat",
+      "PR",
     ]);
     expect(within(loop).getByText("Not used yet")).toBeTruthy();
-    expect(within(loop).getByText("1 running now")).toBeTruthy();
     const fast = await card("fast");
     expect(within(fast).getByText("Used in 1 chat")).toBeTruthy();
     expect(within(fast).getByText("default for this repo")).toBeTruthy();
@@ -371,8 +382,8 @@ describe("the library", () => {
     const running = screen.getByRole("list", { name: "Running now" });
     const rows = within(running).getAllByRole("listitem").map((item) => item.textContent);
     expect(rows).toEqual([
-      "Fix the loginloop-green · Build (1 of 1)",
-      "Add a pagefast · Approve spec · waiting on you",
+      "Fix the loginBuild",
+      "Add a pageApprove spec, waiting on you",
     ]);
   });
 
@@ -392,20 +403,47 @@ describe("the library", () => {
   });
 
   it("counts no chats and shows none running with no project", async () => {
-    const user = userEvent.setup();
+    withoutProject();
     render(<WorkflowsPanel />);
-    await screen.findByRole("option", { name: "my-app" });
-    await user.selectOptions(screen.getByLabelText("Project"), "");
-    await waitFor(() => expect(screen.queryByRole("heading", { name: "Running now" })).toBeNull());
     expect(within(await card("default")).queryByText(/Used in/)).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Running now" })).toBeNull();
+  });
+
+  it("says when the list cannot be read, and reads it again", async () => {
+    const user = userEvent.setup();
+    const answer = call.getMockImplementation() as (...args: unknown[]) => Promise<object>;
+    call.mockImplementation(async (method: string, path: string) => {
+      if (path.startsWith("/api/workflows?")) throw new Error("no answer");
+      return answer(method, path);
+    });
+    render(<WorkflowsPanel />);
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.getByRole("alert").textContent).toContain("no answer");
+    call.mockImplementation(answer);
+    await user.click(retry);
+    expect(await card("fast")).toBeTruthy();
+  });
+
+  it("says what an empty source would hold, with a way to fill it", async () => {
+    const user = userEvent.setup();
+    const answer = call.getMockImplementation() as (...args: unknown[]) => Promise<object>;
+    call.mockImplementation(async (method: string, path: string, body?: object) => {
+      const reply = await answer(method, path, body);
+      return path.startsWith("/api/workflows?") ? { ...reply, workflows: [DEFAULT] } : reply;
+    });
+    render(<WorkflowsPanel />);
+    await screen.findByRole("list", { name: "Running now" });
+    await user.click(screen.getByRole("button", { name: /^Mine/ }));
+    expect(screen.getByText("Workflows you save for all your folders show here.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Make a workflow" }));
+    expect(screen.getByRole("region", { name: "Workflow editor" })).toBeTruthy();
   });
 
   it("duplicates a workflow as a new one under a free name", async () => {
     const user = userEvent.setup();
     render(<WorkflowsPanel />);
-    await user.click(
-      within(await card("default")).getByRole("button", { name: "Duplicate default" }),
-    );
+    await screen.findByRole("list", { name: "Running now" });
+    await pick(user, "default", "Duplicate");
     const editor = screen.getByRole("region", { name: "Workflow editor" });
     expect(within(editor).getByText("Copy of default")).toBeTruthy();
     expect((within(editor).getByLabelText(/^name/) as HTMLInputElement).value).toBe(
@@ -470,40 +508,30 @@ describe("the library", () => {
   it("copies a repo's workflow to your folder, and says what to check", async () => {
     const user = userEvent.setup();
     render(<WorkflowsPanel />);
-    await user.selectOptions(
-      within(await card("fast")).getByLabelText("Copy fast to"),
-      "Your folder",
-    );
-    expect(calls("/api/workflows/copy")).toHaveLength(0); // picking a place copies nothing yet
-    await user.click(screen.getByRole("button", { name: "Copy fast" }));
+    await screen.findByRole("list", { name: "Running now" });
+    await pick(user, "fast", "Copy to your folder");
     expect(await screen.findByText("role 'a': kept")).toBeTruthy();
-    expect(screen.queryByText(/^Copied/)).toBeNull();
-    expect(calls("/api/workflows/copy")[0][2]).toEqual({
-      name: "fast",
-      project: "my-app",
-      to: null,
-    });
-    // A built-in workflow is everywhere already, and there is no other project for yours.
-    expect(within(await card("default")).queryByLabelText("Copy default to")).toBeNull();
-    expect(within(await card("loop-green")).queryByLabelText("Copy loop-green to")).toBeNull();
+    const sent = { name: "fast", project: "my-app", to: null };
+    expect(calls("/api/workflows/copy")[0][2]).toEqual(sent);
+    // A built-in workflow is everywhere already.
+    const builtIn = within(await card("default"));
+    await user.click(builtIn.getByRole("button", { name: "More for default" }));
+    expect(builtIn.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "Open",
+      "Duplicate",
+    ]);
   });
 
-  it("shows a copy in the project it went to, with what to check", async () => {
+  it("copies one of yours to the repo", async () => {
     const user = userEvent.setup();
-    const state = live([agent("lead-1a2b")]);
-    const other = { ...state.projects[0], name: "my-api", path: "~/src/my-api" };
-    window.openfleet.agentd.current = async () => ({
-      ...state,
-      projects: [...state.projects, other],
-    });
     render(<WorkflowsPanel />);
-    await user.selectOptions(within(await card("fast")).getByLabelText("Copy fast to"), "my-api");
-    await user.click(screen.getByRole("button", { name: "Copy fast" }));
-    await waitFor(() => expect(screen.getByLabelText("Project")).toHaveProperty("value", "my-api"));
-    expect(screen.getByText("role 'a': kept")).toBeTruthy();
-    // Back in the first project, the notes are gone.
-    await user.selectOptions(screen.getByLabelText("Project"), "my-app");
-    expect(screen.queryByText("role 'a': kept")).toBeNull();
+    await screen.findByRole("list", { name: "Running now" });
+    await pick(user, "loop-green", "Copy to this repo");
+    expect(calls("/api/workflows/copy")[0][2]).toEqual({
+      name: "loop-green",
+      project: "my-app",
+      to: "my-app",
+    });
   });
 
   it("shows the check's mistake in an imported file", async () => {
@@ -580,8 +608,10 @@ describe("a workflow's runs", () => {
     await user.click(within(await library()).getByRole("button", { name: "New workflow" }));
     expect(screen.queryByRole("region", { name: "Runs" })).toBeNull();
 
-    await user.selectOptions(screen.getByLabelText("Project"), "");
-    await user.click(await within(await cards()).findByRole("button", { name: "fast" }));
+    cleanup();
+    withoutProject();
+    render(<WorkflowsPanel />);
+    await user.click(await within(await cards()).findByRole("button", { name: "Fast" }));
     expect(screen.getByRole("region", { name: "Workflow editor" })).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Runs" })).toBeNull();
   });
@@ -641,7 +671,7 @@ describe("trying a workflow on an issue", () => {
 
   async function openLoop(user: ReturnType<typeof userEvent.setup>) {
     render(<WorkflowsPanel />);
-    await user.click(await within(await cards()).findByRole("button", { name: "loop-green" }));
+    await user.click(await within(await cards()).findByRole("button", { name: "Loop green" }));
     return screen.getByRole("region", { name: "Try on an issue" });
   }
 
@@ -674,7 +704,7 @@ describe("trying a workflow on an issue", () => {
     expect(within(trial).getByTitle("Only a workflow with steps can be tried.")).toBeTruthy();
 
     await user.click(within(editor).getByRole("button", { name: "← All workflows" }));
-    await user.click(await within(await cards()).findByRole("button", { name: "loop-green" }));
+    await user.click(await within(await cards()).findByRole("button", { name: "Loop green" }));
     await user.click(screen.getByRole("button", { name: "YAML" }));
     await user.type(screen.getByLabelText("YAML"), "# more");
     const region = screen.getByRole("region", { name: "Try on an issue" });
@@ -764,7 +794,7 @@ describe("WorkflowsPanel's Visual view", () => {
 
   async function openStepped(user: ReturnType<typeof userEvent.setup>) {
     render(<WorkflowsPanel />);
-    await user.click(await within(await cards()).findByRole("button", { name: "stepped" }));
+    await user.click(await within(await cards()).findByRole("button", { name: "Stepped" }));
     const editor = screen.getByRole("region", { name: "Workflow editor" });
     await within(editor).findByRole("toolbar", { name: "Add a block" });
     return editor;
@@ -786,7 +816,7 @@ describe("WorkflowsPanel's Visual view", () => {
       expect(within(canvas).getByText(label)).toBeTruthy();
     }
     await user.click(within(editor).getByRole("button", { name: "← All workflows" }));
-    await user.click(within(await cards()).getByRole("button", { name: "fast" }));
+    await user.click(within(await cards()).getByRole("button", { name: "Fast" }));
     editor = screen.getByRole("region", { name: "Workflow editor" });
     expect(within(editor).getByRole("button", { name: "Form" }).getAttribute("aria-pressed")).toBe(
       "true",

@@ -148,7 +148,8 @@ services/agentd/src/agentd/
     live.py          `/api/live`: the state, an agent's new events, a chat's checklists and record,
                      pushed as server-sent events
     memory_api.py    the JSON API of the memory window: list, edit, validate, delete
-    workflow_api.py  the JSON API of the IDE's workflow editor: list, schema, check, save
+    workflow_api.py  the JSON API of the IDE's workflow editor (list, schema, check, save)
+                     and its Roles page (list, save)
     serve.py         running the dashboard server, shared by `cuadrilla web` and `cuadrilla app`
   gui/             `cuadrilla app`: the window (window.py), finding a running server (locate.py),
                    the launcher (launcher.py), notifications posted by cuadrilla itself
@@ -195,6 +196,7 @@ services/agentd/src/agentd/
     folders.py       a folder's repositories (ADR 0019); folders without Git: a chat's copy,
                      snapshots, undo, apply, Initialize Git
     workflow_editor.py  workflow files for the IDE's editor: listing, checking, saving
+    role_editor.py   roles for the IDE's Roles page: listing, saving in place or as a copy
     workflow_share.py  copying a workflow with its roles, and importing one or a subagent
     devservers.py    dev servers per worktree: started on demand, stopped with the agent
     ports.py         the servers that run for each chat, and who holds a port
