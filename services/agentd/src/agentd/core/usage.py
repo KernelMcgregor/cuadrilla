@@ -33,24 +33,22 @@ def _workflow(lead: Agent) -> str | None:
 
 
 def note_merged(store: Store, lead: Agent) -> None:
-    """Write down that the chat `lead` leads was merged, with what it cost until now. Merged
-    again, after more work, it is one merge: the last."""
+    """Write down that the chat `lead` leads was merged, with what it cost until now
+    (Store.add_merge)."""
     if lead.project is None:
         return
-    agents = {agent.id: agent for agent in store.list_agents()}
-    costs_of = [
-        record["cost_usd"]
-        for record in store.usage_records(project=lead.project)
-        if (agent := agents.get(record["agent_id"])) and ledger.root_of(agent, agents).id == lead.id
-    ]
-    known = [cost for cost in costs_of if cost is not None]
-    store.add_merge(lead.id, lead.project, _workflow(lead), sum(known) if known else None)
+    agents = {agent.id: agent for agent in store.list_agents(lead.project)}
+    team = [each.id for each in agents.values() if ledger.root_of(each, agents).id == lead.id]
+    store.add_merge(lead.id, lead.project, _workflow(lead), store.cost_of(team))
 
 
 def _seconds(turn: dict[str, Any], since: datetime) -> float:
-    """How long the turn ran within the period."""
-    begun = max(_moment(turn["started_at"]), since)
-    return max(0.0, (_moment(turn["ended_at"]) - begun).total_seconds())
+    """How long the turn ran within the period; 0 when its times can't be read."""
+    try:
+        begun, ended = _moment(turn["started_at"]), _moment(turn["ended_at"])
+    except ValueError:
+        return 0.0
+    return max(0.0, (ended - max(begun, since)).total_seconds())
 
 
 def _moment(stored: str) -> datetime:
@@ -96,10 +94,14 @@ def usage(orch: Facade, since: str) -> dict[str, Any]:
     merged_ids = {merge["chat_id"] for merge in merges}
 
     for record in orch.store.usage_records(start):
+        try:
+            spent_on = costs.local_day(record["created_at"])
+        except ValueError:
+            continue  # a damaged record is in no day
         _add(total, record)
         agent = agents.get(record["agent_id"])
         program = agent.provider if agent else "unknown"
-        cells = series.setdefault(costs.local_day(record["created_at"]), {})
+        cells = series.setdefault(spent_on, {})
         _add(cells.setdefault(program, _spend()), record)
         if agent is None:
             continue

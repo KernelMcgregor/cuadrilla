@@ -370,7 +370,9 @@ CREATE TABLE IF NOT EXISTS budgets (
 );
 -- The spend of a period (Store.spent_since) reads the usage records from a time on.
 CREATE INDEX IF NOT EXISTS run_usage_created ON run_usage(created_at);
--- The chats that were merged (core/usage.py), each once, its last merge: chat_id: the lead's;
+-- The time agents worked in a period (Store.turn_times) reads the turns that ended in it.
+CREATE INDEX IF NOT EXISTS runs_ended ON runs(ended_at);
+-- The chats that were merged (core/usage.py), each once, when it first was: chat_id: the lead's;
 -- workflow: its workflow's name (NULL: it is no chat); cost_usd: what the chat had cost by then,
 -- its workers too, whose spend loses its dates when they are deleted (NULL: none reported). Kept
 -- when the chat is deleted. A table of its own, unknown to older code.
@@ -2199,13 +2201,25 @@ class Store:
     def add_merge(
         self, chat_id: str, project: str, workflow: str | None, cost_usd: float | None
     ) -> None:
-        """Record that the chat was merged now (table chat_merges)."""
+        """Record that the chat was merged now (table chat_merges). Told again, by a cleanup after a
+        workflow's merge or one that is run again, it keeps when it first was, and the higher cost:
+        a worker already deleted took its own with it."""
         with self._conn() as conn:
             conn.execute(
-                "INSERT OR REPLACE INTO chat_merges (chat_id, project, workflow, cost_usd,"
-                " merged_at) VALUES (?, ?, ?, ?, ?)",
+                "INSERT INTO chat_merges (chat_id, project, workflow, cost_usd, merged_at)"
+                " VALUES (?, ?, ?, ?, ?) ON CONFLICT(chat_id) DO UPDATE SET cost_usd ="
+                " MAX(COALESCE(cost_usd, excluded.cost_usd), COALESCE(excluded.cost_usd, cost_usd))",
                 (chat_id, project, workflow, cost_usd, now()),
             )
+
+    def cost_of(self, agent_ids: list[str]) -> float | None:
+        """What the agents' recorded turns cost; None: none reported a cost."""
+        marks = ", ".join("?" * len(agent_ids))
+        with self._read() as conn:
+            row = conn.execute(
+                f"SELECT SUM(cost_usd) FROM run_usage WHERE agent_id IN ({marks})", agent_ids
+            ).fetchone()
+        return row[0]
 
     def merges(self, since: str) -> list[dict]:
         """The chats merged at or after this UTC time: chat_id, project, workflow, cost_usd."""

@@ -1169,7 +1169,8 @@ at API prices, as each program reports them; Codex reports no cost, and the mone
   command line and shows here.
 
 A chat counts as merged once its workflow merged it, or once it was cleaned up after its pull
-request. One merged elsewhere and never cleaned up is not counted.
+request. One merged elsewhere and never cleaned up is not counted. What a chat's deleted workers spent
+keeps no date, so a period leaves it out, while the average of a merged chat has it.
 
 Before the first turn of any chat the view keeps its frame: the week's or month's figures at zero
 and the chart without bars, with **Start a chat** in it.

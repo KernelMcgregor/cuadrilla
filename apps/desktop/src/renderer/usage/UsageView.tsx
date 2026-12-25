@@ -95,6 +95,14 @@ export function UsageView({
     }
   }, [shown]);
   const { running } = useRefresh(read);
+  /** Shows another page, and lets no read of the one before it answer any more. */
+  const show = (next: Shown) => {
+    if (next === shown) return;
+    latest.current += 1;
+    setReport(null);
+    setUsage(null);
+    setShown(next);
+  };
   /** There is nothing to show under an error. */
   const unread =
     ledger === null ||
@@ -115,12 +123,7 @@ export function UsageView({
               key={id}
               title={title}
               selected={id === shown}
-              onClick={() => {
-                if (id === shown) return;
-                setReport(null);
-                setUsage(null);
-                setShown(id);
-              }}
+              onClick={() => show(id)}
             />
           ))}
         </List>
@@ -182,10 +185,7 @@ export function UsageView({
             usage={usage}
             providers={state?.providers ?? []}
             onOpenLimits={() => onOpenSettings("Usage and limits")}
-            onOpenBudgets={() => {
-              setUsage(null);
-              setShown("budgets");
-            }}
+            onOpenBudgets={() => show("budgets")}
           />
         )}
       </section>

@@ -104,6 +104,41 @@ def test_a_merged_chat_keeps_what_it_cost_when_its_workers_go(o) -> None:
     assert data["cheapest"]["name"] == "solo"
 
 
+def test_a_merge_told_again_keeps_its_day_and_its_cost(o) -> None:
+    turn(o, "fix-login-3f2a", 1.0)
+    turn(o, "fix-tests-1a2b", 0.5)
+    usage.note_merged(o.store, o.agent("fix-login-3f2a"))
+    with o.store.connection() as conn:
+        conn.execute("UPDATE chat_merges SET merged_at = '2020-01-01T00:00:00+00:00'")
+    # A cleanup that stopped half-way is run again: one worker is gone already.
+    o.store.delete_agent("fix-tests-1a2b")
+    usage.note_merged(o.store, o.agent("fix-login-3f2a"))
+    assert week(o)["merged"] == 0
+    [merge] = o.store.merges("2019-01-01")
+    assert merge["cost_usd"] == 1.5
+
+
+def test_a_cost_known_later_is_kept(o) -> None:
+    lead = o.agent("add-dark-5e6f")
+    usage.note_merged(o.store, lead)
+    turn(o, lead.id, 2.0)
+    usage.note_merged(o.store, lead)
+    assert [merge["cost_usd"] for merge in o.store.merges("2019-01-01")] == [2.0]
+
+
+def test_a_damaged_time_leaves_its_row_out_and_shows_the_rest(o) -> None:
+    turn(o, "fix-login-3f2a", 1.0, minutes=10)
+    turn(o, "add-dark-5e6f", 2.0, minutes=10)
+    turn(o, "add-dark-5e6f", 4.0, minutes=10)
+    with o.store.connection() as conn:
+        conn.execute("UPDATE run_usage SET created_at = 'zzz' WHERE run_id = 3")
+        conn.execute("UPDATE runs SET started_at = 'x' WHERE id = 2")
+        conn.execute("UPDATE runs SET ended_at = 'zzz' WHERE id = 3")
+    data = week(o)
+    assert data["total"]["cost_usd"] == 3.0
+    assert data["seconds"] == 10 * 60
+
+
 def test_nothing_is_cheapest_without_a_cost(o) -> None:
     turn(o, "fix-login-3f2a", None)
     usage.note_merged(o.store, o.agent("fix-login-3f2a"))
