@@ -1454,6 +1454,7 @@ div.chat-settings-row {
 
 /* Nothing counted yet: the design's grey is too faint to read (2.6:1), so the quietest text. */
 .usage-tiles[data-empty] strong {
+  margin: 3px 0 1px;
   color: var(--text-faint);
 }
 
@@ -1542,6 +1543,10 @@ div.chat-settings-row {
 .usage-card h4 {
   margin: 0;
   font-size: var(--text-small);
+}
+
+.usage-card[data-empty] h4 {
+  font-size: var(--text-md);
 }
 
 .usage-chart header {
