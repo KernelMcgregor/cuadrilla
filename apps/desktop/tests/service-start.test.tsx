@@ -18,6 +18,7 @@ import { ChatPanel } from "../src/renderer/chat/ChatPanel";
 import { selectAgent } from "../src/renderer/session/selection";
 import { SkillsPanel } from "../src/renderer/skills/SkillsPanel";
 import { WorkflowsPanel } from "../src/renderer/workflows/WorkflowsPanel";
+import "./fixtures/resize";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
 import { noGit, noIssues } from "./fixtures/git";

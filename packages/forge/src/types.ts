@@ -69,6 +69,9 @@ export interface NewIssue {
 /** A GitHub pull request or a GitLab merge request. */
 export type PullRequestState = "open" | "closed" | "merged";
 
+/** Where the reviews of a pull request stand, taken together. */
+export type ReviewDecision = "approved" | "changes_requested" | "review_required";
+
 export interface PullRequest {
   number: number;
   title: string;
@@ -82,6 +85,8 @@ export interface PullRequest {
   fromFork: boolean;
   headSha: string;
   baseSha: string;
+  /** Only when the host's list says it by itself; `listReviewDecisions` has the rest. */
+  review?: ReviewDecision;
   labels: Label[];
   assignees: User[];
   reviewers: User[];

@@ -1,15 +1,18 @@
 // The open chat's header, over its tabs: its title, its branch (in a folder of several repositories,
-// the one in each it changed), what its lead runs on and how many
-// workers it has; then Stop while its agents work, or Mark done once it is in review. A chat with
+// the one in each it changed), what its lead runs on and how many workers it has, or the workflow
+// it runs, with the way to its editor; then Stop while its agents work, or Mark done once it is in review. A chat with
 // one agent has that agent's actions here; with more, each has them on its card in the Team tab.
 
 import { useState } from "react";
 
 import { agentsOf, PICKING } from "../chat/record";
 import { Button } from "../design/Button";
+import { useOpenWorkflow } from "../layout/reveal";
 import type { AgentView, LiveState } from "../tasks/state";
 import { AgentMarks, useAgentActions } from "../team/AgentActions";
 import { shownName } from "../team/team";
+import { workflowTitle } from "../workflows/library";
+import { showsRun } from "../workflows/runs";
 import { useChatActions } from "./actions";
 import { problem } from "./api";
 import { teamOf, type ListedChat } from "./list";
@@ -35,15 +38,19 @@ export function ChatHeader({
   const { act, failed, dialog } = useChatActions(project);
   const stop = useStop(chat.id, team);
   const workers = Math.max(team.length, chat.agents ?? 1) - 1;
+  const openWorkflow = useOpenWorkflow();
+  // A chat that runs a workflow of its own is about that; the others, about their lead.
+  const running = showsRun(chat) && (chat.state === "working" || chat.state === "waiting");
   const about = [
-    lead && shownName(lead.name),
-    lead && runsOn(state, lead),
+    running && `Workflow: ${workflowTitle(chat.workflow as string)}`,
+    !running && lead && shownName(lead.name),
+    !running && lead && runsOn(state, lead),
     chat.workflow === null && PICKING,
     chat.state === "in_review" || chat.state === "done"
       ? "finished"
       : chat.state === "waiting"
         ? "waiting on you"
-        : workers > 0 && `${workers} ${workers === 1 ? "worker" : "workers"}`,
+        : !running && workers > 0 && `${workers} ${workers === 1 ? "worker" : "workers"}`,
   ].filter(Boolean);
   const repos = (chat.repos ?? []).map(({ name, branch }) => `${name} · ${branch}`);
   const error = stop.error ?? failed?.text ?? null;
@@ -67,6 +74,9 @@ export function ChatHeader({
           {team.length === 1 && workers === 0 && lead && <Alone agent={lead} state={state} />}
           {/* The open tab's own actions, which it draws here (the Plan tab's: #584). */}
           {titled && <div id="chat-actions" />}
+          {running && titled && (
+            <Button onClick={() => openWorkflow(chat.workflow as string)}>Edit workflow</Button>
+          )}
           {stop.working ? (
             <Button onClick={() => void stop.run()} disabled={stop.stopping}>
               {stop.stopping ? "Stopping…" : "Stop"}

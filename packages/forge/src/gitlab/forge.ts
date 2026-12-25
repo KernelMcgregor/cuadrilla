@@ -16,6 +16,7 @@ import type {
   PullRequest,
   PullRequestQuery,
   RepoRef,
+  ReviewDecision,
   ReviewThread,
   SubmittedReview,
   User,
@@ -34,6 +35,7 @@ export interface GitLabForgeOptions {
 }
 
 const DEFAULT_LIMIT = 100;
+const APPROVALS_AT_ONCE = 6;
 
 const STATES = { open: "opened", closed: "closed", merged: "merged", all: "all" } as const;
 
@@ -229,6 +231,23 @@ export class GitLabForge implements Forge {
       await this.api.request("POST", `${path}/approve`, { body: { sha: review.commitSha } });
     }
     return { url: mr.web_url };
+  }
+
+  /** The approvals of each: a list of merge requests doesn't have them. */
+  async listReviewDecisions(repo: RepoRef, numbers: number[]): Promise<Map<number, ReviewDecision>> {
+    const decisions = new Map<number, ReviewDecision>();
+    for (let start = 0; start < numbers.length; start += APPROVALS_AT_ONCE) {
+      await Promise.all(
+        numbers.slice(start, start + APPROVALS_AT_ONCE).map(async (number) => {
+          const path = `${project(repo)}/merge_requests/${number}/approvals`;
+          const decision = map.reviewDecision(await this.api.request<map.RawApprovals>("GET", path));
+          if (decision !== null) {
+            decisions.set(number, decision);
+          }
+        }),
+      );
+    }
+    return decisions;
   }
 
   // -- review threads ---------------------------------------------------------------------------

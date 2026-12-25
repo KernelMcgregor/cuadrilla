@@ -67,11 +67,17 @@ describe("readBranches", () => {
   it("gives the local ones, and those only the remote has", async () => {
     const list = (await readBranches(run, repo))!;
     expect(list.local.toSorted((a, b) => a.name.localeCompare(b.name))).toEqual([
-      { name: "main", head: tip("main"), current: true, worktree: false },
-      { name: "topic", head: tip("topic"), current: false, worktree: false },
+      { name: "main", head: tip("main"), current: true, worktree: false, pushed: "main" },
+      { name: "topic", head: tip("topic"), current: false, worktree: false, pushed: "topic" },
     ]);
     // Neither origin/HEAD nor origin/main, which main is.
     expect(list.remote).toEqual([{ name: "origin/theirs", head: tip("main") }]);
+  });
+
+  it("gives the name of the branch one tracks on origin", async () => {
+    git(repo, "branch", "-q", "--track", "mine", "origin/theirs");
+    const list = (await readBranches(run, repo))!;
+    expect(list.local.find(({ name }) => name === "mine")?.pushed).toBe("theirs");
   });
 
   it("says which are checked out in another worktree", async () => {

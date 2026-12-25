@@ -21,5 +21,89 @@
         "user": { "login": "dev-two", "type": "User", "html_url": "https://github.com/dev-two" }
       }
     }
+  ],
+  "listReviewDecisions": [
+    {
+      "method": "POST",
+      "path": "/graphql",
+      "operation": "ReviewDecisions",
+      "body": {
+        "variables": {
+          "owner": "my-org",
+          "name": "my-app"
+        }
+      },
+      "response": {
+        "data": {
+          "repository": {
+            "pullRequests": {
+              "nodes": [
+                {
+                  "number": 7,
+                  "reviewDecision": "APPROVED",
+                  "latestOpinionatedReviews": {
+                    "nodes": [
+                      {
+                        "state": "APPROVED"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "number": 8,
+                  "reviewDecision": "REVIEW_REQUIRED",
+                  "latestOpinionatedReviews": {
+                    "nodes": []
+                  }
+                },
+                {
+                  "number": 9,
+                  "reviewDecision": null,
+                  "latestOpinionatedReviews": {
+                    "nodes": [
+                      {
+                        "state": "APPROVED"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "number": 10,
+                  "reviewDecision": null,
+                  "latestOpinionatedReviews": {
+                    "nodes": [
+                      {
+                        "state": "APPROVED"
+                      },
+                      {
+                        "state": "CHANGES_REQUESTED"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "number": 11,
+                  "reviewDecision": null,
+                  "latestOpinionatedReviews": {
+                    "nodes": []
+                  }
+                },
+                {
+                  "number": 12,
+                  "reviewDecision": "APPROVED",
+                  "latestOpinionatedReviews": {
+                    "nodes": [
+                      {
+                        "state": "APPROVED"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
   ]
 }

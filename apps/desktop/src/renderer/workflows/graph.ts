@@ -1,30 +1,35 @@
-// A workflow's steps as the canvas draws them, and the canvas's edits as plain data to plain
-// data (yamlDoc.ts writes them back into the file). Steps run in the file's order, so the edges
-// from one step to the next follow from it; the edges drawn by hand are a loop's `back_to` (to
-// the step itself or an earlier one) and a branch's cases (to a later step or the end). Any
-// other wiring is refused. The format: docs/workflows.md, "Workflows with steps".
+// A workflow's steps as the canvas draws them (docs/design/13-workflow-editor.png), and the
+// canvas's edits as plain data to plain data (yamlDoc.ts writes them back into the file). Steps run
+// in the file's order, so the lines from one step to the next follow from it; a gate is a pill
+// under the step it follows. The lines drawn by hand arc over the steps: a loop's `back_to` (to the
+// step itself or an earlier one) and a branch's cases (to a later step or the end). Any other
+// wiring is refused. The format: docs/workflows.md, "Workflows with steps".
 
+import { titled } from "./library";
 import type { Path } from "./schema";
 
 export type StepKind = "agent" | "gate" | "parallel" | "branch";
 export type Data = Record<string, unknown>;
 export type Step = Data & { id: string };
 
-export type NodeKind = "start" | "team" | StepKind | "end" | "sub" | "inner";
+/** `ask`: the end's other way out, where it waits on you. `note`: a line under the sub-agents. */
+export type NodeKind = "start" | "team" | StepKind | "end" | "ask" | "sub" | "inner" | "note";
 
 export interface GraphNode {
-  /** `start`, `team`, `end`, `step:<id>`, `sub:<id>:<n>` or `inner:<id>:<n>`. */
+  /** `start`, `team`, `end`, `ask`, `step:<id>`, `sub:<id>:<n>`, `inner:<id>:<n>` or `note:<id>`. */
   id: string;
   kind: NodeKind;
   label: string;
   detail: string;
   /** Where the inspector edits it in the file's data; null for nothing to edit. */
   path: Path | null;
+  /** The colour of an agent step's square (design/Avatar.tsx). */
+  look?: number;
   x: number;
   y: number;
 }
 
-export type EdgeKind = "next" | "loop" | "case" | "otherwise" | "child";
+export type EdgeKind = "next" | "ask" | "loop" | "case" | "otherwise" | "child";
 
 export interface GraphEdge {
   id: string;
@@ -32,6 +37,8 @@ export interface GraphEdge {
   source: string;
   target: string;
   label?: string;
+  /** The height a line over the steps runs at; none: it goes straight there. */
+  over?: number;
   /** Whether deleting it changes the file (a loop, a case, a branch's `otherwise`). */
   deletable: boolean;
 }
@@ -41,13 +48,40 @@ export interface Graph {
   edges: GraphEdge[];
 }
 
-const isObject = (value: unknown): value is Data =>
+export const isObject = (value: unknown): value is Data =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 export const END = "end";
-const GAP_X = 220;
-const GAP_Y = 130;
-const CHILD_X = 185;
+
+/** The sizes of the design's nodes and the room between them. */
+export const WIDTH: Record<NodeKind, number> = {
+  start: 78,
+  team: 160,
+  agent: 160,
+  gate: 160,
+  parallel: 160,
+  branch: 160,
+  end: 180,
+  ask: 180,
+  sub: 130,
+  inner: 130,
+  note: 320,
+};
+const FIRST_X = 96;
+const STEP_X = 188;
+const CHILD_X = 140;
+const CHILD_Y = 150;
+const START_Y = 18;
+const GATE_Y = 96;
+const GATE_GAP = 37;
+const NOTE_Y = 222;
+/** The end: alone it is level with the steps; with Ask you, one is over the line and one under. */
+const END_Y = 16;
+const END_PAIR_Y = [-52, 88] as const;
+/** The lowest line over the steps, over the end's cards too, and the room between two. */
+const OVER_Y = -38;
+const OVER_END_Y = -90;
+const OVER_GAP = 26;
 
 export function stepKind(step: unknown): StepKind | null {
   if (!isObject(step)) return null;
@@ -77,7 +111,7 @@ const ACTIONS: Record<string, string> = {
   none: "Finish",
 };
 
-/** One condition in a few words: `checks pass`, `approve: approved`. */
+/** One condition in a few words: `checks pass`, `Approve says approved`. */
 export function conditionText(condition: unknown): string {
   if (condition === "checks_pass") return "checks pass";
   if (condition === "no_new_dependencies") return "no new dependencies";
@@ -86,7 +120,7 @@ export function conditionText(condition: unknown): string {
     if (typeof condition.max_changed_lines === "number")
       return `at most ${condition.max_changed_lines} lines`;
     if (Array.isArray(condition.allowed_paths)) return "only allowed paths";
-    if (typeof condition.step === "string") return `${condition.step}: ${String(condition.result)}`;
+    if (typeof condition.step === "string") return `${titled(condition.step)} says ${String(condition.result).replaceAll("_", " ")}`;
   }
   return String(condition);
 }
@@ -94,178 +128,290 @@ export function conditionText(condition: unknown): string {
 export const conditionsText = (conditions: unknown) =>
   (Array.isArray(conditions) ? conditions : [conditions]).map(conditionText).join(", ");
 
-function agentDetail(step: Data): string {
+/** An agent's model as people read it, "" when nothing in the file or its role's says; its role
+ *  is null for an agent with none. */
+export type ModelOf = (agent: Data, role: string | null) => string;
+
+const roleOf = (agent: Data): string | null => (typeof agent.role === "string" ? agent.role : null);
+
+function agentDetail(step: Data, modelOf: ModelOf): string {
   const agent = isObject(step.agent) ? step.agent : {};
-  const bits = [
-    agent.model,
-    step.output,
-    agent.read_only === true ? "read-only" : undefined,
-  ].filter((bit): bit is string => typeof bit === "string");
-  if (bits.length === 0 && typeof agent.instructions === "string") {
-    bits.push(
-      agent.instructions.length > 40 ? `${agent.instructions.slice(0, 40)}…` : agent.instructions,
-    );
-  }
-  return bits.join(" · ");
+  const does = isObject(agent.sub_agents)
+    ? "splits the work, checks each slice"
+    : agent.read_only === true
+      ? "read-only"
+      : typeof step.output === "string"
+        ? step.output
+        : "";
+  return [modelOf(agent, roleOf(agent)), does].filter(Boolean).join(" · ");
 }
 
-function agentLabel(step: Step): string {
-  const agent = isObject(step.agent) ? step.agent : {};
-  return typeof agent.role === "string" ? agent.role : step.id;
+/** An agent step by its role; the lead's by what the step is, as it may lead several. */
+export function agentLabel(step: Data): string {
+  const role = roleOf(isObject(step.agent) ? step.agent : {});
+  return titled(role === null || role === "lead" ? String(step.id) : role);
 }
 
-function describe(step: Step): { label: string; detail: string } {
+/** What a gate asks of you: "Approve the spec?" as "You approve the spec". */
+export function gateLabel(gate: Data): string {
+  const ask = typeof gate.ask === "string" ? gate.ask.trim() : "";
+  if (ask === "") return "You approve";
+  const what = /^approve (.+?)\??$/i.exec(ask)?.[1];
+  return what === undefined ? ask : `You approve ${what}`;
+}
+
+function describe(step: Step, modelOf: ModelOf): { label: string; detail: string } {
   switch (stepKind(step)) {
     case "agent":
-      return { label: agentLabel(step), detail: agentDetail(step) };
-    case "gate": {
-      const gate = isObject(step.gate) ? step.gate : {};
-      const ask = typeof gate.ask === "string" ? gate.ask : "You approve";
-      return {
-        label: ask,
-        detail: typeof gate.show === "string" ? `shows ${gate.show}` : "waits for you",
-      };
-    }
+      return { label: agentLabel(step), detail: agentDetail(step, modelOf) };
+    case "gate":
+      return { label: gateLabel(isObject(step.gate) ? step.gate : {}), detail: "" };
     case "parallel": {
       const parallel = isObject(step.parallel) ? step.parallel : {};
-      const count = Array.isArray(parallel.steps) ? parallel.steps.length : 0;
-      const wait = parallel.wait === "first" ? "the first that passes" : "all";
-      return { label: step.id, detail: `${count} side by side · waits for ${wait}` };
+      const wait = parallel.wait === "first" ? "the first that passes" : "all of them";
+      return { label: titled(step.id), detail: `side by side, waits for ${wait}` };
     }
     case "branch":
-      return { label: step.id, detail: "picks the next step" };
+      return { label: titled(step.id), detail: "picks the next step" };
     default:
-      return { label: step.id, detail: "unknown kind of step" };
+      return { label: titled(step.id), detail: "" };
   }
 }
 
-function endDescription(data: Data): { label: string; detail: string } {
-  const end = isObject(data.end) ? data.end : {};
+function endDescription(end: Data): { label: string; detail: string } {
   const action = typeof end.action === "string" ? end.action : "none";
-  const when = end.when === undefined ? "" : `if ${conditionsText(end.when)}`;
-  const otherwise = end.otherwise === "ask" && when ? ", else asks you" : "";
-  return { label: ACTIONS[action] ?? action, detail: `${when}${otherwise}` };
+  const label = ACTIONS[action] ?? titled(action);
+  if (action === "merge") return { label, detail: "if the project allows it" };
+  return { label, detail: end.when === undefined ? "" : `if ${conditionsText(end.when)}` };
+}
+
+/** When a loop goes back: a verdict of the step itself sends the work back. */
+function loopLabel(step: Step, loop: Data): string {
+  const until = isObject(loop.until) ? loop.until.step : undefined;
+  const why = until === step.id ? "sends back" : `until ${conditionsText(loop.until)}`;
+  if (typeof loop.max_rounds !== "number") return why;
+  return `${why}, at most ${loop.max_rounds} ${loop.max_rounds === 1 ? "round" : "rounds"}`;
+}
+
+/** The colours of the agent steps' squares: the one that splits the work has the lead's, and
+ *  every other role one of its own. */
+const LOOKS = [3, 5, 1, 2, 4, 6];
+export function stepLooks(steps: readonly { name: string; splits: boolean }[]): number[] {
+  const own = new Map<string, number>();
+  return steps.map(({ name, splits }) => {
+    if (splits) return 0;
+    if (!own.has(name)) own.set(name, LOOKS[own.size % LOOKS.length]);
+    return own.get(name) as number;
+  });
 }
 
 // ---- The graph ----
 
-export function toGraph(data: Data): Graph {
+export function toGraph(data: Data, modelOf: ModelOf = () => ""): Graph {
   const steps = stepsOf(data);
   const nodes: GraphNode[] = [
-    { id: "start", kind: "start", label: "New chat", detail: "", path: null, x: 0, y: 0 },
+    { id: "start", kind: "start", label: "New chat", detail: "", path: null, x: 0, y: START_Y },
   ];
   const edges: GraphEdge[] = [];
-  const next = (from: string, to: string) =>
-    edges.push({ id: `next:${from}`, kind: "next", source: from, target: to, deletable: false });
+  const line = (kind: EdgeKind, from: string, to: string) =>
+    edges.push({ id: `${kind}:${from}`, kind, source: from, target: to, deletable: false });
 
   if (steps.length === 0) {
-    nodes.push({
-      id: "team",
-      kind: "team",
-      label: "One team",
-      detail: "the lead and its team, no steps",
-      path: null,
-      x: GAP_X,
-      y: 0,
-    });
-    nodes.push({
-      id: "end",
-      kind: "end",
-      label: "Finish",
-      detail: "as `finish` says",
-      path: null,
-      x: 2 * GAP_X,
-      y: 0,
-    });
-    next("start", "team");
-    next("team", "end");
+    nodes.push(
+      {
+        id: "team",
+        kind: "team",
+        label: "One team",
+        detail: "the lead and its team",
+        path: null,
+        x: FIRST_X,
+        y: 0,
+      },
+      {
+        id: "end",
+        kind: "end",
+        ...endDescription({ action: teamEnd(data) }),
+        path: null,
+        x: FIRST_X + STEP_X,
+        y: END_Y,
+      },
+    );
+    line("next", "start", "team");
+    line("next", "team", "end");
     return { nodes, edges };
   }
 
-  const all = Array.isArray(data.steps) ? data.steps : [];
-  steps.forEach((step, index) => {
-    const x = (index + 1) * GAP_X;
-    const id = nodeOf(step.id);
+  const all = data.steps as unknown[];
+  const working = steps.filter((step) => stepKind(step) !== "gate");
+  const agents = working.filter((step) => stepKind(step) === "agent");
+  const looks = stepLooks(
+    agents.map((step) => ({
+      name: agentLabel(step),
+      splits: isObject((step.agent as Data | null)?.sub_agents),
+    })),
+  );
+  /** Where a line to the step goes: a gate's to what comes after it. */
+  const anchor = (id: string): string => {
+    const at = steps.findIndex((step) => step.id === id);
+    if (at < 0) return "end";
+    const next = steps.slice(at).find((step) => stepKind(step) !== "gate");
+    return next ? nodeOf(next.id) : "end";
+  };
+
+  // The step before: where the next line starts, and what the gates hang under.
+  let from: GraphNode = nodes[0];
+  let under = GATE_Y;
+  let x = FIRST_X - STEP_X;
+  /** How far right the sub-agents so far reach. */
+  let reach = -Infinity;
+  const arcs: GraphEdge[] = [];
+
+  for (const step of steps) {
+    const index = all.indexOf(step);
     const kind = stepKind(step) ?? "agent";
-    nodes.push({ id, kind, ...describe(step), path: ["steps", all.indexOf(step)], x, y: 0 });
-    const following = index + 1 < steps.length ? nodeOf(steps[index + 1].id) : "end";
-    next(index === 0 ? "start" : nodeOf(steps[index - 1].id), id);
+    const id = nodeOf(step.id);
+    const path: Path = ["steps", index];
+    if (kind === "gate") {
+      const middle = from.x + WIDTH[from.kind] / 2;
+      nodes.push({ id, kind, ...describe(step, modelOf), path, x: middle - WIDTH.gate / 2, y: under });
+      under += GATE_GAP;
+      continue;
+    }
+    const children = childrenOf(step, index, modelOf);
+    const spread = children.length === 0 ? 0 : (children.length - 1) * CHILD_X + WIDTH.sub;
+    x += STEP_X;
+    // Its sub-agents stay clear of those of a step before it.
+    if (spread > 0) x = Math.max(x, reach + CHILD_X - WIDTH.sub + (spread - WIDTH[kind]) / 2);
+    const look = kind === "agent" ? { look: looks[agents.indexOf(step)] } : {};
+    const node: GraphNode = { id, kind, ...describe(step, modelOf), path, ...look, x, y: 0 };
+    nodes.push(node);
+    // A branch hands over through its cases and its `otherwise`.
+    if (from.kind !== "branch") line("next", from.id, id);
+    from = node;
+    under = GATE_Y;
 
-    const children = childrenOf(step, all.indexOf(step));
+    const middle = x + WIDTH[kind] / 2;
     children.forEach((child, n) => {
-      const childX = x + (n - (children.length - 1) / 2) * CHILD_X;
-      nodes.push({ ...child, x: childX, y: GAP_Y });
-      edges.push({
-        id: `child:${child.id}`,
-        kind: "child",
-        source: id,
-        target: child.id,
-        deletable: false,
-      });
+      nodes.push({ ...child, x: middle - spread / 2 + n * CHILD_X, y: CHILD_Y });
+      line("child", id, child.id);
+      edges[edges.length - 1].id = `child:${child.id}`;
     });
+    if (children.length > 0) {
+      reach = middle + spread / 2;
+      under = NOTE_Y;
+      const note = noteOf(step);
+      if (note !== "") {
+        nodes.push({
+          id: `note:${step.id}`,
+          kind: "note",
+          label: note,
+          detail: "",
+          path: null,
+          x: middle - WIDTH.note / 2,
+          y: NOTE_Y,
+        });
+        under += GATE_GAP;
+      }
+    }
 
-    const loop = isObject(step.loop) ? step.loop : null;
-    if (loop) {
-      const back = typeof loop.back_to === "string" ? loop.back_to : step.id;
-      const rounds =
-        typeof loop.max_rounds === "number" ? `, at most ${loop.max_rounds} rounds` : "";
-      edges.push({
+    if (isObject(step.loop)) {
+      const back = typeof step.loop.back_to === "string" ? step.loop.back_to : step.id;
+      arcs.push({
         id: `loop:${step.id}`,
         kind: "loop",
         source: id,
-        target: nodeOf(back),
-        label: `until ${conditionsText(loop.until)}${rounds}`,
+        target: anchor(back),
+        label: loopLabel(step, step.loop),
         deletable: true,
       });
     }
-
     if (kind === "branch") {
       const branch = isObject(step.branch) ? step.branch : {};
       const cases = Array.isArray(branch.cases) ? branch.cases : [];
       cases.forEach((each, n) => {
         if (!isObject(each) || typeof each.go_to !== "string") return;
-        edges.push({
+        arcs.push({
           id: `case:${step.id}:${n}`,
           kind: "case",
           source: id,
-          target: nodeOf(each.go_to),
+          target: anchor(each.go_to),
           label: `if ${conditionsText(each.when)}`,
           deletable: cases.length > 1,
         });
       });
-      const otherwise = typeof branch.otherwise === "string" ? nodeOf(branch.otherwise) : following;
-      edges.push({
+      const otherwise = typeof branch.otherwise === "string" ? branch.otherwise : null;
+      const after = steps[steps.indexOf(step) + 1]?.id ?? END;
+      const edge: GraphEdge = {
         id: `otherwise:${step.id}`,
         kind: "otherwise",
         source: id,
-        target: otherwise,
-        label: "otherwise",
-        deletable: typeof branch.otherwise === "string",
-      });
+        target: anchor(otherwise ?? after),
+        deletable: otherwise !== null,
+      };
+      // To the step right after it, it is the line that any step has.
+      if (edge.target === anchor(after)) edges.push(edge);
+      else arcs.push({ ...edge, label: "otherwise" });
     }
-  });
-  const last = nodeOf(steps[steps.length - 1].id);
-  // A branch's `otherwise` edge already goes on; any other last step goes to the end.
-  if (stepKind(steps[steps.length - 1]) !== "branch") next(last, "end");
+  }
+
+  const end = isObject(data.end) ? data.end : {};
+  const asks = end.otherwise === "ask";
+  const last = x + STEP_X;
   nodes.push({
     id: "end",
     kind: "end",
-    ...endDescription(data),
+    ...endDescription(end),
     path: ["end"],
-    x: (steps.length + 1) * GAP_X,
-    y: 0,
+    x: last,
+    y: asks ? END_PAIR_Y[0] : END_Y,
   });
-  // A branch in the middle hands over through its `otherwise` edge, not a plain one.
-  const branching = new Set(
-    steps.filter((step) => stepKind(step) === "branch").map((step) => nodeOf(step.id)),
-  );
-  return {
-    nodes,
-    edges: edges.filter((edge) => !(edge.kind === "next" && branching.has(edge.source))),
-  };
+  if (from.kind !== "branch") line("next", from.id, "end");
+  if (asks) {
+    nodes.push({
+      id: "ask",
+      kind: "ask",
+      label: "Ask you",
+      detail: "Inbox and phone",
+      path: ["end"],
+      x: last,
+      y: END_PAIR_Y[1],
+    });
+    line("ask", from.id, "ask");
+  }
+  return { nodes, edges: [...edges, ...raised(arcs, nodes)] };
 }
 
-function childrenOf(step: Step, index: number): Omit<GraphNode, "x" | "y">[] {
+/** The lines over the steps, each at a height of its own: the shortest lowest. */
+function raised(arcs: GraphEdge[], nodes: readonly GraphNode[]): GraphEdge[] {
+  const at = (id: string) => nodes.find((node) => node.id === id)?.x ?? 0;
+  const span = (edge: GraphEdge) => Math.abs(at(edge.target) - at(edge.source));
+  let next = OVER_Y;
+  return [...arcs]
+    .sort((one, other) => span(one) - span(other))
+    .map((edge) => {
+      const over = edge.target === "end" ? Math.min(next, OVER_END_Y) : next;
+      next = over - OVER_GAP;
+      return { ...edge, over };
+    });
+}
+
+/** What a workflow without steps ends with, as its `finish` says. */
+function teamEnd(data: Data): string {
+  const finish = isObject(data.finish) ? data.finish : {};
+  return finish.pr === true ? "pull_request" : "none";
+}
+
+/** The line under a step's sub-agents. */
+function noteOf(step: Step): string {
+  const agent = isObject(step.agent) ? step.agent : {};
+  if (!isObject(agent.sub_agents)) return "";
+  const most = agent.sub_agents.max_at_once;
+  return typeof most === "number"
+    ? `Sub-agents: up to ${most} at once, each on its own slice`
+    : "Sub-agents, each on its own slice";
+}
+
+function childrenOf(step: Step, index: number, modelOf: ModelOf): Omit<GraphNode, "x" | "y">[] {
   if (stepKind(step) === "agent") {
     const agent = isObject(step.agent) ? step.agent : {};
     const sub = isObject(agent.sub_agents) ? agent.sub_agents : null;
@@ -284,7 +430,7 @@ function childrenOf(step: Step, index: number): Omit<GraphNode, "x" | "y">[] {
         id: `sub:${step.id}:own`,
         kind: "sub",
         label: "+ its own",
-        detail: `${agentLabel(step)} decides`,
+        detail: `${agentLabel(step).toLowerCase()} decides`,
         path,
       });
     }
@@ -296,11 +442,8 @@ function childrenOf(step: Step, index: number): Omit<GraphNode, "x" | "y">[] {
     return inner.filter(isObject).map((each, n) => ({
       id: `inner:${step.id}:${n}`,
       kind: "inner" as const,
-      label:
-        typeof (each.agent as Data | undefined)?.role === "string"
-          ? String((each.agent as Data).role)
-          : String(each.id),
-      detail: agentDetail(each),
+      label: agentLabel(each),
+      detail: agentDetail(each, modelOf),
       path: ["steps", index, "parallel", "steps", n],
     }));
   }
@@ -382,9 +525,7 @@ export function disconnect(data: Data, edgeId: string): Data {
 
 // ---- Edits from the palette and the inspector ----
 
-export type Block = StepKind | "sub_agents" | "loop" | "end";
-
-function idsOf(data: Data): Set<string> {
+export function idsOf(data: Data): Set<string> {
   const ids = new Set<string>();
   for (const step of stepsOf(data)) {
     ids.add(step.id);
@@ -446,7 +587,7 @@ export function addStep(
   return { data: next, id: step.id };
 }
 
-/** What a palette block does to the selected step, if anything: null when it cannot. */
+/** Sub-agents or a loop added to a step; null when it has them, or can't. */
 export function addTo(data: Data, block: "sub_agents" | "loop", id: string): Data | null {
   const step = stepsOf(data).find((each) => each.id === id);
   const kind = stepKind(step);
@@ -462,8 +603,19 @@ export function addTo(data: Data, block: "sub_agents" | "loop", id: string): Dat
   return updateStep(data, id, (each) => ({ ...each, loop: { ...DEFAULT_LOOP } }));
 }
 
-export function addEnd(data: Data): Data {
-  return isObject(data.end) ? data : { ...data, end: { action: "pull_request" } };
+/** The step a palette block goes to: the picked one, else the last that can have it. */
+export function takes(data: Data, block: "sub_agents" | "loop", picked: string | null): string | null {
+  const kinds: (StepKind | null)[] = block === "loop" ? ["agent", "parallel"] : ["agent"];
+  const able = stepsOf(data).filter((step) => kinds.includes(stepKind(step)));
+  return (able.find((step) => step.id === picked) ?? able.at(-1))?.id ?? null;
+}
+
+/** The data without a step's sub-agents. */
+export function withoutSubAgents(data: Data, id: string): Data {
+  return updateStep(data, id, (step) => {
+    const { sub_agents: _gone, ...agent } = isObject(step.agent) ? step.agent : {};
+    return { ...step, agent };
+  });
 }
 
 /** The data without the step, and without the loops and cases that lead to it. The last step
@@ -569,6 +721,7 @@ export function definitionOf(node: GraphNode): string | null {
     case "branch":
       return "branch_step";
     case "end":
+    case "ask":
       return node.path ? "end" : null;
     default:
       return null;

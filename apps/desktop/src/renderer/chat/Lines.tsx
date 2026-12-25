@@ -453,6 +453,44 @@ function Tools({ entries, who }: { entries: RecordEntry[]; who: Who }) {
   );
 }
 
+/** A file's text, read when it is opened; null while it is closed. */
+function useOpened(read: () => Promise<string>) {
+  const [shown, setShown] = useState<{ text: string } | { error: string } | null>(null);
+  const toggle = () => {
+    if (shown !== null) return setShown(null);
+    read().then(
+      (text) => setShown({ text }),
+      (failure: unknown) =>
+        setShown({ error: failure instanceof Error ? failure.message : String(failure) }),
+    );
+  };
+  const body =
+    shown === null ? null : "error" in shown ? (
+      <p className="error" role="alert">
+        {shown.error}
+      </p>
+    ) : (
+      <div className="plan-card-text">
+        <Markdown text={shown.text} />
+      </div>
+    );
+  return { open: shown !== null, toggle, body };
+}
+
+/** The file a step handed over for your approval, under the reply that brought it. */
+export function FileChip({ name, read }: { name: string; read(): Promise<string> }) {
+  const { open, toggle, body } = useOpened(read);
+  return (
+    <div className="file-chip" data-open={open}>
+      <Button aria-expanded={open} onClick={toggle}>
+        <Icon name="document" size="sm" />
+        {name}
+      </Button>
+      {body}
+    </div>
+  );
+}
+
 /** The plan you approved, under the reply that came before: what it holds, and its text. */
 export function PlanCard({
   steps,
@@ -466,19 +504,11 @@ export function PlanCard({
   approved: string;
   read(): Promise<string>;
 }) {
-  const [shown, setShown] = useState<{ text: string } | { error: string } | null>(null);
+  const { open, toggle, body } = useOpened(read);
   const parts = [
     steps > 0 && `${steps} ${steps === 1 ? "step" : "steps"}`,
     workers > 0 && `${workers} ${workers === 1 ? "worker" : "workers"}`,
   ].filter(Boolean);
-  const toggle = () => {
-    if (shown !== null) return setShown(null);
-    read().then(
-      (text) => setShown({ text }),
-      (failure: unknown) =>
-        setShown({ error: failure instanceof Error ? failure.message : String(failure) }),
-    );
-  };
   return (
     <div className="plan-card">
       <div className="plan-card-head">
@@ -486,20 +516,11 @@ export function PlanCard({
         <strong>Plan</strong>
         <span>{parts.map((part) => `· ${part}`).join(" ")}</span>
         <span className="when">{approved}</span>
-        <Button variant="link" aria-expanded={shown !== null} onClick={toggle}>
-          {shown === null ? "Open" : "Close"}
+        <Button variant="link" aria-expanded={open} onClick={toggle}>
+          {open ? "Close" : "Open"}
         </Button>
       </div>
-      {shown !== null &&
-        ("error" in shown ? (
-          <p className="error" role="alert">
-            {shown.error}
-          </p>
-        ) : (
-          <div className="plan-card-text">
-            <Markdown text={shown.text} />
-          </div>
-        ))}
+      {body}
     </div>
   );
 }

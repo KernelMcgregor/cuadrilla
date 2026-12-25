@@ -83,9 +83,3 @@ export function asNotes(raw: unknown): string[] {
 export function blank(): Record<string, unknown> {
   return { name: "", description: "", roles: { lead: {} } };
 }
-
-export const ORIGIN_LABEL: Record<Origin, string> = {
-  repo: "this repo",
-  user: "your user folder",
-  "built-in": "built in",
-};

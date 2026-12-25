@@ -16,6 +16,8 @@ export interface LocalBranch {
   current: boolean;
   /** Checked out in another worktree. */
   worktree: boolean;
+  /** Its name on origin, if it is there: of the branch it tracks, else its own. */
+  pushed: string;
 }
 
 /** The newest commit first, in both lists. */
@@ -24,6 +26,8 @@ export interface BranchList {
   /** Those on a remote (`origin/fix-login`) with no local branch of that name or tracking them. */
   remote: { name: string; head: string }[];
 }
+
+const ORIGIN = "refs/remotes/origin/";
 
 const FORMAT = [
   "refname",
@@ -53,7 +57,8 @@ export async function readBranches(run: GitRunner, folder: string): Promise<Bran
     // Only plumbing makes one, and git's commands would take it for an option.
     if (name.startsWith("-")) continue;
     const current = here === "*";
-    local.push({ name, head, current, worktree: tree !== "" && !current });
+    const pushed = upstream.startsWith(ORIGIN) ? upstream.slice(ORIGIN.length) : name;
+    local.push({ name, head, current, worktree: tree !== "" && !current, pushed });
     known.add(upstream);
   }
   const names = new Set(local.map(({ name }) => name));

@@ -1,6 +1,17 @@
 // GitLab's API shapes to the Forge's host-neutral ones. The raw types list only the fields used.
 
-import type { Check, CheckConclusion, CheckStatus, Comment, Issue, Label, PullRequest, ReviewThread, User } from "../types.js";
+import type {
+  Check,
+  CheckConclusion,
+  CheckStatus,
+  Comment,
+  Issue,
+  Label,
+  PullRequest,
+  ReviewDecision,
+  ReviewThread,
+  User,
+} from "../types.js";
 
 export interface RawUser {
   id: number;
@@ -70,6 +81,8 @@ export interface RawMergeRequest {
   source_project_id: number;
   target_project_id: number;
   sha: string;
+  /** `requested_changes` when a reviewer asked for some; older instances: none. */
+  detailed_merge_status?: string;
   /** Only on a single merge request, not in lists. */
   diff_refs?: { base_sha: string; head_sha: string; start_sha: string } | null;
   labels: RawLabel[];
@@ -145,6 +158,7 @@ export function mergeRequest(raw: RawMergeRequest, isBot: BotCheck): PullRequest
     fromFork: raw.source_project_id !== raw.target_project_id,
     headSha: raw.diff_refs?.head_sha ?? raw.sha,
     baseSha: raw.diff_refs?.base_sha ?? "",
+    ...(raw.detailed_merge_status === "requested_changes" && { review: "changes_requested" as const }),
     labels: raw.labels.map(label),
     assignees: (raw.assignees ?? []).map((a) => user(a, isBot)),
     reviewers: (raw.reviewers ?? []).map((r) => user(r, isBot)),
@@ -152,6 +166,20 @@ export function mergeRequest(raw: RawMergeRequest, isBot: BotCheck): PullRequest
     updatedAt: raw.updated_at,
     url: raw.web_url,
   };
+}
+
+export interface RawApprovals {
+  /** Every rule is met: true too when there is none and nobody approved. */
+  approved?: boolean;
+  approvals_left?: number;
+  approved_by: unknown[];
+}
+
+export function reviewDecision(raw: RawApprovals): ReviewDecision | null {
+  if ((raw.approvals_left ?? 0) > 0) {
+    return "review_required";
+  }
+  return raw.approved_by.length > 0 && raw.approved !== false ? "approved" : null;
 }
 
 /**

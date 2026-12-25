@@ -12,6 +12,7 @@ import type {
   PullRequest,
   PullRequestQuery,
   RepoRef,
+  ReviewDecision,
   ReviewThread,
   SubmittedReview,
   User,
@@ -53,6 +54,9 @@ export interface Forge {
   /** Posts a review with its line comments, as the signed-in user. */
   submitReview(repo: RepoRef, number: number, review: NewReview): Promise<SubmittedReview>;
 
+  /** Where the reviews of these open pull requests stand; one nobody reviewed and that needs no
+   *  review is left out. GitHub looks among the newest 100. */
+  listReviewDecisions(repo: RepoRef, numbers: number[]): Promise<Map<number, ReviewDecision>>;
   listReviewThreads(repo: RepoRef, number: number): Promise<ReviewThread[]>;
   replyToThread(repo: RepoRef, number: number, threadId: string, body: string): Promise<Comment>;
   resolveThread(repo: RepoRef, number: number, threadId: string): Promise<void>;

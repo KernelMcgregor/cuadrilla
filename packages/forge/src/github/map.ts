@@ -11,6 +11,7 @@ import type {
   Issue,
   Label,
   PullRequest,
+  ReviewDecision,
   ReviewThread,
   User,
 } from "../types.js";
@@ -130,6 +131,31 @@ export function pullRequest(raw: RawPull | RawPullListItem): PullRequest {
     updatedAt: raw.updated_at,
     url: raw.html_url,
   };
+}
+
+/** The part of a GraphQL `PullRequest` that says where its reviews stand. */
+export interface RawDecision {
+  number: number;
+  /** Null when the branch's rules ask for no review, even when somebody gave one. */
+  reviewDecision: "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED" | null;
+  latestOpinionatedReviews: { nodes: { state: string }[] } | null;
+}
+
+const DECISIONS = {
+  APPROVED: "approved",
+  CHANGES_REQUESTED: "changes_requested",
+  REVIEW_REQUIRED: "review_required",
+} as const;
+
+export function reviewDecision(raw: RawDecision): ReviewDecision | null {
+  if (raw.reviewDecision !== null) {
+    return DECISIONS[raw.reviewDecision];
+  }
+  const states = (raw.latestOpinionatedReviews?.nodes ?? []).map((review) => review.state);
+  if (states.includes("CHANGES_REQUESTED")) {
+    return "changes_requested";
+  }
+  return states.includes("APPROVED") ? "approved" : null;
 }
 
 /** The part of a GraphQL `PullRequestReviewThread` the adapter asks for. */

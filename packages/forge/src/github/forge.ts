@@ -18,6 +18,7 @@ import type {
   PullRequest,
   PullRequestQuery,
   RepoRef,
+  ReviewDecision,
   ReviewThread,
   SubmittedReview,
   User,
@@ -281,6 +282,25 @@ export class GitHubForge implements Forge {
     return { url: data.html_url };
   }
 
+  /** One request, however many pull requests there are. */
+  async listReviewDecisions(repo: RepoRef, numbers: number[]): Promise<Map<number, ReviewDecision>> {
+    const decisions = new Map<number, ReviewDecision>();
+    if (numbers.length === 0) {
+      return decisions;
+    }
+    const { repository } = await this.graphql<DecisionsResponse>(DECISIONS_QUERY, {
+      owner: repo.owner,
+      name: repo.name,
+    });
+    for (const raw of repository.pullRequests.nodes) {
+      const decision = map.reviewDecision(raw);
+      if (decision !== null && numbers.includes(raw.number)) {
+        decisions.set(raw.number, decision);
+      }
+    }
+    return decisions;
+  }
+
   // -- review threads ---------------------------------------------------------------------------
 
   async listReviewThreads(repo: RepoRef, number: number): Promise<ReviewThread[]> {
@@ -388,6 +408,10 @@ interface ThreadsResponse {
   };
 }
 
+interface DecisionsResponse {
+  repository: { pullRequests: { nodes: map.RawDecision[] } };
+}
+
 interface ReplyResponse {
   addPullRequestReviewThreadReply: { comment: map.RawThreadComment };
 }
@@ -406,6 +430,18 @@ const THREADS_QUERY = `query ReviewThreads($owner: String!, $name: String!, $num
           id isResolved isOutdated path line originalLine startLine originalStartLine diffSide
           comments(first: 100) { nodes { ${COMMENT_FIELDS} } }
         }
+      }
+    }
+  }
+}`;
+
+const DECISIONS_QUERY = `query ReviewDecisions($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+    pullRequests(states: OPEN, first: 100, orderBy: { field: CREATED_AT, direction: DESC }) {
+      nodes {
+        number
+        reviewDecision
+        latestOpinionatedReviews(first: 20, writersOnly: true) { nodes { state } }
       }
     }
   }
