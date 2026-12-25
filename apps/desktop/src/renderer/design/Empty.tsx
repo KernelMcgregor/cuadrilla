@@ -9,6 +9,7 @@ export function Empty({
   icon,
   children,
   action,
+  error = null,
   failed = false,
 }: {
   icon: IconName;
@@ -16,6 +17,8 @@ export function Empty({
   children: ReactNode;
   /** A primary Button. */
   action?: ReactNode;
+  /** Why the action did not work, under it. */
+  error?: string | null;
   /** The page could not be read: the line says why. */
   failed?: boolean;
 }) {
@@ -26,6 +29,11 @@ export function Empty({
       </span>
       <p>{children}</p>
       {action}
+      {error !== null && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

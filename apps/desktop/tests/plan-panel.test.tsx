@@ -227,7 +227,7 @@ describe("plan helpers", () => {
 describe("PlanPanel", () => {
   it("asks for a chat while none is open", () => {
     render(inChat(<PlanPanel />));
-    expect(screen.getByText("Open a chat to read its plan.")).toBeTruthy();
+    expect(screen.getByText("A chat's plan shows here.")).toBeTruthy();
   });
 
   it("shows the open chat's newest waiting plan, its workers' included", async () => {

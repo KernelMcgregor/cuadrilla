@@ -166,7 +166,7 @@ describe("TerminalPanel", () => {
   it("asks for a chat while none is open", async () => {
     bridge(fakeTerminal([terminalInfo("t-1")]), live([]));
     render(inChat(<TerminalPanel />));
-    expect(await screen.findByText("Open a chat to use its terminal.")).toBeTruthy();
+    expect(await screen.findByText("A chat's terminals show here.")).toBeTruthy();
   });
 
   it("shows the open chat's terminals only", async () => {

@@ -620,7 +620,7 @@ describe("the tabs that apply", () => {
     await renderApp();
     await waitFor(() => expect(tabs()).toEqual(["Chat", "Changes", "Terminal"]));
     await userEvent.click(view("Source control"));
-    expect(screen.getByText(/This folder has no Git/)).toBeTruthy();
+    expect(screen.getByText(/once this folder has Git/)).toBeTruthy();
     // One screen that offers to initialize it, not an error.
     await userEvent.click(screen.getByRole("button", { name: "Initialize Git" }));
     expect(window.openfleet.agentd.call).toHaveBeenCalledWith(
@@ -684,7 +684,7 @@ describe("the tabs that apply", () => {
     // Its chats have no branch in the repository yet, so no pull request.
     await waitFor(() => expect(tabs()).toEqual(["Chat", "Changes", "Terminal"]));
     await userEvent.click(view("Source control"));
-    expect(screen.queryByText(/This folder has no Git/)).toBeNull();
+    expect(screen.queryByText(/once this folder has Git/)).toBeNull();
   });
 
   it("has no Pull request in a repository without a remote, until it gets one or you add it", async () => {
