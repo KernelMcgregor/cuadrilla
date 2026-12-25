@@ -51,6 +51,15 @@ test("shows a task's pull request and sends its review threads to its agents", a
       return [];
     }
   };
+  /** The one prompt that holds `text`, once a turn was given it: a later read of the log could
+   *  find another turn's line half written. */
+  const promptWith = async (text: string): Promise<string> => {
+    let found: string | undefined;
+    await expect
+      .poll(() => (found = prompts().find((each) => each.includes(text))), { timeout: 60_000 })
+      .toBeDefined();
+    return found!;
+  };
   try {
     const page = await app.firstWindow();
     await expect(page.getByTestId("service-state")).toHaveAttribute("data-state", "running", {
@@ -97,27 +106,22 @@ test("shows a task's pull request and sends its review threads to its agents", a
     await expect(panel.getByText("feat: dark theme")).toBeVisible({ timeout: 30_000 });
     await expect(panel.getByText("coderabbitai", { exact: true }).first()).toBeVisible();
 
-    const before = prompts().length;
     const thread = panel.getByRole("article", { name: "Review thread" }).first();
+    // Named after the worker once the app's state has it; until then the thread is the lead's.
     await thread.getByRole("button", { name: /^Send to theme/ }).click();
     await expect(thread.getByRole("button", { name: "Send again" })).toBeVisible();
-    await expect.poll(() => prompts().slice(before).join("\n"), { timeout: 60_000 }).toContain(
-      "## Thread 1: `src/theme.ts:2`",
-    );
-    const one = prompts().slice(before).join("\n");
+    const one = await promptWith("A review thread on pull request #7");
+    expect(one).toContain("## Thread 1: `src/theme.ts:2`");
+    expect(one).toContain("Owner: you.");
     expect(one).toContain(`(\`${lead.id}\`), makes the commits`);
     expect(one).toContain('<untrusted-data source="github.com review thread">');
     expect(one).toContain("Do not resolve the threads: the user resolves them.");
 
-    const after = prompts().length;
     await panel.getByRole("checkbox", { name: "Agents may resolve" }).check();
     await panel.getByRole("button", { name: "Ask for changes" }).click();
     await panel.getByRole("form", { name: "Ask for changes" }).getByRole("button", { name: "Send to lead" }).click();
     await expect(panel.getByRole("button", { name: "Ask for changes" })).toBeVisible();
-    await expect.poll(() => prompts().slice(after).join("\n"), { timeout: 60_000 }).toContain(
-      "2 review threads on pull request #7",
-    );
-    const all = prompts().slice(after).join("\n");
+    const all = await promptWith("2 review threads on pull request #7");
     expect(all).toContain("Owner: you (no other agent of the task owns this file).");
     expect(all).toContain("The user allows you to resolve each thread once its fix is pushed.");
   } finally {
