@@ -14,7 +14,13 @@ import { ChangesContext, totals, useReadChanges } from "../changes/changes";
 import { ChatHeader } from "../chats/ChatHeader";
 import { ChatList } from "../chats/ChatList";
 import { NewChat } from "../chats/NewChat";
-import { closeNewChat, openNewChat, useNewChat, type NewChatShown } from "../chats/newChatStore";
+import {
+  closeNewChat,
+  openNewChat,
+  openWorkflowPick,
+  useNewChat,
+  type NewChatShown,
+} from "../chats/newChatStore";
 import {
   OpenChatContext,
   useChatRows,
@@ -28,7 +34,7 @@ import { Menu } from "../design/Menu";
 import { Tab, Tabs } from "../design/Tabs";
 import { Beside, targetTitle } from "../palette/Beside";
 import { FileView } from "../palette/FileView";
-import { isNewChatKey, isSettingsKey, isTerminalKey } from "../palette/keys";
+import { isNewChatKey, isSettingsKey, isTerminalKey, shortcut, TERMINAL_KEYS } from "../palette/keys";
 import { Palette } from "../palette/Palette";
 import type { Item, Target } from "../palette/search";
 import { usePalette } from "../palette/usePalette";
@@ -143,23 +149,45 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
     if (project !== undefined) openTarget({ kind: "workflow", project, name });
   };
 
-  const command = (title: string, icon: Item["icon"], run: () => void): Item => ({
+  const command = (title: string, icon: Item["icon"], run: () => void, keys?: string): Item => ({
     key: `command:${title}`,
     group: "Commands",
     icon,
     title,
+    keys,
     action: { kind: "command", run },
   });
   const commands = (): Item[] => [
-    ...(running && state !== null ? [command("New chat…", "add", () => newChat())] : []),
+    ...(running && state !== null
+      ? [
+          command("New chat…", "add", () => newChat(), shortcut("N")),
+          command("Start a chat with workflow…", "workflows", () => {
+            openWorkflowPick();
+            update((current) => showView(current, "chats"));
+          }),
+        ]
+      : []),
     ...VIEW_IDS.map((id) =>
       command(`Go to ${VIEWS[id].title}`, VIEWS[id].icon, () =>
         update((current) => showView(current, id)),
       ),
     ),
-    ...tabs.map((id) => command(`Show ${tabTitle(id, file)}`, "command", () => reveal(id))),
+    ...tabs.map((id) =>
+      command(
+        `Show ${tabTitle(id, file)}`,
+        "command",
+        () => reveal(id),
+        id === "terminal" ? TERMINAL_KEYS() : undefined,
+      ),
+    ),
     ...SETTINGS_FOUND.map(([name, section]) =>
-      command(`Settings: ${name}`, "settings", () => setSettings(section)),
+      command(
+        // Git keeps its capital: it is a name.
+        `Settings: ${name.startsWith("Git") ? name : name.charAt(0).toLowerCase() + name.slice(1)}`,
+        "settings",
+        () => setSettings(section),
+        section === FIRST_SECTION ? shortcut(",") : undefined,
+      ),
     ),
     ...(beside === null
       ? []
@@ -257,6 +285,8 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
               <Palette
                 project={state?.projects[0]?.name ?? null}
                 commands={commands()}
+                agents={state?.projects[0]?.agents}
+                open={chat === null ? null : { id: chat.id, changes: changes.changes }}
                 onClose={() => setPalette(false)}
                 onOpen={({ action }, aside) => {
                   // Closed first, so that a dialog it opens gives the focus back to what had it.

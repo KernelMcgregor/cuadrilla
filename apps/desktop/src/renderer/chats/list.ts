@@ -230,6 +230,13 @@ function working(busy: readonly AgentView[], team: readonly AgentView[]): string
   return team.some((agent) => agent.queued_runs > 0) ? "Starting" : "Back to working";
 }
 
+/** How far the chat's agents at work are: "3 of 5 steps"; "" without a checklist. */
+export const stepsOf = (
+  chatId: string,
+  agents: readonly AgentView[],
+  checklists: readonly Checklist[],
+): string => steps(atWork(chatId, teamOf(chatId, agents)), checklists);
+
 /** The step the one agent at work is on; with more at work, the steps done by all. */
 function steps(busy: readonly AgentView[], checklists: readonly Checklist[]): string {
   if (busy.length === 1) {

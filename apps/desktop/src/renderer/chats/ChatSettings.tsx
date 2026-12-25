@@ -46,6 +46,7 @@ export function ChatSettings({
   effort,
   workflow,
   branch,
+  picks,
   disabled = false,
 }: {
   /** The button's text: "Opus 5.5 · High · Auto". */
@@ -54,6 +55,8 @@ export function ChatSettings({
   effort: EffortChoice | null;
   workflow: Choice;
   branch: Choice | null;
+  /** Opens at the workflows, once for each one given. */
+  picks?: object | null;
   disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -65,6 +68,15 @@ export function ChatSettings({
   const from = useRef<string | null>(null);
   const list = [model, workflow, branch].find((each) => each?.label === listed) ?? null;
   const shown = list?.label ?? null;
+
+  const pickedFor = useRef<object | null>(null);
+  useEffect(() => {
+    if (!picks || disabled || pickedFor.current === picks) return;
+    pickedFor.current = picks;
+    setOpen(true);
+    setListed(workflow.label);
+    // Only when asked again, not when the workflow's words change.
+  }, [picks, disabled]);
 
   // The focus moves with what shows: into the list, at what is chosen, and back to its row.
   useEffect(() => {

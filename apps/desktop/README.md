@@ -267,7 +267,8 @@ hand. Whatever view was open last, a folder opens on [New chat](#new-chat).
 ⌘K (Ctrl+K outside macOS), the field in the top bar, or Go > Command Palette… opens one box over
 the folder's chats, files, commands, workflows and memory (`src/renderer/palette/`). Type words in
 any order; results are grouped by kind, the best match of each first. A leading `>` keeps only the
-commands: a new task, the views, the tabs and the sections of Settings.
+commands: a new chat, one with a workflow you pick, the views, the tabs and the sections of
+Settings, with the shortcut of those that have one. It looks as `docs/design/23` draws it.
 
 | Key | Does |
 | --- | --- |
@@ -277,11 +278,12 @@ commands: a new task, the views, the tabs and the sections of Settings.
 | Esc, ⌘K | Close |
 
 - **Chats, workflows and memory** are read from the service when the box opens. One that can't be
-  read says why under the results, and the others still work. Archived chats are not listed.
+  read says why under the results, and the others still work. Archived chats are not listed. A chat at
+  work says how far it is; a memory is found by what it says too.
 - **Files** come from the main process (`src/main/files.ts`): in a repository what Git tracks and
   what is new, without what it ignores; in a folder without Git everything but hidden folders,
   `node_modules` and `__pycache__`. It searches 50,000 files at most, and says so when there are
-  more.
+  more. One the open chat changed says who edited it, and how many lines.
 - **A file opens to read**, as it is in the folder, not in a chat's worktree. Text up to 1 MB is
   shown; a path or a link that leads out of the folder is refused.
 
