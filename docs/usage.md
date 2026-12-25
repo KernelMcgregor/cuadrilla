@@ -990,7 +990,8 @@ convenient from scripts:
   repositories a file is named with its repository's directory, `frontend/src/app.ts`, here and in
   every route below; `changes` also has `repos`, those the chat changed, each with its `name`,
   `branch`, `base`, `files` (how many), `added` and `removed`, and `commits` has the commits of all
-  of them, each with its `repo`, and `repos` with whether each branch is pushed.
+  of them, each with its `repo`, and `repos` with whether each branch is pushed. `unreadable` names the
+  repositories that could not be read; `since` is about the folder's other files alone.
   `…/code/commits` lists the branch's commits since it left its base, newest first, each with
   the files it changed, and whether the branch is pushed: `upstream` is the remote-tracking
   branch it is compared with (its upstream, else the remote's branch of the same name) and

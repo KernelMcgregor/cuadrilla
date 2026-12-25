@@ -75,10 +75,16 @@ def carry_out(store: Store, run: WorkflowRun, rules_fail: Check) -> str:
             raise EndError(why)
         return _held_back(store, run)
     if run.end["action"] == MERGE:
-        return _merge(store, run, rules_fail)
+        try:
+            return _merge(store, run, rules_fail)
+        finally:
+            _measure(store, run)
     if why := rules_fail():
         raise EndError(why)
-    return deliver(store, run)
+    try:
+        return deliver(store, run)
+    finally:
+        _measure(store, run)
 
 
 @dataclass(frozen=True)
@@ -116,6 +122,12 @@ def _deliveries(store: Store, run: WorkflowRun) -> list[Delivery]:
         Delivery(str(each.repo), str(each.path), each.branch, each.base_ref, each.name)
         for each in changed
     ]
+
+
+def _measure(store: Store, run: WorkflowRun) -> None:
+    """Have the chat list say what the chat's repositories hold after the end."""
+    lead, _ = _chat(store, run)
+    repo_trees.measure(store, repo_trees.read(store, lead))
 
 
 def _has_repos(store: Store, run: WorkflowRun) -> bool:
@@ -161,6 +173,14 @@ def deliver(store: Store, run: WorkflowRun) -> str:
     raise EndError(f"the end `{action}` is not known")
 
 
+def _named(store: Store, run: WorkflowRun) -> list[Delivery]:
+    """`_deliveries`, for a text: none when they cannot be read."""
+    try:
+        return _deliveries(store, run)
+    except EndError:
+        return []
+
+
 def _held_back(store: Store, run: WorkflowRun) -> str:
     """What a trial's end would have delivered, which it does not: nothing is merged, pushed
     or opened, so the try stays on this machine until its chat is deleted."""
@@ -170,7 +190,7 @@ def _held_back(store: Store, run: WorkflowRun) -> str:
         f"merged `{each.branch}` into `{each.base}`{each.where}"
         if merges
         else f"opened a pull request of `{each.branch}` into `{each.base}`{each.where}"
-        for each in _deliveries(store, run)
+        for each in _named(store, run)
     ]
     if not parts:
         into = lead.base_ref or project.base_branch or "the base branch"

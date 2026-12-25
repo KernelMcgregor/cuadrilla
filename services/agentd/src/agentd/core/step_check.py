@@ -92,9 +92,9 @@ def end(store: Store, run: WorkflowRun, step: StepRun) -> tuple[str | None, str 
 
 def _checks(store: Store, run: WorkflowRun, step: StepRun, cwd: str) -> list[tuple[str, str]]:
     """The project's checks, as its default branch has them, each with where it runs. In a folder
-    of several repositories: those of each repository the work changed (of all of them while it
-    changed none), in its worktree, and for one that names none the folder's own, in the
-    workspace. Raises RuleError."""
+    of several repositories: those of each repository the work changed in
+    its worktree, and for one that names none the folder's own, in the workspace; while it changed
+    none, those of every repository that names some. Raises RuleError."""
     lead = store.get_agent(run.chat_id)
     project = store.get_project(lead.project) if lead and lead.project else None
     if project is None:
@@ -111,12 +111,14 @@ def _checks(store: Store, run: WorkflowRun, step: StepRun, cwd: str) -> list[tup
     for tree in changed or trees:
         own, where = rules.settings(str(tree.repo))
         shared = [] if own.checks else rules.settings(project.path, with_git=False)[0].checks
-        if not own.checks and not shared:
+        if changed and not own.checks and not shared:
             raise rules.RuleError(
                 f"{tree.name} names no checks (`checks` in {where}), nor does the folder"
             )
         found += [(command, str(tree.path)) for command in own.checks]
         found += [(command, cwd) for command in shared]
+    if not found:
+        raise rules.RuleError("no repository of the folder names checks, nor does the folder")
     return list(dict.fromkeys(found))
 
 

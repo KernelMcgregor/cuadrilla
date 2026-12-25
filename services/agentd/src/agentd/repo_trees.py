@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import contextlib
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -203,9 +203,12 @@ def measure(store: Store, trees: list[Tree]) -> None:
 
 def mark_changed(store: Store, trees: list[Tree], path: str) -> None:
     """Record that an agent edited the file `path`, from the workspace's top: its repository is
-    the chat's from now on, before the turn's end measures it."""
+    the chat's from now on, before the turn's end measures it. `trees` are the turn's: the one
+    recorded is marked in it, so that it is recorded once."""
     name = path.split("/")[0]
-    if any(tree.name == name and not tree.changed for tree in trees):
+    at = next((i for i, tree in enumerate(trees) if tree.name == name and not tree.changed), None)
+    if at is not None:
+        trees[at] = replace(trees[at], changed=True)
         with store.connection() as conn:
             conn.execute(
                 "UPDATE agent_repos SET changed = 1 WHERE agent_id = ? AND name = ?",

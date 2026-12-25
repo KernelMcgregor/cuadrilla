@@ -87,6 +87,18 @@ def test_a_repository_swapped_for_another_is_not_read(orch: Orchestrator, folder
     (root / "frontend/.git").write_text((root / "backend/.git").read_text())
     with pytest.raises(OrchestratorError, match="not a worktree"):
         orch.code_file(lead.id, "frontend/code.txt")
+    commit(root / "backend", "api.txt")  # and hides nothing of the others
+    found = orch.code_changes(lead.id)
+    assert [row["path"] for row in found["files"]] == ["backend/api.txt"]
+    assert found["unreadable"] == ["frontend"]
+    assert "backend/code.txt" in orch.code_tree(lead.id)["files"]
+
+
+def test_a_revert_is_counted_at_once(orch: Orchestrator, folder: Path) -> None:
+    lead, _ = chat(orch, "TOUCH frontend/new.txt")
+    assert [repo["name"] for repo in orch.chat_list("my-app")[0]["repos"]] == ["frontend"]
+    orch.revert_file(lead.id, "frontend/new.txt")
+    assert orch.chat_list("my-app")[0]["repos"] == []
 
 
 def test_the_commits_are_those_of_each_repository(orch: Orchestrator, folder: Path) -> None:
@@ -180,6 +192,7 @@ def test_an_agent_starts_from_a_commit_of_one_repository(orch: Orchestrator, fol
     [
         ({"branch": "main"}, "not a Git repository"),
         ({"branch": "gone", "repo": "frontend"}, "frontend has no branch 'gone'"),
+        ({"branch": "main~0", "repo": "frontend"}, "frontend has no branch 'main~0'"),
         ({"branch": "main", "repo": "app"}, "holds no repository 'app'"),
         ({"repo": "frontend"}, "name one"),
     ],

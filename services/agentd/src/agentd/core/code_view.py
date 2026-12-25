@@ -126,16 +126,17 @@ def _inside(tree: Worktree, repo: repo_trees.Tree) -> Worktree:
     return replace(tree, root=root, env=git.view_env(root), copy=None, repo=repo)
 
 
-def _repos(orch: Facade, tree: Worktree, changed: bool = False) -> list[Worktree]:
+def _repos(orch: Facade, tree: Worktree, changed: bool = False) -> tuple[list[Worktree], list[str]]:
     """The worktrees of the workspace's repositories that are there, or only of those the chat
-    changed."""
-    if not tree.copy:
-        return []
-    return [
-        _inside(tree, repo)
-        for repo in repo_trees.read(orch.store, tree.agent)
-        if repo.path.is_dir() and (not changed or repo_trees.touched(repo))
-    ]
+    changed; and the names of those that cannot be read, which hide none of the others."""
+    found, unreadable = [], []
+    for repo in repo_trees.read(orch.store, tree.agent) if tree.copy else []:
+        try:
+            if repo.path.is_dir() and (not changed or repo_trees.touched(repo)):
+                found.append(_inside(tree, repo))
+        except git.GitError, OSError:
+            unreadable.append(repo.name)
+    return found, unreadable
 
 
 def _placed(orch: Facade, agent_id: str, path: str) -> tuple[Worktree, str]:
@@ -371,13 +372,15 @@ def code_changes(orch: Facade, agent_id: str, since: str | None = None) -> dict[
     {agent_id, base, requested_base, base_fallback, merge_base, files, total (null when a
     listing was cut), truncated, max_files, repos}. `repos`: in a folder of several repositories,
     those the chat changed, whose files come after the folder's other ones: {name, branch, base,
-    requested_base, base_fallback, merge_base, files (how many), added, removed}; else []."""
+    requested_base, base_fallback, merge_base, files (how many), added, removed}; else [].
+    `unreadable`: the names of those that cannot be read."""
     tree = _worktree(orch, agent_id)
     base = _base(tree, since)
     files: list[dict[str, Any]] = []
     repos: list[dict[str, Any]] = []
     total, cut = 0, False
-    for each in [tree, *([] if since else _repos(orch, tree, changed=True))]:
+    inner, unreadable = ([], []) if since else _repos(orch, tree, changed=True)
+    for each in [tree, *inner]:
         own = base if each is tree else _base(each)
         paths, rows, cut_here = _changed(each, own)
         total, cut = total + len(paths), cut or cut_here
@@ -402,6 +405,7 @@ def code_changes(orch: Facade, agent_id: str, since: str | None = None) -> dict[
         "truncated": cut or total > len(files),
         "max_files": MAX_CHANGED,
         "repos": repos,
+        "unreadable": unreadable,
     }
 
 
@@ -426,7 +430,7 @@ def code_commits(orch: Facade, agent_id: str) -> dict[str, Any]:
         answer.update(branch=pushed.branch, upstream=pushed.upstream, unpushed=pushed.unpushed)
         return answer
     commits, total, cut = [], 0, False
-    for each in _repos(orch, tree, changed=True):
+    for each in _repos(orch, tree, changed=True)[0]:
         found, count, cut_here, pushed = _commits(each, _base(each))
         commits, total, cut = commits + found, total + count, cut or cut_here
         about = {"name": each.prefix[:-1], "branch": pushed.branch, "upstream": pushed.upstream}
@@ -475,7 +479,7 @@ def _new_file_patch(path: str, entry: Entry) -> str:
 
 @_guarded
 def code_patch(orch: Facade, agent_id: str, path: Any, since: str | None = None) -> dict[str, Any]:
-    """The patch of one changed file of `code_changes`, at most MAX_PATCH_BYTES read from
+    """The patch of one changed file of `code_changes` (with `since`, of the copy alone), at most MAX_PATCH_BYTES read from
     git and cut at MAX_PATCH_LINES lines; a binary or too large file has none, a submodule
     only its commit change. {path, base, patch, binary, too_large, submodule, lines (null
     when cut by bytes), truncated, max_lines, max_bytes}."""
@@ -517,7 +521,7 @@ def code_tree(orch: Facade, agent_id: str) -> dict[str, Any]:
     files: list[str] = []
     modules: set[str] = set()
     cut = False
-    for each in [tree, *_repos(orch, tree)]:
+    for each in [tree, *_repos(orch, tree)[0]]:
         tracked, tracked_cut = git.tracked_files(each.root, each.env, LIST_BYTES)
         others, others_cut = _others(each)
         cut = cut or tracked_cut or others_cut
@@ -655,4 +659,6 @@ def revert_file(orch: Facade, agent_id: str, path: Any, to: Any = None) -> dict[
             raise OrchestratorError(f"{base.name} has {path} as something other than a file")
     before = _kept(tree, path)
     _put(tree, path, goal)
+    if tree.repo:
+        repo_trees.measure(orch.store, [tree.repo])
     return {"path": shown, "snapshot": before}

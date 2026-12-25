@@ -399,7 +399,9 @@ def _beginning(project: Project, repo: str, base: str | None) -> tuple[str, str]
         at = git.resolve_commit(path, base or "", git.view_env(path))
     except (git.GitError, OSError) as exc:
         raise OrchestratorError(str(exc)) from None
-    if not base or at is None:
+    # A branch or a full commit, and no other revision: it is also what the work is merged into.
+    named = git.is_commit(base or "") or (git.valid_branch(base) and git.branch_exists(path, base))
+    if not base or at is None or not named:
         raise OrchestratorError(f"{repo} has no branch '{base or ''}'")
     return base, at
 

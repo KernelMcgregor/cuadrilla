@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 from test_chat_repos import commit, folder, run_git  # noqa: F401
 from test_chat_repos_work import work
-from test_step_blocks import BUILD, SHARED, checks, flow, notes  # noqa: F401
+from test_step_blocks import BUILD, SHARED, answer, checks, flow, notes  # noqa: F401
 from test_step_end import gh, run_end  # noqa: F401
 from test_step_runner import (  # noqa: F401
     current,
@@ -213,3 +213,28 @@ def test_a_merge_that_stopped_half_way_says_what_it_did(
     text = asked(orch, lead)
     assert "changes of its own" in text and "Done before that: it merged" in text
     assert "in backend" in text and (folder / "backend/api.txt").exists()
+
+    monkeypatch.setattr(git, "move_branch", move)
+    answer(orch, lead, asked_options(orch, lead)[0])
+    run_end(orch, lead)
+    note = notes(orch, lead)[-1]
+    assert "has the chat's branch" in note and "it merged" in note
+    assert (folder / "frontend/page.txt").exists()
+
+
+def asked_options(orch: Orchestrator, lead: str) -> list[str]:
+    return open_step_decision(orch, lead).options
+
+
+def test_a_chat_that_changed_no_repository_runs_the_checks_there_are(
+    orch: Orchestrator, folder: Path
+) -> None:
+    config_of(folder / "backend", "checks: ['test -f code.txt']\n")
+    lead, _ = ended(
+        orch,
+        folder,
+        {"action": "report", "when": "checks_pass"},
+        lambda root: (root / "compose.yml").write_text("more\n"),
+    )
+    run_end(orch, lead)
+    assert "is done" in notes(orch, lead)[-1]
