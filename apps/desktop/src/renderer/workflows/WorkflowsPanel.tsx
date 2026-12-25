@@ -1,6 +1,7 @@
-// The Workflows panel: the library of the workflows the lookup finds (a project's, the user's and
-// the built-in ones; WorkflowsLibrary), and an editor for a workflow, a duplicate of one, an
-// imported file or a new one, with the workflow's runs in the project under it. The editor has
+// The Workflows view: its sidebar (Side), and beside it the library of the workflows the lookup
+// finds (the folder's, the user's and the built-in ones; WorkflowsLibrary), the Roles page
+// (RolesPage), or an editor for a workflow, a duplicate of one, an imported file or a new one,
+// with the workflow's runs in the folder under it. The editor has
 // three views: Visual (a canvas of the steps, WorkflowCanvas.tsx), a form generated from the
 // workflow JSON Schema, and the raw YAML. The Visual and YAML views share the file's text: a
 // canvas edit is written into it with its comments kept (yamlDoc.ts), and the text is read back
@@ -10,6 +11,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { problem as message } from "../chats/api";
+import { Dot } from "../design/Badge";
 import { Button } from "../design/Button";
 import { Segmented } from "../design/Segmented";
 import { useLiveState } from "../tasks/useLiveState";
@@ -17,7 +20,9 @@ import { RunHistory } from "./RunHistory";
 import { TryOnIssue } from "./TryOnIssue";
 import { SchemaForm, type FieldError } from "./SchemaForm";
 import type { Schema } from "./schema";
-import { copyName } from "./library";
+import { copyName, titled, workflowTitle, type Source } from "./library";
+import { RolesPage } from "./RolesPage";
+import { Side, type Page } from "./Side";
 import { WorkflowCanvas } from "./WorkflowCanvas";
 import { WorkflowsLibrary } from "./WorkflowsLibrary";
 import {
@@ -66,9 +71,6 @@ interface Draft {
   revision: number;
 }
 
-const message = (failure: unknown) =>
-  failure instanceof Error ? failure.message : String(failure);
-
 /** Why the draft can't be tried on an issue as it stands, else null: a trial runs the saved
  *  file (core/chats.py in services/agentd), and only a workflow with steps. */
 function untried(draft: Draft): string | null {
@@ -92,10 +94,10 @@ const isSaved = (draft: Draft, target: Target) =>
 /** `show`: the workflow to open; a new object opens it again. */
 export function WorkflowsPanel({ show }: { show?: { project: string; name: string } }) {
   const { state, running, starts } = useLiveState();
-  const projects = state?.projects.map((project) => project.name) ?? [];
-  const [picked, setPicked] = useState<string | null>(null);
-  // The first project until one is picked; "" is no project (the user's and built-in ones).
-  const project = picked !== null && (picked === "" || projects.includes(picked)) ? picked : (projects[0] ?? "");
+  // The window's folder; "" before it is known, or without one (the user's and built-in ones).
+  const project = state?.projects[0]?.name ?? "";
+  const [page, setPage] = useState<Page>("workflows");
+  const [source, setSource] = useState<Source>("all");
   const [list, setList] = useState<WorkflowList | null>(null);
   /** The project `list` is of. */
   const [listOf, setListOf] = useState<string | null>(null);
@@ -114,8 +116,6 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
   const [copying, setCopying] = useState(false);
   /** The last copy: only it may show its notes, and only in the library it was made from. */
   const copies = useRef(0);
-  /** The project a copy just went to, until the view shows it. */
-  const copiedTo = useRef<string | null>(null);
   /** The draft on screen, for a reply that comes after it changed. */
   const shown = useRef(draft);
   shown.current = draft;
@@ -142,12 +142,11 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
     }
   }, [project]);
 
-  // Another project closes the draft; a restarted service does not. The notes of a copy that
-  // brought you to its project stay.
+  // Another project closes the draft, and its list is another one; a restarted service does not.
   useEffect(() => {
     setDraft(null);
-    if (copiedTo.current !== project) forgetCopy();
-    copiedTo.current = null;
+    setList(null);
+    forgetCopy();
   }, [project]);
 
   useEffect(() => {
@@ -202,7 +201,7 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
     setCopying(false);
   }
 
-  /** Copy a workflow and its roles to a project, or with null to the user's folder. */
+  /** Copy a workflow and its roles to the folder's repo, or with null to the user's folder. */
   async function copyTo(row: WorkflowRow, to: string | null) {
     forgetCopy();
     setLoadError(null);
@@ -213,11 +212,7 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
       const notes = asNotes(await call("POST", "/api/workflows/copy", body));
       if (ticket !== copies.current) return;
       setCopyNotes(notes);
-      if (to === null) void read();
-      else {
-        copiedTo.current = to;
-        setPicked(to); // the copy shows in its own project
-      }
+      void read();
     } catch (failed) {
       if (ticket === copies.current) setLoadError(message(failed));
     } finally {
@@ -269,7 +264,7 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
   const opened = useRef<typeof show>(undefined);
   useEffect(() => {
     if (show === undefined) return;
-    setPicked(show.project);
+    setPage("workflows");
     void read();
     // Not on a new `read`, which comes with another project and is called by the effect above.
   }, [show]);
@@ -399,52 +394,76 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
 
   const targets = list?.targets ?? ["user"];
 
-  return (
-    <div className="workflows" data-stale={!running}>
-      {!running && <p className="stale">The service is not running; this may be out of date.</p>}
-      <div className="workflows-filters">
-        <label>
-          Project
-          <select value={project} onChange={(event) => setPicked(event.target.value)}>
-            <option value="">No project (yours and built-in)</option>
-            {projects.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
+  if (page === "roles") {
+    return (
+      <div className="workflows" data-page="roles" data-stale={!running}>
+        <RolesPage project={project} state={state} starts={starts} page={page} onPage={setPage} />
       </div>
-      {loadError !== null && (
-        <p className="error" role="alert">
-          {loadError}
+    );
+  }
+
+  const current = list?.running ?? [];
+  return (
+    <div className="workflows" data-page="workflows" data-stale={!running}>
+      <Side
+        page={page}
+        onPage={setPage}
+        rows={list?.workflows ?? []}
+        source={source}
+        onSource={(next) => {
+          setSource(next);
+          setDraft(null);
+        }}
+      >
+        {current.length > 0 && (
+          <>
+            <h3 className="workflows-heading">Running now</h3>
+            <ul className="workflows-running" aria-label="Running now">
+              {current.map((run) => (
+                <li key={run.chat} title={run.place === null ? undefined : `Step ${run.place}`}>
+                  <Dot tone={run.waiting ? "waiting" : "working"} aria-hidden="true" />
+                  <span className="workflows-running-title">{run.title}</span>
+                  <span className="workflows-running-step">
+                    {run.step === null ? workflowTitle(run.workflow) : titled(run.step)}
+                    {run.waiting && <span className="ui-unseen">, waiting on you</span>}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        <p className="workflows-about">
+          Workflows are YAML files in <code>.agents/workflows/</code>, so they live with the code.
         </p>
-      )}
-      {draft === null && <Notes notes={copyNotes} />}
+      </Side>
       {draft === null ? (
-        list === null ? (
-          loadError === null && <p className="placeholder">Reading the workflows…</p>
-        ) : (
-          <WorkflowsLibrary
-            list={list}
-            project={project !== ""}
-            onOpen={(row) => {
-              setView(firstView(row));
-              open(row, targets);
-            }}
-            onDuplicate={(row) => duplicate(row, targets)}
-            projects={projects.filter((name) => name !== project)}
-            copying={copying}
-            onCopy={(row, to) => void copyTo(row, to)}
-            onNew={() => {
-              setView("form");
-              open(null, targets);
-            }}
-            onImport={(file) => void importFile(file, targets)}
-          />
-        )
+        <WorkflowsLibrary
+          list={list}
+          source={source}
+          project={project !== ""}
+          error={loadError}
+          onRetry={() => void read()}
+          notes={<Notes notes={copyNotes} />}
+          onOpen={(row) => {
+            setView(firstView(row));
+            open(row, targets);
+          }}
+          onDuplicate={(row) => duplicate(row, targets)}
+          copying={copying}
+          onCopy={(row) => void copyTo(row, row.origin === "repo" ? null : project)}
+          onNew={() => {
+            setView("form");
+            open(null, targets);
+          }}
+          onImport={(file) => void importFile(file, targets)}
+        />
       ) : (
         <section className="editor" aria-label="Workflow editor">
+          {loadError !== null && (
+            <p className="error" role="alert">
+              {loadError}
+            </p>
+          )}
           <header>
             <Button variant="ghost" onClick={() => setDraft(null)}>
               ← All workflows

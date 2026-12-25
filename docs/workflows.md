@@ -1016,7 +1016,8 @@ You write documentation for the people who use the product. ...
 ```
 
 - **Where they are.** Save a role in the repository's `.agents/roles/`, so that the team gets it
-  with the code, or in your `~/.agents/roles/` for every repository. The lookup is the repo
+  with the code, or in your `~/.agents/roles/` for every repository; the desktop app's
+  [Roles page](../apps/desktop/README.md#the-roles-page) does it for you. The lookup is the repo
   (`.agents/roles/`, the older `.orch/roles/`, then its Claude Code subagents in
   `.claude/agents/`), then you, then the project's reviewed vendored agents, then the built-in
   roles. Every key, and the whole order: [configuration.md](configuration.md#roles).
@@ -1054,7 +1055,7 @@ other sections are optional.
 | Field | What it sets |
 | --- | --- |
 | `name` | The workflow's name: lowercase letters, digits and dashes, the same as the file name. |
-| `description` | When to use it, shown in listings and New chat's menu, and to the lead of a chat on [Auto](#auto) when it picks. |
+| `description` | When to use it, shown in listings, and to the lead of a chat on [Auto](#auto) when it picks. The desktop app's cards and New chat's menu show its first paragraph. |
 | `roles.<role>` | One entry per role, keyed by role name. `lead` is required in a file without `steps`. Each role may set `model`, `effort` (`low`, `medium`, `high`, `xhigh`, `max`), `advisor` (a model), `tools` and `skills` (lists of names). |
 | `steps`, `end` | What runs, in order, and how it finishes ([Workflows with steps](#workflows-with-steps)). A file without them is one step: its lead and team. |
 | `team.max_subagents` | The most sub-agents the lead may run at once, 1 to 32. |
@@ -1362,8 +1363,8 @@ is one of yours or a built-in one; without `--to` it goes to your own `~/.agents
 - **a Claude Code subagent** (`.md`), saved as a role in `.agents/roles/`. Its `tools` are read
   as those of a [subagent in the project](configuration.md#claude-code-subagents) are.
 
-In the desktop app, the Workflows library's **Copy to…** and **Import YAML** do the same for
-workflows ([the Workflows panel](../apps/desktop/README.md#the-workflows-panel)).
+In the desktop app, a workflow card's menu copies between the repo and your folder, and
+**Import YAML** imports a workflow ([the Workflows panel](../apps/desktop/README.md#the-workflows-panel)).
 
 Both commands print the files they wrote and what did not carry over or needs a look. The workflow is
 checked first, and nothing is written when it is not valid.

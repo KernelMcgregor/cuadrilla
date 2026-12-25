@@ -1,5 +1,8 @@
 name: loop-until-green
 description: >-
+  One agent repeats the same prompt with a fresh context until the checks pass or 5 rounds
+  are used.
+
   One step, run again in a fresh context until the project's checks pass: a Sonnet lead with an
   Opus advisor has one worker fix what fails, and each new round starts from the output of the
   checks that failed. After five rounds the chat asks you; once they pass, the pull request

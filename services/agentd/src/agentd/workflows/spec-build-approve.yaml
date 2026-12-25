@@ -1,5 +1,8 @@
 name: spec-build-approve
 description: >-
+  A spec you approve, a builder that runs workers and checks them, and a separate approver
+  that merges or asks you.
+
   The Opus lead writes a spec and you approve it; it builds the spec with Sonnet workers with an
   Opus advisor and agents it makes itself, and a separate Sonnet approver, who did not build
   it, judges the work against the spec and sends it back until it is right. The work merges

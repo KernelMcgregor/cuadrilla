@@ -1,5 +1,7 @@
 name: review-pr
 description: >-
+  A read-only team, one reviewer per concern; you edit and post the review.
+
   Reviews a pull request without changing it. In one step a read-only team checks one concern
   each, such as security, the tests and the review comments to triage, with Haiku to map code
   and run the tests; the Opus lead weighs the findings and writes the review for you. No commits

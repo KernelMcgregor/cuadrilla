@@ -61,7 +61,8 @@ refuses a POST whose `Origin` isn't its own address.
   file list and one file's patch (`code/changes`, `code/tree`, `code/patch`),
   the ledger's, the cost report by model (`GET /api/cost`), the memory's (`GET /api/memory`, `POST /api/memory/edit`, `validate` and `delete`), `GET /api/skills`,
   and the workflow editor's (`GET /api/workflows` and `/api/workflows/schema`,
-  `POST /api/workflows/check` and `save`). It refuses any other route.
+  `POST /api/workflows/check` and `save`) and the Roles page's (`GET /api/roles`,
+  `POST /api/roles/save`). It refuses any other route.
 - While the service runs, the main process reads its live state (`GET /api/live`). It sends
   each window its folder's part of a new state, and keeps the last one for a window that opens
   later.
@@ -1164,26 +1165,27 @@ panel reads the registry when it opens, when you pick another project, and on **
 
 ## The Workflows panel
 
-The Workflows panel (`src/renderer/workflows/`) edits [workflow files](../../docs/workflows.md)
-without editing them by hand. It opens on the library: a card for each workflow the lookup finds
-for the project you pick (or with no project, yours and the built-in ones), and the files that
-could not be read.
+The Workflows view (`src/renderer/workflows/`) shows and edits
+[workflow files](../../docs/workflows.md) and roles without editing them by hand. Its sidebar
+switches between **Workflows** and [**Roles**](#the-roles-page) and filters either by where they
+come from, with the counts: Built in, This repo or Mine. Under the workflows it lists the
+folder's chats running one now, with the step each is on. The view opens on the library, a card
+for each workflow the lookup finds for the folder, and the files that could not be read.
 
-- **A card** shows the workflow's description, its steps in a line (a file without `steps` shows
-  what its gates, review and finish say), where it comes from (Built in, This repo or Mine),
-  which one is the repo's default, how many of the project's chats used it, archived ones
-  included, and how many run it now. Its name opens it in the editor.
-- **The sidebar** filters the cards by where they come from, with the counts, and lists the
-  project's chats running a workflow now, with the step each is on.
-- **Duplicate** opens a copy of a workflow under a name no workflow has (`fast-copy`), to save
-  in this repo or your folder. **Copy to…** copies a workflow and the roles it names to another
-  project or your folder; one of the same name there is refused. A copy to a project opens that
-  project's library. **Import YAML** opens a workflow
-  file you pick in the YAML view, checked, for you to save. An Archon workflow is converted
-  first. After a copy or a conversion, **Check these** lists what did not carry over
-  ([workflows.md](../../docs/workflows.md#copying-and-importing)). The import sees only the file
-  you pick: for an Archon workflow with command files, or a Claude Code subagent, use
-  `cuadrilla workflow import`. **New workflow** starts one with only a lead.
+- **A card** shows what the workflow does (the first paragraph of its description; the whole on
+  hover), its steps in a line (a file without `steps` shows what its gates, review and finish
+  say; a loop until a check passes shows as **repeat**), where it comes from, which one is the
+  repo's default, and how many of the folder's chats used it, archived ones included. Its name
+  opens it in the editor.
+- **A card's menu** opens it, **Duplicate** opens a copy under a name no workflow has
+  (`fast-copy`), to save in this repo or your folder, and **Copy to your folder** or **Copy to
+  this repo** copies the workflow and the roles it names; one of the same name there is refused.
+  To copy to another project, use `cuadrilla workflow copy`.
+- **Import YAML** opens a workflow file you pick in the YAML view, checked, for you to save. An
+  Archon workflow is converted first. After a copy or a conversion, **Check these** lists what
+  did not carry over ([workflows.md](../../docs/workflows.md#copying-and-importing)). The import
+  sees only the file you pick: for an Archon workflow with command files, or a Claude Code
+  subagent, use `cuadrilla workflow import`. **New workflow** starts one with only a lead.
 
 In the editor, **← All workflows** goes back to the library.
 
@@ -1221,6 +1223,23 @@ end that would merge or open a pull request and says what it would have done; it
 the run history below, marked `trial`
 ([workflows.md](../../docs/workflows.md#trying-a-workflow-on-an-issue)). Try waits for unsaved
 changes to be saved, and is off for a workflow without steps.
+
+### The Roles page
+
+The Roles page lists the [roles](../../docs/workflows.md#roles) an agent of the folder can start
+with, the lead first, and shows the one picked: its program and model, advisor, effort, when to
+use it, instructions, the files it may change, its tools and skills (`Read, Edit · skills:
+a11y-review`), the workflows that name it and its file.
+
+- **Save** writes a role of the repo or yours into its own file, changing only what you changed:
+  the file's other keys and its comments stay. A built-in role is never written: **Save to**
+  picks this repo's `.agents/roles/` or your `~/.agents/roles/` for a copy, which then replaces
+  it there. A Claude Code subagent (`.claude/agents/`) or a vendored agent is saved as a copy in
+  the repo's `.agents/roles/` too. A refusal shows at its field.
+- **New role** and **Duplicate** start a role under a name of its own; a name that is taken is
+  refused. A duplicate keeps the keys the page does not show, but for those
+  [a copied role may not carry](../../docs/workflows.md#copying-and-importing).
+- What you wrote and did not save stays, role by role, while the window's folder is open.
 
 ## The preview
 

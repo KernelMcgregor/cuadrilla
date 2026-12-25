@@ -148,7 +148,7 @@ describe("a panel opened before the service is up", () => {
     render(<WorkflowsPanel />);
     await screen.findByText(/not reachable/);
     await turn("running");
-    expect(await screen.findByRole("button", { name: "fast" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Fast" })).toBeTruthy();
     expect(screen.queryByText(/not reachable/)).toBeNull();
     expect(reads("/api/workflows/schema")).toBe(2);
   });
@@ -208,7 +208,7 @@ describe("while the service runs", () => {
 
   it("keeps an open workflow draft over a restart", async () => {
     render(<WorkflowsPanel />);
-    await userEvent.setup().click(await screen.findByRole("button", { name: "fast" }));
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Fast" }));
     await turn("restarting");
     await turn("running");
     expect(screen.getByRole("region", { name: "Workflow editor" })).toBeTruthy();

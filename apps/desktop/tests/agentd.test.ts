@@ -22,6 +22,8 @@ describe("allowed", () => {
     expect(allowed("POST", "/api/workflows/save")).toBe(true);
     expect(allowed("POST", "/api/workflows/convert")).toBe(true);
     expect(allowed("POST", "/api/workflows/copy")).toBe(true);
+    expect(allowed("GET", "/api/roles?project=my-app")).toBe(true);
+    expect(allowed("POST", "/api/roles/save")).toBe(true);
     expect(allowed("GET", "/api/memory")).toBe(true);
     expect(allowed("GET", "/api/memory?project=my-app&scope=private&q=a+b%26c&all=1")).toBe(true);
     for (const action of ["edit", "validate", "delete"]) {
@@ -79,6 +81,8 @@ describe("allowed", () => {
     expect(allowed("POST", "/api/workflows")).toBe(false);
     expect(allowed("GET", "/api/workflows/save")).toBe(false);
     expect(allowed("POST", "/api/workflows/delete")).toBe(false);
+    expect(allowed("POST", "/api/roles")).toBe(false);
+    expect(allowed("POST", "/api/roles/delete")).toBe(false);
     expect(allowed("GET", "/api/workflows/schema?x=1")).toBe(false);
     expect(allowed("POST", "/api/memory")).toBe(false);
     expect(allowed("GET", "/api/memory/edit")).toBe(false);

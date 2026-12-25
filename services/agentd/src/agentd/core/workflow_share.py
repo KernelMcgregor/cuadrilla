@@ -144,7 +144,7 @@ def _write(
     workflow = workflows.from_data(data)
     writes: dict[Path, str] = {}
     notes = list(notes)
-    for role_name, needed in _role_names(workflow).items():
+    for role_name, needed in role_names(workflow).items():
         _plan_role(role_name, needed, source, target, replace, writes, notes)
     folder = workflows.folders(target)[0][1]
     workflows.place(folder, workflow.name, replace=replace)
@@ -156,7 +156,7 @@ def _write(
     return {"name": workflow.name, "files": [str(p) for p in (saved, *writes)], "notes": notes}
 
 
-def _role_names(workflow: workflows.Workflow) -> dict[str, bool]:
+def role_names(workflow: workflows.Workflow) -> dict[str, bool]:
     """The roles the workflow names, each with whether it needs a file: one that `roles` gives
     is a worker without one (task_workflow.generate)."""
     names = dict.fromkeys(workflow.roles, False)

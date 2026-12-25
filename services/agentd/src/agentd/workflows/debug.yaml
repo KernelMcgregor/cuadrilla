@@ -1,5 +1,7 @@
 name: debug
 description: >-
+  Workers each test one hypothesis and share evidence.
+
   The Opus lead lists the likely causes of a bug, and Sonnet workers with an Opus advisor each
   test one hypothesis in a worktree of their own, sharing evidence with each other to rule
   causes out; Haiku maps code and runs tests. The lead keeps the fix the evidence supports, and
