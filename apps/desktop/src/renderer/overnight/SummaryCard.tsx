@@ -4,6 +4,7 @@
 import { useState } from "react";
 
 import { problem } from "../chats/api";
+import { Dot } from "../design/Badge";
 import { Button } from "../design/Button";
 import { putAway, timeOfDay, type MorningSummary, type SummaryItem } from "./overnight";
 
@@ -43,9 +44,10 @@ export function SummaryCard({ summary }: { summary: MorningSummary }) {
   const empty = finished.length + decided.length + waiting.length === 0;
   return (
     <li className="inbox-card" data-kind="overnight" aria-label="Overnight summary">
+      <Dot />
       <div className="card-head">
-        <span className="kind">Overnight</span>
-        <span className="who">
+        <h3>Overnight</h3>
+        <span className="note">
           {timeOfDay(summary.started_at)} to {timeOfDay(summary.ended_at)}
         </span>
       </div>

@@ -407,6 +407,7 @@ describe("the top bar", () => {
     await renderApp();
     const button = await screen.findByRole("button", { name: "Inbox 2" });
     await userEvent.click(button);
+    await userEvent.click(await screen.findByRole("button", { name: "Answer" }));
     await userEvent.type(await screen.findByRole("textbox", { name: "Answer" }), "SQLite");
     await userEvent.click(button);
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -420,7 +421,7 @@ describe("the top bar", () => {
     await renderApp();
     await userEvent.click(view("Usage"));
     await userEvent.click(await screen.findByRole("button", { name: "Inbox 2" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Review plan" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Open plan" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(shownTab()).toBe("Plan");
   });

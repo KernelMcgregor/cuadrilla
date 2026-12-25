@@ -35,13 +35,12 @@ test("reviews a plan: an inline comment, keep planning, a second version, approv
     await chatList(page);
     await startTask(page, "PLAN fix the login redirect");
 
-    // The plan waits in the Inbox, saying who asks and what happens meanwhile.
+    // The plan waits in the Inbox.
     await page.getByRole("button", { name: "Inbox 1" }).click({ timeout: 60_000 });
     const inbox = page.getByRole("dialog", { name: "Inbox" });
-    const asked = inbox.getByRole("listitem").filter({ hasText: "Plan review" });
+    const asked = inbox.getByRole("listitem").filter({ hasText: "plan ready" });
     await expect(asked).toBeVisible({ timeout: 60_000 });
-    await expect(asked).toContainText("stays in plan mode");
-    await asked.getByRole("button", { name: "Review plan" }).click();
+    await asked.getByRole("button", { name: "Open plan" }).click();
 
     const review = page.getByRole("tabpanel", { name: "Plan" });
     await expect(review.getByRole("heading", { level: 2 })).toHaveText("Plan: fix the login");
@@ -71,7 +70,7 @@ test("reviews a plan: an inline comment, keep planning, a second version, approv
     // No plan waits in the Inbox any more. Its count may not be 0: the chat waits there once
     // the lead's turn on the plan has ended (In review).
     await page.getByRole("button", { name: /^Inbox/ }).click();
-    await expect(inbox.getByRole("listitem").filter({ hasText: "Plan review" })).toHaveCount(0, {
+    await expect(inbox.getByRole("listitem").filter({ hasText: "plan ready" })).toHaveCount(0, {
       timeout: 30_000,
     });
     await page.keyboard.press("Escape");
