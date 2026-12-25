@@ -139,7 +139,18 @@ export function SourcePanel({ onStartChat }: { onStartChat(branch: string, repo?
         />
       );
     }
-    if (!all) return <GraphPanel key={current} state={state} repo={current} switcher={switcher} />;
+    if (!all) {
+      return (
+        <GraphPanel
+          key={current}
+          state={state}
+          repo={current}
+          switcher={switcher}
+          look={look}
+          onLook={setLook}
+        />
+      );
+    }
     return (
       <div className="source-main">
         <header className="source-bar">{switcher}</header>

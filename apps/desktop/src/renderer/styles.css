@@ -7435,8 +7435,11 @@ button.member-name:focus-visible {
   list-style: none;
 }
 
-.commit {
+.commit-row {
   display: flex;
+}
+
+.commit-row:first-child {
   height: 40px;
 }
 
@@ -7446,6 +7449,7 @@ button.member-name:focus-visible {
 }
 
 .commit .facts {
+  position: relative;
   display: grid;
   flex: 1;
   grid-template-columns: minmax(160px, 390fr) minmax(0, 180fr) minmax(0, 121fr) 60px;
@@ -7456,8 +7460,74 @@ button.member-name:focus-visible {
   border-bottom: 1px solid var(--line-soft);
 }
 
-.commit:last-child .facts {
+.commit:last-child .facts,
+.commit[data-open="true"] .facts {
+  border-bottom-color: transparent;
+}
+
+.commit .facts:hover {
+  background: var(--surface-hover);
+}
+
+/* A commit opened under its row, up to where the next row starts. */
+.commit .details {
+  flex: 1;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 768px;
+  padding: 8px 9px 14px 8px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.commit:last-child .details {
   border-bottom: 0;
+}
+
+.details > p {
+  margin: 0;
+}
+
+.details .whole {
+  max-height: 240px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.details > .about {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin-top: 8px;
+  color: var(--text-muted);
+  font-size: var(--text-small);
+}
+
+.details .about code {
+  overflow-wrap: anywhere;
+  font-size: var(--text-fine);
+}
+
+.details .quiet {
+  color: var(--text-muted);
+  font-size: var(--text-small);
+}
+
+.details .files {
+  margin: 10px 0 0 -8px;
+  padding: 0;
+  list-style: none;
+}
+
+.details .change:not(:hover, :focus-within) {
+  background: none;
+}
+
+.details .change > .counts {
+  flex: none;
+  margin-right: 14px;
+  font-size: var(--text-sm);
 }
 
 .commit .said {
@@ -7474,6 +7544,29 @@ button.member-name:focus-visible {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The whole row opens the commit; a chat's branch, over it, opens the chat. */
+.commit button.message {
+  display: block;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: var(--weight-normal);
+  text-align: left;
+}
+
+.commit button.message::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.commit button.on {
+  position: relative;
+  z-index: 1;
 }
 
 .commit .on {
@@ -7527,7 +7620,7 @@ button.member-name:focus-visible {
   font-size: var(--text-small);
 }
 
-.lanes path {
+.lanes :is(path, line) {
   fill: none;
   stroke: var(--lane);
   stroke-width: 2px;

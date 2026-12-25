@@ -797,6 +797,13 @@ Control Graph does.
   push. A commit to pull has a dashed node.
 - **Author:** "you", for a commit with the repository's `user.email`. Agents mostly commit with
   that email too, so on a chat's branch it is the chat's agent.
+- **A commit** opens under its row with a click or Enter; the up and down arrows go from one to the
+  next, and Escape or a second click closes it (`Details.tsx`). It shows the whole message, the
+  hash, whether it is to push or to pull, and each file it changed with its lines added and
+  removed. A merge is compared with its first parent.
+- **A file of a commit** opens before and after in the same editor as
+  [the sidebar's](#source-control), in place of the graph. Escape, or the arrow in its bar, goes
+  back to the commit.
 - **All branches** narrows the graph to one branch. A click on a chat's branch opens the chat.
 
 The sidebar's pull requests come from the host of the repo's `origin` remote: GitHub (`github.com`) or
@@ -824,7 +831,9 @@ The main process reads the graph with `git` (`src/main/git.ts`) in the project's
 finds by name in the live state. The renderer never names a path, and gets no email address. It
 reads the latest 500 commits, and says so when there are more. It is read again when the sidebar is;
 if that fails, the last graph stays, with the error above it. Its reads take no optional locks
-(`GIT_OPTIONAL_LOCKS=0`), so they never hold up an agent's commit.
+(`GIT_OPTIONAL_LOCKS=0`), so they never hold up an agent's commit. A commit's files are read when
+you open it (`src/main/commit.ts`): the page names it by its full hash, and only a file that commit
+changed can be read.
 
 ## The Issues view
 

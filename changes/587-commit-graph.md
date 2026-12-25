@@ -1,3 +1,8 @@
+### Added
+
+- A click on a commit in Source control shows its whole message and the files it changed, and a
+  click on one of those its diff ([apps/desktop](apps/desktop/README.md#the-commit-graph)).
+
 ### Changed
 
 - Source control draws your branches as VS Code's Source Control Graph does: a coloured lane for

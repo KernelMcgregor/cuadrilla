@@ -26,7 +26,7 @@ export const SIZE_LIMIT = 2 * 1024 * 1024;
 class TooLarge extends Error {}
 
 /** A file as git keeps it: `HEAD:src/a.ts`, or `:0:src/a.ts` for what is staged. */
-async function blob(run: GitRunner, top: string, name: string): Promise<string> {
+export async function blob(run: GitRunner, top: string, name: string): Promise<string> {
   if (Number(await run(["cat-file", "-s", name], top)) > SIZE_LIMIT) throw new TooLarge();
   return run(["cat-file", "blob", name], top);
 }
@@ -85,23 +85,34 @@ function sides(run: GitRunner, top: string, change: Change, side: Side) {
   ] as const;
 }
 
-export async function readFileDiff(
-  run: GitRunner,
-  folder: string,
-  path: string,
-  side: Side,
+/** The two texts as a diff, or why there is none to show; null when it has no such change. */
+export async function compared(
+  read: () => Promise<readonly [before: string, after: string] | null>,
 ): Promise<FileDiff> {
   try {
-    const found = await findChange(run, folder, path);
-    if (found === null || found.change[side] === null) return { kind: "gone" };
-    if (path.endsWith("/")) return { kind: "failed", error: "A folder, not a file." };
-    const [before, after] = await Promise.all(
-      sides(run, found.top, found.change, side).map((read) => read()),
-    );
+    const texts = await read();
+    if (texts === null) return { kind: "gone" };
+    const [before, after] = texts;
     if (before.includes("\0") || after.includes("\0")) return { kind: "binary" };
     return { kind: "text", before, after };
   } catch (error) {
     if (error instanceof TooLarge) return { kind: "large" };
     return { kind: "failed", error: "This change can't be shown." };
   }
+}
+
+export async function readFileDiff(
+  run: GitRunner,
+  folder: string,
+  path: string,
+  side: Side,
+): Promise<FileDiff> {
+  // Another repository in this one, or a folder with too many new files to list.
+  if (path.endsWith("/")) return { kind: "failed", error: "A folder, not a file." };
+  return compared(async () => {
+    const found = await findChange(run, folder, path);
+    if (found === null || found.change[side] === null) return null;
+    const [before, after] = sides(run, found.top, found.change, side);
+    return Promise.all([before(), after()]);
+  });
 }
