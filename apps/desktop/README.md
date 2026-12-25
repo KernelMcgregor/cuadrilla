@@ -319,8 +319,8 @@ Every screen works by keyboard and with VoiceOver, in both themes and with any a
   test, look for a tab in its panel or on the page, not inside the `tablist`.
 - **Focus** always shows a ring. A field without a border shows it on the box around it. Tab
   follows the screen, and a dialog keeps it inside.
-- **The branch graph's drawing** is left to the pointer; the rows beside it hold the same commits
-  in words.
+- **The commit graph's lanes** are hidden from a screen reader; the rows beside them hold the same
+  commits in words.
 
 ### Errors only
 
@@ -712,7 +712,7 @@ it before the first shell (`src/main/pty.ts`).
 ## Source control
 
 The Source control view (`src/renderer/source/`) shows the folder's Git as VS Code does: a
-sidebar, with the [Graph panel](#the-graph-panel) beside it, or the diff of the file you picked.
+sidebar, with the [commit graph](#the-commit-graph) beside it, or the diff of the file you picked.
 
 - **Branch:** the branch checked out, its upstream (`origin/main`) and how many commits there are
   to push and to pull, with **Fetch**, **Pull** and **Push**. A branch that isn't on a remote yet
@@ -804,30 +804,33 @@ and any user or token in a remote's URL is removed from it. The view reads the f
 after each, when an agent's branch or status changes, when the window comes to the front, and
 every 30 seconds; the top bar's branch and the graph follow at once.
 
-## The Graph panel
+## The commit graph
 
-The Graph panel (`src/renderer/graph/`), in the Source control view, draws a project's commits, on every branch, with
-[react-git-log](https://github.com/TomPlum/react-git-log). With more than one project, a picker
-chooses which.
+Beside Source control's sidebar (`src/renderer/graph/`), **Branches** draws the commits of every
+local branch, of the remote branches they track and of what is checked out, as VS Code's Source
+Control Graph does.
 
-- **Agent badges:** each agent sits at the head of the branch it works on, with its status dot.
-  A click selects the agent and shows its chat. Archived agents are not shown.
-- **Branches:** each local branch, with how many commits it is ahead of and behind the base
-  branch, and whether a worktree has it checked out.
-- **Far behind:** a task branch (`task/…`) more than 20 commits behind the base gets a
-  warning to merge the base into it.
-- **Pull requests:** a branch with an open pull or merge request shows its number, the
-  comments that wait for you or its review, and its checks ([Source control](#source-control)).
+- **Rows:** the base branch's own commits come first, then the newest first; a commit always comes
+  after its children. Each row has the commit's message, its branch, its author and its age.
+- **Lanes** (`lanes.ts`): the base's is on the left, in the text's colour; each other branch has a
+  colour, which its name in the row has too. A remote branch has the colour of the local one that
+  tracks it, and a branch that was merged and is gone has one of its own.
+- **Tags and other branches** on a commit have a chip after its message, or a count when there are
+  several. `origin/main` there shows how far you have pushed: the commits above it on `main` are to
+  push. A commit to pull has a dashed node.
+- **Author:** "you", for a commit with the repository's `user.email`. Agents mostly commit with
+  that email too, so on a chat's branch it is the chat's agent.
+- **All branches** narrows the graph to one branch. A click on a chat's branch opens the chat.
 
-The pull requests come from the host of the repo's `origin` remote: GitHub (`github.com`) or
+The sidebar's pull requests come from the host of the repo's `origin` remote: GitHub (`github.com`) or
 GitLab (`gitlab.com`, or a host with `gitlab` as one of its labels, such as
 `gitlab.example.com`), through
 [`packages/forge`](../../packages/forge) with the token of your `gh` or `glab` sign-in. They
 are read at most once a minute per project, again when one changes on the host
 ([Keeping up with the host](#keeping-up-with-the-host)), and only the first 100 open ones. A pull request
 from a fork isn't shown, since its branch isn't one of the repo's, even when the names match.
-Without a remote, a sign-in or a supported host, the graph is still drawn, and the sidebar's Pull
-requests section says why there are none.
+Without a remote, a sign-in or a supported host, the sidebar's Pull requests section says why there
+are none.
 
 **Sign in to GitHub** (`src/main/forgeSignIn.ts`, `src/renderer/forge/SignIn.tsx`). When `gh`
 or `glab` is there but not signed in to the host, or the host refused its token, Source control,
@@ -841,12 +844,10 @@ the code and the page reach the window, never the rest of what the CLI prints. O
 at a time, for the whole app.
 
 The main process reads the graph with `git` (`src/main/git.ts`) in the project's repo, which it
-finds by name in the live state. The renderer never names a path. It reads the latest 500
-commits, and says so when there are more. A branch whose head is older than that still shows in
-the branch list, but its agents get no badge on the graph. If reading the graph again fails, the
-last graph stays, with the error above it. The graph is read again when the project changes, or
-when an agent's branch or status changes, which is when commits land. Its reads take no
-optional locks (`GIT_OPTIONAL_LOCKS=0`), so they never hold up an agent's commit.
+finds by name in the live state. The renderer never names a path, and gets no email address. It
+reads the latest 500 commits, and says so when there are more. It is read again when the sidebar is;
+if that fails, the last graph stays, with the error above it. Its reads take no optional locks
+(`GIT_OPTIONAL_LOCKS=0`), so they never hold up an agent's commit.
 
 ## The Issues view
 
@@ -978,7 +979,7 @@ holds.
 
 The Pull request tab (`src/renderer/pr/`) shows the pull or merge request of the open chat's
 task: the one from its lead's branch, open first, else the latest merged or closed one. Any agent
-of the chat shows the same one. Open a chat from the chat list or a badge on the graph.
+of the chat shows the same one. Open a chat from the chat list or its branch on the graph.
 
 - **What it is:** its title, number (a click copies its link) and state, its branches, commits,
   files and lines, the issues its text closes, and whether it follows the host live. Its diff is
@@ -1113,7 +1114,7 @@ which, and changes nothing. The curator has run by then: a task's lead starts it
 pull request, so its `.knowledge/` notes are part of what you merged
 ([workflows.md](../../docs/workflows.md)).
 
-The host and sign-in are the Graph panel's. The renderer names only the agent: the main process
+The host and sign-in are Source control's. The renderer names only the agent: the main process
 finds its project and branch in the live state. Host text is shown as text, and a host's own
 error text never reaches the panel. The pull request is read again when the selection changes,
 when an agent of the project changes status, and on **Refresh**.

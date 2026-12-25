@@ -7,6 +7,7 @@ import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { contrast, CONTRAST } from "../src/renderer/design/accent";
+import { LANE_COLOURS } from "../src/renderer/graph/lanes";
 import { tokens } from "./fixtures/tokens";
 
 const RENDERER = join(__dirname, "../src/renderer");
@@ -62,7 +63,7 @@ describe("the design tokens", () => {
     const used = files
       .filter((file) => /\.(css|tsx?)$/.test(file))
       .flatMap((file) => [...read(file).matchAll(/var\((--[\w-]+)\)/g)].map(([, name]) => name));
-    const unknown = new Set(used.filter((name) => !(name in tokens.light) && name !== "--swatch"));
+    const unknown = new Set(used.filter((name) => !(name in tokens.light) && !["--swatch", "--lane"].includes(name)));
     expect([...unknown]).toEqual([]);
   });
 
@@ -94,6 +95,12 @@ describe("text and meaning colours", () => {
     for (const name of [...READ, ...MORE]) {
       for (const surface of ["--surface", "--surface-side", "--surface-hover", "--surface-selected"]) {
         expect(contrast(tokens[theme][name], tokens[theme][surface]), `${name} on ${surface}`)
+          .toBeGreaterThanOrEqual(CONTRAST);
+      }
+    }
+    for (let lane = 0; lane <= LANE_COLOURS; lane++) {
+      for (const surface of ["--surface", "--surface-hover"]) {
+        expect(contrast(tokens[theme][`--lane-${lane}`], tokens[theme][surface]), `lane ${lane} on ${surface}`)
           .toBeGreaterThanOrEqual(CONTRAST);
       }
     }

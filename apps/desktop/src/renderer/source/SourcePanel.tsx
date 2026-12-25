@@ -1,9 +1,8 @@
 // The Source control view (ADR 0013), as docs/design/16-view-source-control.png and 29 draw it: the
 // folder's Git as in VS Code. A sidebar with the branch and Fetch, Pull and Push (Branch.tsx), the
 // uncommitted changes to stage, discard and commit (Changes.tsx), the commits to push and to pull,
-// and each chat's branch and the open pull requests (ChatsAndPulls.tsx); beside it, the branch
-// graph with each chat's agents marked on its branch, or the diff of the file you picked
-// (DiffView.tsx). A folder without Git gets Initialize Git
+// and each chat's branch and the open pull requests (ChatsAndPulls.tsx); beside it, the commit
+// graph (graph/GraphPanel.tsx), or the diff of the file you picked (DiffView.tsx). A folder without Git gets Initialize Git
 // (NoGit.tsx), and one that holds several repositories a list of them and a switcher (Repos.tsx),
 // for one of them at a time or all. Everything comes from the window's folder (src/main/source.ts,
 // src/main/forge.ts).
@@ -141,27 +140,24 @@ export function SourcePanel({ onStartChat }: { onStartChat(branch: string, repo?
         />
       );
     }
+    if (!all) return <GraphPanel key={current} state={state} repo={current} switcher={switcher} />;
     return (
       <div className="source-main">
-        {switcher && <header className="source-bar">{switcher}</header>}
-        <div className="source-graph">
-          {all ? (
-            several.map(({ name }) => (
-              <RepoOverview
-                key={name}
-                repo={name}
-                project={project}
-                run={runs[name] ?? IDLE}
-                onRun={run}
-                onPick={(next) => {
-                  setPicked({ repo: name });
-                  setFile(next);
-                }}
-              />
-            ))
-          ) : (
-            <GraphPanel key={current} repo={current} />
-          )}
+        <header className="source-bar">{switcher}</header>
+        <div className="source-all">
+          {several.map(({ name }) => (
+            <RepoOverview
+              key={name}
+              repo={name}
+              project={project}
+              run={runs[name] ?? IDLE}
+              onRun={run}
+              onPick={(next) => {
+                setPicked({ repo: name });
+                setFile(next);
+              }}
+            />
+          ))}
         </div>
       </div>
     );
