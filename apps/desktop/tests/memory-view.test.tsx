@@ -210,6 +210,8 @@ describe("MemoryView", () => {
     expect(titles(await entryList())).toEqual(["tabs not spaces"]);
     await user.type(screen.getByLabelText("Search memory"), " nothing");
     expect(await screen.findByText("No memory matches.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Show everything" }));
+    expect(titles(await entryList())).toHaveLength(3);
   });
 
   it("shows the entry picked: where it is kept, why it was saved and whom it applies to", async () => {
@@ -356,10 +358,63 @@ describe("MemoryView", () => {
     });
   });
 
-  it("says when nothing waits for your OK", async () => {
+  it("leaves out what waits for your OK while nothing does", async () => {
     render(<MemoryView />);
     await entryList();
-    expect(screen.getByText("Nothing waits for you.")).toBeTruthy();
+    expect(screen.queryByText("Waiting for your OK")).toBeNull();
+  });
+
+  it("offers to add a note while there is none, and shows the one added", async () => {
+    const user = userEvent.setup();
+    entries = [];
+    render(<MemoryView />);
+    await screen.findByText(
+      "What agents learn in my-app shows here, starting with your corrections.",
+    );
+    await user.click(screen.getByRole("button", { name: "Add a note" }));
+    const form = screen.getByRole("form", { name: "Add note" });
+    await user.type(within(form).getByLabelText("Title"), "Deploy on Mondays");
+    await user.type(within(form).getByLabelText("Note"), "Never on a Friday.");
+    await user.selectOptions(within(form).getByLabelText("Kind"), "Decisions");
+    const added = entry("deploy-on-mondays", { title: "Deploy on Mondays", type: "decision" });
+    call.mockImplementation(async (method: string) => {
+      if (method === "GET") return { entries };
+      entries = [added];
+      return { entry: added };
+    });
+    await user.click(within(form).getByRole("button", { name: "Save note" }));
+    expect(call).toHaveBeenCalledWith("POST", "/api/memory/add", {
+      project: "my-app",
+      scope: "project",
+      entry: { title: "Deploy on Mondays", body: "Never on a Friday.", type: "decision" },
+    });
+    expect(await screen.findByRole("region", { name: "Deploy on Mondays" })).toBeTruthy();
+    expect(screen.queryByRole("form", { name: "Add note" })).toBeNull();
+  });
+
+  it("adds a note for every project from the header, and says why when it can't", async () => {
+    const user = userEvent.setup();
+    call.mockImplementation(async (method: string) => {
+      if (method === "GET") return { entries };
+      throw new Error("body looks like it holds a secret; memory keeps none");
+    });
+    render(<MemoryView />);
+    await entryList();
+    await user.click(screen.getByRole("button", { name: "Add note" }));
+    const form = screen.getByRole("form", { name: "Add note" });
+    await user.type(within(form).getByLabelText("Title"), "The key");
+    await user.type(within(form).getByLabelText("Note"), "It is here.");
+    await user.selectOptions(within(form).getByLabelText("Applies to"), "All your projects");
+    await user.click(within(form).getByRole("button", { name: "Save note" }));
+    expect(call).toHaveBeenCalledWith(
+      "POST",
+      "/api/memory/add",
+      expect.objectContaining({ project: null, scope: "user" }),
+    );
+    expect((await within(form).findByRole("alert")).textContent).toMatch(/secret/);
+    expect((within(form).getByLabelText("Note") as HTMLTextAreaElement).value).toBe("It is here.");
+    await user.click(within(form).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("form", { name: "Add note" })).toBeNull();
   });
 
   it("opens the entry the palette asked for", async () => {
@@ -370,14 +425,17 @@ describe("MemoryView", () => {
   it("says when there is nothing, when the listing fails, and when no folder is open", async () => {
     entries = [];
     render(<MemoryView />);
-    expect(await screen.findByText("No memory yet.")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Add a note" })).toBeTruthy();
     cleanup();
     call.mockRejectedValue(new Error("agentd is not reachable"));
     render(<MemoryView />);
     expect((await screen.findByRole("alert")).textContent).toMatch(/not reachable/);
+    call.mockResolvedValue({ entries: [entry("a")] });
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await entryList();
     cleanup();
     state = live([], { projects: [] });
     render(<MemoryView />);
-    expect(await screen.findByText(/Open a folder/)).toBeTruthy();
+    expect(await screen.findByText("What agents learn in a folder shows here.")).toBeTruthy();
   });
 });

@@ -59,7 +59,7 @@ refuses a POST whose `Origin` isn't its own address.
   an agent's `stop`, `compact`, `archive`, `model` and a merged task's `cleanup`, its session
   (`GET /api/agents/<id>/events`), a message to it (`messages` and `inbox`), its changed files,
   file list and one file's patch (`code/changes`, `code/tree`, `code/patch`),
-  the ledger's, the cost report by model (`GET /api/cost`), the memory's (`GET /api/memory`, `POST /api/memory/edit`, `validate` and `delete`), `GET /api/skills`,
+  the ledger's, the cost report by model (`GET /api/cost`), the memory's (`GET /api/memory`, `POST /api/memory/add`, `edit`, `validate` and `delete`), `GET /api/skills`,
   and the workflow editor's (`GET /api/workflows` and `/api/workflows/schema`,
   `POST /api/workflows/check` and `save`) and the Roles page's (`GET /api/roles`,
   `POST /api/roles/save`). It refuses any other route.
@@ -1153,9 +1153,14 @@ The sidebar says whose memory it is, and ends with a line on where it lives.
 - **Search memory** keeps the entries with every word in their title, body or source.
 - **Kinds:** **Everything**, **Learned from you** (kept from your corrections, ADR 0017), then the
   entry types (**Decisions**, **Preferences**, **Feedback**, **Facts**), each with its count.
-- **Waiting for your OK** holds the memory cards of the folder's project: a correction you gave
-  twice, or an answer an agent offers to remember. Each card shows what it would remember and
-  why; **This project**, **All projects** or **Don't remember** answers it, as in the Inbox.
+- **Add note** writes an entry of your own (`POST /api/memory/add`): its title, its text, its
+  kind, and whether it is for this project, for all your projects, or for this project and only
+  you. One of the same title in the same place gives way to it. It is kept in that place's
+  `notes.md`.
+- **Waiting for your OK**, while there are any, holds the memory cards of the folder's project: a
+  correction you gave twice, or an answer an agent offers to remember. Each card shows what it
+  would remember and why; **This project**, **All projects** or **Don't remember** answers it, as in
+  the Inbox.
 
 Picking an entry shows it beside the list: the file it is kept in, its body, **Why it was
 saved** (your own words, one per correction, for a learned entry), where it came from and when,
