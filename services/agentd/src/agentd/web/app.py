@@ -513,7 +513,6 @@ def save_settings(orch: Orchestrator, request: Request, body: dict) -> dict[str,
     return orch.update_settings(body.get("data") or {}, optional(body, "project"))
 
 
-
 def set_switch(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
     """Turn one global switch (`key`) on or off (`on`)."""
     return orch.set_switch(body.get("key"), body.get("on"))
