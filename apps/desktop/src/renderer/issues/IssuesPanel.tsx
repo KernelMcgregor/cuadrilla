@@ -89,9 +89,11 @@ export function IssuesPanel({
   const [filter, setFilter] = useState("");
   const [picked, setPicked] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  /** The issue just written, and what had been read by then: the next read has it. */
+  const [created, setCreated] = useState<{ id: string; read: TrackersState | null } | null>(
+    null,
+  );
   /** The source (`sourceId`) a new issue is being written for. */
-  /** The issue just written, until the list has it. */
-  const [created, setCreated] = useState<string | null>(null);
   const [writing, setWriting] = useState<string | null>(null);
   const { sources, issues, links, columns, moves, problems } = tracked ?? NONE;
   const folder = state?.projects[0]?.name;
@@ -108,7 +110,10 @@ export function IssuesPanel({
     [rows, hidden],
   );
   const isPicked = ({ issue }: (typeof rows)[number]) => issueId(issue) === picked;
-  const awaited = created !== null && !rows.some(({ issue }) => issueId(issue) === created);
+  const awaited =
+    created !== null &&
+    created.read === tracked &&
+    !rows.some(({ issue }) => issueId(issue) === created.id);
   const first = layout === "board" || awaited ? undefined : listed[0];
   const chosen = (layout === "board" ? onBoard : listed).find(isPicked) ?? first;
   const target =
@@ -204,7 +209,7 @@ export function IssuesPanel({
           onCreated={(id) => {
             setWriting(null);
             setPicked(id);
-            setCreated(id);
+            setCreated({ id, read: tracked });
             // Wherever it was written, it shows.
             setShow("open");
             setFilter("");
