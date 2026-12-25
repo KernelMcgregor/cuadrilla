@@ -9,6 +9,7 @@ import type { SyncStatus } from "../src/main/pullSync";
 import type { ServiceStatus } from "../src/main/service";
 import type { ListedIssue } from "../src/main/trackers";
 import { App } from "../src/renderer/App";
+import { closeNewChat } from "../src/renderer/chats/newChatStore";
 import { DEFAULT_LAYOUT, type Layout } from "../src/renderer/layout/model";
 import { selectAgent } from "../src/renderer/session/selection";
 import type { LiveState } from "../src/renderer/tasks/state";
@@ -84,10 +85,12 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
+/** The window once the saved layout has loaded, past the New chat it opens on. */
 async function renderApp() {
   render(<App />);
-  // The shell appears once the saved layout has loaded.
-  return screen.findByTestId("shell");
+  const shell = await screen.findByTestId("shell");
+  act(closeNewChat);
+  return shell;
 }
 
 const tabs = () => screen.getAllByRole("tab").map((tab) => tab.textContent);
@@ -96,9 +99,23 @@ const shownTab = () => screen.getByRole("tabpanel").getAttribute("aria-label");
 const view = (name: string) => screen.getAllByRole("button", { name })[0];
 
 describe("the window", () => {
-  it("shows the Terminal with ⌃`, and goes back to where you were", async () => {
-    stored = { ...DEFAULT_LAYOUT, view: "usage", tab: "changes" };
+  it("opens on New chat, whatever was open last, and keeps the rest of the layout", async () => {
+    stored = { ...DEFAULT_LAYOUT, view: "usage", tab: "terminal", sidebar: 333 };
+    current = live([agent("lead-1a2b", { role: "lead" })]);
+    selectAgent("lead-1a2b");
     render(<App />);
+    expect(await screen.findByRole("main", { name: "New chat" })).toBeTruthy();
+    expect(view("Chats").getAttribute("aria-current")).toBe("page");
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Message" }));
+    expect(screen.getByRole("separator").getAttribute("aria-valuenow")).toBe("333");
+    act(closeNewChat);
+    expect(shownTab()).toBe("Terminal");
+  });
+
+  it("shows the Terminal with ⌃`, and goes back to where you were", async () => {
+    stored = { ...DEFAULT_LAYOUT, tab: "changes" };
+    await renderApp();
+    await userEvent.click(view("Usage"));
     const press = () => fireEvent.keyDown(window, { key: "`", code: "Backquote", ctrlKey: true });
     await screen.findByRole("heading", { name: "Usage", level: 2 });
 
@@ -112,7 +129,7 @@ describe("the window", () => {
   it("leaves New chat, a Terminal saved in front and a dialog well with ⌃`", async () => {
     stored = { ...DEFAULT_LAYOUT, tab: "terminal" };
     current = live([agent("lead-1a2b", { role: "lead" })]);
-    render(<App />);
+    await renderApp();
     const press = () => fireEvent.keyDown(window, { key: "`", code: "Backquote", ctrlKey: true });
     const selected = (name: string) => screen.findByRole("tab", { name, selected: true });
     await selected("Terminal");
@@ -120,6 +137,10 @@ describe("the window", () => {
     await selected("Chat");
 
     await userEvent.click(await screen.findByRole("button", { name: "New chat" }));
+    await screen.findByRole("main", { name: "New chat" });
+    press();
+    await selected("Terminal");
+    press();
     await screen.findByRole("main", { name: "New chat" });
     press();
     await selected("Terminal");
@@ -234,14 +255,15 @@ describe("the window", () => {
   });
 
   it("opens Issues in the layout you used last", async () => {
-    stored = { ...DEFAULT_LAYOUT, view: "issues" };
-    const first = render(<App />);
+    await renderApp();
+    await userEvent.click(view("Issues"));
     await userEvent.click(await screen.findByRole("button", { name: "Board" }));
     await waitFor(() => expect(saved.at(-1)?.layout.issues).toBe("board"));
-    first.unmount();
+    cleanup();
 
     stored = saved.at(-1)!.layout;
     await renderApp();
+    await userEvent.click(view("Issues"));
     const main = screen.getByRole("main", { name: "Issues" });
     expect(within(main).getByRole("button", { name: "Board" }).getAttribute("aria-pressed")).toBe(
       "true",
@@ -262,10 +284,8 @@ describe("the window", () => {
   it("applies the saved layout, and does not save it back unchanged", async () => {
     stored = { version: 2, view: "usage", tab: "terminal", sidebar: 333 };
     await renderApp();
-    expect(screen.getByRole("main", { name: "Usage" })).toBeTruthy();
     await act(() => new Promise((done) => setTimeout(done, 400)));
     expect(saved).toEqual([]);
-    await userEvent.click(view("Chats"));
     expect(shownTab()).toBe("Terminal");
     expect(screen.getByRole("separator").getAttribute("aria-valuenow")).toBe("333");
   });
@@ -393,8 +413,8 @@ describe("the top bar", () => {
 
   it("goes from a plan in the Inbox to its tab, from any view", async () => {
     current = asked();
-    stored = { ...DEFAULT_LAYOUT, view: "usage" };
     await renderApp();
+    await userEvent.click(view("Usage"));
     await userEvent.click(await screen.findByRole("button", { name: "Inbox 2" }));
     await userEvent.click(await screen.findByRole("button", { name: "Review plan" }));
     expect(screen.queryByRole("dialog")).toBeNull();

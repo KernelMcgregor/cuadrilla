@@ -84,6 +84,7 @@ test("starts a chat from an issue, and lists the chat on it", async () => {
     await expect(view.getByRole("region", { name: "Ready", exact: true })).toBeVisible();
     await page.waitForTimeout(500); // the layout is saved 300 ms after a change
     await page.reload();
+    await page.getByRole("button", { name: "Issues", exact: true }).click({ timeout: 30_000 });
     await expect(board).toHaveAttribute("aria-pressed", "true", { timeout: 30_000 });
   } finally {
     await app.close();
