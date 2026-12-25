@@ -967,8 +967,8 @@ def propose_memory(
     recommendation: str = "",
     provenance: str = "untrusted",
 ) -> dict[str, Any]:
-    """Propose a memory entry; the owner picks where it is kept. type: preference, feedback,
-    decision, fact, convention, gotcha or map (where something is in the code); source: the exact words it comes from; topic: its file (`typography`);
+    """Propose a memory entry; the owner picks where. type: preference, feedback, decision,
+    fact, convention, gotcha or map; source: its exact words; topic: its file (`typography`);
     provenance: agent (you quote the owner) or untrusted (issue, PR, web, tool)."""
     orch = _orch()
     caller = Caller.from_env(orch).agent()
