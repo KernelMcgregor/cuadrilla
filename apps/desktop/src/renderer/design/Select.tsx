@@ -6,7 +6,7 @@ export function Select(props: Omit<ComponentProps<"select">, "className">) {
   return (
     <span className="ui-select">
       <select {...props} />
-      <span aria-hidden>▾</span>
+      <span className="mark" aria-hidden />
     </span>
   );
 }

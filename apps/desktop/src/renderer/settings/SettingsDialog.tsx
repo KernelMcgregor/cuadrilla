@@ -8,6 +8,7 @@ import { Button, IconButton } from "../design/Button";
 import { Dialog } from "../design/Dialog";
 import { List, ListRow } from "../design/List";
 import { SkillsPanel } from "../skills/SkillsPanel";
+import { useLiveState } from "../tasks/useLiveState";
 import { AdvancedSettings, ChatsSettings } from "./ChatsSettings";
 import { FolderSettings } from "./FolderSettings";
 import { GeneralSettings, NotificationSettings } from "./GeneralSettings";
@@ -32,6 +33,17 @@ export type SectionTitle = (typeof SECTION_TITLES)[number];
 
 /** The section the gear and ⌘, open. */
 export const FIRST_SECTION: SectionTitle = "Appearance";
+
+/** The sections whose settings the service keeps: until it has said what they are, there is nothing
+ *  true to show. */
+const FROM_SERVICE: readonly SectionTitle[] = [
+  "General",
+  "Agents and models",
+  "Chats",
+  "Notifications",
+  "Usage and limits",
+  "Advanced",
+];
 
 /** What the palette finds in Settings: every section, and what is inside one by its own name. */
 export const SETTINGS_FOUND: readonly (readonly [name: string, section: SectionTitle])[] = [
@@ -83,6 +95,7 @@ export function SettingsDialog({
   onClose(): void;
 }) {
   const [shown, setShown] = useState(section);
+  const { state } = useLiveState();
   return (
     <Dialog title="Settings" size="window" onClose={onClose}>
       <div className="settings">
@@ -107,7 +120,11 @@ export function SettingsDialog({
             <IconButton icon="close" label="Close" onClick={onClose} />
           </div>
           <div className="settings-body" key={shown}>
-            {SECTIONS[shown](actions)}
+            {state === null && FROM_SERVICE.includes(shown) ? (
+              <p className="placeholder">Waiting for the service.</p>
+            ) : (
+              SECTIONS[shown](actions)
+            )}
           </div>
         </div>
       </div>
