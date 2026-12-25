@@ -204,6 +204,11 @@ def test_route_add(client: TestClient, project: str, repo: Path) -> None:
     client.post("/api/memory/add", json={**named, "entry": changed}, headers=ORIGIN)
     live = [e.body for e in memory.active(Scope.PROJECT, repo) if e.title == NOTE["title"]]
     assert live == [changed["body"]]
+    # What an entry there says already stays that entry, under its own title and type.
+    again = {**changed, "title": "Another title", "type": "fact"}
+    kept = client.post("/api/memory/add", json={**named, "entry": again}, headers=ORIGIN)
+    held = kept.json()["entry"]
+    assert (held["title"], held["type"]) == (NOTE["title"], NOTE["type"])
 
 
 def test_route_add_for_every_project(client: TestClient) -> None:

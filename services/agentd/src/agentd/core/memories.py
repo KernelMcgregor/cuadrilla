@@ -127,8 +127,8 @@ def memory_add(
 ) -> dict[str, Any]:
     """Writes an entry of the owner's own (`fields`: title, body and type) to the scope, one
     of NOTE_SCOPES, with the checks of any other write. One of the same title there is
-    superseded, and a body an active entry already holds refreshes that entry
-    (memory.promote). Returns the entry as stored."""
+    superseded, and a body an active entry already holds refreshes that entry, which keeps
+    its own title and type (memory.promote; docs/adr/0023-notes-by-hand.md). Returns the entry as stored."""
     where = _scope(scope)
     if where not in NOTE_SCOPES:
         raise OrchestratorError(f"{where} memory comes from your corrections only")

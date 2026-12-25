@@ -25,8 +25,9 @@ version of the product. The detailed plan is the
 4. **Workflows.** A default workflow (Opus lead, Sonnet workers with an Opus advisor) plus
    pre-built and custom ones, set per task. A workflow can have steps (item 24).
 5. **Skills routed per agent.** Each sub-agent starts with only the skills that fit its slice.
-6. **Memory at two levels.** Project memory and user memory, written from your corrections and
-   answers, with you choosing the scope.
+6. **Memory at two levels.** Project memory and user memory, written from your corrections,
+   your answers and notes of your own ([ADR 0023](adr/0023-notes-by-hand.md)), with you choosing
+   the scope.
 7. **Agents ask before acting**, and their questions reach you as cards in the IDE.
 8. **Git built in.** Branches, worktrees, agents, issues and PRs on one screen; start a chat for
    an issue in one click; review comments, CodeRabbit's included, go to the agent that owns the code.

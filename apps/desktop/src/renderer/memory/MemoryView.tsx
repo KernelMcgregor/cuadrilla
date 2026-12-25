@@ -2,7 +2,8 @@
 // it. The sidebar holds the search, the kinds with their counts and the memory cards waiting for
 // your OK; the list the entries of the kind picked, and beside it the entry picked: where it came
 // from, why it was saved, whom it applies to, Edit, Still valid and Forget. Add note writes one of
-// your own (AddNote.tsx). A card is kept or dropped in place, as in the Inbox. Every write reads the listing again.
+// your own (AddNote.tsx). A card is kept or dropped in place, as in the Inbox. Every write reads
+// the listing again.
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
