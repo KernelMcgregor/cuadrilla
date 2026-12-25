@@ -1109,9 +1109,9 @@ body {
   line-height: 29px;
 }
 
-/* Nothing counted yet. */
+/* Nothing counted yet: the design's grey is too faint to read (2.6:1), so the quietest text. */
 .usage-tiles[data-empty] strong {
-  color: var(--dot-idle);
+  color: var(--text-faint);
 }
 
 /* The chart without a bar: three lines and the baseline, the words and the button over them. */
