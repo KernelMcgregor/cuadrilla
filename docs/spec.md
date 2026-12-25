@@ -69,8 +69,10 @@ version of the product. The detailed plan is the
     tab. The Terminal is yours: your shells in the chat's worktree, never typed in by agents.
 17. **Folders without Git work.** Each chat works on a copy of the folder, with a snapshot before
     each change; you review, undo per file, apply the result, or initialize Git. A folder that
-    holds repositories has nothing to initialize; until a chat can have a worktree in each of them
-    (#585), its chats work on a copy too. A repository
+    holds repositories has nothing to initialize: each chat has a worktree and a branch in every one
+    of them, and a copy of the folder's other files. It changes as many as its task needs, and each
+    one changed has its own changes, pull request and merge
+    ([ADR 0023](adr/0023-chats-across-repositories.md)). A repository
     with no remote has everything but pull requests.
 18. **Issues from any source, on one board.** GitHub issues and Projects, Linear, and
     cuadrilla's own issues in `.agents/issues/`, one at a time or together. The board's columns

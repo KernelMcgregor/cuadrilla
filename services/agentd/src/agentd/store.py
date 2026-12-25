@@ -453,6 +453,18 @@ CREATE TABLE IF NOT EXISTS chat_ports (
     chat_id TEXT PRIMARY KEY,
     first INTEGER NOT NULL UNIQUE
 );
+-- The repositories of an agent's workspace in a folder that holds several (repo_trees.py): name:
+-- the repository's directory in the folder and in the workspace; branch: the worktree's there;
+-- base_ref: what the branch started from (a branch, or a commit of a detached head); start: the
+-- commit that was then. A table of its own, unknown to older code.
+CREATE TABLE IF NOT EXISTS agent_repos (
+    agent_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    branch TEXT NOT NULL,
+    base_ref TEXT NOT NULL,
+    start TEXT NOT NULL,
+    PRIMARY KEY (agent_id, name)
+);
 -- The servers that run for each chat, as the service last saw them (chat_ports.sync).
 -- started_by: an agent's id | 'user' | NULL (not known); name: the program's.
 CREATE TABLE IF NOT EXISTS chat_servers (
@@ -1368,6 +1380,7 @@ class Store:
             conn.execute("DELETE FROM archived_agents WHERE agent_id = ?", (agent_id,))
             conn.execute("DELETE FROM agent_pauses WHERE agent_id = ?", (agent_id,))
             conn.execute("DELETE FROM checklists WHERE agent_id = ?", (agent_id,))
+            conn.execute("DELETE FROM agent_repos WHERE agent_id = ?", (agent_id,))
             conn.execute("UPDATE agents SET parent_id = NULL WHERE parent_id = ?", (agent_id,))
             conn.execute("DELETE FROM agents WHERE id = ?", (agent_id,))
 

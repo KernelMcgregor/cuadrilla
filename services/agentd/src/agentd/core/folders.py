@@ -11,7 +11,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Protocol
 
-from .. import config, copies, git, record
+from .. import config, copies, git, record, repo_trees
 from ..errors import NeedsConfirmation, OrchestratorError
 from ..models import Agent, Project
 from ..store import Store
@@ -19,6 +19,10 @@ from ..store import Store
 COPIED = (
     "Working on a copy of {folder}, which is not a Git repository; the folder changes when"
     " you apply the chat's changes to it."
+)
+IN_REPOS = (
+    "Working on the branch `{branch}` in a worktree of each repository of {folder}: {names}. Its"
+    " other files are a copy; the folder changes when you apply the chat's changes to them."
 )
 
 
@@ -48,8 +52,12 @@ def project_repositories(orch: Facade, project: Project) -> list[dict[str, str |
     return repositories(project)
 
 
-def context(agent: Agent, project: Project) -> str:
-    """What an agent of a folder that is no repository is told about where it works."""
+def context(agent: Agent, project: Project, trees: list[repo_trees.Tree] | None = None) -> str:
+    """What an agent of a folder that is no repository is told about where it works; `trees`: the
+    repositories of its workspace."""
+    if trees:
+        text = repo_trees.brief(trees, project.path)
+        return text + _not_copied(agent, project)
     names = [path.name for path in git.repositories_in(project.path)]
     if names:
         listed = ", ".join(f"`{name}`" for name in names)
@@ -69,10 +77,14 @@ def context(agent: Agent, project: Project) -> str:
         f" You work in a copy of `{project.path}`. Change files only in the copy, never in the"
         " folder itself: the user applies your changes to it."
     )
+    return text + _not_copied(agent, project)
+
+
+def _not_copied(agent: Agent, project: Project) -> str:
     about = copies.about(copies.of(project.name, agent.id, agent.cwd)) if agent.owns_copy else None
     if about and (left_out := copies.described(about, 20)):
-        text += f" Not in the copy, and to be read in the folder: {left_out}."
-    return text
+        return f" Not in the copy, and to be read in the folder: {left_out}."
+    return ""
 
 
 class Facade(Protocol):
@@ -87,25 +99,53 @@ class Facade(Protocol):
 
 def copy_of(store: Store, agent: Agent) -> copies.Copy | None:
     """The copy the agent works in, its own or a teammate's; None: it works in none."""
-    if agent.project is None:
+    owner = _copy_owner(store, agent)
+    return copies.of(owner.project or "", owner.id, owner.cwd) if owner else None
+
+
+def _copy_owner(store: Store, agent: Agent) -> Agent | None:
+    """The agent whose copy the agent works in, itself or a teammate; None: it works in none."""
+    if agent.project is None or agent.owns_copy:
+        return agent if agent.project else None
+    project = store.get_project(agent.project)
+    if project is None or project.git or agent.cwd == project.path:
         return None
-    owner: Agent | None = agent
-    if not agent.owns_copy:
-        project = store.get_project(agent.project)
-        if project is None or project.git or agent.cwd == project.path:
-            return None
-        team = store.list_agents(agent.project)
-        owner = next((each for each in team if each.owns_copy and each.cwd == agent.cwd), None)
-    return copies.of(agent.project, owner.id, owner.cwd) if owner else None
+    team = store.list_agents(agent.project)
+    return next((each for each in team if each.owns_copy and each.cwd == agent.cwd), None)
 
 
-def make_copy(store: Store, agent: Agent, project: Project) -> dict[str, Any]:
+def make_copy(store: Store, agent: Agent, project: Project) -> list[str]:
     """Make the agent's copy: of the copy of the agent it starts from (base_ref) when that one
-    is there, else of the folder. Returns copies.about."""
+    is there, else of the folder, with a worktree of each repository in it (repo_trees.py). What
+    the chat is told of it."""
     copy = copies.of(project.name, agent.id, agent.cwd)
     start = store.get_agent(agent.base_ref) if agent.base_ref else None
     source = Path(start.cwd) if start and start.owns_copy and Path(start.cwd).is_dir() else None
-    return copies.make(copy, source or Path(project.path))
+    # The other agent's workspace has no more repositories than the folder and it had together.
+    names = {repo.name for repo in repo_trees.sources(project)}
+    if start and source:
+        names |= {tree.name for tree in repo_trees.read(store, start)}
+    about = copies.make(copy, source or Path(project.path), names)
+    failed = repo_trees.ensure(store, agent, project)
+    trees = repo_trees.read(store, agent)
+    if trees:
+        listed = ", ".join(f"`{tree.name}`" for tree in trees)
+        note = IN_REPOS.format(branch=trees[0].branch, folder=project.path, names=listed)
+    else:
+        note = COPIED.format(folder=project.path)
+    if left_out := copies.described(about):
+        note += f" Left out: {left_out}."
+    return [note, *(f"`{name}` could not be checked out: {why}" for name, why in failed.items())]
+
+
+def repo_worktrees(store: Store, agent: Agent, project: Project) -> list[repo_trees.Tree]:
+    """The repositories of the workspace the agent works in, as its turn starts: with the
+    worktrees of those cloned into the folder since (repo_trees.ensure)."""
+    if project.git:
+        return []
+    if owner := _copy_owner(store, agent):
+        repo_trees.ensure(store, owner, project)
+    return repo_trees.read(store, agent)
 
 
 def view(agent: Agent | None) -> dict[str, Any] | None:

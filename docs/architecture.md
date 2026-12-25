@@ -213,6 +213,7 @@ services/agentd/src/agentd/
                    codex.py, opencode.py, cursor.py, gemini.py, agy.py, grok.py, locate.py (finding a CLI, the `--version`
                    and login checks),
                    kit.py (building blocks the providers share)
+  repo_trees.py    the worktrees of a folder's repositories in a chat's workspace (ADR 0023)
   copies.py        copies of folders without Git and their snapshots, in a private repository
   notify.py        notification turns to parents
   replies.py       results cut to a size budget for agents

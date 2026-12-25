@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 import stat
 import time
+from collections.abc import Iterable
 from dataclasses import replace
 from pathlib import Path
 
@@ -61,12 +62,18 @@ def read(path: str) -> bytes | None:
 class Files:
     """The files of an agent's working directory over one turn. Made before the CLI starts. In
     the copy of a folder without Git (`copy`), what it held is read from the snapshot `taken` as
-    the turn began. In such a folder itself, or when git fails, a file's content is known from its first edit on."""
+    the turn began. In such a folder itself, or when git fails, a file's content is known from its
+    first edit on. `repos`: the worktrees in the directory (repo_trees.py), each read as one."""
 
     def __init__(
-        self, cwd: str | Path, copy: copies.Copy | None = None, taken: str | None = None
+        self,
+        cwd: str | Path,
+        copy: copies.Copy | None = None,
+        taken: str | None = None,
+        repos: Iterable[Path] = (),
     ) -> None:
         self.cwd = os.path.realpath(cwd)
+        self.repos = [Files(path) for path in repos if path.is_dir()]
         self.top = self.cwd  # the paths below are relative to it
         self.commit: str | None = None
         self.env: dict[str, str] | None = None  # git's; None: no Git here
@@ -154,7 +161,22 @@ class Files:
         finally:
             self.seconds -= time.monotonic() - began
 
+    def _in_repo(self, edit: FileEdit) -> FileEdit | None:
+        """`_edited` by the worktree the file is in; None: it is in none."""
+        full = os.path.join(self.top, self._from_top(edit.path))
+        inner = next((each for each in self.repos if Path(full).is_relative_to(each.top)), None)
+        if inner is None:
+            return None
+        old = edit.old_path and os.path.join(self.top, self._from_top(edit.old_path))
+        done = inner.edited(replace(edit, path=full, old_path=old))
+        done.path = self._from_top(os.path.join(inner.cwd, done.path))
+        if done.old_path:
+            done.old_path = self._from_top(os.path.join(inner.cwd, done.old_path))
+        return done
+
     def _edited(self, edit: FileEdit) -> FileEdit:
+        if self.repos and (done := self._in_repo(edit)):
+            return done
         path = self._from_top(edit.path)
         old_path = self._from_top(edit.old_path) if edit.old_path else None
         done = replace(edit, path=self._shown(path), texts=None)

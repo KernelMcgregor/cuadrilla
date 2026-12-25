@@ -38,9 +38,9 @@ Option 3. A project is a folder with zero, one or more repositories.
   - Pull requests and Issues take in every repository, and each entry names its own: `frontend #12`
     and `backend #12` are two issues. Linear and the local issues are the folder's.
 - **Chats.** A chat may change any of the folder's repositories (R10): a worktree and a branch in
-  each one it touches, with changes, pull requests and merges per repository. That is #585. Until
-  then its chats work on a copy of the folder, as without Git, and you apply their changes; so
-  opening a pull request as a chat and reviewing one with agents wait for it too.
+  each one it touches, with changes, pull requests and merges per repository. That is
+  [ADR 0023](0023-chats-across-repositories.md) (#585); before it, chats worked on a copy of the
+  folder, as without Git.
 
 ## Consequences
 

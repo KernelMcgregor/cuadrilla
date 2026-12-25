@@ -67,14 +67,22 @@ below are kept with it, out of sight.
   files are not committed: they, and what copies leave out by name, are ignored through the
   repository's own `.git/info/exclude`, which you can edit. A folder that holds Git repositories, at any depth, is refused.
 
+The project lead (`cuadrilla ask`), and an agent you start yourself without a worktree, work in the
+folder itself, as they do in a repository's main checkout: there nothing is copied or kept.
+
+## Folders with several repositories
+
 A folder that is in no repository but holds some one level down (`my-app/frontend`,
 `my-app/backend`) is a project of those repositories
 ([ADR 0019](adr/0019-folder-with-several-repos.md)). They are found whenever the project is read,
-so one you clone into it later is there too. Its chats work on a copy of the folder, as above; the
-agents are told which repositories it holds, and leave their commits and branches to you.
+so one you clone into it later is there too.
 
-The project lead (`cuadrilla ask`), and an agent you start yourself without a worktree, work in the
-folder itself, as they do in a repository's main checkout: there nothing is copied or kept.
+One chat can change any of them ([ADR 0023](adr/0023-chats-across-repositories.md)). Its first turn
+makes a workspace with the folder's shape: a worktree of each repository, all on a branch of the same
+name (`orch/<agent-id>`), and a copy of the folder's other files, as in a folder without Git. Each
+branch starts from what is checked out in that repository. The lead commits in each repository the
+task changed; those it left alone are not part of the chat. Each is merged by itself, and the chat is
+cleaned up once all of them are. A chat from before cuadrilla did this keeps its plain copy.
 
 ## Agents and roles
 

@@ -128,7 +128,8 @@ class Orchestrator:
             held = "a Git repository" if len(repos) == 1 else f"{len(repos)} Git repositories"
             notes.append(
                 f"This folder holds {held}: {', '.join(str(repo['name']) for repo in repos)}. Each"
-                " chat works on a copy of the folder, and you apply its changes to it."
+                " chat works in a worktree of each, on a branch of its own, and on a copy of the"
+                " folder's other files."
             )
         elif not project.git:
             notes.append(

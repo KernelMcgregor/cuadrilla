@@ -1076,9 +1076,9 @@ def _missing(store: Store, run: WorkflowRun, step: StepRun, lead: Agent) -> str 
     output = definition.get("output")
     if output and chat and not (task_folder(store, chat) / output).is_file():
         missing.append(f"its output `{output}`")
-    if step.block is not None and not lead.owns_copy:
+    if step.block is not None:
         try:
-            files = step_parallel.uncommitted(lead)
+            files = step_parallel.uncommitted(store, lead)
         except (git.GitError, OSError) as exc:
             missing.append(f"a worktree that can be read ({exc})")
         else:

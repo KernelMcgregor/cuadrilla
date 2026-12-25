@@ -730,9 +730,9 @@ with something to do first. A click, or the switcher above the graph, picks the 
 view is about; **All repositories** in the switcher shows the changes and pull requests of each
 under its name. The repositories are found one level down each time they are read
 (`src/main/repos.ts`), so one you clone into the folder shows up by itself. The top bar says how
-many there are in place of a branch, and pull requests of all of them are kept in sync. Their chats
-work on a copy of the folder until a chat can have a branch in each repository (#585), so
-a pull request can't be opened as a chat or reviewed with agents there.
+many there are in place of a branch, and pull requests of all of them are kept in sync. A chat has a
+branch in each repository ([ADR 0023](../../docs/adr/0023-chats-across-repositories.md)), but a pull
+request can't be opened as a chat or reviewed with agents there yet.
 
 In a folder without Git the view is one screen with **Initialize Git**
 (`src/renderer/source/NoGit.tsx`). It asks the service (`POST /api/projects/<name>/init-git`)

@@ -301,6 +301,11 @@ def _changes(path: str | Path, timeout: float, env: dict[str, str] | None = None
     return len(status.splitlines())
 
 
+def uncommitted(path: str | Path) -> int:
+    """The number of uncommitted changes in the worktree `path`, untracked files included."""
+    return _changes(path, CHECK_TIMEOUT, own_env())
+
+
 def _unmerged(
     repo: str | Path, tips: list[str], base: str, timeout: float, env: dict[str, str] | None = None
 ) -> int:
