@@ -7024,6 +7024,7 @@ button.member-name:focus-visible {
 
 .source-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 8px;
   min-width: 0;
@@ -7035,6 +7036,146 @@ button.member-name:focus-visible {
   font-family: var(--font-code);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* It looks like the name alone until the pointer is on it. */
+.source-head .branch-opener {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 0;
+  height: 20px;
+  margin: 0 -4px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: 20px;
+}
+
+.source-head .branch-opener:is(:hover, [aria-expanded="true"]) {
+  background: var(--surface-hover);
+}
+
+.source-head > .source-error {
+  flex-basis: 100%;
+}
+
+/* The repository's branches, over the view, under the branch checked out. */
+.branch-menu {
+  position: fixed;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 420px;
+  max-height: min(480px, calc(100vh - 160px));
+  padding: 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-row);
+  background: var(--surface);
+  box-shadow: var(--shadow-menu);
+}
+
+.branch-menu > input {
+  flex: none;
+  height: 32px;
+}
+
+.branch-menu-list {
+  flex: 1;
+  min-height: 0;
+  margin-top: 5px;
+  overflow: auto;
+}
+
+.branch-menu ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.source-side .branch-menu h3 {
+  padding: 10px 10px 6px;
+}
+
+.source-side .branch-menu p {
+  padding: 6px 10px;
+  font-size: var(--text-small);
+}
+
+.branch-row {
+  position: relative;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.branch-row:is(:hover, :focus-within) {
+  background: var(--surface-selected);
+}
+
+.branch-pick {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  font-size: var(--text-small);
+  text-align: left;
+}
+
+.branch-new:is(:hover:enabled, :focus) {
+  background: var(--surface-selected);
+}
+
+.branch-row .branch-pick:hover:enabled {
+  background: none;
+}
+
+.branch-check {
+  display: inline-flex;
+  flex: none;
+  width: var(--icon-sm);
+}
+
+.branch-pick .branch-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-fine);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.branch-fact {
+  flex: none;
+  margin-left: auto;
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+}
+
+/* Over the row's end, with the pointer or the focus on it. */
+.branch-row-actions {
+  position: absolute;
+  top: 0;
+  right: 4px;
+  display: flex;
+  align-items: center;
+  height: 100%;
+  background: inherit;
+  opacity: 0;
+}
+
+.branch-row:is(:hover, :focus-within) .branch-row-actions {
+  opacity: 1;
 }
 
 .source-head .upstream {
@@ -7472,6 +7613,7 @@ button.member-name:focus-visible {
 }
 
 .source-graph {
+  isolation: isolate; /* its dots have z-indexes of their own, and stay under the menus */
   flex: 1;
   min-width: 0;
   overflow: auto;

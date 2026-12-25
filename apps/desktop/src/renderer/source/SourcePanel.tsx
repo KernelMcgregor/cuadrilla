@@ -284,7 +284,10 @@ function SourceSide({
           <Branch
             source={read.source}
             short={several}
+            state={state}
+            repo={repo}
             run={run}
+            onRun={onRun}
             onSync={(action) => void onRun(repo ?? "", action, () => git.sync(action, repo))}
             onAddRemote={(url) => void onRun(repo ?? "", "remote", () => git.addRemote(url, repo))}
           />

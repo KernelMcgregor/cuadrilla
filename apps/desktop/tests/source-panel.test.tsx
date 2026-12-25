@@ -4,6 +4,7 @@ import { act, cleanup, render, screen, waitFor, within } from "@testing-library/
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { BranchList, LocalBranch } from "../src/main/branches";
 import type { FileDiff, Side } from "../src/main/fileDiff";
 import type { PullsResult } from "../src/main/forge";
 import type { PullChatResult } from "../src/main/pullChat";
@@ -519,6 +520,141 @@ describe("Stage, discard and commit", () => {
     await userEvent.type(await box(), "Fix{Control>}{Enter}{/Control}");
     expect((await screen.findByRole("alert")).textContent).toBe("lint failed");
     expect((await box()).value).toBe("Fix");
+  });
+});
+
+describe("The branches", () => {
+  const branch = (name: string, fields: Partial<LocalBranch> = {}): LocalBranch => ({
+    name,
+    head: "a".repeat(40),
+    current: false,
+    worktree: false,
+    ...fields,
+  });
+  let list: BranchList;
+  let calls: Record<"switchBranch" | "createBranch" | "renameBranch" | "deleteBranch", ReturnType<typeof vi.fn<(...args: unknown[]) => Promise<SyncResult>>>>;
+  let onlyOn: number | null;
+
+  beforeEach(() => {
+    list = {
+      local: [
+        branch("main", { current: true }),
+        branch("topic"),
+        branch("fix-login-3f2a", { worktree: true }),
+        branch("elsewhere", { worktree: true }),
+      ],
+      remote: [{ name: "origin/theirs", head: "b".repeat(40) }],
+    };
+    onlyOn = 0;
+    const ok = () => vi.fn(async (): Promise<SyncResult> => ({ ok: true }));
+    calls = { switchBranch: ok(), createBranch: ok(), renameBranch: ok(), deleteBranch: ok() };
+    Object.assign(window.openfleet.git, {
+      ...calls,
+      branches: async () => list,
+      onlyOnBranch: async () => onlyOn,
+    });
+  });
+
+  const open = async () => {
+    await userEvent.click(await screen.findByTestId("source-branch"));
+    const menu = screen.getByRole("dialog", { name: "Branches" });
+    await within(menu).findByRole("button", { name: "main" });
+    return menu;
+  };
+  const row = (menu: HTMLElement, name: string | RegExp) =>
+    within(menu).getByRole("button", { name }) as HTMLButtonElement;
+
+  it("lists the local and the remote ones, and switches to one", async () => {
+    show();
+    const menu = await open();
+    const rows = (name: string) =>
+      within(within(menu).getByRole("region", { name })).getAllByRole("listitem");
+    expect(rows("Local").map((each) => each.textContent)).toEqual([
+      "main",
+      "topic",
+      "fix-login-3f2achat",
+      "elsewhereworktree",
+    ]);
+    expect(rows("Remote").map((each) => each.textContent)).toEqual(["origin/theirs"]);
+    expect(row(menu, "main").getAttribute("aria-current")).toBe("true");
+    await userEvent.click(row(menu, "topic"));
+    expect(calls.switchBranch).toHaveBeenCalledWith("topic", undefined);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("filters them, moves with the arrows and closes on Escape", async () => {
+    show();
+    const menu = await open();
+    await userEvent.keyboard("THEI");
+    expect(within(menu).queryByRole("button", { name: "topic" })).toBeNull();
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+    expect(document.activeElement).toBe(row(menu, "origin/theirs"));
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByTestId("source-branch"));
+  });
+
+  it("opens a chat from its branch, and never changes it", async () => {
+    show();
+    const menu = await open();
+    expect(row(menu, /^elsewhere/).disabled).toBe(true);
+    for (const name of ["fix-login-3f2a", "elsewhere"])
+      expect(within(menu).queryByRole("button", { name: `Delete ${name}` })).toBeNull();
+    expect(within(menu).queryByRole("button", { name: "Delete main" })).toBeNull();
+    await userEvent.click(row(menu, /^fix-login-3f2a/));
+    expect(calls.switchBranch).not.toHaveBeenCalled();
+    expect(reveal).toHaveBeenCalledWith("chat");
+  });
+
+  it("shows git's reason when a switch fails", async () => {
+    calls.switchBranch.mockResolvedValue({ ok: false, error: "error: in the way:\na.txt" });
+    show();
+    await userEvent.click(row(await open(), "topic"));
+    expect((await screen.findByRole("alert")).textContent).toBe("error: in the way:\na.txt");
+  });
+
+  it("creates one, with the reason in the dialog when it can't", async () => {
+    calls.createBranch.mockResolvedValueOnce({ ok: false, error: "a..b can't be a branch's name." });
+    show();
+    await open();
+    await userEvent.keyboard("a..b");
+    await userEvent.click(screen.getByRole("button", { name: "New branch…" }));
+    const dialog = screen.getByRole("dialog", { name: "New branch" });
+    // What the filter didn't find is the name to give.
+    const name = within(dialog).getByLabelText("Name") as HTMLInputElement;
+    expect(name.value).toBe("a..b");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Create" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("a..b can't be a branch's name.");
+    await userEvent.clear(name);
+    await userEvent.type(name, "fix{Enter}");
+    expect(calls.createBranch).toHaveBeenLastCalledWith("fix", undefined);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("renames one", async () => {
+    show();
+    await userEvent.click(row(await open(), "Rename topic"));
+    const dialog = screen.getByRole("dialog", { name: "Rename branch" });
+    const rename = within(dialog).getByRole("button", { name: "Rename" }) as HTMLButtonElement;
+    expect(rename.disabled).toBe(true);
+    await userEvent.clear(within(dialog).getByLabelText("Name"));
+    await userEvent.type(within(dialog).getByLabelText("Name"), "feature");
+    await userEvent.click(rename);
+    expect(calls.renameBranch).toHaveBeenCalledWith("topic", "feature", undefined);
+  });
+
+  it("deletes one only once you say so, and says what is lost", async () => {
+    onlyOn = 2;
+    show();
+    await userEvent.click(row(await open(), "Delete topic"));
+    const dialog = screen.getByRole("dialog", { name: "Delete topic?" });
+    expect(
+      await within(dialog).findByText("2 commits are only on this branch, and are lost with it."),
+    ).toBeTruthy();
+    expect(calls.deleteBranch).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    expect(calls.deleteBranch).toHaveBeenCalledWith("topic", "a".repeat(40), undefined);
   });
 });
 
