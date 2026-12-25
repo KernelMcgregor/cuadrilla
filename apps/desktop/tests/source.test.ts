@@ -545,6 +545,16 @@ describe("gitReason", () => {
     );
   });
 
+  it("names the first files that are in the way", () => {
+    const stderr = [
+      "error: Your local changes to the following files would be overwritten by checkout:",
+      ...["a", "b", "c", "d", "e"].map((name) => `\t${name}.txt`),
+      "Please commit your changes or stash them before you switch branches.",
+      "Aborting",
+    ].join("\n");
+    expect(gitReason(stderr).split("\n").slice(1)).toEqual(["a.txt", "b.txt", "c.txt", "and 2 more"]);
+  });
+
   it("falls back to the last line", () => {
     expect(gitReason("Counting objects: 3\rsomething odd happened\n")).toBe(
       "something odd happened",

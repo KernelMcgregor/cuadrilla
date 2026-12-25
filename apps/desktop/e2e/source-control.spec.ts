@@ -1,6 +1,6 @@
 // Source control in the built app, on a real repository: a changed file opens in Monaco's diff
-// editor, whose worker runs under the page's own policy, then it is staged and
-// committed, and found again in the commit graph.
+// editor, whose worker runs under the page's own policy, then it is staged and committed, and found
+// again in the commit graph. Then a branch is created, switched away from and deleted.
 
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -75,6 +75,56 @@ test("shows a file's diff, stages it and commits it", async () => {
     await page.keyboard.press("Escape");
     await expect(row.getByRole("button", { name: "notes.txt", exact: true })).toBeFocused();
     expect(refused).toEqual([]);
+  } finally {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("creates a branch, switches back and deletes it", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "desktop-e2e-"));
+  const path = repo(dir);
+  const git = (...args: string[]) =>
+    execFileSync("git", args, { cwd: path, encoding: "utf8" }).trim();
+  const base = git("branch", "--show-current");
+
+  const app = await launch(join(dir, "home"), await freePort());
+  try {
+    const page = await app.firstWindow();
+    await expect(page.getByTestId("service-state")).toHaveAttribute("data-state", "running", {
+      timeout: 60_000,
+    });
+    await openFolder(app, page, path);
+    await page
+      .getByRole("navigation", { name: "Views" })
+      .getByRole("button", { name: "Source control" })
+      .click();
+
+    const current = page.getByTestId("source-branch");
+    const menu = page.getByRole("dialog", { name: "Branches" });
+    await current.click();
+    await menu.getByRole("textbox", { name: "Filter branches" }).fill("fix/login");
+    await menu.getByRole("button", { name: "New branch…" }).click();
+    await page
+      .getByRole("dialog", { name: "New branch" })
+      .getByRole("button", { name: "Create" })
+      .click();
+    await expect(current).toHaveText("fix/login");
+    expect(git("branch", "--show-current")).toBe("fix/login");
+
+    await current.click();
+    await menu.getByRole("button", { name: base, exact: true }).click();
+    await expect(current).toHaveText(base);
+
+    await current.click();
+    const row = menu.getByRole("listitem").filter({ hasText: "fix/login" });
+    await row.hover();
+    await row.getByRole("button", { name: "Delete fix/login" }).click();
+    const ask = page.getByRole("dialog", { name: "Delete fix/login?" });
+    await expect(ask).toContainText("Its commits are on another branch too.");
+    await ask.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(ask).toBeHidden();
+    expect(git("branch", "--list", "fix/login")).toBe("");
   } finally {
     await app.close();
     rmSync(dir, { recursive: true, force: true });

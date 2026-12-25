@@ -211,16 +211,29 @@ export type SyncResult = { ok: true } | { ok: false; error: string };
 export const withoutCredentials = (text: string) =>
   text.replace(/([a-z][a-z0-9+.-]*:\/\/)[^/@\s]+@/gi, "$1");
 
+/** How many of the files in the way a reason names. */
+const NAMED_FILES = 3;
+
 /** What a failed `git` said, in a few lines, for the person who pressed the button: its
- *  `fatal:`, `error:` and rejected lines, else its last `count`, without hints, progress or
- *  credentials. */
+ *  `fatal:`, `error:` and rejected lines, with the files one lists under it, else its last
+ *  `count`, without hints, progress or credentials. */
 export function gitReason(stderr: string, count = 1): string {
   const lines = withoutCredentials(stderr)
     .split(/\r?\n|\r/)
-    .map((line) => line.trim())
-    .filter((line) => line !== "" && !line.startsWith("hint:"));
-  const telling = lines.filter((line) => /^(fatal|error):|^! \[/.test(line));
-  return (telling.length > 0 ? telling.slice(0, 3) : lines.slice(-count)).join("\n");
+    .filter((line) => line.trim() !== "" && !line.startsWith("hint:"));
+  const telling: string[] = [];
+  for (let at = 0; at < lines.length; at++) {
+    const line = lines[at].trim();
+    if (!/^(fatal|error):|^! \[/.test(line)) continue;
+    const files: string[] = [];
+    while (line.endsWith(":") && lines[at + 1]?.startsWith("\t")) files.push(lines[++at].trim());
+    const more = files.length - NAMED_FILES;
+    telling.push(
+      [line, ...files.slice(0, NAMED_FILES), ...(more > 0 ? [`and ${more} more`] : [])].join("\n"),
+    );
+  }
+  const said = telling.length > 0 ? telling.slice(0, 3) : lines.slice(-count);
+  return said.map((line) => line.trim()).join("\n");
 }
 
 /** A commit's hook says why it refused in words of its own, on several lines. */
@@ -360,7 +373,7 @@ export class SourceControl {
   }
 
   /** Runs `work` unless another runs in the folder: what it refused, or null when it ran. */
-  private async alone(folder: string, work: () => Promise<string | null>): Promise<SyncResult> {
+  async alone(folder: string, work: () => Promise<string | null>): Promise<SyncResult> {
     if (this.busy.has(folder)) return { ok: false, error: "Git is still busy with this folder." };
     this.busy.add(folder);
     try {
