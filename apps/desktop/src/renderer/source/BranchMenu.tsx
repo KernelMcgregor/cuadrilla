@@ -458,7 +458,7 @@ function Delete({
       {children}
       <div className="source-discard-actions">
         <Button onClick={onClose}>Cancel</Button>
-        <Button variant="primary" type="submit" disabled={busy || lost === undefined}>
+        <Button variant="primary" type="submit" disabled={busy || lost === undefined || lost === null}>
           Delete
         </Button>
       </div>

@@ -81,6 +81,11 @@ describe("readBranches", () => {
     expect(list.local.find(({ name }) => name === "main")?.worktree).toBe(false);
   });
 
+  it("leaves out a name git would take for an option", async () => {
+    git(repo, "update-ref", "refs/heads/-D", "HEAD");
+    expect((await readBranches(run, repo))!.local.map(({ name }) => name)).not.toContain("-D");
+  });
+
   it("gives none before the first commit, and null without Git", async () => {
     git(root, "init", "-q", "empty");
     expect(await readBranches(run, join(root, "empty"))).toEqual({ local: [], remote: [] });
@@ -196,7 +201,7 @@ describe("remove", () => {
   });
 
   it("deletes the local branch at the tip you saw, never the remote's", async () => {
-    git(repo, "push", "-q", "origin", "topic");
+    git(repo, "push", "-q", "-u", "origin", "topic");
     const seen = tip("topic");
     git(repo, "branch", "-f", "topic", "main");
     expect(await branches.remove(repo, "topic", seen, NONE)).toEqual({
@@ -205,6 +210,9 @@ describe("remove", () => {
     });
     expect(await branches.remove(repo, "topic", tip("topic"), NONE)).toEqual({ ok: true });
     expect(names()).toEqual(["main"]);
+    // A new one of that name has no upstream left over.
+    git(repo, "branch", "topic");
+    expect(git(repo, "for-each-ref", "--format=%(upstream)", "refs/heads/topic")).toBe("");
     expect(git(repo, "ls-remote", "--heads", "origin", "topic")).not.toBe("");
   });
 

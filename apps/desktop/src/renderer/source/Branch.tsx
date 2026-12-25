@@ -1,5 +1,6 @@
 // The top of Source control's sidebar: the branch checked out, which opens the others
-// (BranchMenu.tsx), and its upstream, Fetch, Pull and Push, and a remote URL to add when the repository has none.
+// (BranchMenu.tsx), and its upstream, Fetch, Pull and Push, and a remote URL to add when the
+// repository has none.
 
 import { useState } from "react";
 

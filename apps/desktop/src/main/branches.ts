@@ -48,6 +48,8 @@ export async function readBranches(run: GitRunner, folder: string): Promise<Bran
   for (const [ref, head, here, tree, upstream] of refs) {
     if (!ref.startsWith("refs/heads/")) continue;
     const name = ref.slice("refs/heads/".length);
+    // Only plumbing makes one, and git's commands would take it for an option.
+    if (name.startsWith("-")) continue;
     const current = here === "*";
     local.push({ name, head, current, worktree: tree !== "" && !current });
     known.add(upstream);
@@ -138,6 +140,7 @@ export class Branches {
   }
 
   /** How many commits no other branch or tag has, here or on a remote: a delete would lose them.
+   *  One that only a stash or a worktree without a branch has counts too.
    *  Null when there is no such branch. */
   async onlyOn(folder: string, name: string): Promise<number | null> {
     if (!(await this.read(folder))?.local.some((each) => each.name === name)) return null;
@@ -160,7 +163,10 @@ export class Branches {
       const refused = kept(branch, owned);
       if (refused !== null) return refused;
       if (branch.head !== head) return `${name} has moved: look at it again.`;
-      await this.act(["branch", "-D", name], folder);
+      // Not `branch -D`, which would lose a commit made since the look above.
+      await this.act(["update-ref", "-d", `refs/heads/${name}`, head], folder);
+      // Its upstream, if it had one: a new branch of this name starts without.
+      await this.run(["config", "--remove-section", `branch.${name}`], folder).catch(() => {});
       return null;
     });
   }
