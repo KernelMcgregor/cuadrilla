@@ -14,8 +14,15 @@ OWNER, NAME = "openticker", "openticker"
 REPO = f"/repos/{OWNER}/{NAME}"
 WEB = f"https://github.com/{OWNER}/{NAME}"
 PAGE = {"per_page": "100"}
-# AlphaLox's two, on GitHub without issues or pull requests (screens 29 and 30).
-EMPTY_REPOS = ("alphalox/frontend", "alphalox/backend")
+# AlphaLox's two, on GitHub without issues, and their open pull requests (screens 29 and 30):
+# (number, title, branch, days ago).
+ALPHALOX = {
+    "alphalox/frontend": [
+        (12, "Dark mode for settings", "chat/dark-settings", 1),
+        (31, "Move to pnpm", "chat/pnpm", 2),
+    ],
+    "alphalox/backend": [(8, "Move to pnpm", "chat/pnpm", 2)],
+}
 
 
 def user(login: str, kind: str = "User", id_: int = 1001) -> dict[str, Any]:
@@ -108,7 +115,13 @@ PULLS = {
 
 
 def pull(
-    number: int, title: str, branch: str, sha: str, base: str, when: datetime
+    number: int,
+    title: str,
+    branch: str,
+    sha: str,
+    base: str,
+    when: datetime,
+    repo: str = f"{OWNER}/{NAME}",
 ) -> dict[str, Any]:
     return {
         "id": 4_000_000_000 + number,
@@ -120,14 +133,14 @@ def pull(
         "merged": False,
         "merged_at": None,
         "user": user("you"),
-        "head": {"ref": branch, "sha": sha, "repo": {"id": 600, "full_name": f"{OWNER}/{NAME}"}},
-        "base": {"ref": "main", "sha": base, "repo": {"id": 600, "full_name": f"{OWNER}/{NAME}"}},
+        "head": {"ref": branch, "sha": sha, "repo": {"id": 600, "full_name": repo}},
+        "base": {"ref": "main", "sha": base, "repo": {"id": 600, "full_name": repo}},
         "labels": [],
         "assignees": [],
         "requested_reviewers": [],
         "created_at": stamp(when),
         "updated_at": stamp(when),
-        "html_url": f"{WEB}/pull/{number}",
+        "html_url": f"https://github.com/{repo}/pull/{number}",
     }
 
 
@@ -406,12 +419,23 @@ def github(now: datetime, pulls: dict[str, tuple[str, str, str]]) -> list[dict[s
             "query": {"state": state, **query, **PAGE},
             "response": [],
         }
-        for name in EMPTY_REPOS
+        for name in ALPHALOX
         for what, state, query in (
-            ("pulls", "open", {}),
             ("issues", "open", {"sort": "created", "page": "1"}),
             ("issues", "closed", {"sort": "updated", "page": "1"}),
         )
+    ]
+    out += [
+        {
+            "method": "GET",
+            "path": f"/repos/{name}/pulls",
+            "query": {"state": "open", **PAGE},
+            "response": [
+                pull(number, title, branch, "a" * 40, "b" * 40, now - timedelta(days=ago), name)
+                for number, title, branch, ago in opened
+            ],
+        }
+        for name, opened in ALPHALOX.items()
     ]
     for key, (sha, base, diff) in pulls.items():
         out += pull_recordings(key, sha, base, diff, now)

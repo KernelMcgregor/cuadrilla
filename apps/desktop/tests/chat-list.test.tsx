@@ -8,11 +8,14 @@ import type { ServiceStatus } from "../src/main/service";
 import type { Checklist } from "../src/renderer/chat/record";
 import { ChatList } from "../src/renderer/chats/ChatList";
 import {
+  type Across,
   ago,
+  type ChatRepo,
   groupChats,
+  type ListedChat,
   summary,
   teamOf,
-  type ListedChat,
+  whereOf,
 } from "../src/renderer/chats/list";
 import { newChatShown } from "../src/renderer/chats/newChatStore";
 import { asResults, foundLine, type Found } from "../src/renderer/chats/search";
@@ -119,7 +122,7 @@ describe("summary", () => {
   it("says what waits on you", () => {
     expect(says(WAITING, AGENTS, DECISIONS)).toBe("Plan ready for review");
     const question = [{ id: 8, agent_id: "lead-2b3c", question: "Which store?\nDetails", kind: "" }];
-    expect(says(WAITING, AGENTS, question)).toBe("Which store?");
+    expect(says(WAITING, AGENTS, question)).toBe("Question for you");
     expect(says(WAITING)).toBe("Waits for your answer");
   });
 
@@ -135,12 +138,53 @@ describe("summary", () => {
   });
 });
 
+describe("summary in a folder of several repositories", () => {
+  const repo = (name: string, fields: Partial<ChatRepo> = {}): ChatRepo => ({
+    ...{ name, branch: "chat/x", added: 1, removed: 0, merged: false, edited_by: null, tests: null },
+    ...fields,
+  });
+  const says = (one: ListedChat, repos: ChatRepo[], pulls: Across["pulls"] = [], total = 2) =>
+    summary({ ...one, repos }, AGENTS, [], [], null, { total, pulls });
+
+  it("says who edits where, once an agent at work edited one last", () => {
+    const mine = { edited_by: "core-3f2a" };
+    expect(says(WORKING, [repo("backend", { tests: true }), repo("frontend", mine)])).toBe(
+      "core editing · frontend",
+    );
+    expect(says(WORKING, [repo("backend", mine), repo("frontend", mine)])).toBe(
+      "core editing · both repos",
+    );
+    // Tested since: it is not being edited.
+    expect(says(WORKING, [repo("backend", { ...mine, tests: true })])).toBe("backend · tests pass");
+    expect(says(WORKING, [repo("backend", { ...mine, tests: false })])).toBe("backend · tests fail");
+    expect(says(WORKING, [])).toBe("core working");
+  });
+
+  it("says where a chat in review or done has its work", () => {
+    const [back, front] = [repo("backend"), repo("frontend")];
+    const pulls = [{ repo: "backend", number: 8 }, { repo: "frontend", number: 31 }];
+    expect(says(REVIEW, [back, front], pulls)).toBe("both repos · PR #8, #31");
+    expect(says(REVIEW, [front], [pulls[1]], 3)).toBe("frontend · PR #31");
+    expect(says(REVIEW, [front])).toBe("3 agents finished");
+    expect(says(DONE, [repo("backend", { merged: true })])).toBe("backend · merged");
+    expect(says(DONE, [repo("backend", { merged: true }), front])).toBe("You marked it done");
+    expect(says(DONE, [])).toBe("Answered, no changes");
+    expect(says({ ...DONE, copy: { changed: true } }, [])).toBe("You marked it done");
+    const alike = [{ repo: "backend", number: 8 }, { repo: "frontend", number: 8 }];
+    expect(says(REVIEW, [back, front], alike)).toBe("both repos · PR backend #8, frontend #8");
+    const three = [back, repo("docs"), front];
+    expect(whereOf(three, 3)).toBe("all 3 repos");
+    expect(whereOf(three, 4)).toBe("backend, docs and frontend");
+  });
+});
+
 describe("times", () => {
   it("says when in a word", () => {
     const now = Date.UTC(2026, 11, 22, 12);
     const at = (minutes: number) => ago(new Date(now - minutes * 60_000).toISOString(), now);
     expect([at(0), at(4), at(125)]).toEqual(["now", "4m", "2h"]);
-    expect(at(2 * 24 * 60)).toMatch(/^\D+$/);
+    expect([at(24 * 60), at(3 * 24 * 60)]).toEqual(["1d", "3d"]);
+    expect(at(4 * 24 * 60)).toMatch(/^\D+$/);
     expect(at(30 * 24 * 60)).toMatch(/\d/);
     expect(ago("")).toBe("");
   });

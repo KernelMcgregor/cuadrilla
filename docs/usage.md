@@ -853,10 +853,13 @@ convenient from scripts:
   `worktree` is the chat's copy of the folder, and `copy` tells about it (`null` elsewhere):
   `folder`, `made_at` (both `null` until the first turn makes it), `left_out` (at most 200, each
   with its `path`, its `reason`: `ignored`, `large`, `link`, `git` or `unreadable`, and its `size`, set
-  for `large`) and `left_out_total`. In a
+  for `large`), `left_out_total`, and whether a turn ever `changed` it. In a
   [folder with several repositories](concepts.md#folders-with-several-repositories) `repos` lists
   those the chat changed, as of its last edit or turn: each with its `name`, the chat's `branch` in
-  it, the `base` that started from, and the lines `added` and `removed`; elsewhere it is empty.
+  it, the `base` that started from, the lines `added` and `removed`, whether the base has all of it
+  (`merged`), the agent that edited it last (`edited_by`) and how the last test run in it since then
+  ended (`tests`: true, false, or `null` when none did or its command line does not tell which
+  repository it ran in and how it ended itself, such as one in a pipe); elsewhere it is empty.
 - `POST /api/projects/<name>/chats` with `{"message": "How does the login work?"}` starts a
   chat, titled from the message. Optional: `"workflow"` (default: the repo's), `"provider"`,
   `"model"`, `"effort"` and `"branch"`, the local branch the chat's worktrees start from

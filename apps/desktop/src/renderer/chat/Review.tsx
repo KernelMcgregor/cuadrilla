@@ -15,13 +15,13 @@ import { clock, longAgo } from "./words";
 export function ReviewBar({
   chat,
   project,
-  pull,
+  pulls,
   onAsk,
 }: {
   chat: ListedChat;
   project: string;
-  /** The number of its open pull request; null: none. */
-  pull: number | null;
+  /** Its open pull requests, each with its repository in a folder of several. */
+  pulls: readonly { number: number; repo?: string }[];
   /** You want something changed: to the composer. */
   onAsk(): void;
 }) {
@@ -31,7 +31,11 @@ export function ReviewBar({
       <span className="ui-dot" data-tone="review" />
       <p>
         <strong>In review.</strong> {happened(chat)}
-        {pull !== null && ` and PR #${pull} is open`}. The chat stays here until you mark it done.
+        {pulls.length > 0 &&
+          ` and ${pulls
+            .map(({ number, repo }) => (repo ? `PR #${number} in ${repo}` : `PR #${number}`))
+            .join(" and ")} ${pulls.length === 1 ? "is" : "are"} open`}
+        . The chat stays here until you mark it done.
       </p>
       {failed !== null && (
         <p className="error" role="alert">

@@ -11,6 +11,7 @@ import pytest
 from test_chat_repos import chat, commit, folder, new_repo, run_git, turn  # noqa: F401
 
 from agentd import copies, repo_trees
+from agentd.models import FileEdit, ToolCall
 from agentd.service import Orchestrator, OrchestratorError
 
 pytestmark = pytest.mark.usefixtures("team_chats")
@@ -139,11 +140,108 @@ def test_the_chat_lists_the_repositories_it_changed(orch: Orchestrator, folder: 
 
 def test_an_edit_makes_its_repository_the_chats_at_once(orch: Orchestrator, folder: Path) -> None:
     lead, _ = chat(orch)
+    seen = repo_trees.Turn(orch.store, repo_trees.read(orch.store, lead), "web")
+
+    def now() -> dict[str, tuple[Any, ...]]:
+        trees = repo_trees.read(orch.store, lead)
+        return {tree.name: (tree.changed, tree.edited_by, tree.tests) for tree in trees}
+
+    def ran(command: str, ok: bool) -> None:  # begun, then ended
+        seen.saw(ToolCall(id="t", name="Bash", input={"command": command}))
+        seen.saw(ToolCall(id="t", ok=ok))
+
+    seen.saw(ToolCall(id="a", name="Edit", edits=[FileEdit("compose.yml")]))
+    seen.saw(ToolCall(id="b", name="Edit", edits=[FileEdit("frontend/code.txt")]))
+    assert now() == {"backend": (False, None, None), "frontend": (True, "web", None)}
+    ran("pnpm test", ok=True)  # in the one it edited
+    ran("cd backend && cargo test", ok=False)  # in the one it names
+    ran("git status", ok=True)
+    assert now() == {"backend": (False, None, False), "frontend": (True, "web", True)}
+    seen.saw(ToolCall(id="c", name="Edit", edits=[FileEdit("frontend/code.txt")]))
+    assert now()["frontend"] == (True, "web", None)  # not tested since
+
+
+@pytest.mark.parametrize(
+    ("commands", "ok", "backend", "frontend"),
+    [
+        (["pytest"], True, None, None),  # both were edited: whose tests is not known
+        (["npm test"], False, None, None),
+        (["cd backend && pytest"], True, True, None),
+        (["cd backend", "pytest"], True, True, None),  # a shell that stays where it was
+        (["cd backend", "cd ../frontend && pnpm test"], True, None, True),
+        (["cd backend", "cd ..", "pytest"], True, None, None),
+        (["cd backend && pytest && cd ../frontend && pnpm test"], True, True, True),
+        (["cd backend && pytest && cd ../frontend && pnpm test"], False, None, None),
+        (["vitest --dir frontend"], False, None, False),
+        (["pytest backend/tests"], True, True, None),
+        (["cd backend && pytest | tail -5"], True, None, None),  # the outcome is tail's
+        (["cd backend && pytest; echo done"], True, None, None),
+        (["pytest -k backend"], True, None, None),  # a word, not a folder
+    ],
+)
+def test_a_test_run_counts_only_where_it_is_known_to_run(
+    orch: Orchestrator,
+    folder: Path,
+    commands: list[str],
+    ok: bool,
+    backend: bool | None,
+    frontend: bool | None,
+) -> None:
+    lead, _ = chat(orch)
+    seen = repo_trees.Turn(orch.store, repo_trees.read(orch.store, lead), "web")
+    edits = [FileEdit("backend/code.txt"), FileEdit("frontend/code.txt")]
+    seen.saw(ToolCall(id="e", name="Edit", edits=edits))
+    for command in commands:
+        done = ok if command == commands[-1] else True
+        seen.saw(ToolCall(id="t", name="Bash", input={"command": command}, ok=done))
+    found = {tree.name: tree.tests for tree in repo_trees.read(orch.store, lead)}
+    assert found == {"backend": backend, "frontend": frontend}
+
+
+def test_the_last_agent_to_edit_a_repository_is_told_with_two_at_work(
+    orch: Orchestrator, folder: Path
+) -> None:
+    lead, _ = chat(orch)
     trees = repo_trees.read(orch.store, lead)
-    repo_trees.mark_changed(orch.store, trees, "compose.yml")
-    repo_trees.mark_changed(orch.store, trees, "frontend/code.txt")
-    now = {tree.name: tree.changed for tree in repo_trees.read(orch.store, lead)}
-    assert now == {"backend": False, "frontend": True}
+    one, two = (repo_trees.Turn(orch.store, trees, name) for name in ("api", "web"))
+    edit = ToolCall(id="e", name="Edit", edits=[FileEdit("frontend/code.txt")])
+    for turn_of, who in ((one, "api"), (two, "web"), (one, "api")):
+        turn_of.saw(edit)
+        assert repo_trees.read(orch.store, lead)[1].edited_by == who
+    two.saw(ToolCall(id="t", name="Bash", input={"command": "pnpm test"}, ok=True))
+    assert repo_trees.read(orch.store, lead)[1].tests is None  # it is api's by now
+
+
+def test_the_list_says_whether_the_other_files_ever_changed(
+    orch: Orchestrator, folder: Path
+) -> None:
+    lead, _ = chat(orch, "TOUCH frontend/new.txt")
+    assert orch.chat_list("my-app")[0]["copy"]["changed"] is False
+    turn(orch, lead, "TOUCH notes.txt")
+    assert orch.chat_list("my-app")[0]["copy"]["changed"] is True
+    orch.apply_chat("my-app", lead.id)
+    assert orch.chat_list("my-app")[0]["copy"]["changed"] is True
+
+
+def test_a_repository_is_merged_once_its_base_has_the_work(
+    orch: Orchestrator, folder: Path
+) -> None:
+    lead, root = chat(orch)
+    both = [commit(root / name, "new.txt") for name in ("backend", "frontend")]
+    turn(orch, lead, "again")
+
+    def merged() -> dict[str, bool]:
+        (view,) = orch.chat_list("my-app")
+        return {repo["name"]: repo["merged"] for repo in view["repos"]}
+
+    assert len(both) == 2 and merged() == {"backend": False, "frontend": False}
+    run_git(folder / "backend", "merge", "-q", f"orch/{lead.id}")
+    run_git(folder / "frontend", "update-ref", "refs/remotes/origin/main", f"orch/{lead.id}")
+    orch.mark_chat_done("my-app", lead.id)
+    assert merged() == {"backend": True, "frontend": True}
+    (root / "backend/more.txt").write_text("x")
+    turn(orch, lead, "again")
+    assert merged() == {"backend": False, "frontend": True}
 
 
 def test_the_loose_files_are_kept_out_of_the_repositories_snapshots(

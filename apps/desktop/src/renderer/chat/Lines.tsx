@@ -5,6 +5,7 @@
 import { useState, type ReactNode } from "react";
 
 import { splitDiff, type DiffLine } from "../../main/diff";
+import { repoOf, written } from "../changes/changes";
 import { Avatar } from "../design/Avatar";
 import { Button } from "../design/Button";
 import { Counts } from "../design/Counts";
@@ -31,6 +32,10 @@ export interface Who {
   look(id: string): number;
 }
 
+/** The repositories the chat works in, in a folder of several: a file is written with its own. */
+export type InRepos = readonly { name: string }[];
+const ONE: InRepos = [];
+
 export function Face({ who, id, size }: { who: Who; id: string; size: "line" | "head" | "md" | "lg" }) {
   return <Avatar name={who.name(id)} look={who.look(id)} size={size} />;
 }
@@ -40,6 +45,7 @@ export function LineItem({
   who,
   live,
   unfolded = false,
+  repos = ONE,
   onTeam,
   onChanges,
   children,
@@ -50,6 +56,7 @@ export function LineItem({
   live: readonly Doing[];
   /** Edits show their changed lines at once: one agent's conversation is about them. */
   unfolded?: boolean;
+  repos?: InRepos;
   /** Shows the Team tab, for a chat that has one. */
   onTeam?(): void;
   /** Shows a file the agent edited in the Changes tab. */
@@ -89,7 +96,15 @@ export function LineItem({
         </li>
       );
     case "edit":
-      return <EditCard entry={line.entry} who={who} open={unfolded} onChanges={onChanges} />;
+      return (
+        <EditCard
+          entry={line.entry}
+          who={who}
+          open={unfolded}
+          repos={repos}
+          onChanges={onChanges}
+        />
+      );
     case "commands":
       return <Commands entry={line.entry} who={who} />;
     case "team":
@@ -98,7 +113,7 @@ export function LineItem({
       return <Tools entries={line.entries} who={who} />;
     case "live": {
       const doing = live.find((each) => each.agentId === line.agentId);
-      return doing ? <LiveLine doing={doing} who={who} /> : null;
+      return doing ? <LiveLine doing={doing} who={who} repos={repos} /> : null;
     }
     case "note":
       return (
@@ -117,9 +132,20 @@ export function LineItem({
 /** "the lead" in a sentence; any other agent by its name. */
 export const the = (name: string) => (name === "Lead" ? "the lead" : name);
 
-/** What an agent does right now, and which step of its checklist that is. */
-export function LiveLine({ doing, who }: { doing: Doing; who: Who }) {
-  const { agentId, verb, what, step } = doing;
+/** What an agent does right now, and which step of its checklist that is; of a file in one of
+ *  several repositories, where it is. */
+export function LiveLine({
+  doing,
+  who,
+  repos = ONE,
+}: {
+  doing: Doing;
+  who: Who;
+  repos?: InRepos;
+}) {
+  const { agentId, verb, step } = doing;
+  const inRepo = doing.where !== null && repoOf(doing.where, repos) !== null;
+  const what = inRepo ? written(doing.where!, repos) : doing.what;
   return (
     <li className="line live">
       <Face who={who} id={agentId} size="line" />
@@ -136,7 +162,7 @@ export function LiveLine({ doing, who }: { doing: Doing; who: Who }) {
             is {verb} <code>{what}</code>
           </>
         )}
-        {step !== null && ` · step ${step.at} of ${step.of}`}
+        {step !== null && !inRepo && ` · step ${step.at} of ${step.of}`}
       </span>
       <span className="when">live</span>
     </li>
@@ -202,11 +228,13 @@ function EditCard({
   entry,
   who,
   open,
+  repos,
   onChanges,
 }: {
   entry: RecordEntry;
   who: Who;
   open: boolean;
+  repos: InRepos;
   onChanges?(path: string, agentId: string): void;
 }) {
   const files = entry.edits ?? [];
@@ -223,10 +251,10 @@ function EditCard({
         title="Show in Changes"
         onClick={() => onChanges(file.path, entry.agent_id)}
       >
-        {file.path}
+        {written(file.path, repos)}
       </button>
     ) : (
-      <span className="path">{file.path}</span>
+      <span className="path">{written(file.path, repos)}</span>
     );
   return (
     <Folded
@@ -263,6 +291,9 @@ function EditCard({
 
 const changes = ({ kind }: DiffLine) => kind === "add" || kind === "del";
 
+/** The lines of a diff in view without scrolling. */
+const IN_VIEW = 6;
+
 const CHANGES: Record<string, string> = { add: "added", delete: "deleted", update: "" };
 const SIGNS = { add: "+", del: "-", context: "", hunk: "" } as const;
 
@@ -271,8 +302,10 @@ function FileDiff({ file, name }: { file: EditFile; name: ReactNode }) {
   // The service's diff starts at its first hunk; the reader wants a file around it.
   const all =
     file.diff === null ? null : (splitDiff(`diff --git a/x b/x\n${file.diff}`)[0]?.lines ?? []);
-  // From the line before the first change, which the few lines in view should be about.
-  const lines = all?.slice(Math.max(1, all.findIndex(changes) - 1)) ?? null;
+  // From the line before the first change, which the few lines in view should be about, or from
+  // further up when they have room for more.
+  const first = all === null ? 0 : Math.min(all.findIndex(changes) - 1, all.length - IN_VIEW);
+  const lines = all?.slice(Math.max(1, first)) ?? null;
   return (
     <div className="file">
       {(name !== null || change) && (
@@ -307,7 +340,7 @@ function Commands({ entry, who }: { entry: RecordEntry; who: Who }) {
   const ran = `${commands.length} ${commands.length === 1 ? "command" : "commands"}`;
   const said = commands.map((each) => {
     const passed = passedTests(each);
-    return passed === null ? short(each.text, 30) : `${short(each.text, 30)} (${passed} passed)`;
+    return passed === null ? short(each.text, 30) : `${short(each.text, 30)} (${passed})`;
   });
   return (
     <Folded

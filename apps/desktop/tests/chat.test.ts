@@ -227,11 +227,11 @@ describe("liveLines", () => {
     expect(
       liveLines(record, lists, ["core-3f2a", "ui-4b4b", "docs-5c5c", "lead-1a2b", "idle-6d6d"]),
     ).toEqual([
-      { agentId: "core-3f2a", verb: "running", what: "npm test", step: null, entryId: null },
-      { agentId: "ui-4b4b", verb: "editing", what: "Login.tsx", step: null, entryId: 3 },
-      { agentId: "docs-5c5c", verb: "using", what: "WebFetch", step: null, entryId: 4 },
-      { agentId: "lead-1a2b", verb: null, what: "Plan the fix", step: { at: 1, of: 1 }, entryId: null },
-      { agentId: "idle-6d6d", verb: null, what: null, step: null, entryId: null },
+      { agentId: "core-3f2a", verb: "running", what: "npm test", step: null, where: null, entryId: null },
+      { agentId: "ui-4b4b", verb: "editing", what: "Login.tsx", step: null, where: "src/ui/Login.tsx", entryId: 3 },
+      { agentId: "docs-5c5c", verb: "using", what: "WebFetch", step: null, where: null, entryId: 4 },
+      { agentId: "lead-1a2b", verb: null, what: "Plan the fix", step: { at: 1, of: 1 }, where: null, entryId: null },
+      { agentId: "idle-6d6d", verb: null, what: null, step: null, where: null, entryId: null },
     ]);
   });
 

@@ -76,7 +76,7 @@ export function PullPanel() {
 }
 
 function TaskPull({ agentId, state }: { agentId: string; state: LiveState | null }) {
-  const [result, setResult] = useState<PullViewResult | null>(null);
+  const [last, setLast] = useState<{ repo?: string; result: PullViewResult } | null>(null);
   const [reading, setReading] = useState(false);
   // Kept here: once cleaned up, the task leaves the live state and the pull request with it.
   const [cleaned, setCleaned] = useState(false);
@@ -97,6 +97,8 @@ function TaskPull({ agentId, state }: { agentId: string; state: LiveState | null
   // The repositories the chat changed, in a folder of several; the one shown.
   const repos = (lead?.repos ?? []).filter((each) => each.changed);
   const repo = (repos.find((each) => each.name === picked) ?? repos[0])?.name;
+  // Another repository's pull request is not this one's.
+  const result = last !== null && last.repo === repo ? last.result : null;
   // Commits land when an agent's turn ends: a change of status is worth a new read.
   const key =
     state === null
@@ -111,7 +113,9 @@ function TaskPull({ agentId, state }: { agentId: string; state: LiveState | null
       setReading(true);
       const show = (next: PullViewResult) => {
         if (ticket === latest.current) {
-          setResult((last) => (quiet && !next.ok && last?.ok ? last : next));
+          setLast((now) =>
+            quiet && !next.ok && now?.repo === repo && now?.result.ok ? now : { repo, result: next },
+          );
         }
       };
       try {
@@ -124,9 +128,6 @@ function TaskPull({ agentId, state }: { agentId: string; state: LiveState | null
     },
     [agentId, repo],
   );
-  // Another repository's pull request is not this one's.
-  useEffect(() => setResult(null), [repo]);
-
   useEffect(() => {
     // Not before the live state: its first arrival would only read it all again.
     if (key !== null) void read();
@@ -152,7 +153,12 @@ function TaskPull({ agentId, state }: { agentId: string; state: LiveState | null
     <div className="pr" aria-busy={reading}>
       {repos.length > 1 && !cleaned && (
         <div className="pr-repos">
-          <RepoSwitcher repos={repos.map(({ name }) => ({ name }))} current={repo ?? null} onPick={setPicked} all={false} />
+          <RepoSwitcher
+            repos={repos.map(({ name }) => ({ name }))}
+            current={repo ?? null}
+            onPick={setPicked}
+            all={false}
+          />
         </div>
       )}
       {cleaned ? (

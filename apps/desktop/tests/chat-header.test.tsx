@@ -52,6 +52,19 @@ describe("ChatHeader", () => {
     expect(screen.queryByRole("button", { name: /^Actions for/ })).toBeNull();
   });
 
+  it("has a chip for each repository the chat changed, in a folder of several", () => {
+    const repo = (name: string) => ({
+      ...{ name, branch: "chat/login", added: 1, removed: 0, merged: false },
+      ...{ edited_by: null, tests: null },
+    });
+    show({ ...CHAT, branch: null, repos: [repo("backend"), repo("frontend")] }, [LEAD]);
+    expect(screen.getByText("backend · chat/login")).toBeTruthy();
+    expect(screen.getByText("frontend · chat/login")).toBeTruthy();
+    cleanup();
+    show({ ...CHAT, branch: null, repos: ["a", "b", "c", "d"].map(repo) }, [LEAD]);
+    expect(screen.getByText("4 repos").title).toContain("d · chat/login");
+  });
+
   it("says that the chat waits on you", () => {
     show({ ...CHAT, state: "waiting" }, [{ ...LEAD, status: "done" }]);
     expect(screen.getByText("Lead · claude · Opus · waiting on you")).toBeTruthy();

@@ -436,18 +436,94 @@ FRONTEND = {
     "package.json": lines("{", '  "name": "frontend",', '  "private": true', "}"),
     "src/api/client.ts": CLIENT_TS,
     "src/pages/Login.tsx": lines(
-        "export function Login() {", "  return <form>{/* email and password */}</form>;", "}"
+        'import { useState } from "react";',
+        "",
+        'import { signIn } from "../api/client";',
+        "",
+        "export function Login() {",
+        '  const [email, setEmail] = useState("");',
+        '  const [password, setPassword] = useState("");',
+        "  return (",
+        "    <form onSubmit={() => signIn(email, password)}>",
+        "      <input value={email} onChange={(e) => setEmail(e.target.value)} />",
+        "      <input value={password} onChange={(e) => setPassword(e.target.value)} />",
+        "      <button>Sign in</button>",
+        "    </form>",
+        "  );",
+        "}",
     ),
 }
-LOGIN_TSX_CHANGED = lines(
-    "export function Login() {",
-    "  return <form>{/* email and password */}<PasskeyButton /></form>;",
-    "}",
+LOGIN_TSX_CHANGED = FRONTEND["src/pages/Login.tsx"].replace(
+    "<button>Sign in</button>", "<button>Sign in</button> <PasskeyButton />"
 )
+# What the chat Sign in with passkeys writes in each repo (screen 30): +2 and +118, +41 -6.
+LOGIN_PASSKEY = {
+    "src/pages/Login.tsx": lines(
+        'import { useState } from "react";',
+        "",
+        'import { signIn } from "../api/session";',
+        'import { usePasskey } from "../hooks/usePasskey";',
+        "",
+        "export function Login({ next }: { next: string }) {",
+        '  const [email, setEmail] = useState("");',
+        '  const [password, setPassword] = useState("");',
+        "  const passkey = usePasskey();",
+        "  const [failed, setFailed] = useState<string | null>(null);",
+        "",
+        "  async function withPassword() {",
+        "    setFailed(null);",
+        "    try {",
+        "      await signIn(email, password);",
+        "    } catch {",
+        '      setFailed("That email and password do not match.");',
+        "    }",
+        "  }",
+        "",
+        "  async function withPasskey() {",
+        "    setFailed(null);",
+        "    try {",
+        "      await passkey.signIn();",
+        "    } catch {",
+        '      setFailed("The passkey was not accepted.");',
+        "    }",
+        "  }",
+        "",
+        "  return (",
+        '    <form className="login" onSubmit={withPassword}>',
+        "      <label>",
+        "        Email",
+        "        <Field value={email} onChange={setEmail} />",
+        "      </label>",
+        "      <label>",
+        "        Password",
+        "        <Field value={password} onChange={setPassword} secret />",
+        "      </label>",
+        '      <button type="submit">Sign in with a password</button>',
+        "      {passkey.available && (",
+        '        <button type="button" onClick={withPasskey}>',
+        "          Use a passkey",
+        "        </button>",
+        "      )}",
+        '      {failed && <p role="alert">{failed}</p>}',
+        "    </form>",
+        "  );",
+        "}",
+        "",
+    ),
+}
 USE_PASSKEY_TS = lines("export function usePasskey() {", "  return null;", "}")
 BACKEND = {
     "Cargo.toml": lines("[package]", 'name = "backend"', 'version = "0.1.0"'),
     "src/routes.rs": lines(
+        "//! The API's routes.",
+        "",
+        "use axum::routing::{get, post};",
+        "use axum::Router;",
+        "",
+        "use crate::auth::{login, passkey};",
+        "",
+        *(f"// {n}" for n in range(8, 30)),
+        "",
         "pub fn routes() -> Router {",
         "    Router::new()",
         '        .route("/auth/login", post(login))',
@@ -455,3 +531,33 @@ BACKEND = {
     ),
 }
 BACKEND_AUTH = {"src/auth/mod.rs": lines("pub mod login;")}
+ROUTES_PASSKEY = {
+    "src/routes.rs": BACKEND["src/routes.rs"].replace(
+        "    Router::new()\n",
+        "    Router::new()\n"
+        '        .route("/auth/passkey/start", post(passkey::start))\n'
+        '        .route("/auth/passkey/finish", post(passkey::finish))\n',
+    )
+}
+
+
+def _handler(name: str, what: str) -> list[str]:
+    return [
+        f"/// {what}",
+        f"pub async fn {name}(State(app): State<App>, body: Json<{name.title()}>) -> Result<Reply> {{",
+        "    let user = app.users.by_email(&body.email).await?;",
+        f"    let challenge = app.passkeys.{name}(&user, &body)?;",
+        "    app.sessions.save(&user, &challenge).await?;",
+        "    Ok(Reply::from(challenge))",
+        "}",
+        "",
+    ]
+
+
+PASSKEY = {
+    "src/auth/passkey.rs": lines(
+        *_handler("start", "Begins a sign-in: a challenge for the browser."),
+        *_handler("finish", "Ends it: the browser's answer, checked."),
+        *(f"// The credential's field {n}." for n in range(1, 103)),
+    )
+}

@@ -2,7 +2,7 @@
 // about its chat. The service owns a chat's state (`GET /api/projects/<name>/chats`, core/chats.py
 // in services/agentd); nothing here changes it.
 
-import { chatOf, short, type Checklist, type ChatSummary } from "../chat/record";
+import { chatOf, type Checklist, type ChatSummary } from "../chat/record";
 import type { Dot, Tone } from "../design/Badge";
 import type { AgentView, DecisionView } from "../tasks/state";
 import { chatIdOf } from "../team/team";
@@ -23,9 +23,36 @@ export interface ListedChat extends ChatSummary {
   worktree?: string | null;
   /** Whose that worktree is, maybe an archived agent's; older agentd: none. */
   worktree_agent?: string | null;
+  /** In a folder of several repositories, those it changed (ADR 0024); older agentd: none. */
+  repos?: ChatRepo[];
+  /** Its copy of a folder without Git, or of a folder's files outside its repositories. */
+  copy?: { /** A turn ever changed it. */ changed?: boolean } | null;
   /** Its workflow has the lead plan for your review first; older agentd: none. */
   plans?: boolean;
   last_activity?: string;
+}
+
+/** A repository the chat changed, as of its last edit or turn. */
+export interface ChatRepo {
+  name: string;
+  /** The chat's branch in it. */
+  branch: string;
+  added: number;
+  removed: number;
+  /** Its base has all of the chat's work. */
+  merged: boolean;
+  /** The agent that edited it last. */
+  edited_by: string | null;
+  /** How the last test run in it since that edit ended; null: none did. */
+  tests: boolean | null;
+}
+
+/** Where the chat works, in a folder of several repositories. */
+export interface Across {
+  /** How many the folder holds. */
+  total: number;
+  /** The chat's open pull requests, each with its repository. */
+  pulls: readonly { repo: string; number: number }[];
 }
 
 export interface ChatState {
@@ -94,16 +121,67 @@ export function outsideChats(
   );
 }
 
+/** "backend", "both repos", "all 3 repos", or "api, web and docs". */
+export function whereOf(repos: readonly { name: string }[], total: number): string {
+  if (repos.length > 1 && repos.length === total) {
+    return total === 2 ? "both repos" : `all ${total} repos`;
+  }
+  const names = repos.map((repo) => repo.name);
+  return names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
+
+/** What the tests of these repositories say, once each was tested since its last edit. */
+export function tested(repos: readonly ChatRepo[]): "tests pass" | "tests fail" | null {
+  if (repos.some((repo) => repo.tests === false)) return "tests fail";
+  return repos.length > 0 && repos.every((repo) => repo.tests) ? "tests pass" : null;
+}
+
+/** `summary` in a folder of several repositories, where it says which; "" for what is said as
+ *  anywhere. */
+function across(chat: ListedChat, team: readonly AgentView[], { total, pulls }: Across): string {
+  const repos = chat.repos ?? [];
+  const where = whereOf(repos, total);
+  if (chat.state === "done") {
+    if (repos.length === 0) return chat.copy?.changed ? "" : "Answered, no changes";
+    return repos.every((repo) => repo.merged) ? `${where} · merged` : "";
+  }
+  if (repos.length === 0) return "";
+  if (chat.state === "in_review" && pulls.length > 0 && chat.lead?.status !== "failed") {
+    // The same number in two repositories is two pull requests.
+    const alike = new Set(pulls.map(({ number }) => number)).size < pulls.length;
+    const said = pulls.map(({ repo, number }) => (alike ? `${repo} #${number}` : `#${number}`));
+    return `${where} · PR ${said.join(", ")}`;
+  }
+  if (chat.state !== "working" || chat.marked_done) return "";
+  const busy = team.filter((agent) => agent.status === "running");
+  const edited = repos.filter(
+    (repo) => repo.tests === null && busy.some(({ id }) => id === repo.edited_by),
+  );
+  if (edited.length > 0) {
+    const names = busy
+      .filter(({ id }) => edited.some((repo) => repo.edited_by === id))
+      .map(({ name }) => name);
+    const who = names.length > 2 ? `${names.length} agents` : names.join(" and ");
+    return `${who} editing · ${whereOf(edited, total)}`;
+  }
+  const tests = tested(repos);
+  return tests === null ? "" : `${where} · ${tests}`;
+}
+
 /** One line of what is happening in the chat. `checklists`: its agents', when they are known;
- *  `pull`: the number of its open pull request. */
+ *  `pull`: the number of its open pull request; `several`: set in a folder of several
+ *  repositories. */
 export function summary(
   chat: ListedChat,
   agents: readonly AgentView[],
   decisions: readonly DecisionView[],
   checklists: readonly Checklist[] = [],
   pull: number | null = null,
+  several: Across | null = null,
 ): string {
   const team = teamOf(chat.id, agents);
+  const said = several === null ? "" : across(chat, team, several);
+  if (said !== "") return said;
   switch (chat.state) {
     case "working": {
       const busy = atWork(chat.id, team);
@@ -168,14 +246,14 @@ function steps(busy: readonly AgentView[], checklists: readonly Checklist[]): st
 function asked(decision: DecisionView | undefined): string {
   if (decision?.kind === "plan") return "Plan ready for review";
   if (decision?.kind === "memory") return "A memory waits for your OK";
-  return decision?.question ? short(decision.question, 80) : "Waits for your answer";
+  return decision?.question ? "Question for you" : "Waits for your answer";
 }
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-/** When it was, in a word: now, 4m, 2h, the weekday within a week, else the date. */
+/** When it was, in a word: now, 4m, 2h, 3d, the weekday within a week, else the date. */
 export function ago(iso: string | null | undefined, now = Date.now()): string {
   const at = Date.parse(iso ?? "");
   if (Number.isNaN(at)) return "";
@@ -183,6 +261,7 @@ export function ago(iso: string | null | undefined, now = Date.now()): string {
   if (past < MINUTE) return "now";
   if (past < HOUR) return `${Math.floor(past / MINUTE)}m`;
   if (past < DAY) return `${Math.floor(past / HOUR)}h`;
+  if (past < 4 * DAY) return `${Math.floor(past / DAY)}d`;
   const day = new Date(at);
   return past < 6 * DAY
     ? day.toLocaleDateString(undefined, { weekday: "short" })

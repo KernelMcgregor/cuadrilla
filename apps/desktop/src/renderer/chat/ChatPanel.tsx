@@ -11,14 +11,14 @@
 
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { ChangesContext, totals } from "../changes/changes";
+import { ChangesContext, repoOf, totals } from "../changes/changes";
 import { openChange } from "../changes/selection";
 import { chatPath, problem as message, readChats, useChatChanges } from "../chats/api";
 import { ChatHeader } from "../chats/ChatHeader";
-import type { ListedChat } from "../chats/list";
+import { tested, type ChatRepo, type ListedChat } from "../chats/list";
 import { runsOn } from "../chats/models";
 import { NoChat } from "../chats/NoChat";
-import { useBranchPulls } from "../chats/pulls";
+import { pullsOf, useBranchPulls } from "../chats/pulls";
 import { Announce, PAUSE_MS } from "../design/Announce";
 import { Button } from "../design/Button";
 import type { TabId } from "../layout/model";
@@ -32,7 +32,14 @@ import { MemberCard } from "../team/MemberCard";
 import { chatIdOf, looks, members, shownName } from "../team/team";
 import { asChatRun, type RunRow, type WorkflowRun } from "../workflows/runs";
 import { LineItem, LiveLine, PlanCard, type Who } from "./Lines";
-import { AgentPanel, Progress, StepsDone, type Changed, type Worker } from "./Progress";
+import {
+  AgentPanel,
+  Progress,
+  StepsDone,
+  type Changed,
+  type RepoCard,
+  type Worker,
+} from "./Progress";
 import {
   agentsOf,
   asChecklists,
@@ -48,6 +55,7 @@ import {
   talksOf,
   waitsFor,
   type Checklist,
+  type Doing,
   type Page,
 } from "./record";
 import { Finished, LookAt, ReviewBar } from "./Review";
@@ -335,8 +343,20 @@ function Conversation({
       ? { files: opened.changes.total ?? opened.changes.files.length, ...total }
       : null;
   const reviewing = chat.state === "in_review" && !chat.archived;
-  const pulls = useBranchPulls(reviewing && chat.branch ? project : null, chat.id);
-  const pull = pulls.get(chat.branch ?? "") ?? null;
+  const inRepos = chat.repos ?? [];
+  const named = inRepos.map((repo) => repo.name);
+  const pulls = pullsOf(
+    chat,
+    useBranchPulls(reviewing && (chat.branch || named.length > 0) ? project : null, chat.id, named),
+  );
+  // A file may be in a repository the chat did not change when its list was read.
+  const places = lead?.repos ?? inRepos;
+  const read_ = opened?.owner === chat.id ? (opened.changes?.repos ?? []) : [];
+  const cards = inRepos.map((repo): RepoCard => {
+    const now = read_.find((each) => each.name === repo.name) ?? repo;
+    const { name, branch } = repo;
+    return { name, branch, added: now.added, removed: now.removed, standing: standingOf(repo, live, who) };
+  });
   const planned = approvedPlan(run);
   const replies = shown.filter(
     (line) => line.type === "reply" && line.entry.agent_id === chat.id,
@@ -408,7 +428,7 @@ function Conversation({
         <ReviewBar
           chat={chat}
           project={project}
-          pull={pull}
+          pulls={pulls}
           onAsk={() => {
             showOnly(null);
             box.current?.focus();
@@ -452,6 +472,7 @@ function Conversation({
                   who={who}
                   live={live}
                   unfolded={one !== undefined}
+                  repos={places}
                   onTeam={team.length > 1 ? () => show("team") : undefined}
                   onChanges={byId.has(chat.id) ? showChange : undefined}
                 >
@@ -466,7 +487,7 @@ function Conversation({
                   {reviewing && line === lastReply && (
                     <LookAt
                       tabs={[
-                        ...(pull !== null ? (["pr"] as const) : []),
+                        ...(pulls.length > 0 ? (["pr"] as const) : []),
                         ...(changed !== null ? (["changes"] as const) : []),
                         ...(state?.servers.some((server) => server.chat === chat.id)
                           ? (["preview"] as const)
@@ -480,7 +501,7 @@ function Conversation({
               {seen
                 .filter(({ agentId }) => !inPlace.has(agentId))
                 .map((each) => (
-                  <LiveLine key={each.agentId} doing={each} who={who} />
+                  <LiveLine key={each.agentId} doing={each} who={who} repos={places} />
                 ))}
               {reviewing && showing === null && shown.length > 0 && (
                 <Finished chat={chat} who={who} changed={changed} />
@@ -521,6 +542,7 @@ function Conversation({
               workers={workers}
               who={who}
               run={run}
+              repos={cards}
               changed={changed}
               onShow={showOnly}
             />
@@ -529,6 +551,18 @@ function Conversation({
       </div>
     </div>
   );
+}
+
+/** How a repository the chat changed stands: who edits it now, else what its tests say. */
+function standingOf(repo: ChatRepo, live: readonly Doing[], who: Who): RepoCard["standing"] {
+  const editing = live.filter(({ where }) => where !== null && repoOf(where, [repo]) !== null);
+  if (editing.length > 0) {
+    const names = editing.map((each) => who.name(each.agentId)).join(" and ");
+    return { text: `${names} ${editing.length === 1 ? "is" : "are"} editing`, tone: "busy" };
+  }
+  if (repo.merged) return { text: "merged", tone: "good" };
+  const text = tested([repo]);
+  return text === null ? null : { text, tone: text === "tests pass" ? "good" : "bad" };
 }
 
 /** The plan gate of the run that was passed: the first gate about a plan. */

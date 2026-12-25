@@ -230,6 +230,8 @@ Progress while the lead of a chat on Auto has yet to pick its workflow
 
 - **Stop**, while an agent of the chat works, stops them, the workers before the lead.
 - **Mark done**, once the chat is in review.
+- In a folder with several repositories, a chip for each one the chat changed, with its branch there
+  ("backend · chat/passkeys"); past three, one that says how many.
 - A chat with a single agent has [its actions](#an-agents-actions) here, how full its conversation
   is, and **Taken over** while you drive it. With more agents, they are in the Team tab.
 
@@ -375,8 +377,10 @@ window comes to the front. A row has:
 
 - a dot in its state's colour (hollow for Done), the title, and when the chat last changed;
 - one line of what is happening: the worker at work and the step it is on ("core working · 3 of 5
-  steps"), or with several at work the steps all of them have done; the question or plan that waits
-  on you; the open pull request of a chat in review; or how the chat got to Done.
+  steps"), or with several at work the steps all of them have done; that a question or a plan waits
+  on you; the open pull request of a chat in review; or how the chat got to Done. In a folder with
+  several repositories it says where: "web editing · frontend", "backend · tests pass", "both repos ·
+  PR #8, #31", "backend · merged".
 
 A click opens the chat in the [Chat tab](#the-chat-tab). A right-click on a row, or its `⋯` button,
 has what applies to the chat:
@@ -473,7 +477,8 @@ and its agents' checklists to it as they change (`GET /api/live?chat=<id>`,
   text (`GET /api/projects/<name>/chats/<id>/steps/<step>/file`).
 - **Edit cards:** "core edited `src/events.ts` +22 −3", folded. The card opens to the changed
   lines, from the first change on. A file with no lines to show (a binary file, a large one) says
-  so. The path opens the file in the [Changes tab](#the-changes-tab).
+  so. The path opens the file in the [Changes tab](#the-changes-tab). In a folder with several
+  repositories it starts with the file's own: "backend · src/routes.rs".
 - **Folded commands:** "Ran 3 commands", with the commands, the tests that passed, and passed or
   failed. A batch that failed opens by itself, with each command's output and exit code.
 - **Quiet lines** for the messages between workers ("core and renderer talked · 2 messages"), with
@@ -485,7 +490,10 @@ and its agents' checklists to it as they change (`GET /api/live?chat=<id>`,
 - **Progress**, on the right while the chat works or waits on you: the workflow's steps with the
   current one marked, how long the run took so far and what it changed, then a card per agent with
   its model, a progress bar, what it does and its checklist. A finished agent's card has no
-  checklist. A chat of one agent with no steps to follow has no panel.
+  checklist. A chat of one agent with no steps to follow has no panel. In a folder with several
+  repositories, a card for each one the chat changed is above the agents': its branch, the lines
+  changed, and who is editing it or how its last tests ended. The lead's card shows there only while
+  it does something itself.
 - **One agent's conversation:** click its name in Progress or in the Team tab. It holds the agent's
   turns, its brief from the lead and the messages it sent and got, with its edits unfolded. The
   **Showing** bar over it goes to another agent, or back to **Everyone**. Beside it are its card, the

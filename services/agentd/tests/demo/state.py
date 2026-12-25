@@ -181,10 +181,13 @@ class Seed:
         path: str,
         provider: str = "claude",
         done: bool = True,
+        since: str = "origin/main",
+        within: str = "",
     ) -> None:
-        """An edit card: the file's change in the agent's worktree, from `origin/main`."""
+        """An edit card: the file's change in the agent's worktree, from `since`. `within`: the
+        repository's directory in a workspace of several, before the path."""
         if done:
-            diff = repo.git(tree, "diff", "--no-color", "origin/main", "--", path)
+            diff = repo.git(tree, "diff", "--no-color", since, "--", path)
             if diff:
                 body = diff[diff.index("@@") :] + "\n"
             else:  # a file new to the worktree, not added yet
@@ -193,7 +196,7 @@ class Seed:
             added = sum(1 for line in body.splitlines() if line.startswith("+"))
             removed = sum(1 for line in body.splitlines() if line.startswith("-"))
             change = {
-                "path": path,
+                "path": within + path,
                 "change": "update",
                 "old_path": None,
                 "added": added,
@@ -203,7 +206,7 @@ class Seed:
             }
         else:
             change = {
-                "path": path,
+                "path": within + path,
                 "change": "update",
                 "old_path": None,
                 "added": None,
@@ -304,6 +307,19 @@ class Seed:
                 "INSERT INTO checklists (agent_id, run_id, session_id, updated_at, steps) VALUES (?, ?, NULL, ?, ?)",
                 (agent, self.runs[agent][-1], self.at(minutes), json.dumps(rows)),
             )
+
+    def repos(self, agent: str, branch: str, **repos: dict[str, Any]) -> None:
+        """The repositories of the agent's workspace (repo_trees.py): `start`, `base` and what the
+        service recorded of each."""
+        for name, given in repos.items():
+            row = {"base_ref": "main", "start": "0" * 40, "changed": 1, **given}
+            row |= {"agent_id": agent, "name": name, "branch": branch}
+            marks = ", ".join("?" for _ in row)
+            with self.store.transaction() as conn:
+                conn.execute(
+                    f"INSERT INTO agent_repos ({', '.join(row)}) VALUES ({marks})",
+                    tuple(row.values()),
+                )
 
     def done(self, chat: str, minutes: float) -> None:
         """Marked done by the owner; after the chat's turns, which wake a chat."""

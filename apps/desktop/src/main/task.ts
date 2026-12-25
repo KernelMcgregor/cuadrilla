@@ -94,8 +94,11 @@ export const reviewName = (number: number, repo?: string) =>
 
 /** The pull request a lead reviews, from its name; null for a lead that isn't a review's. In a
  *  folder of several repositories the name says whose it is, and the lead has a branch in it. */
-export function reviewOf(lead: TaskAgent & { name?: unknown }): { number: number; repo?: string } | null {
-  const match = typeof lead.name === "string" ? /^review-(?:(.+)-)?([1-9]\d{0,8})$/.exec(lead.name) : null;
+export function reviewOf(
+  lead: TaskAgent & { name?: unknown },
+): { number: number; repo?: string } | null {
+  const name = typeof lead.name === "string" ? lead.name : "";
+  const match = /^review-(?:(.+)-)?([1-9]\d{0,8})$/.exec(name);
   if (match === null) return null;
   const [, repo, number] = match;
   if (repo === undefined) return { number: Number(number) };

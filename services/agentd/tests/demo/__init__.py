@@ -52,6 +52,8 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
     if scene not in SCENES:
         raise ValueError(f"no scene {scene!r}: {', '.join(SCENES)}")
     now = now or moment()
+    if scene == "two-repos":  # that design's own moment: a Friday morning
+        now = now.replace(hour=9, minute=33) - timedelta(days=3)
     user, home, bin_ = dir_ / "user", dir_ / "home", dir_ / "bin"
     src = user / "src"
     openticker = repo.openticker(

@@ -12,12 +12,13 @@ from __future__ import annotations
 
 import contextlib
 import os
-from dataclasses import dataclass, field, replace
+import shlex
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import config, copies, git, rules
-from .models import Agent, Project
+from . import config, copies, git, record, rules
+from .models import Agent, Project, ToolCall
 from .store import Store
 
 
@@ -25,8 +26,9 @@ from .store import Store
 class Tree:
     """A repository of a workspace. `repo`: the owner's checkout of it; `path`: the worktree;
     `base_ref`: what its branch started from, and is compared with; `start`: that commit then.
-    `changed`, `added`, `removed`: whether the chat changed it and by how many lines, as `measure`
-    last found, for what is read too often to ask git (a listing of chats)."""
+    The rest is kept for what is read too often to ask git, a listing of chats (Turn, `measure`):
+    whether the chat changed it, by how many lines, whether its base has all of that, the agent
+    that edited it last, and how the last test run in it since then ended."""
 
     agent_id: str
     name: str
@@ -38,11 +40,27 @@ class Tree:
     changed: bool = field(default=False, compare=False)
     added: int = field(default=0, compare=False)
     removed: int = field(default=0, compare=False)
+    merged: bool = field(default=False, compare=False)
+    edited_by: str | None = field(default=None, compare=False)
+    tests: bool | None = field(default=None, compare=False)
+
+    def view(self) -> dict[str, Any]:
+        """As the interfaces list a repository the chat changed."""
+        return {
+            "name": self.name,
+            "branch": self.branch,
+            "base": self.base_ref,
+            "added": self.added,
+            "removed": self.removed,
+            "merged": self.merged,
+            "edited_by": self.edited_by,
+            "tests": self.tests,
+        }
 
 
 _SELECT = (
     "SELECT r.agent_id, r.name, r.branch, r.base_ref, r.start, r.changed, r.added, r.removed,"
-    " a.cwd, p.path"
+    " r.merged, r.edited_by, r.tests, a.cwd, p.path"
     " FROM agent_repos r JOIN agents a ON a.id = r.agent_id JOIN projects p ON p.name = a.project"
 )
 
@@ -61,6 +79,9 @@ def _tree(row: Any) -> Tree:
         bool(row["changed"]),
         row["added"] or 0,
         row["removed"] or 0,
+        bool(row["merged"]),
+        row["edited_by"],
+        None if row["tests"] is None else bool(row["tests"]),
     )
 
 
@@ -182,38 +203,155 @@ def touched(tree: Tree) -> bool:
     return head != tree.start or git.uncommitted(tree.path) > 0
 
 
+def _merged(tree: Tree) -> bool:
+    """Whether the base, here or on a remote as last fetched, has every commit of the chat's
+    changed branch, and nothing is left uncommitted. Raises GitError."""
+    where = tree.path if tree.path.is_dir() else tree.repo
+    if tree.path.is_dir() and git.uncommitted(tree.path):
+        return False
+    tip = "HEAD" if tree.path.is_dir() else f"refs/heads/{tree.branch}"
+    base = _base(tree)
+    remotes = [] if git.is_commit(base) else [f"--remotes=*/{base}"]
+    args = ("rev-list", "--max-count=1", tip, "--not", base, *remotes, "--")
+    return not git.git(where, *args, timeout=git.CHECK_TIMEOUT)
+
+
 def measure(store: Store, trees: list[Tree]) -> None:
     """Record what the chat changed in each repository now. One that cannot be read keeps what
     was recorded; never raises."""
     for tree in trees:
         try:
             changed, files = touched(tree), []
+            merged = changed and _merged(tree)
             if changed and tree.path.is_dir():
                 files = rules.diff(str(tree.path), _base(tree)).files
         except git.GitError, rules.RuleError, OSError:
             continue
         lines = sum(file.added for file in files), sum(file.removed for file in files)
-        with store.connection() as conn:
-            conn.execute(
-                "UPDATE agent_repos SET changed = ?, added = ?, removed = ?"
-                " WHERE agent_id = ? AND name = ?",
-                (int(changed), *lines, tree.agent_id, tree.name),
-            )
+        _set(
+            store, tree, changed=int(changed), merged=int(merged), added=lines[0], removed=lines[1]
+        )
 
 
-def mark_changed(store: Store, trees: list[Tree], path: str) -> None:
-    """Record that an agent edited the file `path`, from the workspace's top: its repository is
-    the chat's from now on, before the turn's end measures it. `trees` are the turn's: the one
-    recorded is marked in it, so that it is recorded once."""
-    name = path.split("/")[0]
-    at = next((i for i, tree in enumerate(trees) if tree.name == name and not tree.changed), None)
-    if at is not None:
-        trees[at] = replace(trees[at], changed=True)
-        with store.connection() as conn:
-            conn.execute(
-                "UPDATE agent_repos SET changed = 1 WHERE agent_id = ? AND name = ?",
-                (trees[0].agent_id, name),
-            )
+def _set(store: Store, tree: Tree, **values: Any) -> None:
+    """Write columns of AGENT_REPOS_ADDED."""
+    names = ", ".join(f"{name} = ?" for name in values)
+    with store.connection() as conn:
+        conn.execute(
+            f"UPDATE agent_repos SET {names} WHERE agent_id = ? AND name = ?",
+            (*values.values(), tree.agent_id, tree.name),
+        )
+
+
+class Turn:
+    """What one turn of an agent does in the repositories of its workspace, recorded as its tool
+    calls come: the one it edits is the chat's from then on, its own until another agent edits it,
+    and a test run says how it stands until the next edit. A run whose repository, or whose own
+    outcome, the command line does not tell is not recorded."""
+
+    def __init__(self, store: Store, trees: list[Tree], agent_id: str) -> None:
+        self.store, self.trees, self.agent_id = store, trees, agent_id
+        self.runs: dict[str, str] = {}  # the commands not ended, by their call's id
+        self.at: str | None = None  # the repository its shell is in, which some CLIs keep
+
+    def saw(self, call: ToolCall) -> None:
+        """A tool call, begun or ended (record.tool)."""
+        if not self.trees:
+            return
+        for name in {edit.path.split("/")[0] for edit in call.edits or []}:
+            if tree := self._named(name):  # written each time: another agent may have come between
+                facts = {"changed": 1, "edited_by": self.agent_id, "tests": None, "merged": 0}
+                _set(self.store, tree, **facts)
+        command = call.input.get("command") if isinstance(call.input, dict) else None
+        if isinstance(command, list):
+            command = " ".join(str(word) for word in command)
+        if call.id and isinstance(command, str):
+            self.runs[call.id] = command
+        if call.id in self.runs and call.ok is not None:
+            self._ran(self.runs.pop(call.id), bool(call.ok))
+
+    def _named(self, name: str) -> Tree | None:
+        return next((tree for tree in self.trees if tree.name == name), None)
+
+    def _ran(self, command: str, ok: bool) -> None:
+        """A command line that ended. It is told apart only when it is commands joined by `&&`: in
+        any other (a pipe, `;`) the outcome may be another command's than the test run's."""
+        parts = _chain(command)
+        if parts is None:
+            self.at = None
+            return
+        tested: list[Tree] = []
+        for words in parts:
+            if words[0] == "cd":
+                self.at = self._into(words[1] if len(words) > 1 else "")
+            elif record.is_test_run(shlex.join(words)):
+                tested += filter(None, [self._where(words)])
+        # One that failed among several does not say which.
+        if ok or sum(words[0] != "cd" for words in parts) == 1:
+            for tree in tested:
+                _set(self.store, tree, tests=int(ok))
+
+    def _into(self, folder: str) -> str | None:
+        """The repository a `cd` leads to; None: out of them, or not known."""
+        for tree in self.trees:
+            if folder == str(tree.path) or folder.startswith(f"{tree.path}/"):
+                return tree.name
+        first, *rest = folder.removeprefix("./").split("/")
+        if first == ".." and rest and self.at:  # from one to another beside it
+            first = rest[0]
+        elif self.at and first not in ("..", "", "~", "-"):
+            return self.at  # a folder of the one it is in
+        found = self._named(first)
+        return found.name if found else None
+
+    def _where(self, words: list[str]) -> Tree | None:
+        """The repository a test command runs in: the one an option or a path names, else the
+        one the shell is in, else the only one the agent edited last."""
+        named = {
+            tree.name
+            for tree in self.trees
+            for before, word in zip(["", *words], words, strict=False)
+            if (before in FOLDER_OPTIONS and word.rstrip("/") == tree.name)
+            or word.removeprefix("./").startswith(f"{tree.name}/")
+        }
+        if len(named) > 1:
+            return None
+        if named or self.at:
+            return self._named(named.pop() if named else self.at or "")
+        own = [tree.name for tree in self._now() if tree.edited_by == self.agent_id]
+        return self._named(own[0]) if len(own) == 1 else None
+
+    def _now(self) -> list[Tree]:
+        """The repositories as recorded now, by any agent."""
+        with self.store.connection() as conn:
+            rows = conn.execute(f"{_SELECT} WHERE r.agent_id = ?", (self.trees[0].agent_id,))
+            return [_tree(row) for row in rows]
+
+    def end(self) -> None:
+        measure(self.store, self.trees)
+
+
+# The options that name the directory a tool runs in: `make -C`, `pnpm --dir`, `npm --prefix`.
+FOLDER_OPTIONS = ("-C", "--dir", "--prefix", "--directory", "--cwd")
+
+
+def _chain(command: str) -> list[list[str]] | None:
+    """The commands of a line that joins them by `&&` alone; None for any other line."""
+    try:
+        lexer = shlex.shlex(command.strip(), posix=True, punctuation_chars=True)
+        lexer.whitespace_split = True
+        words = list(lexer)
+    except ValueError:  # a quote left open
+        return None
+    parts: list[list[str]] = [[]]
+    for word in words:
+        if word == "&&":
+            parts.append([])
+        elif word and set(word) <= set("();<>|&"):
+            return None
+        else:
+            parts[-1].append(word)
+    return parts if "\n" not in command.strip() and all(parts) else None
 
 
 def _base(tree: Tree) -> str:

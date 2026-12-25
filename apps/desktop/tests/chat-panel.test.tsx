@@ -5,7 +5,9 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ChatPush } from "../src/main/agentd";
+import type { PullSummary } from "../src/main/forge";
 import type { ServiceStatus } from "../src/main/service";
+import type { ChatRepo } from "../src/renderer/chats/list";
 import { closeNewChat, newChatShown } from "../src/renderer/chats/newChatStore";
 import { usePicked } from "../src/renderer/changes/selection";
 import { ChatPanel } from "../src/renderer/chat/ChatPanel";
@@ -112,6 +114,8 @@ let steps: unknown;
 let workflow: string | null;
 /** The chat is in review, its last turn an hour ago. */
 let review: boolean;
+/** The repositories the chat changed, in a folder of several. */
+let repos: ChatRepo[];
 let pushState: (state: unknown) => void;
 /** What the panel watches: the chats, and those it stopped watching. */
 let watched: string[];
@@ -123,6 +127,7 @@ beforeEach(() => {
   steps = undefined;
   workflow = "default";
   review = false;
+  repos = [];
   watched = [];
   unwatched = [];
   call = vi.fn(async (method: string, path: string) => {
@@ -136,6 +141,7 @@ beforeEach(() => {
             state: review ? "in_review" : "working",
             workflow,
             branch: "chat/login",
+            repos,
             agents: 2,
             last_activity: new Date(Date.now() - 3_700_000).toISOString(),
           },
@@ -245,7 +251,7 @@ describe("ChatPanel", () => {
     record.entries[6].commands![1].output = "Tests  12 passed (12)";
     const log = await open();
     const [passed, failed] = within(log).getAllByRole("listitem", { name: /^core ran \d/ });
-    expect(passed.textContent).toBe("Ran 2 commands·npm run lint, npm test (12 passed)passed");
+    expect(passed.textContent).toBe("Ran 2 commands·npm run lint, npm test (12)passed");
     expect(isOpen(passed)).toBe(false);
     expect(failed.textContent).toContain("failed");
     expect(isOpen(failed)).toBe(true);
@@ -660,5 +666,61 @@ describe("the chat's workflow steps", () => {
     steps = { run };
     act(() => pushState(structuredClone(STATE)));
     await waitFor(async () => expect(stepsOf(await list())[1]).toEqual(["Build", "stopped", null]));
+  });
+});
+
+describe("in a folder of several repositories", () => {
+  const repo = (name: string, fields: Partial<ChatRepo> = {}): ChatRepo => ({
+    ...{ name, branch: "chat/login", added: 2, removed: 1, merged: false, edited_by: null, tests: null },
+    ...fields,
+  });
+  const edit = (path: string, done: boolean) => ({
+    ...{ path, change: "update", old_path: null, truncated: false, diff: null },
+    ...{ added: done ? 2 : null, removed: done ? 1 : null },
+  });
+
+  beforeEach(() => {
+    repos = [repo("backend", { tests: true }), repo("frontend", { edited_by: "core-3f2a" })];
+    record.entries.push(
+      entry(20, "edit", { ...CORE, ok: true, edits: [edit("backend/src/routes.rs", true)] }),
+      entry(21, "edit", {
+        ...{ ...CORE, ok: null, duration_ms: null },
+        edits: [edit("frontend/src/Login.tsx", false)],
+      }),
+    );
+  });
+
+  it("names the repository before the path, in an edit and in what is being edited", async () => {
+    const log = await open();
+    expect(await within(log).findByText("backend · src/routes.rs")).toBeTruthy();
+    expect(doing()).toEqual(["core is editing frontend · src/Login.tsx"]);
+  });
+
+  it("has a card for each repository: its branch, its lines and how it stands", async () => {
+    await open();
+    const panel = within(await screen.findByRole("complementary", { name: "Progress" }));
+    expect(panel.getByText("2 repos · 2 agents")).toBeTruthy();
+    const cards = within(panel.getByRole("region", { name: "Repositories" })).getAllByRole("listitem");
+    expect(cards.map((card) => card.textContent)).toEqual([
+      "backendchat/login+2 −1 · tests pass",
+      "frontendchat/login+2 −1 · core is editing",
+    ]);
+    // The lead only waits: its worker's card says it all.
+    expect(panel.queryByRole("listitem", { name: "Lead" })).toBeNull();
+    expect(panel.getByRole("listitem", { name: "core" })).toBeTruthy();
+  });
+
+  it("names each open pull request in review", async () => {
+    review = true;
+    window.openfleet.git.pulls = async (_project, name) => ({
+      ok: true,
+      host: "github.com",
+      pulls: [{ number: name === "backend" ? 8 : 31, branch: "chat/login" } as PullSummary],
+    });
+    await open();
+    const bar = await screen.findByRole("region", { name: "In review" });
+    await waitFor(() =>
+      expect(bar.textContent).toContain("PR #8 in backend and PR #31 in frontend are open."),
+    );
   });
 });

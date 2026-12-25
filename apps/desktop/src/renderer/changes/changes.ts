@@ -28,6 +28,8 @@ export interface RepoChanges {
   base: string;
   requested_base: string;
   base_fallback: boolean;
+  added: number;
+  removed: number;
 }
 
 export interface ChangeList {
@@ -88,6 +90,8 @@ export function asChangeList(raw: unknown): ChangeList | null {
       base: String(repo.base ?? ""),
       requested_base: String(repo.requested_base ?? ""),
       base_fallback: repo.base_fallback === true,
+      added: count(repo.added) ?? 0,
+      removed: count(repo.removed) ?? 0,
     })),
     unreadable: (Array.isArray(list.unreadable) ? list.unreadable : []).map(String),
   };
@@ -140,7 +144,7 @@ export function asCommitList(raw: unknown): CommitList | null {
       commits,
       total: typeof list.total === "number" ? list.total : commits.length,
       truncated: list.truncated === true,
-      upstream: pushed ? repos.map((repo) => String(repo.upstream)).join(", ") : null,
+      upstream: pushed ? repos.map(({ upstream }) => upstream ?? "").filter(Boolean).join(", ") : null,
       unpushed: pushed ? left.reduce<number>((sum, each) => sum + (each ?? 0), 0) : null,
     };
   }
