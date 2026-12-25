@@ -60,6 +60,22 @@ const inGit = (status: "running" | "done" = "done") =>
     agent(CORE, { name: "core", parent_id: LEAD, status }),
   ]);
 
+/** A chat of a folder of several repositories, which changed two of them. */
+function acrossRepos(): LiveState {
+  const state = withoutGit();
+  const repo = (name: string, changed = true) => ({
+    ...{ name, changed, branch: `orch/${LEAD}`, base: "main", added: 2, removed: 1 },
+  });
+  state.projects[0].agents[1].repos = [repo("backend"), repo("docs", false), repo("frontend")];
+  const about = (name: string) => ({ name, base: "main", requested_base: "main", base_fallback: false });
+  list = { ...list, base: "my-app", repos: [about("backend"), about("frontend")] };
+  files = [file("compose.yml"), file("backend/api.ts"), file("frontend/src/login.ts")];
+  patches = Object.fromEntries(
+    ["compose.yml", "backend/api.ts", "frontend/src/login.ts"].map((path) => [path, { patch: PATCH }]),
+  );
+  return state;
+}
+
 function withoutGit(): LiveState {
   const state = live([
     agent(CORE, { name: "core", parent_id: LEAD, branch: null, cwd: "/work/copies/lead" }),
@@ -617,5 +633,83 @@ describe("a folder without Git", () => {
     const button = await screen.findByRole("button", { name: "Apply to folder" });
     await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(true));
     expect(screen.getByText(/No changes against/)).toBeTruthy();
+  });
+});
+
+describe("in a folder of several repositories", () => {
+  const posts = () => call.mock.calls.filter(([method]) => method === "POST");
+
+  it("names each file's repository, before its folder and its path", async () => {
+    open(acrossRepos());
+    expect(await screen.findByRole("region", { name: "Top folder" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "backend" })).toBeTruthy();
+    const front = screen.getByRole("region", { name: "frontend · src" });
+    await userEvent.click(within(front).getByRole("button", { name: /login\.ts/ }));
+    expect(await within(diff()).findByText("frontend · src/login.ts")).toBeTruthy();
+  });
+
+  it("reverts a repository's file there, and undoes and applies only the others", async () => {
+    replies = {
+      revert: [{ path: "backend/api.ts", snapshot: "100644:ab" }, {}],
+      undo: [{ path: "compose.yml", snapshot: "cd" }],
+      apply: [{ applied: ["compose.yml"], too_large: [] }],
+    };
+    open(acrossRepos());
+    await userEvent.click(await screen.findByRole("button", { name: /api\.ts/ }));
+    await userEvent.click(await within(diff()).findByRole("button", { name: "Revert file" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Put backend/api.ts back" }));
+    const revert = `/api/agents/${LEAD}/code/revert`;
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    expect(posts().map((each) => each.slice(1))).toEqual([
+      [revert, { path: "backend/api.ts" }],
+      [revert, { path: "backend/api.ts", to: "100644:ab" }],
+    ]);
+    await userEvent.click(screen.getByRole("button", { name: /compose\.yml/ }));
+    await userEvent.click(await within(diff()).findByRole("button", { name: "Undo changes" }));
+    await waitFor(() => expect(posts()).toHaveLength(3));
+    expect(posts()[2][1]).toBe(`/api/projects/my-app/chats/${LEAD}/undo`);
+    await userEvent.click(screen.getByRole("button", { name: "Apply to folder" }));
+    await waitFor(() => expect(posts()).toHaveLength(4));
+    expect(posts()[3][1]).toBe(`/api/projects/my-app/chats/${LEAD}/apply`);
+  });
+
+  it("names one that can't be read, and shows the others", async () => {
+    const state = acrossRepos();
+    list = { ...list, unreadable: ["docs"] };
+    open(state);
+    expect((await screen.findByRole("alert")).textContent).toContain("read docs.");
+    expect(screen.getByRole("region", { name: "backend" })).toBeTruthy();
+  });
+
+  it("offers nothing to apply when only repositories changed", async () => {
+    const state = acrossRepos();
+    files = files.slice(1);
+    open(state);
+    await screen.findByRole("region", { name: "backend" });
+    expect(screen.queryByRole("button", { name: "Apply to folder" })).toBeNull();
+  });
+
+  it("groups by the commits of every repository, and says whether all are pushed", async () => {
+    const state = acrossRepos();
+    const made = (repo: string, sha: string, path: string) => ({
+      ...{ sha, author: "a", date: "2026-12-24T10:00:00Z", subject: `Of ${repo}`, files: [path], repo },
+    });
+    const pushed = (name: string, unpushed: number | null) => ({
+      ...{ name, branch: `orch/${LEAD}`, upstream: unpushed === null ? null : "origin/x", unpushed },
+    });
+    commits = {
+      commits: [
+        made("backend", "a1", "backend/api.ts"),
+        made("frontend", "b2", "frontend/src/login.ts"),
+      ],
+      ...{ total: 2, truncated: false, upstream: null, unpushed: null },
+      repos: [pushed("backend", 0), pushed("frontend", null)],
+    };
+    open(state);
+    expect(await screen.findByText("3 files · 2 commits · not pushed")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "By commit" }));
+    expect(screen.getByRole("region", { name: "backend · Of backend" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "frontend · Of frontend" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Not committed" })).toBeTruthy();
   });
 });

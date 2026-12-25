@@ -61,7 +61,7 @@ let apply: ReturnType<
 >;
 let pullsChanged: (branches: string[]) => void;
 let pushState: (state: unknown) => void;
-let readPull: ReturnType<typeof vi.fn<(agentId: string) => Promise<PullViewResult>>>;
+let readPull: ReturnType<typeof vi.fn<(agentId: string, repo?: string) => Promise<PullViewResult>>>;
 let readLog: ReturnType<
   typeof vi.fn<(agentId: string, checkId: string) => Promise<CheckLogResult>>
 >;
@@ -144,7 +144,7 @@ describe("PullPanel", () => {
   it("shows the task's pull request with its checks", async () => {
     render(inChat(<PullPanel />));
     await screen.findByText("feat: dark theme");
-    expect(readPull).toHaveBeenCalledWith(LEAD.id);
+    expect(readPull).toHaveBeenCalledWith(LEAD.id, undefined);
     expect(screen.getByText("Draft")).toBeTruthy();
     expect(screen.getByText("2 unresolved", { exact: false })).toBeTruthy();
     const checks = screen.getByRole("region", { name: "Checks" });
@@ -164,7 +164,7 @@ describe("PullPanel", () => {
     await userEvent.click(show);
     const log = await screen.findByLabelText("Log of test");
     expect(log.textContent).toContain("FAIL test/login.test.ts");
-    expect(readLog).toHaveBeenCalledWith(LEAD.id, "run:60000001");
+    expect(readLog).toHaveBeenCalledWith(LEAD.id, "run:60000001", undefined);
     await userEvent.click(within(checks).getByRole("button", { name: "Hide log" }));
     expect(screen.queryByLabelText("Log of test")).toBeNull();
     await userEvent.click(within(checks).getAllByRole("button", { name: "Show log" })[0]);
@@ -286,7 +286,7 @@ describe("PullPanel", () => {
 
     act(() => selectAgent(THEME.id));
     act(() => selectAgent(worker.id));
-    await waitFor(() => expect(readPull).toHaveBeenLastCalledWith(other.id));
+    await waitFor(() => expect(readPull).toHaveBeenLastCalledWith(other.id, undefined));
     expect(readPull.mock.calls.map(([id]) => id)).not.toContain(THEME.id);
     expect(readPull.mock.calls.map(([id]) => id)).not.toContain(worker.id);
   });
@@ -316,7 +316,7 @@ describe("PullPanel merges", () => {
     expect(merge).not.toHaveBeenCalled();
     await userEvent.click(await button());
     await userEvent.click(within(card()).getByRole("button", { name: "Merge" }));
-    expect(merge).toHaveBeenCalledWith(LEAD.id, view.pull.headSha);
+    expect(merge).toHaveBeenCalledWith(LEAD.id, view.pull.headSha, undefined);
     await waitFor(() => expect(readPull).toHaveBeenCalledTimes(2));
   });
 
@@ -331,7 +331,7 @@ describe("PullPanel merges", () => {
     await userEvent.click(await button());
     merge.mockResolvedValue({ ok: false, error: "The host refused the merge." });
     await userEvent.click(within(card()).getByRole("button", { name: "Merge" }));
-    expect(merge).toHaveBeenCalledWith(LEAD.id, pushed.pull.headSha);
+    expect(merge).toHaveBeenCalledWith(LEAD.id, pushed.pull.headSha, undefined);
     expect((await within(card()).findByRole("alert")).textContent).toBe(
       "The host refused the merge.",
     );
@@ -509,7 +509,7 @@ describe("PullPanel answers on the host", () => {
     const comment = recorded.files
       .flatMap((file) => file.lines.flatMap((line) => line.threads ?? []))
       .find((t) => t.id === THREAD)!.comments[0];
-    expect(apply).toHaveBeenCalledWith(LEAD.id, THREAD, comment.id, 0);
+    expect(apply).toHaveBeenCalledWith(LEAD.id, THREAD, comment.id, 0, undefined);
     const applied = await within(thread).findByRole("button", { name: "Applied" });
     expect(applied).toHaveProperty("disabled", true);
   });
@@ -542,7 +542,7 @@ describe("PullPanel answers on the host", () => {
     await userEvent.click(within(thread).getByRole("button", { name: "Reply" }));
     await userEvent.type(within(thread).getByLabelText("Your reply"), "Will copy it.");
     await userEvent.click(within(thread).getByRole("button", { name: "Post as you" }));
-    expect(reply).toHaveBeenCalledWith(LEAD.id, THREAD, "Will copy it.");
+    expect(reply).toHaveBeenCalledWith(LEAD.id, THREAD, "Will copy it.", undefined);
     await waitFor(() => expect(readPull).toHaveBeenCalledTimes(2));
     expect(within(thread).queryByLabelText("Your reply")).toBeNull();
   });
@@ -563,7 +563,7 @@ describe("PullPanel answers on the host", () => {
     render(inChat(<PullPanel />));
     const thread = await firstThread();
     await userEvent.click(within(thread).getByRole("button", { name: "Resolve" }));
-    expect(resolve).toHaveBeenCalledWith(LEAD.id, THREAD);
+    expect(resolve).toHaveBeenCalledWith(LEAD.id, THREAD, undefined);
     await waitFor(() => expect(readPull).toHaveBeenCalledTimes(2));
     const [comment] = screen.getAllByRole("article", { name: "Comment" });
     expect(within(comment).queryByRole("button", { name: "Resolve" })).toBeNull();
@@ -716,5 +716,99 @@ describe("PullPanel sends review threads to an agent", () => {
     await userEvent.click(within(thread).getByRole("button", { name: /^Send to / }));
     expect(await within(thread).findByText("agent lead-1a2b is taken over")).toBeTruthy();
     expect(within(thread).getByRole("button", { name: /^Send to / })).toBeTruthy();
+  });
+});
+
+describe("PullPanel in a folder of several repositories", () => {
+  const repo = (name: string, changed = true) => ({
+    name,
+    branch: `orch/${LEAD.id}`,
+    base: "main",
+    changed,
+    added: 1,
+    removed: 0,
+  });
+  const chat = agent(LEAD.id, {
+    ...LEAD,
+    branch: "",
+    repos: [repo("backend"), repo("docs", false), repo("frontend")],
+  });
+  const theme = { ...THEME, owned_paths: ["frontend/src/"] };
+  /** Each repository's pull request; what `view` says of it. */
+  const each = (view: (name: string) => Partial<PullView["pull"]> | null) => {
+    readPull.mockImplementation(async (_agent, name = "") => {
+      const pull = view(name);
+      if (pull === null) return { ok: true, branch: BRANCH, view: null };
+      const shown = structuredClone(recorded);
+      Object.assign(shown.pull, { title: `Of ${name}`, draft: false }, pull);
+      return { ok: true, branch: BRANCH, view: shown };
+    });
+  };
+  const show = async () => {
+    const state = live([chat, theme]);
+    window.openfleet.agentd.current = async () => state;
+    render(inChat(<PullPanel />));
+    await screen.findByText("Of backend");
+  };
+  const pick = async (name: string) => {
+    await userEvent.click(screen.getByRole("button", { name: "backend" }));
+    const menu = screen.getByRole("menu", { name: "Repository" });
+    const items = within(menu).getAllByRole("menuitemcheckbox");
+    expect(items.map((item) => item.textContent)).toEqual(["backend", "frontend"]);
+    await userEvent.click(within(menu).getByRole("menuitemcheckbox", { name }));
+  };
+
+  it("shows the pull request of the one picked, among those the chat changed", async () => {
+    each(() => ({}));
+    await show();
+    await pick("frontend");
+    expect(await screen.findByText("Of frontend")).toBeTruthy();
+    expect(screen.queryByText("Of backend")).toBeNull();
+    expect(readPull).toHaveBeenLastCalledWith(LEAD.id, "frontend");
+  });
+
+  it("merges the one shown, and only it", async () => {
+    each(() => ({}));
+    await show();
+    await userEvent.click(screen.getByRole("button", { name: /^Merge into/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Merge" }));
+    await waitFor(() =>
+      expect(merge.mock.calls).toEqual([[LEAD.id, recorded.pull.headSha, "backend"]]),
+    );
+  });
+
+  it("cleans up with the merged head of each, leaving out one that is not merged", async () => {
+    const heads: Record<string, string> = { backend: "b".repeat(40), frontend: "f".repeat(40) };
+    let open = true;
+    each((name) => ({
+      state: name === "frontend" && open ? "open" : "merged",
+      headSha: heads[name],
+    }));
+    await show();
+    const clean = async () => {
+      const section = screen.getByRole("region", { name: "Clean up" });
+      const start = within(section).queryByRole("button", { name: "Clean up the task" });
+      if (start) await userEvent.click(start);
+      await userEvent.click(within(section).getByRole("button", { name: "Remove" }));
+    };
+    const sent = () => call.mock.calls.filter(([, path]) => path.endsWith("/cleanup")).map((each) => each[2]);
+    call.mockImplementation(async (_method, path) => {
+      if (open && path.endsWith("/cleanup")) throw new Error("1 commit not merged into main in frontend");
+      return {};
+    });
+    await clean();
+    expect(await screen.findByText("1 commit not merged into main in frontend")).toBeTruthy();
+    expect(sent()).toEqual([{ merged_head: { backend: heads.backend } }]);
+    open = false;
+    await clean();
+    await waitFor(() => expect(sent()[1]).toEqual({ merged_head: heads }));
+  });
+
+  it("says that one has no pull request yet, and keeps the switcher", async () => {
+    each((name) => (name === "frontend" ? null : {}));
+    await show();
+    await pick("frontend");
+    expect(await screen.findByText(/No pull request from/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "frontend" })).toBeTruthy();
   });
 });

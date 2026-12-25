@@ -8,7 +8,8 @@
 // project changes status, when the main process finds the pull request changed on the host
 // (src/main/pullSync.ts), and on Refresh. Under it, the pull requests that wait for the user's
 // review (./ReviewRequests); for a review task, its draft review instead of a pull request
-// (./ReviewDraft).
+// (./ReviewDraft). In a folder of several repositories the chat has a pull request in each it
+// changed, merged by itself: a switcher picks the one shown.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -16,7 +17,7 @@ import type { ReviewThread } from "@openfleet/forge";
 
 import type { SyncStatus } from "../../main/pullSync";
 import type { PostResult, PullView, PullViewResult } from "../../main/pullView";
-import { reviewNumber } from "../../main/task";
+import { reviewOf } from "../../main/task";
 import { NoChat } from "../chats/NoChat";
 import { useOpenChat } from "../chats/open";
 import { Dot } from "../design/Badge";
@@ -24,6 +25,7 @@ import { Button, IconButton } from "../design/Button";
 import { Counts } from "../design/Counts";
 import { ForgeProblem } from "../forge/SignIn";
 import { useSelectedAgent } from "../session/selection";
+import { RepoSwitcher } from "../source/Repos";
 import type { AgentView, LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { Approver, useChatRun } from "./Approver";
@@ -49,7 +51,7 @@ export function PullPanel() {
   const current = project?.name ?? null;
   // A review task has no pull request of its own: it shows its draft review instead.
   const lead = project && agentId !== null ? taskLead(project, agentId) : null;
-  const reviewing = lead !== null && reviewNumber(lead.name) !== null;
+  const reviewing = lead !== null && reviewOf(lead) !== null;
   const statuses = project?.agents.map((a) => `${a.id}:${a.status}`).join("\n") ?? "";
   return (
     <>
@@ -79,6 +81,7 @@ function TaskPull({ agentId, state }: { agentId: string; state: LiveState | null
   // Kept here: once cleaned up, the task leaves the live state and the pull request with it.
   const [cleaned, setCleaned] = useState(false);
   const latest = useRef(0);
+  const [picked, setPicked] = useState<string | null>(null);
 
   const project = state?.projects.find((p) => p.agents.some((a) => a.id === agentId));
   const lead = project ? taskLead(project, agentId) : null;
@@ -91,6 +94,9 @@ function TaskPull({ agentId, state }: { agentId: string; state: LiveState | null
     [project, lead, archived],
   );
   const task = useMemo(() => (lead ? { lead, team } : null), [lead, team]);
+  // The repositories the chat changed, in a folder of several; the one shown.
+  const repos = (lead?.repos ?? []).filter((each) => each.changed);
+  const repo = (repos.find((each) => each.name === picked) ?? repos[0])?.name;
   // Commits land when an agent's turn ends: a change of status is worth a new read.
   const key =
     state === null
@@ -109,15 +115,17 @@ function TaskPull({ agentId, state }: { agentId: string; state: LiveState | null
         }
       };
       try {
-        show(await window.openfleet.git.pull(agentId));
+        show(await window.openfleet.git.pull(agentId, repo));
       } catch (failure) {
         show({ ok: false, error: message(failure) });
       } finally {
         if (ticket === latest.current) setReading(false);
       }
     },
-    [agentId],
+    [agentId, repo],
   );
+  // Another repository's pull request is not this one's.
+  useEffect(() => setResult(null), [repo]);
 
   useEffect(() => {
     // Not before the live state: its first arrival would only read it all again.
@@ -142,6 +150,11 @@ function TaskPull({ agentId, state }: { agentId: string; state: LiveState | null
   );
   return (
     <div className="pr" aria-busy={reading}>
+      {repos.length > 1 && !cleaned && (
+        <div className="pr-repos">
+          <RepoSwitcher repos={repos.map(({ name }) => ({ name }))} current={repo ?? null} onPick={setPicked} all={false} />
+        </div>
+      )}
       {cleaned ? (
         <p className="tab-empty">This chat is in the Archive.</p>
       ) : result === null ? (
@@ -160,7 +173,10 @@ function TaskPull({ agentId, state }: { agentId: string; state: LiveState | null
         </div>
       ) : (
         <Pull
+          key={repo}
           agentId={agentId}
+          repo={repo}
+          repos={repos.map((each) => each.name)}
           view={result.view}
           task={task}
           project={project?.name ?? null}
@@ -189,6 +205,8 @@ function allThreads(view: PullView): ReviewThread[] {
 
 function Pull({
   agentId,
+  repo,
+  repos,
   view,
   task,
   project,
@@ -199,6 +217,9 @@ function Pull({
   onCleaned,
 }: {
   agentId: string;
+  /** The repository it is in, and all those the chat changed, in a folder of several. */
+  repo?: string;
+  repos: readonly string[];
   view: PullView;
   task: { lead: AgentView; team: AgentView[] } | null;
   project: string | null;
@@ -239,6 +260,7 @@ function Pull({
     threadMessage(view, threads, {
       team: task?.team ?? [],
       resolve,
+      repo,
       ...(task !== null && to.id !== task.lead.id && { lead: task.lead }),
     });
   const post = async (run: () => Promise<PostResult>): Promise<string | null> => {
@@ -256,19 +278,19 @@ function Pull({
       task === null
         ? null
         : (thread) => {
-            const to = recipientOf(thread, task.lead, task.team);
+            const to = recipientOf(thread, task.lead, task.team, repo);
             return deliver(to, written([thread], to), [thread]);
           },
-    recipient: (thread) => (task === null ? "" : recipientOf(thread, task.lead, task.team).name),
+    recipient: (thread) => (task === null ? "" : recipientOf(thread, task.lead, task.team, repo).name),
     sent: (thread) => sent.has(printOf([thread])),
     sending,
-    reply: (threadId, body) => post(() => window.openfleet.git.reply(agentId, threadId, body)),
-    resolve: (threadId) => post(() => window.openfleet.git.resolve(agentId, threadId)),
+    reply: (threadId, body) => post(() => window.openfleet.git.reply(agentId, threadId, body, repo)),
+    resolve: (threadId) => post(() => window.openfleet.git.resolve(agentId, threadId, repo)),
     apply: (threadId, commentId, index) =>
-      post(() => window.openfleet.git.applySuggestion(agentId, threadId, commentId, index)),
+      post(() => window.openfleet.git.applySuggestion(agentId, threadId, commentId, index, repo)),
   };
   const merge = useMerge(view, async () => {
-    const result = await window.openfleet.git.merge(agentId, pull.headSha);
+    const result = await window.openfleet.git.merge(agentId, pull.headSha, repo);
     // Also after a refusal: what it was refused for shows then.
     onPosted();
     return result;
@@ -335,7 +357,7 @@ function Pull({
           ))}
         </div>
         <aside className="pr-side">
-          <Checks agentId={agentId} view={view} />
+          <Checks agentId={agentId} repo={repo} view={view} />
           {pull.state === "open" && (
             <section className="pr-side-card" aria-label="Merge or ask for changes">
               <MergeButton view={view} merge={merge} />
@@ -359,7 +381,11 @@ function Pull({
             </section>
           )}
           {task !== null && pull.state === "merged" && (
-            <CleanUp lead={task.lead} headSha={pull.headSha} onCleaned={onCleaned} />
+            <CleanUp
+              lead={task.lead}
+              merged={async () => (repo === undefined ? pull.headSha : mergedHeads(agentId, repos))}
+              onCleaned={onCleaned}
+            />
           )}
           <Linked view={view} />
         </aside>
@@ -488,16 +514,33 @@ function AskForChanges({
   );
 }
 
+/** The head commit of each repository's merged pull request, by its name. One without is left out:
+ *  the service then refuses the cleanup if the chat has work there. */
+async function mergedHeads(
+  agentId: string,
+  repos: readonly string[],
+): Promise<Record<string, string>> {
+  const found = await Promise.all(
+    repos.map(async (repo) => {
+      const result = await window.openfleet.git.pull(agentId, repo);
+      const pull = result.ok ? result.view?.pull : undefined;
+      return pull?.state === "merged" ? [[repo, pull.headSha] as const] : [];
+    }),
+  );
+  return Object.fromEntries(found.flat());
+}
+
 /** After the merge: the task's team, worktrees and branches removed, once confirmed, and its
  *  chat archived. agentd refuses, changing nothing, while any of them has work the merged head
  *  lacks. */
 function CleanUp({
   lead,
-  headSha,
+  merged,
   onCleaned,
 }: {
   lead: AgentView;
-  headSha: string;
+  /** The merged head commit, or in a folder of several repositories that of each. */
+  merged(): Promise<string | Record<string, string>>;
   onCleaned(): void;
 }) {
   const [asking, setAsking] = useState(false);
@@ -509,7 +552,7 @@ function CleanUp({
     setError(null);
     try {
       const path = `/api/agents/${encodeURIComponent(lead.id)}/cleanup`;
-      await window.openfleet.agentd.call("POST", path, { merged_head: headSha });
+      await window.openfleet.agentd.call("POST", path, { merged_head: await merged() });
       onCleaned();
     } catch (failure) {
       setError(message(failure));

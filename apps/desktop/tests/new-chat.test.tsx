@@ -367,8 +367,33 @@ describe("NewChat", () => {
     const { user } = setup();
     await user.click(await screen.findByRole("button", { name: /Issue 12/ }));
     await user.click(screen.getByRole("button", { name: "Remove #12" }));
-    expect(newChatShown()).toEqual({ issue: null, workflow: null, branch: null });
+    expect(newChatShown()).toEqual({ issue: null, workflow: null, branch: null, repo: null });
     expect(send().disabled).toBe(true);
+  });
+
+  it("starts from a branch of one repository in a folder of several, until you say not to", async () => {
+    const state = live([]);
+    Object.assign(state.projects[0], {
+      base_branch: "",
+      git: false,
+      repos: ["backend", "frontend"].map((name) => ({ name, path: `/w/${name}`, branch: "main" })),
+    });
+    openNewChat(null, null, "pr-9", "frontend");
+    const { user } = setup(state);
+    await user.type(box(), "Go on");
+    await user.click(send());
+    await waitFor(() => expect(posted()).toHaveLength(1));
+    expect(posted()[0][2]).toMatchObject({ branch: "pr-9", repo: "frontend" });
+    await user.click(settings());
+    expect(rows()).toContain("Branchfrontend from pr-9");
+    const menu = await list(user, "Branch");
+    await user.click(menu.getByRole("menuitemradio", { name: "What is checked out" }));
+    expect(rows().some((row) => row?.startsWith("Branch"))).toBe(false);
+    await user.type(box(), "Again");
+    await user.click(send());
+    await waitFor(() => expect(posted()).toHaveLength(2));
+    expect(posted()[1][2]).not.toHaveProperty("repo");
+    expect(posted()[1][2]).not.toHaveProperty("branch");
   });
 
   it("picks the workflow an issue asks for when the folder has it, once", async () => {

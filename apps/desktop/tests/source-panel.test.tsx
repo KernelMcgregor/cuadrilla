@@ -81,7 +81,7 @@ let call: ReturnType<typeof vi.fn<(method: string, path: string) => Promise<unkn
 let readHead: ReturnType<typeof vi.fn<() => Promise<GitHead | null>>>;
 let readPulls: ReturnType<typeof vi.fn<(project: string) => Promise<PullsResult>>>;
 let reveal: ReturnType<typeof vi.fn<(id: TabId) => void>>;
-let openPull: ReturnType<typeof vi.fn<(project: string, number: number) => Promise<PullChatResult>>>;
+let openPull: ReturnType<typeof vi.fn<(project: string, number: number, repo?: string) => Promise<PullChatResult>>>;
 let startChat: ReturnType<typeof vi.fn<(branch: string) => void>>;
 
 beforeEach(() => {
@@ -417,8 +417,8 @@ describe("SourcePanel", () => {
     show();
     const row = await screen.findByRole("listitem", { name: "#9 Opened elsewhere" });
     await userEvent.click(within(row).getByRole("button"));
-    expect(openPull).toHaveBeenCalledWith("my-app", 9);
-    expect(startChat).toHaveBeenCalledWith("pr-9");
+    expect(openPull).toHaveBeenCalledWith("my-app", 9, undefined);
+    expect(startChat).toHaveBeenCalledWith("pr-9", undefined);
   });
 
   it("says why a pull request can't be opened as a chat, and opens nothing", async () => {
@@ -666,10 +666,38 @@ describe("SourcePanel with several repositories", () => {
     expect(graphs).toHaveBeenLastCalledWith("my-app", "backend");
     await userEvent.click(button("Fetch"));
     expect(sync).toHaveBeenCalledWith("fetch", "backend");
-    // A chat has no branch in one of them yet (#585).
-    const pull = screen.getByRole("listitem", { name: "#9 Of backend" });
-    expect(within(pull).queryByRole("button")).toBeNull();
     expect(screen.queryByRole("region", { name: "Chats' branches" })).toBeNull();
+    // Its pull request opens as a chat that starts from it there.
+    const pull = screen.getByRole("listitem", { name: "#9 Of backend" });
+    await userEvent.click(within(pull).getByRole("button"));
+    expect(openPull).toHaveBeenCalledWith("my-app", 9, "backend");
+    expect(startChat).toHaveBeenCalledWith("pr-9", "backend");
+  });
+
+  it("lists the branches of the chats that changed the picked one", async () => {
+    const state = folder();
+    const place = (name: string, changed: boolean) => ({
+      name,
+      branch: "orch/login-1a2b",
+      base: "main",
+      changed,
+      added: 1,
+      removed: 0,
+    });
+    state.projects[0].agents = [
+      agent("login-1a2b", {
+        role: "lead",
+        branch: "",
+        repos: [place("backend", false), place("frontend", true)],
+      }),
+    ];
+    show(state);
+    const chats = await screen.findByRole("region", { name: "Chats' branches" });
+    expect(within(chats).getByText("orch/login-1a2b")).toBeTruthy();
+    await userEvent.click(within(await list()).getByRole("button", { name: /backend/ }));
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "Chats' branches" })).toBeNull(),
+    );
   });
 
   it("switches between them and to all of them", async () => {

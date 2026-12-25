@@ -6367,6 +6367,11 @@ button.member-name:focus-visible {
   container-type: inline-size;
 }
 
+/* Whose pull request shows, in a folder of several repositories. */
+.pr-repos {
+  padding: 18px 28px 0;
+}
+
 .pr:has(> .tab-empty) {
   height: 100%;
 }
@@ -7284,7 +7289,8 @@ button.member-name:focus-visible {
   border-bottom: 1px solid var(--line);
 }
 
-.source-bar [aria-haspopup="menu"] {
+.source-bar [aria-haspopup="menu"],
+.pr-repos [aria-haspopup="menu"] {
   gap: 6px;
   height: 28px;
   padding: 0 10px;
@@ -7292,14 +7298,16 @@ button.member-name:focus-visible {
   font-weight: var(--weight-strong);
 }
 
-.source-bar .caret {
+.source-bar .caret,
+.pr-repos .caret {
   color: var(--text-muted);
   font-size: var(--text-lg);
   line-height: 1;
   font-weight: var(--weight-normal);
 }
 
-.source-bar .ui-menu-items {
+.source-bar .ui-menu-items,
+.pr-repos .ui-menu-items {
   right: auto;
   left: 0;
 }

@@ -694,15 +694,30 @@ describe("the tabs that apply", () => {
   });
 
   it("shows Source control, not Initialize Git, in a folder that holds repositories", async () => {
-    current = live([]);
-    Object.assign((current as LiveState).projects[0], {
-      base_branch: "",
-      git: false,
-      repos: [{ name: "frontend", path: "~/src/my-app/frontend", branch: "main" }],
-    });
+    window.openfleet.git.head = async () => ({ branch: null, toPush: null, remote: true });
+    const across = (changed: boolean) => {
+      const repo = { name: "frontend", branch: "orch/lead-0000", base: "main", added: 1, removed: 0 };
+      const next = live([agent("lead-0000", { branch: "", repos: [{ ...repo, changed }] })]);
+      Object.assign(next.projects[0], {
+        base_branch: "",
+        git: false,
+        repos: [{ name: "frontend", path: "~/src/my-app/frontend", branch: "main" }],
+      });
+      return next;
+    };
+    current = across(false);
+    const listeners = new Set<(state: unknown) => void>();
+    window.openfleet.agentd.onState = (listener) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    };
+    selectAgent("lead-0000");
     await renderApp();
-    // Its chats have no branch in the repository yet, so no pull request.
+    // No pull request before the chat changed one.
     await waitFor(() => expect(tabs()).toEqual(["Chat", "Changes", "Terminal"]));
+    expect(screen.queryByTestId("branch")).toBeNull();
+    act(() => listeners.forEach((listener) => listener(across(true))));
+    await waitFor(() => expect(tabs()).toEqual(["Chat", "Changes", "Terminal", "Pull request"]));
     await userEvent.click(view("Source control"));
     expect(screen.queryByText(/once this folder has Git/)).toBeNull();
   });

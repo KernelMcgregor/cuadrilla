@@ -240,11 +240,11 @@ export async function readGraph(
 
 /** What is checked out in a folder. */
 export interface GitHead {
-  /** The branch, or the short hash of a detached head. */
-  branch: string;
+  /** The branch, or the short hash of a detached head; null: a folder of several repositories. */
+  branch: string | null;
   /** Commits its upstream doesn't have; null without an upstream. */
   toPush: number | null;
-  /** The repository has a remote, whatever its name. */
+  /** The repository, or one of several, has a remote, whatever its name. */
   remote: boolean;
 }
 

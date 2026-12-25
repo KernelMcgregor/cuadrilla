@@ -34,7 +34,7 @@ export function TopBar({
         )}
         {repos > 1 && <span data-testid="repos">{repos} repositories</span>}
         {head === null && withoutGit(state) !== null && <span>not a Git repository</span>}
-        {head !== null && (
+        {head?.branch && (
           <span className="branch" data-testid="branch" title={head.branch}>
             {head.branch}
           </span>

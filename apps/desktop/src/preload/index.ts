@@ -211,8 +211,8 @@ const api = {
       if (!result.ok) throw new Error(result.error);
       return result.data as GitGraph;
     },
-    /** The branch of the window's folder and its commits to push; null without Git, and
-     *  with several repositories. */
+    /** The branch of the window's folder and its commits to push; null without Git. With several
+     *  repositories it has no branch, and says whether one has a remote (null: none has). */
     head: (): Promise<GitHead | null> => ipcRenderer.invoke("git:head"),
     /** The window's folder for Source control: its branch, changes and commits to push and pull;
      *  null without Git. */
@@ -244,31 +244,33 @@ const api = {
     reviewRequests: (project: string, repo?: string): Promise<ReviewRequestsResult> =>
       ipcRenderer.invoke("git:reviewRequests", project, repo),
     /** Fetch the pull request's head and start the read-only review team on it. */
-    startReview: (project: string, number: number): Promise<StartReviewResult> =>
-      ipcRenderer.invoke("git:startReview", project, number),
+    startReview: (project: string, number: number, repo?: string): Promise<StartReviewResult> =>
+      ipcRenderer.invoke("git:startReview", project, number, repo),
     /** Fetch the pull request's head into a local branch, for a chat to start from. */
-    openPull: (project: string, number: number): Promise<PullChatResult> =>
-      ipcRenderer.invoke("git:openPull", project, number),
+    openPull: (project: string, number: number, repo?: string): Promise<PullChatResult> =>
+      ipcRenderer.invoke("git:openPull", project, number, repo),
     /** The draft review of the agent's review task, once its lead has answered. */
     reviewDraft: (agentId: string): Promise<ReviewDraftResult> =>
       ipcRenderer.invoke("git:reviewDraft", agentId),
     /** Post the review the user edited and confirmed, to the review task's pull request. */
     submitReview: (agentId: string, review: ReviewSubmission): Promise<SubmitReviewResult> =>
       ipcRenderer.invoke("git:submitReview", agentId, review),
-    /** The pull request of the agent's task branch, or why it can't be read. */
-    pull: (agentId: string): Promise<PullViewResult> => ipcRenderer.invoke("git:pull", agentId),
+    /** The pull request of the agent's task branch, or why it can't be read. In a folder of
+     *  several repositories, here and below, `repo` names the one it is in. */
+    pull: (agentId: string, repo?: string): Promise<PullViewResult> =>
+      ipcRenderer.invoke("git:pull", agentId, repo),
     /** The end of the log of one of that pull request's checks. */
-    checkLog: (agentId: string, checkId: string): Promise<CheckLogResult> =>
-      ipcRenderer.invoke("git:checkLog", agentId, checkId),
+    checkLog: (agentId: string, checkId: string, repo?: string): Promise<CheckLogResult> =>
+      ipcRenderer.invoke("git:checkLog", agentId, checkId, repo),
     /** Post the user's answer to a thread or comment of that pull request, as them. */
-    reply: (agentId: string, threadId: string, body: string): Promise<PostResult> =>
-      ipcRenderer.invoke("git:reply", agentId, threadId, body),
+    reply: (agentId: string, threadId: string, body: string, repo?: string): Promise<PostResult> =>
+      ipcRenderer.invoke("git:reply", agentId, threadId, body, repo),
     /** Merge it on its host, as the user, at the head they saw; a refusal says why. */
-    merge: (agentId: string, headSha: string): Promise<PostResult> =>
-      ipcRenderer.invoke("git:merge", agentId, headSha),
+    merge: (agentId: string, headSha: string, repo?: string): Promise<PostResult> =>
+      ipcRenderer.invoke("git:merge", agentId, headSha, repo),
     /** Resolve one of its review threads. */
-    resolve: (agentId: string, threadId: string): Promise<PostResult> =>
-      ipcRenderer.invoke("git:resolve", agentId, threadId),
+    resolve: (agentId: string, threadId: string, repo?: string): Promise<PostResult> =>
+      ipcRenderer.invoke("git:resolve", agentId, threadId, repo),
     /** Write the `index`th suggestion of a comment of that pull request into the task's
      *  worktree, uncommitted; a refusal says why. */
     applySuggestion: (
@@ -276,8 +278,9 @@ const api = {
       threadId: string,
       commentId: string,
       index: number,
+      repo?: string,
     ): Promise<PostResult> =>
-      ipcRenderer.invoke("git:applySuggestion", agentId, threadId, commentId, index),
+      ipcRenderer.invoke("git:applySuggestion", agentId, threadId, commentId, index, repo),
     /** The branches of the window's folder whose pull requests changed on the host. */
     onPullsChanged(callback: (branches: string[]) => void): () => void {
       const listener = (_event: IpcRendererEvent, branches: string[]) => callback(branches);

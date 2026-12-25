@@ -14,6 +14,8 @@ export interface NewChatShown {
   workflow: string | null;
   /** The branch to pick when it opens (a pull request's, from Source control); null: as it was. */
   branch: string | null;
+  /** The repository that branch is in, in a folder of several. */
+  repo: string | null;
 }
 
 let shown: NewChatShown | null = null;
@@ -28,7 +30,8 @@ export const openNewChat = (
   issue: ListedIssue | null = null,
   workflow: string | null = null,
   branch: string | null = null,
-): void => tell({ issue, workflow, branch });
+  repo: string | null = null,
+): void => tell({ issue, workflow, branch, repo });
 
 export function closeNewChat(): void {
   if (shown !== null) tell(null);

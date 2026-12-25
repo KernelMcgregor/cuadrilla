@@ -61,25 +61,30 @@ export function ChatsAndPulls({
 }: {
   state: LiveState | null;
   repo?: string;
-  onStartChat(branch: string): void;
+  /** `repo`: the repository the branch is in, in a folder that only holds some. */
+  onStartChat(branch: string, repo?: string): void;
 }) {
   const project = state?.projects[0] ?? null;
   const [pulls, readPulls] = usePulls(project?.name ?? null, repo);
-  const rows = useChats(project?.git === false ? null : (project?.name ?? null), state);
+  // A folder that only holds repositories: a chat has a branch in each it changed.
+  const holds = childRepos(project);
+  const inside = repo ?? holds[0]?.name;
+  const without = project?.git === false && holds.length === 0;
+  const rows = useChats(without ? null : (project?.name ?? null), state);
   const reveal = useReveal();
   if (project === null) return null;
-  // A folder that only holds repositories: its chats have no branch in them yet (#585).
-  if (project.git === false) {
-    const holds = childRepos(project).length > 0;
-    return holds ? <PullList pulls={pulls} onRead={readPulls} quiet /> : null;
-  }
+  if (without) return null;
 
   const archived = new Set(state?.archived ?? []);
   // In the chat list's order; a lead whose chat isn't listed yet comes last.
   const listed = groupChats(rows).flatMap((group) => group.chats.map((chat) => chat.id));
   const place = (lead: AgentView) => (listed.indexOf(lead.id) + 1 || Infinity);
+  const branchOf = (lead: AgentView) =>
+    holds.length === 0
+      ? lead.branch
+      : (lead.repos?.find((each) => each.name === inside && each.changed)?.branch ?? null);
   const leads = project.agents
-    .filter((agent) => agent.parent_id === null && agent.branch !== null && !archived.has(agent.id))
+    .filter((agent) => agent.parent_id === null && branchOf(agent) !== null && !archived.has(agent.id))
     .toSorted((a, b) => (place(a) === place(b) ? 0 : place(a) - place(b)));
   const open = (lead: AgentView, tab: "chat" | "pr") => {
     selectAgent(lead.id);
@@ -95,7 +100,7 @@ export function ChatsAndPulls({
           <ul>
             {leads.map((lead) => {
               const chat = rows.find((each) => each.id === lead.id);
-              const pull = list.find((each) => each.branch === lead.branch);
+              const pull = list.find((each) => each.branch === branchOf(lead));
               return (
                 <li key={lead.id}>
                   <button
@@ -104,7 +109,7 @@ export function ChatsAndPulls({
                     title={chat?.title ?? lead.name}
                     onClick={() => open(lead, "chat")}
                   >
-                    <span className="branch">{lead.branch}</span>
+                    <span className="branch">{branchOf(lead)}</span>
                     <span className="fact">
                       {whereIs(chat, lead, pull, state?.decisions ?? [])}
                     </span>
@@ -118,12 +123,14 @@ export function ChatsAndPulls({
       <PullList
         pulls={pulls}
         onRead={readPulls}
+        quiet={holds.length > 0}
         row={(pull) => (
           <PullRow
             key={pull.number}
             pull={pull}
             project={project.name}
-            lead={leads.find((lead) => lead.branch === pull.branch)}
+            repo={holds.length > 0 ? inside : undefined}
+            lead={leads.find((lead) => branchOf(lead) === pull.branch)}
             onOpen={open}
             onStartChat={onStartChat}
           />
@@ -203,15 +210,17 @@ function PullFacts({ pull }: { pull: PullSummary }) {
 function PullRow({
   pull,
   project,
+  repo,
   lead,
   onOpen,
   onStartChat,
 }: {
   pull: PullSummary;
   project: string;
+  repo?: string;
   lead: AgentView | undefined;
   onOpen(lead: AgentView, tab: "pr"): void;
-  onStartChat(branch: string): void;
+  onStartChat(branch: string, repo?: string): void;
 }) {
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -219,8 +228,8 @@ function PullRow({
     setOpening(true);
     setError(null);
     try {
-      const result = await window.openfleet.git.openPull(project, pull.number);
-      if (result.ok) onStartChat(result.branch);
+      const result = await window.openfleet.git.openPull(project, pull.number, repo);
+      if (result.ok) onStartChat(result.branch, repo);
       else setError(result.error);
     } catch (failed) {
       setError(failure(failed));

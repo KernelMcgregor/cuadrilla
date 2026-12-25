@@ -485,6 +485,7 @@ async function main(): Promise<void> {
     if (!found || !path) return null;
     return path === found.path ? found : { path, base: await baseOf(runGit, path) };
   };
+  const named = (repo: unknown) => (isText(repo) ? repo : undefined);
   const noRepo = (project: unknown, repo: unknown) =>
     isText(repo) ? `no repository ${repo} in ${String(project)}` : `no project ${String(project)}`;
   ipcMain.handle("git:graph", async (_event, project: unknown, repo: unknown) => {
@@ -510,7 +511,13 @@ async function main(): Promise<void> {
   // The branch checked out in the window's folder, for its top bar.
   ipcMain.handle("git:head", async (event): Promise<GitHead | null> => {
     const path = await windowRepo(event.sender, null);
-    return path === null ? null : readHead(runGit, path);
+    if (path === null) return null;
+    const head = await readHead(runGit, path);
+    if (head !== null) return head;
+    // A folder of several repositories has no branch, but its chats' pull requests need a remote.
+    const repos = await findRepos(path);
+    const heads = await Promise.all(repos.map((repo) => readHead(runGit, repo.path)));
+    return heads.some((each) => each?.remote) ? { branch: null, toPush: null, remote: true } : null;
   });
   // Its Source control view: what it has to commit, push and pull, and the view's actions.
   const source = new SourceControl(runGit, runGitRemote, (path) => shell.trashItem(path));
@@ -598,20 +605,20 @@ async function main(): Promise<void> {
   );
   ipcMain.handle(
     "git:startReview",
-    async (_event, project: unknown, number: unknown): Promise<StartReviewResult> => {
-      const found = isText(project) ? findProject(liveState, project) : null;
-      if (found === null) return { ok: false, error: `no project ${String(project)}` };
+    async (_event, project: unknown, number: unknown, repo: unknown): Promise<StartReviewResult> => {
+      const found = await projectRepo(project, repo);
+      if (found === null) return { ok: false, error: noRepo(project, repo) };
       if (!issueNumber(number)) return { ok: false, error: "git:startReview needs a number" };
-      return startReview(reviewDeps, found.path, project as string, number);
+      return startReview(reviewDeps, found.path, project as string, number, named(repo));
     },
   );
   // Open as chat: a pull request opened outside the app fetched into a local branch, which New
   // chat starts from.
   ipcMain.handle(
     "git:openPull",
-    async (_event, project: unknown, number: unknown): Promise<PullChatResult> => {
-      const found = isText(project) ? findProject(liveState, project) : null;
-      if (found === null) return { ok: false, error: `no project ${String(project)}` };
+    async (_event, project: unknown, number: unknown, repo: unknown): Promise<PullChatResult> => {
+      const found = await projectRepo(project, repo);
+      if (found === null) return { ok: false, error: noRepo(project, repo) };
       if (!issueNumber(number)) return { ok: false, error: "git:openPull needs a number" };
       return checkoutPull(reviewDeps, found.path, number);
     },
@@ -639,44 +646,44 @@ async function main(): Promise<void> {
       return { busy, text: typeof lastRun?.result === "string" ? lastRun.result : null };
     },
   };
-  const reviewRepo = (agentId: unknown) => {
+  const reviewRepo = async (agentId: unknown) => {
     const review = isText(agentId) ? reviewTaskOf(liveState, agentId) : null;
-    const found = review && findProject(liveState, review.project);
+    const found = review && (await projectRepo(review.project, review.repo));
     return review && found ? { path: found.path, review } : null;
   };
   const NO_REVIEW = { ok: false, error: "This agent's task is not a review." } as const;
   ipcMain.handle("git:reviewDraft", async (_event, agentId: unknown): Promise<ReviewDraftResult> => {
-    const repo = reviewRepo(agentId);
+    const repo = await reviewRepo(agentId);
     return repo === null ? NO_REVIEW : readDraft(draftDeps, repo.path, repo.review);
   });
   ipcMain.handle(
     "git:submitReview",
     async (_event, agentId: unknown, submission: unknown): Promise<SubmitReviewResult> => {
-      const repo = reviewRepo(agentId);
+      const repo = await reviewRepo(agentId);
       if (repo === null) return NO_REVIEW;
       return submitDraft(draftDeps, repo.path, repo.review, submission);
     },
   );
   // The pull request of an agent's task: its project and branch come from the live state, so
-  // the renderer names only the agent.
+  // the renderer names only the agent, and which repository in a folder of several.
   const pullView = new PullViewReader({ run: runGit, forge, now: Date.now });
-  const taskRepo = (agentId: unknown) => {
-    const task = isText(agentId) ? taskBranch(liveState, agentId) : null;
-    const found = task && findProject(liveState, task.project);
+  const taskRepo = async (agentId: unknown, repo: unknown) => {
+    const task = isText(agentId) ? taskBranch(liveState, agentId, named(repo)) : null;
+    const found = task && (await projectRepo(task.project, task.repo));
     return task && found ? { path: found.path, branch: task.branch } : null;
   };
   const NO_TASK = {
     ok: false,
     error: "This agent's task has no branch, so no pull request.",
   } as const;
-  ipcMain.handle("git:pull", async (_event, agentId: unknown): Promise<PullViewResult> => {
-    const repo = taskRepo(agentId);
+  ipcMain.handle("git:pull", async (_event, agentId: unknown, of: unknown): Promise<PullViewResult> => {
+    const repo = await taskRepo(agentId, of);
     return repo === null ? NO_TASK : pullView.read(repo.path, repo.branch);
   });
   ipcMain.handle(
     "git:checkLog",
-    async (_event, agentId: unknown, checkId: unknown): Promise<CheckLogResult> => {
-      const repo = taskRepo(agentId);
+    async (_event, agentId: unknown, checkId: unknown, of: unknown): Promise<CheckLogResult> => {
+      const repo = await taskRepo(agentId, of);
       if (repo === null) return NO_TASK;
       if (!isText(checkId)) return { ok: false, error: "git:checkLog needs a check" };
       return pullView.checkLog(repo.path, checkId);
@@ -685,8 +692,14 @@ async function main(): Promise<void> {
   // The user's reply to a comment of that pull request, posted as them, and resolving a thread.
   ipcMain.handle(
     "git:reply",
-    async (_event, agentId: unknown, threadId: unknown, body: unknown): Promise<PostResult> => {
-      const repo = taskRepo(agentId);
+    async (
+      _event,
+      agentId: unknown,
+      threadId: unknown,
+      body: unknown,
+      of: unknown,
+    ): Promise<PostResult> => {
+      const repo = await taskRepo(agentId, of);
       if (repo === null) return NO_TASK;
       if (!isText(threadId) || !isText(body)) {
         return { ok: false, error: "git:reply needs a thread and a text" };
@@ -696,8 +709,8 @@ async function main(): Promise<void> {
   );
   ipcMain.handle(
     "git:resolve",
-    async (_event, agentId: unknown, threadId: unknown): Promise<PostResult> => {
-      const repo = taskRepo(agentId);
+    async (_event, agentId: unknown, threadId: unknown, of: unknown): Promise<PostResult> => {
+      const repo = await taskRepo(agentId, of);
       if (repo === null) return NO_TASK;
       if (!isText(threadId)) return { ok: false, error: "git:resolve needs a thread" };
       return pullView.resolve(repo.path, repo.branch, threadId);
@@ -706,8 +719,8 @@ async function main(): Promise<void> {
   // Merging it, as the user, who confirmed it: no agent reaches this.
   ipcMain.handle(
     "git:merge",
-    async (_event, agentId: unknown, headSha: unknown): Promise<PostResult> => {
-      const repo = taskRepo(agentId);
+    async (_event, agentId: unknown, headSha: unknown, of: unknown): Promise<PostResult> => {
+      const repo = await taskRepo(agentId, of);
       if (repo === null) return NO_TASK;
       if (!isText(headSha)) return { ok: false, error: "git:merge needs the head it merges" };
       const result = await pullView.merge(repo.path, repo.branch, headSha);
@@ -724,9 +737,10 @@ async function main(): Promise<void> {
       threadId: unknown,
       commentId: unknown,
       index: unknown,
+      of: unknown,
     ): Promise<PostResult> => {
-      const task = isText(agentId) ? taskWorktree(liveState, agentId) : null;
-      const found = task && findProject(liveState, task.project);
+      const task = isText(agentId) ? taskWorktree(liveState, agentId, named(of)) : null;
+      const found = task && (await projectRepo(task.project, task.repo));
       if (task === null || !found) return NO_TASK;
       if (!isText(threadId) || !isText(commentId) || !Number.isInteger(index)) {
         return { ok: false, error: "git:applySuggestion needs a thread, a comment and a block" };
