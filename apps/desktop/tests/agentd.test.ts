@@ -85,6 +85,8 @@ describe("allowed", () => {
     expect(allowed("POST", "/api/roles/delete")).toBe(false);
     expect(allowed("GET", "/api/workflows/schema?x=1")).toBe(false);
     expect(allowed("POST", "/api/memory")).toBe(false);
+    expect(allowed("POST", "/api/memory/add")).toBe(true);
+    expect(allowed("GET", "/api/memory/add")).toBe(false);
     expect(allowed("GET", "/api/memory/edit")).toBe(false);
     expect(allowed("POST", "/api/memory/edit?x=1")).toBe(false);
     expect(allowed("GET", "/api/memory?q=a#b")).toBe(false);

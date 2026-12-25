@@ -1,8 +1,8 @@
 // The Memory view (ADR 0015, ADR 0017): the window's project's memory only, the user memory with
 // it. The sidebar holds the search, the kinds with their counts and the memory cards waiting for
 // your OK; the list the entries of the kind picked, and beside it the entry picked: where it came
-// from, why it was saved, whom it applies to, Edit, Still valid and Forget. A card is kept or
-// dropped in place, as in the Inbox. Every write reads the listing again.
+// from, why it was saved, whom it applies to, Edit, Still valid and Forget. Add note writes one of
+// your own (AddNote.tsx). A card is kept or dropped in place, as in the Inbox. Every write reads the listing again.
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
@@ -10,11 +10,13 @@ import { problem } from "../chats/api";
 import { answerPath } from "../inbox/inbox";
 import { Badge } from "../design/Badge";
 import { Button, IconButton } from "../design/Button";
+import { Empty } from "../design/Empty";
 import { Field } from "../design/Field";
 import { Icon } from "../design/Icon";
 import { List, ListRow } from "../design/List";
 import type { DecisionView } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
+import { AddNote } from "./AddNote";
 import {
   appliesTo,
   asEntries,
@@ -53,11 +55,13 @@ export function MemoryView({ show }: { show?: { project: string; title: string }
   const [chosen, setChosen] = useState<string | null>(null);
   const [shown, setShown] = useState(show);
   const [wanted, setWanted] = useState(show?.title ?? null);
+  const [adding, setAdding] = useState(false);
   if (show !== shown) {
     setShown(show);
     setWanted(show?.title ?? null);
     setPicked("all");
     setQ("");
+    setAdding(false);
   }
   const latest = useRef(0);
   const cards = project === null ? [] : waitingCards(state, project);
@@ -91,116 +95,190 @@ export function MemoryView({ show }: { show?: { project: string; title: string }
     setWanted(null);
   }, [found]);
 
-  if (state === null) return null;
-  if (project === null) {
-    return <p className="placeholder">Open a folder to see what agents learned in it.</p>;
+  if (state === null || project === null) {
+    return (
+      <div className="memory-view">
+        <aside className="memory-side" aria-label="Memory kinds">
+          <h2 id="view-memory">Memory</h2>
+        </aside>
+        <section className="memory-list">
+          {state !== null && <Empty icon="memory">What agents learn in a folder shows here.</Empty>}
+        </section>
+      </div>
+    );
   }
 
   const listed = entries ?? [];
   const counts = countKinds(listed);
-  const rows = picked === "waiting" ? [] : entriesOf(listed, picked, q);
+  // Its last card answered, the list of cards gives way to the entries.
+  const at = picked === "waiting" && cards.length === 0 ? "all" : picked;
+  const rows = at === "waiting" ? [] : entriesOf(listed, at, q);
   // The entry picked shows while the kind and search keep it in the list.
   const entry = rows.find((each) => keyOf(each) === chosen) ?? null;
 
   return (
     <div className="memory-view" data-stale={!running}>
       <aside className="memory-side" aria-label="Memory kinds">
+        <h2 id="view-memory">Memory</h2>
         <p className="memory-scope">
           <Icon name="folder" size="sm" /> {project} only
         </p>
-        <Field label="Search memory">
+        <label className="memory-search">
+          <Icon name="search" size="sm" />
           <input
             type="search"
+            aria-label="Search memory"
+            placeholder="Search memory"
             value={q}
             onChange={(event) => {
               setQ(event.target.value);
-              if (picked === "waiting") setPicked("all");
+              if (at === "waiting") setPicked("all");
             }}
           />
-        </Field>
-        <List label="Kinds">
-          {KINDS.map(([kind, title]) => (
-            <ListRow
-              key={kind}
-              title={title}
-              meta={counts[kind]}
-              selected={picked === kind}
-              onClick={() => setPicked(kind)}
-            />
-          ))}
-        </List>
-        <h3 className="memory-heading">Waiting for your OK</h3>
-        {cards.length === 0 ? (
-          <p className="memory-note">Nothing waits for you.</p>
-        ) : (
-          <List label="Waiting for your OK">
-            <ListRow
-              title={cards.length === 1 ? "1 suggestion" : `${cards.length} suggestions`}
-              detail="Keep or drop each"
-              meta={<Badge tone="waiting">{cards.length}</Badge>}
-              selected={picked === "waiting"}
-              onClick={() => setPicked("waiting")}
-            />
+        </label>
+        <div className="memory-kinds" data-empty={listed.length === 0 || undefined}>
+          <List label="Kinds">
+            {KINDS.map(([kind, title]) => (
+              <ListRow
+                key={kind}
+                title={title}
+                meta={counts[kind]}
+                selected={at === kind}
+                onClick={() => setPicked(kind)}
+              />
+            ))}
           </List>
+        </div>
+        {cards.length > 0 && (
+          <>
+            <h3 className="memory-heading">Waiting for your OK</h3>
+            <List label="Waiting for your OK">
+              <ListRow
+                title={cards.length === 1 ? "1 suggestion" : `${cards.length} suggestions`}
+                detail="Keep or drop each"
+                meta={<Badge tone="waiting">{cards.length}</Badge>}
+                selected={at === "waiting"}
+                onClick={() => setPicked("waiting")}
+              />
+            </List>
+          </>
         )}
-        <p className="memory-about">
-          This project's memory lives in its .agents/memory/ and .knowledge/learned/ folders,
-          and what holds for all your projects in your home folder. When you correct an agent the
-          same way twice, it's suggested here.
-        </p>
+        {listed.length > 0 && (
+          <p className="memory-about">
+            This project's memory lives in its .agents/memory/ and .knowledge/learned/ folders,
+            and what holds for all your projects in your home folder. When you correct an agent the
+            same way twice, it's suggested here.
+          </p>
+        )}
       </aside>
       <section className="memory-list" aria-labelledby="memory-list-title">
-        <header>
+        <header className="memory-head">
           <h3 id="memory-list-title">
-            {picked === "waiting" ? "Waiting for your OK" : kindTitle(picked)}
+            {at === "waiting" ? "Waiting for your OK" : at === "all" ? "Memory" : kindTitle(at)}
           </h3>
-          <p>What agents learned in {project}, mostly from you</p>
+          {listed.length > 0 && <p>What agents learned in {project}, mostly from you</p>}
+          <Button onClick={() => setAdding(true)}>
+            <Icon name="add" size="sm" />
+            Add note
+          </Button>
         </header>
         {!running && <p className="stale">The service is not running; this may be out of date.</p>}
-        {error !== null && (
+        {error !== null && entries !== null && (
           <p className="error" role="alert">
             {error}
           </p>
         )}
-        {picked === "waiting" ? (
-          cards.length === 0 ? (
-            <p className="placeholder">Nothing waits for your OK.</p>
-          ) : (
-            <ul className="memory-cards" aria-label="Suggestions">
-              {cards.map((card) => (
-                <li key={card.id}>
-                  <WaitingCard card={card} />
-                </li>
-              ))}
-            </ul>
-          )
-        ) : entries === null ? (
-          error === null && <p className="placeholder">Reading memory…</p>
-        ) : rows.length === 0 ? (
-          <p className="placeholder">
-            {listed.length === 0 ? "No memory yet." : "No memory matches."}
-          </p>
-        ) : (
-          <List label="Memory entries">
-            {rows.map((each) => (
-              <EntryRow
-                key={keyOf(each)}
-                entry={each}
-                selected={keyOf(each) === chosen}
-                onPick={() => setChosen(keyOf(each))}
-              />
+        {at === "waiting" ? (
+          <ul className="memory-cards" aria-label="Suggestions">
+            {cards.map((card) => (
+              <li key={card.id}>
+                <WaitingCard card={card} />
+              </li>
             ))}
-          </List>
+          </ul>
+        ) : entries === null && error !== null ? (
+          <Empty
+            icon="memory"
+            failed
+            action={
+              <Button variant="primary" onClick={() => void read()}>
+                Try again
+              </Button>
+            }
+          >
+            {error}
+          </Empty>
+        ) : entries === null ? (
+          <p className="placeholder">Reading memory…</p>
+        ) : listed.length === 0 ? (
+          <Empty
+            icon="memory"
+            action={
+              <Button variant="primary" onClick={() => setAdding(true)}>
+                Add a note
+              </Button>
+            }
+          >
+            What agents learn in {project} shows here, starting with your corrections.
+          </Empty>
+        ) : rows.length === 0 ? (
+          <Empty
+            icon="memory"
+            action={
+              <Button
+                variant="primary"
+                onClick={() => {
+                  setPicked("all");
+                  setQ("");
+                }}
+              >
+                Show everything
+              </Button>
+            }
+          >
+            No memory matches.
+          </Empty>
+        ) : (
+          <div className="memory-entries">
+            <List label="Memory entries">
+              {rows.map((each) => (
+                <EntryRow
+                  key={keyOf(each)}
+                  entry={each}
+                  selected={!adding && keyOf(each) === chosen}
+                  onPick={() => {
+                    setAdding(false);
+                    setChosen(keyOf(each));
+                  }}
+                />
+              ))}
+            </List>
+          </div>
         )}
       </section>
-      {entry !== null && picked !== "waiting" && (
-        <EntryDetail
-          key={keyOf(entry)}
-          entry={entry}
+      {adding ? (
+        <AddNote
           project={project}
-          onClose={() => setChosen(null)}
-          onChanged={read}
+          onClose={() => setAdding(false)}
+          onAdded={async (added) => {
+            await read();
+            // Wherever it was written, it shows.
+            setPicked("all");
+            setQ("");
+            setChosen(keyOf(added));
+            setAdding(false);
+          }}
         />
+      ) : (
+        entry !== null && (
+          <EntryDetail
+            key={keyOf(entry)}
+            entry={entry}
+            project={project}
+            onClose={() => setChosen(null)}
+            onChanged={read}
+          />
+        )
       )}
     </div>
   );
