@@ -66,7 +66,7 @@ export function InboxPanel({
   const need = open.length;
   return (
     <div className="inbox" data-stale={!running}>
-      <header>
+      <div className="inbox-head">
         <h2>Inbox</h2>
         {need + finished.length > 0 && (
           <span>
@@ -78,7 +78,7 @@ export function InboxPanel({
               .join(" · ")}
           </span>
         )}
-      </header>
+      </div>
       {!running && <p className="stale">The service is not running; this may be out of date.</p>}
       {need === 0 && finished.length === 0 && morning === null && (
         <p className="placeholder">Nothing is waiting on you.</p>
@@ -114,7 +114,7 @@ export function InboxPanel({
         </ul>
       )}
       {unread.length + finished.length > 0 && (
-        <footer>
+        <div className="inbox-foot">
           <Button
             variant="ghost"
             onClick={() =>
@@ -123,7 +123,7 @@ export function InboxPanel({
           >
             Mark all read
           </Button>
-        </footer>
+        </div>
       )}
     </div>
   );

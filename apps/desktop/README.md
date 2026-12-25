@@ -1169,30 +1169,35 @@ in the status bar (ADR 0015).
 
 ## The Inbox
 
-The Inbox (`src/renderer/inbox/`), under its button in the top bar, lists everything waiting on you, oldest first: the open
-decisions of the live state, from every project. Each card says who asked (the agent and its
-project), when, what it asks with the recommendation, and what happens until you answer
-(`without_answer`, from `core/inbox.py`).
+The Inbox (`src/renderer/inbox/`), under its button in the top bar, lists everything waiting on you
+as `docs/design/24` draws it: how many need you and how many finished, then a row each, with its chat,
+what it is and when. First the open decisions of the live state, oldest first; one you have not read
+is highlighted.
 
-- **A question**, or each question of a card: pick an option, which fills the answer box, or
-  write or dictate your own answer. **Send** answers every question of the card at once.
-- **Remember this?**: a memory card shows the entry proposed. **This project**, **All
-  projects**, **Private** or **Don't remember** answers it at once.
-- **Plan review**: who asks you to review a plan, and that the agent stays in plan mode until
-  you answer. **Review plan** opens its chat and the plan in the
-  [Plan](#the-plan-tab) tab.
+- **A plan:** its steps, its workers and the minutes it says it takes, as it names them. **Approve**
+  answers it in place, or opens it when you have comments on it not sent; **Open plan** opens its
+  chat and the plan in the [Plan](#the-plan-tab) tab.
+- **A question**, or each question of a card: **Answer** opens the form, with the recommendation and
+  what happens until you answer (`without_answer`, from `core/inbox.py`). Pick an option, which
+  fills the answer box, or write or dictate your own; **Send** answers every question at once.
+- **Remember this?**: the entry proposed. **This project**, **All projects**, **Private** or
+  **Don't remember** answers it at once.
 - **Overnight**, first, once [overnight mode](../../docs/overnight.md) has turned off: its
   morning summary, with the time it was on, the chats that finished, what it decided without
   you (each question and its answer) and what still waits for you, five of each with the rest
   counted. **Put away** removes it.
 - **Finished**, after the decisions: each of the folder's chats whose agents finished (In
-  review, neither snoozed nor archived), with its title and how it ended. **Open chat** shows its
-  result. The card leaves when you mark the chat done or send it a message.
+  review, neither snoozed nor archived), with how it ended and its open pull request. Its title
+  opens the chat at its result.
 
-**Open chat** on a decision's card shows the asking agent's conversation in the Chat tab, which
-opens at its latest turn, where the question was asked; an agent that was removed has none. The
-button's count adds the open decisions, the finished chats and a morning summary. A refused
-answer stays on the card with the service's reason. An answered card leaves the Inbox with the next live state.
+**Mark all read** takes the highlights off and the finished chats out; opening one takes it out too.
+A finished chat comes back when it finishes again. A decision stays until it is answered. What was
+read is kept per folder, beside the layout (`readMarks.ts`).
+
+**Open chat** shows the asking agent's conversation in the Chat tab, which opens at its latest turn,
+where the question was asked; an agent that was removed has none. The button's count adds the open
+decisions, the finished chats not read and a morning summary. A refused answer stays on the row with
+the service's reason. An answered row leaves the Inbox with the next live state.
 
 ## The Plan tab
 

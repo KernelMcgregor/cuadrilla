@@ -1906,8 +1906,8 @@ div.chat-settings-row {
   padding: 8px;
 }
 
-.inbox > header,
-.inbox > footer {
+.inbox-head,
+.inbox-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1916,18 +1916,20 @@ div.chat-settings-row {
   font-size: var(--text-sm);
 }
 
-.inbox > header {
+.inbox-head {
   height: 32px;
   margin-bottom: 3px;
+  padding-bottom: 2px;
+  box-sizing: border-box;
 }
 
-.inbox > header h2 {
+.inbox-head h2 {
   margin: 0;
   color: var(--text);
   font-size: var(--text-md);
 }
 
-.inbox > footer {
+.inbox-foot {
   height: 29px;
   margin-top: 8px;
   padding-top: 1px;
@@ -1935,7 +1937,7 @@ div.chat-settings-row {
   border-top: 1px solid var(--line);
 }
 
-.inbox > footer > .ui-button {
+.inbox-foot > .ui-button {
   height: 22px;
   margin: 5px 0 0;
   padding: 0;
@@ -1943,7 +1945,7 @@ div.chat-settings-row {
   color: var(--text-muted);
 }
 
-.inbox > footer > .ui-button:hover:enabled {
+.inbox-foot > .ui-button:hover:enabled {
   background: none;
   text-decoration: underline;
 }
@@ -2000,11 +2002,16 @@ div.chat-settings-row {
   gap: 10px;
 }
 
+.inbox-card time {
+  position: relative;
+  top: -1px;
+}
+
 .inbox-card h3 {
   margin: 0;
   font-size: var(--text-md);
   font-weight: var(--weight-medium);
-  line-height: 18px;
+  line-height: 19px;
 }
 
 .inbox-card h3 > button {

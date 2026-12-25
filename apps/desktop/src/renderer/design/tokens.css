@@ -219,6 +219,8 @@
 
   font-family: var(--font-ui);
   font-size: var(--text-size);
+  /* As the design has it: without it macOS draws the text bolder, most of all in dark. */
+  -webkit-font-smoothing: antialiased;
 }
 
 /* macOS draws those buttons over the top bar (main/index.ts), and hides them in full screen. */
