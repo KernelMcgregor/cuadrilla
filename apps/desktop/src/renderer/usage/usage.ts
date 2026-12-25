@@ -33,9 +33,9 @@ export function weekDays(start: string): string[] {
   return Array.from({ length: 7 }, (_, at) => day(new Date(year, month - 1, dayOf + at)));
 }
 
-/** Whether no turn has run yet, in any chat, a deleted one included. */
+/** Whether no chat has a turn yet, a deleted one included: the ledger lists those that do. */
 export const nothingSpent = ({ total, tasks }: Ledger): boolean =>
-  total.turns === 0 && !total.cost_usd && !tasks.some((each) => each.removed);
+  tasks.length === 0 && total.turns === 0;
 
 /** The report's route: by model, from the day given, or of all the recorded spend. */
 export const costPath = (since: string | null) =>

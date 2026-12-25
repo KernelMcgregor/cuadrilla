@@ -212,10 +212,12 @@ describe("usage helpers", () => {
   });
 
   it("knows when nothing was spent, and counts a deleted chat as spend", () => {
-    const none = { ...asLedger(ledgerBody())!, tasks: [], total: row(null, "total", null, { turns: 0 }) };
+    const total = row(null, "total", null, { turns: 0 });
+    const none = { ...asLedger(ledgerBody())!, tasks: [], total };
     expect(nothingSpent(none)).toBe(true);
     expect(nothingSpent({ ...none, total: { ...none.total, turns: 1 } })).toBe(false);
-    expect(nothingSpent({ ...none, tasks: [row("old", "old", null, { removed: true })] })).toBe(false);
+    const old = row(null, "deleted", null, { removed: true, turns: null });
+    expect(nothingSpent({ ...none, tasks: [old] })).toBe(false);
   });
 
   it("words days and ranges", () => {
@@ -271,6 +273,21 @@ describe("UsageView", () => {
       expect(await screen.findByText("Spend shows here after your first chat.")).toBeTruthy();
       expect(screen.queryByRole("region", { name: "Spend by day" })).toBeNull();
     }
+  });
+
+  it("reads the report again when only it failed", async () => {
+    let fails = true;
+    call.mockImplementation(async (_method: string, path: string) => {
+      if (path === "/api/ledger") return ledger;
+      if (fails) throw new Error("agentd is not reachable");
+      return reportBody();
+    });
+    view();
+    const again = await screen.findByRole("button", { name: "Try again" });
+    fails = false;
+    await userEvent.click(again);
+    expect(await screen.findByRole("region", { name: "By day" })).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("keeps the chart's frame in a week without spend", async () => {

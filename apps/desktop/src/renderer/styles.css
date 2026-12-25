@@ -2110,7 +2110,9 @@ body {
   font-weight: var(--weight-normal);
 }
 
-:is(.memory-kinds, .usage-side) .ui-list-row[aria-current="true"] :is(.ui-list-title, .ui-list-meta) {
+:is(.memory-kinds, .usage-side)
+  .ui-list-row[aria-current="true"]
+  :is(.ui-list-title, .ui-list-meta) {
   font-weight: var(--weight-strong);
 }
 

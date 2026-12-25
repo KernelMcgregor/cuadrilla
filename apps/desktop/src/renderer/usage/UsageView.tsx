@@ -67,6 +67,8 @@ export function UsageView({
     }
   }, [shown]);
   const { running } = useRefresh(read);
+  /** There is nothing to show under an error. */
+  const unread = ledger === null || (report === null && shown !== "chats");
   const start = (
     <Button variant="primary" disabled={!running} onClick={onStartChat}>
       Start a chat
@@ -93,12 +95,12 @@ export function UsageView({
       </aside>
       <section className="usage-main" aria-label={SHOWN.find(([id]) => id === shown)?.[1]}>
         {!running && <p className="stale">The service is not running; this may be out of date.</p>}
-        {error !== null && ledger !== null && (
+        {error !== null && !unread && (
           <p className="error" role="alert">
             {error}
           </p>
         )}
-        {ledger === null && error !== null ? (
+        {unread && error !== null ? (
           <Empty
             icon="usage"
             failed
@@ -119,7 +121,7 @@ export function UsageView({
         ) : shown === "chats" ? (
           <Chats rows={ledger.tasks} />
         ) : report === null ? (
-          error === null && <p className="placeholder">Reading the spend…</p>
+          <p className="placeholder">Reading the spend…</p>
         ) : shown === "models" ? (
           <Models report={report} title="Every model, all recorded spend" />
         ) : nothingSpent(ledger) ? (
