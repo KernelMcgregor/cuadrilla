@@ -1,4 +1,4 @@
-"""The repositories of a chat's workspace in a folder that holds several (ADR 0023; table
+"""The repositories of a chat's workspace in a folder that holds several (ADR 0024; table
 `agent_repos`).
 
 Such a workspace has the folder's shape: `<cwd>/<name>` is a worktree of the repository

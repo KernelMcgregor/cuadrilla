@@ -77,7 +77,7 @@ A folder that is in no repository but holds some one level down (`my-app/fronten
 ([ADR 0019](adr/0019-folder-with-several-repos.md)). They are found whenever the project is read,
 so one you clone into it later is there too.
 
-One chat can change any of them ([ADR 0023](adr/0023-chats-across-repositories.md)). Its first turn
+One chat can change any of them ([ADR 0024](adr/0024-chats-across-repositories.md)). Its first turn
 makes a workspace with the folder's shape: a worktree of each repository, all on a branch of the same
 name (`orch/<agent-id>`), and a copy of the folder's other files, as in a folder without Git. Each
 branch starts from what is checked out in that repository. The lead commits in each repository the

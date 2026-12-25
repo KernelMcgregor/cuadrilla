@@ -1,4 +1,4 @@
-"""A chat in a folder that holds several repositories (ADR 0023): its workspace has a worktree of
+"""A chat in a folder that holds several repositories (ADR 0024): its workspace has a worktree of
 each on the chat's branch, and a copy of the folder's other files."""
 
 from __future__ import annotations

@@ -39,7 +39,7 @@ Option 3. A project is a folder with zero, one or more repositories.
     and `backend #12` are two issues. Linear and the local issues are the folder's.
 - **Chats.** A chat may change any of the folder's repositories (R10): a worktree and a branch in
   each one it touches, with changes, pull requests and merges per repository. That is
-  [ADR 0023](0023-chats-across-repositories.md) (#585); before it, chats worked on a copy of the
+  [ADR 0024](0024-chats-across-repositories.md) (#585); before it, chats worked on a copy of the
   folder, as without Git.
 
 ## Consequences

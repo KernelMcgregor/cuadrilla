@@ -73,7 +73,7 @@ version of the product. The detailed plan is the
     holds repositories has nothing to initialize: each chat has a worktree and a branch in every one
     of them, and a copy of the folder's other files. It changes as many as its task needs, and each
     one changed has its own changes, pull request and merge
-    ([ADR 0023](adr/0023-chats-across-repositories.md)). A repository
+    ([ADR 0024](adr/0024-chats-across-repositories.md)). A repository
     with no remote has everything but pull requests.
 18. **Issues from any source, on one board.** GitHub issues and Projects, Linear, and
     cuadrilla's own issues in `.agents/issues/`, one at a time or together. The board's columns

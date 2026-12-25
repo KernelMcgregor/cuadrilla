@@ -1,4 +1,4 @@
-# ADR 0023: A chat that changes several repositories
+# ADR 0024: A chat that changes several repositories
 
 **Status:** accepted, 2026-12-24; extends [ADR 0019](0019-folder-with-several-repos.md)
 
