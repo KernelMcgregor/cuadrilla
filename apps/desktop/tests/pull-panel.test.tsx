@@ -792,7 +792,10 @@ describe("PullPanel in a folder of several repositories", () => {
       await userEvent.click(within(section).getByRole("button", { name: "Remove" }));
     };
     const sent = () => call.mock.calls.filter(([, path]) => path.endsWith("/cleanup")).map((each) => each[2]);
-    call.mockRejectedValueOnce(new Error("1 commit not merged into main in frontend"));
+    call.mockImplementation(async (_method, path) => {
+      if (open && path.endsWith("/cleanup")) throw new Error("1 commit not merged into main in frontend");
+      return {};
+    });
     await clean();
     expect(await screen.findByText("1 commit not merged into main in frontend")).toBeTruthy();
     expect(sent()).toEqual([{ merged_head: { backend: heads.backend } }]);

@@ -1,23 +1,27 @@
 // The Usage view (ADR 0015): the spend of this week or this month, by day and by model, against
 // the weekly limit; and the spend of every chat and of every model. agentd's ledger
 // (`/api/ledger`) gives the week, its limit, the chats and the flags; its cost report
-// (`/api/cost`) the spend per day and model. Plans that don't bill per token are shown at API
+// (`/api/cost`) the spend per day and model. Before the first turn, the same frame holds zeros and
+// an empty chart (docs/design/28). Plans that don't bill per token are shown at API
 // prices, as the programs report them.
 
-import { useCallback, useRef, useState } from "react";
+import { type ReactNode, useCallback, useRef, useState } from "react";
 
 import { problem } from "../chats/api";
 import { List, ListRow } from "../design/List";
 import { Button } from "../design/Button";
+import { Empty } from "../design/Empty";
 import { allTokens, asLedger, money, tokenCount, type Ledger, type LedgerRow } from "../ledger/ledger";
 import type { SectionTitle } from "../settings/SettingsDialog";
 import {
   asReport,
   costPath,
   dayLabel,
+  nothingSpent,
   periodStart,
   rangeLabel,
   stacks,
+  weekDays,
   type Period,
   type Report,
 } from "./usage";
@@ -32,7 +36,13 @@ const SHOWN: [Shown, string][] = [
   ["models", "By model"],
 ];
 
-export function UsageView({ onOpenSettings }: { onOpenSettings(section: SectionTitle): void }) {
+export function UsageView({
+  onOpenSettings,
+  onStartChat,
+}: {
+  onOpenSettings(section: SectionTitle): void;
+  onStartChat(): void;
+}) {
   const [shown, setShown] = useState<Shown>("week");
   const [ledger, setLedger] = useState<Ledger | null>(null);
   const [report, setReport] = useState<Report | null>(null);
@@ -57,10 +67,18 @@ export function UsageView({ onOpenSettings }: { onOpenSettings(section: SectionT
     }
   }, [shown]);
   const { running } = useRefresh(read);
+  /** There is nothing to show under an error. */
+  const unread = ledger === null || (report === null && shown !== "chats");
+  const start = (
+    <Button variant="primary" disabled={!running} onClick={onStartChat}>
+      Start a chat
+    </Button>
+  );
 
   return (
     <div className="usage-view" data-stale={!running}>
       <aside className="usage-side" aria-label="Usage periods">
+        <h2 id="view-usage">Usage</h2>
         <List label="Show">
           {SHOWN.map(([id, title]) => (
             <ListRow
@@ -77,19 +95,41 @@ export function UsageView({ onOpenSettings }: { onOpenSettings(section: SectionT
       </aside>
       <section className="usage-main" aria-label={SHOWN.find(([id]) => id === shown)?.[1]}>
         {!running && <p className="stale">The service is not running; this may be out of date.</p>}
-        {error !== null && (
+        {error !== null && !unread && (
           <p className="error" role="alert">
             {error}
           </p>
         )}
-        {ledger === null ? (
-          error === null && <p className="placeholder">Reading the spend…</p>
+        {unread && error !== null ? (
+          <Empty
+            icon="usage"
+            failed
+            action={
+              <Button variant="primary" onClick={() => void read()}>
+                Try again
+              </Button>
+            }
+          >
+            {error}
+          </Empty>
+        ) : ledger === null ? (
+          <p className="placeholder">Reading the spend…</p>
+        ) : nothingSpent(ledger) && (shown === "chats" || shown === "models") ? (
+          <Empty icon="usage" action={start}>
+            {NOTHING}
+          </Empty>
         ) : shown === "chats" ? (
           <Chats rows={ledger.tasks} />
         ) : report === null ? (
-          error === null && <p className="placeholder">Reading the spend…</p>
+          <p className="placeholder">Reading the spend…</p>
         ) : shown === "models" ? (
           <Models report={report} title="Every model, all recorded spend" />
+        ) : nothingSpent(ledger) ? (
+          <NoUsage
+            period={shown}
+            days={shown === "week" ? weekDays(ledger.week.start) : report.days}
+            action={start}
+          />
         ) : (
           <PeriodUsage
             period={shown}
@@ -99,6 +139,70 @@ export function UsageView({ onOpenSettings }: { onOpenSettings(section: SectionT
           />
         )}
       </section>
+    </div>
+  );
+}
+
+const NOTHING = "Spend shows here after your first chat.";
+
+const headingOf = (period: Period) =>
+  period === "week" ? "Usage this week" : "Usage this month";
+
+/** A period before any chat has run. */
+function NoUsage({
+  period,
+  days,
+  action,
+}: {
+  period: Period;
+  days: string[];
+  action: ReactNode;
+}) {
+  const first = days[0];
+  const last = days.at(-1);
+  return (
+    <>
+      <header className="usage-header">
+        <h3>{headingOf(period)}</h3>
+        {first !== undefined && last !== undefined && <p>{rangeLabel(first, last)}</p>}
+      </header>
+      <div className="usage-tiles" data-empty>
+        <Tile label="Spent" value={money(0)} />
+        <Tile label="Chats" value="0" />
+        <Tile label="Agent time" value="0 m" />
+        <Tile label="Cheapest per merged PR" value="—" />
+      </div>
+      <section className="usage-card usage-chart" aria-label="Spend by day" data-empty>
+        <h4>Spend by day</h4>
+        <EmptyChart days={days} period={period}>
+          <p>{NOTHING}</p>
+          {action}
+        </EmptyChart>
+      </section>
+    </>
+  );
+}
+
+/** The chart's frame without a bar: its lines, the days under them, and what it says over them. */
+function EmptyChart({
+  days,
+  period,
+  children,
+}: {
+  days: string[];
+  period: Period;
+  children: ReactNode;
+}) {
+  return (
+    <div className="usage-frame">
+      <div className="usage-frame-lines">{children}</div>
+      <ol aria-hidden>
+        {days.map((each, at) => {
+          const [weekday, number] = dayLabel(each).split(" ");
+          // A month has no room for the name of every day.
+          return <li key={each}>{period === "week" ? weekday : at % 5 === 0 ? number : ""}</li>;
+        })}
+      </ol>
     </div>
   );
 }
@@ -120,7 +224,7 @@ function PeriodUsage({
   return (
     <>
       <header className="usage-header">
-        <h3>{period === "week" ? "Usage this week" : "Usage this month"}</h3>
+        <h3>{headingOf(period)}</h3>
         {first !== undefined && last !== undefined && <p>{rangeLabel(first, last)}</p>}
       </header>
       <div className="usage-tiles">
@@ -134,7 +238,7 @@ function PeriodUsage({
         <Tile label="Tokens" value={tokenCount(allTokens(report.total.tokens))} />
       </div>
       <div className="usage-panels">
-        <DayChart report={report} />
+        <DayChart report={report} period={period} />
         <section className="usage-card" aria-label="Limits">
           <h4>Limits</h4>
           {week.limit_usd === null ? (
@@ -198,7 +302,7 @@ function Tile({
 
 /** The spend of each day, stacked by model: the models that cost most, then Other. Each bar's
  *  title says what it holds; the By model table below holds the same figures as text. */
-function DayChart({ report }: { report: Report }) {
+function DayChart({ report, period }: { report: Report; period: Period }) {
   const { names, days } = stacks(report);
   const top = Math.max(0, ...days.map((each) => each.total));
   return (
@@ -216,7 +320,9 @@ function DayChart({ report }: { report: Report }) {
         )}
       </header>
       {top === 0 ? (
-        <p className="placeholder">No spend reported in this period.</p>
+        <EmptyChart days={report.days} period={period}>
+          <p>No spend this {period}.</p>
+        </EmptyChart>
       ) : (
         <ol className="usage-bars">
           {days.map((each) => (

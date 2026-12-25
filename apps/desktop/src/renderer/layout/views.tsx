@@ -21,7 +21,8 @@ import type { Target } from "../palette/search";
 import type { SectionTitle } from "../settings/SettingsDialog";
 import type { IssuesLayout, TabId, ViewId } from "./model";
 
-/** The views but Chats, which has the sidebar and the tabs instead of a body. */
+/** The views but Chats, which has the sidebar and the tabs instead of a body. Each draws its own
+ *  heading, `view-<id>`, in its own sidebar. */
 export type ToolId = Exclude<ViewId, "chats">;
 
 export const VIEWS: Record<ViewId, { title: string; icon: IconName }> = {
@@ -44,6 +45,8 @@ export interface ViewActions {
   /** Opens New chat in the Chats view, starting from the branch, of `repo` in a folder of
    *  several repositories. */
   startChatOn(branch: string, repo?: string): void;
+  /** Opens New chat in the Chats view. */
+  startChat(): void;
   /** The Issues view as a list or a board, and the way to change it: the layout keeps it. */
   issuesLayout: IssuesLayout;
   showIssues(layout: IssuesLayout): void;
@@ -58,7 +61,9 @@ export const TOOLS: Record<ToolId, (opened: Opened, actions: ViewActions) => Rea
   ),
   memory: ({ memory }) => <MemoryView show={memory} />,
   workflows: ({ workflow }) => <WorkflowsPanel show={workflow} />,
-  usage: (_opened, { openSettings }) => <UsageView onOpenSettings={openSettings} />,
+  usage: (_opened, { openSettings, startChat }) => (
+    <UsageView onOpenSettings={openSettings} onStartChat={startChat} />
+  ),
 };
 
 export const TABS: Record<Exclude<TabId, "file">, { title: string; body: ReactNode }> = {
