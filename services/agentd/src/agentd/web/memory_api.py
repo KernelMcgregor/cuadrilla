@@ -85,6 +85,15 @@ def validate(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict
     return {"entry": orch.memory_validate(*named(body))}
 
 
+@route("/api/memory/move", post=True)
+def move(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """`to`: project, user or private, whom the entry applies to from now on."""
+    to = body.get("to")
+    if not isinstance(to, str):
+        raise OrchestratorError("'to' must name a scope")
+    return {"entry": orch.memory_move(*named(body), to)}
+
+
 @route("/api/memory/delete", post=True)
 def delete(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
     return {"entry": orch.memory_remove(*named(body))}

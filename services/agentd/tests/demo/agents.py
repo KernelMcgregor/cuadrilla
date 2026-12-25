@@ -5,6 +5,7 @@ in their agents home. The built-in workflows and roles are the service's own.
 
 from __future__ import annotations
 
+import json
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -87,8 +88,8 @@ MEMORY = [
         "use-pnpm",
         "Use pnpm, never npm",
         "feedback",
-        "no, use pnpm here",
-        "owner, task fix-espn-adapter",
+        "no, use pnpm here\nstop running npm install\npnpm please",
+        "owner, corrected 3 times",
         0,
         "This repo is a pnpm workspace. Install, run and add packages with pnpm. npm writes a "
         "package-lock.json that breaks the lockfile check.",
@@ -120,9 +121,9 @@ MEMORY = [
         "gotchas",
         "espn-429",
         "ESPN returns 429 under load at kickoff",
-        "fact",
+        "gotcha",
         "429 at kickoff",
-        "worker, task fix-espn-adapter",
+        "worker, task espn-fix",
         0,
         "Back off up to 3 times; see retry.ts.",
     ),
@@ -131,7 +132,7 @@ MEMORY = [
         "code-map",
         "tauri-commands",
         "Tauri commands live in src-tauri/src/cmd/",
-        "fact",
+        "map",
         "one file per command group",
         "curator",
         7,
@@ -153,7 +154,7 @@ MEMORY = [
 
 def entry(id_: str, title: str, type_: str, source: str, origin: str, day: str, body: str) -> str:
     return (
-        f'## {id_}: {title}\n- type: {type_}\n- scope: project\n- source: "{source}"\n'
+        f"## {id_}: {title}\n- type: {type_}\n- scope: project\n- source: {json.dumps(source)}\n"
         f"- origin: {origin}\n- created: {day}\n- last_validated: {day}\n- status: active\n\n"
         f"{body}\n\n"
     )

@@ -39,6 +39,7 @@ def openticker(seed: Seed, root: Path, *, later: bool) -> dict[str, tuple[str, s
     followed_teams(seed, root)
     finished(seed, root)
     week(seed, root)
+    corrected(seed)
     base = repo.git(root, "rev-parse", "origin/main")
     pulls = {}
     for key in ["team-logos", "espn-fix", *(["number-roll"] if later else [])]:
@@ -407,6 +408,22 @@ def espn(seed: Seed, tree: Path) -> None:
         ],
         running=True,
     )
+
+
+def corrected(seed: Seed) -> None:
+    """The three corrections Use pnpm was kept from (screen 19), as corrections.take keeps them."""
+    said = [
+        ("pnpm please", "team-logos", 60 * 24 * 3),
+        ("stop running npm install", "number-roll", 50),
+        ("no, use pnpm here", "espn-fix", 45),
+    ]
+    with seed.store.transaction() as conn:
+        for words, chat, ago in said:
+            conn.execute(
+                "INSERT INTO corrections (project, chat_id, agent_id, entry_id, ts, words, rule,"
+                " terms, action_id, action, suggested_at) VALUES (?, ?, ?, 0, ?, ?, ?, '[]', 0, '', ?)",
+                (seed.project.name, chat, chat, seed.at(ago), words, words, seed.at(ago)),
+            )
 
 
 def interruption(seed: Seed, tree: Path) -> None:

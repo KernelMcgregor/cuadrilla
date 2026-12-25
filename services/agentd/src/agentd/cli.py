@@ -1311,7 +1311,8 @@ ScopeOption = Annotated[
 ]
 NeedScope = Annotated[str, typer.Option("--scope", "-s", help="user|project|learned|private")]
 TypeOption = Annotated[
-    str | None, typer.Option("--type", "-t", help="preference|feedback|decision|fact")
+    str | None,
+    typer.Option("--type", "-t", help="preference|feedback|decision|fact|convention|gotcha|map"),
 ]
 AllOption = Annotated[bool, typer.Option("--all", "-a", help="Superseded and expired entries too.")]
 

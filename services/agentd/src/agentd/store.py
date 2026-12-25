@@ -1684,6 +1684,20 @@ class Store:
                 "UPDATE run_meta SET memory = ? WHERE run_id = ?", (json.dumps(entries), run_id)
             )
 
+    def memory_given(self, project: str | None) -> dict[tuple[str, str], int]:
+        """How many of the project's agents (None: of all) had each memory entry in a turn, by its
+        scope and id (set_run_memory)."""
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT json_extract(e.value, '$.scope') AS scope, json_extract(e.value, '$.id') AS id,"
+                " COUNT(DISTINCT m.agent_id) AS agents"
+                " FROM run_meta m JOIN agents a ON a.id = m.agent_id, json_each(m.memory) e"
+                " WHERE json_valid(m.memory) AND e.type = 'object' AND (? IS NULL OR a.project = ?)"
+                " GROUP BY 1, 2",
+                (project, project),
+            ).fetchall()
+        return {(row["scope"], row["id"]): row["agents"] for row in rows}
+
     def meta_of(self, agent_id: str) -> dict[int, RunMeta]:
         """Metadata of an agent's runs, by run id. Runs without a row are absent."""
         with self._conn() as conn:
