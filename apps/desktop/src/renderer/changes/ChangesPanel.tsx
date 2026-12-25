@@ -41,7 +41,7 @@ export function ChangesPanel() {
   const chat = useOpenChat();
   const open = useContext(ChangesContext);
   if (chat === null || open === null) {
-    return <NoChat>Open a chat to see its changes.</NoChat>;
+    return <NoChat>A chat's changes show here.</NoChat>;
   }
   if (open.owner === null) {
     return <p className="pane-state">No changes yet.</p>;

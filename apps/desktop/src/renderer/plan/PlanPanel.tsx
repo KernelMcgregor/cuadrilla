@@ -48,7 +48,7 @@ export function PlanPanel() {
   const { state } = useLiveState();
   const [, setPicks] = useState(0);
   useEffect(() => onSelectPlan(() => setPicks((count) => count + 1)), []);
-  if (chat === null) return <NoChat>Open a chat to read its plan.</NoChat>;
+  if (chat === null) return <NoChat>A chat's plan shows here.</NoChat>;
   const id = chatPlan(chat, state?.decisions ?? []);
   if (id === null) {
     return (

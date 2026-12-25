@@ -6,16 +6,11 @@ import { Button } from "../design/Button";
 import { Empty } from "../design/Empty";
 import { useLiveState } from "../tasks/useLiveState";
 import { openNewChat } from "./newChatStore";
-import { useChatRows } from "./open";
 
 /** Without `children`, the Chat tab's own line. */
 export function NoChat({ children }: { children?: ReactNode }) {
   const { state, running } = useLiveState();
-  const listed = useChatRows().some((chat) => !chat.archived && !chat.snoozed_until);
   const project = state?.projects[0]?.name;
-  const line = listed
-    ? "Open a chat from the list, or start one."
-    : `Chats you start in ${project ?? "this folder"} show here.`;
   return (
     <Empty
       icon="chats"
@@ -29,7 +24,7 @@ export function NoChat({ children }: { children?: ReactNode }) {
         </Button>
       }
     >
-      {children ?? line}
+      {children ?? `Chats you start in ${project ?? "this folder"} show here.`}
     </Empty>
   );
 }

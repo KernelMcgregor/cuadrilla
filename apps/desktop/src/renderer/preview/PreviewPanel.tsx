@@ -86,7 +86,7 @@ function message(error: unknown): string {
 
 export function PreviewPanel() {
   const chat = useOpenChat();
-  if (chat === null) return <NoChat>Open a chat to preview its app.</NoChat>;
+  if (chat === null) return <NoChat>The app a chat runs shows here.</NoChat>;
   // A chat's own panel: what is typed in it stays with that chat.
   return <ChatPreview key={chat.id} chat={chat} />;
 }

@@ -1,4 +1,5 @@
-// A folder without Git: Source control offers to initialize it in place of its branches, and a chat there says what its agents work on.
+// A folder without Git: Source control offers to initialize it in place of its branches, and a
+// chat there says what its agents work on.
 // Initialize Git is agentd's (`POST /api/projects/<name>/init-git`, core/folders.py): it commits
 // the folder's files and makes each chat's copy a worktree on a branch of its own, and the live
 // state then says the project has Git, which shows the view.

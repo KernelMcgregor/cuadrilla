@@ -255,6 +255,20 @@ describe("IssuesPanel", () => {
     expect(screen.getByRole("form", { name: "New issue" })).toBeTruthy();
   });
 
+  it("offers to write one when none is open, and when GitHub can't be connected", async () => {
+    tracked = { ...tracked, issues: tracked.issues.filter(({ state }) => state === "closed") };
+    show();
+    expect(await screen.findByText("No open issues.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Write an issue" })).toBeTruthy();
+    cleanup();
+    const problems = { github: "GitHub can't be reached.", linear: null };
+    tracked = { ...tracked, sources: [source("local")], issues: [], links: [], problems };
+    show();
+    await screen.findByText(/^Connect GitHub or Linear to see their issues here/);
+    expect(screen.queryByRole("button", { name: "Connect GitHub" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Write an issue" })).toBeTruthy();
+  });
+
   it("opens the first issue's detail by itself, then the one picked", async () => {
     show();
     await ready();

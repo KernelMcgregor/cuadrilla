@@ -54,7 +54,7 @@ export function PullPanel() {
   return (
     <>
       {agentId === null ? (
-        <NoChat>Open a chat to see its pull request.</NoChat>
+        <NoChat>A chat's pull request shows here.</NoChat>
       ) : reviewing && lead !== null ? (
         // Keyed by the lead: selecting another agent of the same review keeps the edits.
         <ReviewDraftPanel key={lead.id} agentId={lead.id} readKey={`${starts}\n${statuses}`} />

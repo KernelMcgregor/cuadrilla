@@ -222,7 +222,9 @@ export function IssuesPanel({
           </Empty>
         ) : (
           <Empty icon="issues" action={newIssue}>
-            {rows.length === 0 ? "Issues you write or your trackers hold show here." : "No open issues."}
+            {rows.length === 0
+              ? "Issues you write or your trackers hold show here."
+              : "No open issues."}
           </Empty>
         )}
       </section>

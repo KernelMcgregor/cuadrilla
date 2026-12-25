@@ -186,7 +186,7 @@ describe("the list", () => {
 describe("ChangesPanel", () => {
   it("says so without a chat, and without a branch", () => {
     const { rerender } = render(<Tab chat={null} />);
-    expect(screen.getByText("Open a chat to see its changes.")).toBeTruthy();
+    expect(screen.getByText("A chat's changes show here.")).toBeTruthy();
     const state = live([agent(LEAD, { role: "lead", branch: null, cwd: FOLDER })]);
     rerender(<Tab chat={chatIn(state)} />);
     expect(screen.getByText("No changes yet.")).toBeTruthy();

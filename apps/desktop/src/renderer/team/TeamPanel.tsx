@@ -34,7 +34,7 @@ import {
 export function TeamPanel() {
   const { state, running, starts } = useLiveState();
   const found = useTeam(useSelectedAgent(), state, starts);
-  if (found === null) return <NoChat>Open a chat to see its team.</NoChat>;
+  if (found === null) return <NoChat>A chat's agents show here.</NoChat>;
   if (found.team.length === 0) return <p className="pane-state">Reading the team…</p>;
   return <Team key={found.chatId} {...found} state={state} running={running} />;
 }

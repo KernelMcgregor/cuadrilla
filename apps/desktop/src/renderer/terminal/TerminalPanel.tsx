@@ -63,7 +63,7 @@ export function TerminalPanel() {
     if (shown?.attention) void window.openfleet.terminal.seen(shown.id);
   }, [shown?.id, shown?.attention]);
 
-  if (chat === null) return <NoChat>Open a chat to use its terminal.</NoChat>;
+  if (chat === null) return <NoChat>A chat's terminals show here.</NoChat>;
   if (terminals === null) return null;
   // Its opening and what went wrong with it are the chat's: they don't carry to another.
   return <ChatTerminals key={chat.id} chat={chat} terminals={terminals} shown={shown} />;
