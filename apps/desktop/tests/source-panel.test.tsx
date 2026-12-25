@@ -4,12 +4,13 @@ import { act, cleanup, render, screen, waitFor, within } from "@testing-library/
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { FileDiff, Side } from "../src/main/fileDiff";
 import type { PullsResult } from "../src/main/forge";
 import type { PullChatResult } from "../src/main/pullChat";
 import type { GitGraph, GitHead } from "../src/main/git";
 import type { RepoSummary } from "../src/main/repos";
 import type { ServiceStatus } from "../src/main/service";
-import type { SourceState, SyncAction, SyncResult } from "../src/main/source";
+import type { Change, SourceState, SyncAction, SyncResult } from "../src/main/source";
 import type { TabId } from "../src/renderer/layout/model";
 import { RevealContext } from "../src/renderer/layout/reveal";
 import { TopBar } from "../src/renderer/layout/TopBar";
@@ -26,6 +27,23 @@ import { fakePreview } from "./fixtures/preview";
 import { noRelease } from "./fixtures/release";
 import { noForge } from "./fixtures/signIn";
 import { fakeTerminal } from "./fixtures/terminal";
+
+// Monaco draws nothing in jsdom: what it is given is what counts here.
+const drawn = vi.hoisted(() => ({
+  show: vi.fn(),
+  split: vi.fn(),
+  dark: vi.fn(),
+  dispose: vi.fn(),
+}));
+vi.mock("../src/renderer/source/monaco", () => ({
+  createDiff: (_host: unknown, _options: unknown, onCounts: (counts: object) => void) => ({
+    ...drawn,
+    show: (texts: object) => {
+      drawn.show(texts);
+      onCounts({ added: 3, removed: 1 });
+    },
+  }),
+}));
 
 const RUNNING: ServiceStatus = {
   state: "running",
@@ -498,6 +516,77 @@ describe("Stage, discard and commit", () => {
   });
 });
 
+describe("The diff of a file", () => {
+  const A = { path: "src/a.ts", from: null, staged: "modified", unstaged: null } as const;
+  const B = { path: "src/b.ts", from: null, staged: null, unstaged: "modified" } as const;
+  let read: ReturnType<typeof vi.fn<(path: string, side: Side) => Promise<FileDiff>>>;
+  const changed = (...changes: Change[]) => readSource.mockResolvedValue({ ...CLEAN, changes });
+  const open = async (name: RegExp) => userEvent.click(await within(side()).findByRole("button", { name }));
+  const diffOf = (path: string) => screen.findByRole("region", { name: `Diff of ${path}` });
+
+  beforeEach(() => {
+    for (const each of Object.values(drawn)) each.mockReset();
+    read = vi.fn(async (): Promise<FileDiff> => ({ kind: "text", before: "1", after: "2" }));
+    Object.assign(window.openfleet.git, { diff: read });
+    changed(A, B);
+  });
+
+  it("shows both sides, the counts and the actions, in place of the graph", async () => {
+    show();
+    await open(/^a\.ts/);
+    const diff = await diffOf("src/a.ts");
+    expect(read).toHaveBeenCalledWith("src/a.ts", "staged", undefined);
+    expect(await within(diff).findByText("+3")).toBeTruthy();
+    expect(within(diff).getByText("HEAD")).toBeTruthy();
+    expect(within(diff).getByText("Staged")).toBeTruthy();
+    expect(drawn.show).toHaveBeenLastCalledWith({ kind: "text", before: "1", after: "2" });
+    expect(screen.queryByText("c6 work")).toBeNull();
+    await userEvent.click(within(diff).getByRole("button", { name: "Inline" }));
+    expect(drawn.split).toHaveBeenLastCalledWith(false);
+    expect(within(diff).queryByText("HEAD")).toBeNull();
+  });
+
+  it("goes back to the graph on a second click, and on Escape", async () => {
+    show();
+    await open(/^b\.ts/);
+    expect(within(await diffOf("src/b.ts")).getByText("Working tree")).toBeTruthy();
+    await open(/^b\.ts/);
+    expect(await screen.findByText("c6 work")).toBeTruthy();
+    await open(/^b\.ts/);
+    await diffOf("src/b.ts");
+    await userEvent.keyboard("{Escape}");
+    expect(await screen.findByText("c6 work")).toBeTruthy();
+  });
+
+  it("follows a file that was staged, and closes once it is committed", async () => {
+    const stage = vi.fn(async (): Promise<SyncResult> => ({ ok: true }));
+    Object.assign(window.openfleet.git, { stage });
+    show();
+    await open(/^b\.ts/);
+    changed(A, { ...B, staged: "modified", unstaged: null });
+    await userEvent.click(within(await diffOf("src/b.ts")).getByRole("button", { name: "Stage" }));
+    expect(stage).toHaveBeenCalledWith(["src/b.ts"], undefined);
+    expect(await within(await diffOf("src/b.ts")).findByRole("button", { name: "Unstage" })).toBeTruthy();
+    expect(read).toHaveBeenLastCalledWith("src/b.ts", "staged", undefined);
+    changed();
+    act(() => void window.dispatchEvent(new Event("focus")));
+    expect(await screen.findByText("c6 work")).toBeTruthy();
+  });
+
+  it.each([
+    [{ kind: "binary" }, "A binary file."],
+    [{ kind: "large" }, "Too large to show."],
+    [{ kind: "gone" }, "No changes now."],
+    [{ kind: "failed", error: "This change can't be shown." }, "This change can't be shown."],
+  ] as [FileDiff, string][])("says why it draws nothing: %o", async (answer, words) => {
+    read.mockResolvedValue(answer);
+    show();
+    await open(/^b\.ts/);
+    expect(await within(await diffOf("src/b.ts")).findByText(words)).toBeTruthy();
+    expect(drawn.show).not.toHaveBeenCalled();
+  });
+});
+
 describe("SourcePanel with several repositories", () => {
   const repo = (name: string, fields: Partial<RepoSummary> = {}): RepoSummary => ({
     name,
@@ -593,6 +682,13 @@ describe("SourcePanel with several repositories", () => {
       expect(await within(section).findByText(`#9 Of ${name}`)).toBeTruthy();
     }
     expect(screen.queryByRole("button", { name: "Fetch" })).toBeNull();
+    // A file there opens in its own repository.
+    const diff = vi.fn(async (): Promise<FileDiff> => ({ kind: "text", before: "1", after: "2" }));
+    Object.assign(window.openfleet.git, { diff });
+    await userEvent.click(screen.getByRole("button", { name: "backend.ts" }));
+    await screen.findByRole("region", { name: "Diff of backend.ts" });
+    expect(diff).toHaveBeenCalledWith("backend.ts", "unstaged", "backend");
+    expect(screen.getByTestId("source-branch").textContent).toBe("feat/auth");
   });
 
   it("keeps their order while you work, and drops one that is gone", async () => {

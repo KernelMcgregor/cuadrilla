@@ -41,6 +41,7 @@ import {
   type ShownFolder,
   shownFolders,
 } from "./folders";
+import { type FileDiff, readFileDiff } from "./fileDiff";
 import { findProject, type GitHead, readGraph, readHead } from "./git";
 import { startBridge } from "./browserBridge";
 import { DictationManager, EngineStore, hintsFrom, KeyStore, type Socket } from "./dictation";
@@ -529,6 +530,14 @@ async function main(): Promise<void> {
     if (path === null) return { ok: false, error: "This window has no such repository." };
     if (!isText(url)) return { ok: false, error: "Give the remote's URL." };
     return source.addRemote(path, url);
+  });
+  // One changed file, before and after, for the diff beside the sidebar.
+  ipcMain.handle("git:diff", async (event, file: unknown, side: unknown, repo: unknown): Promise<FileDiff> => {
+    const path = await windowRepo(event.sender, repo);
+    if (path === null) return { kind: "failed", error: "This window has no such repository." };
+    if (!isText(file) || (side !== "staged" && side !== "unstaged"))
+      return { kind: "failed", error: "git:diff needs a file and a side" };
+    return readFileDiff(runGit, path, file, side);
   });
   const isPaths = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText);
   for (const action of ["stage", "unstage"] as const) {

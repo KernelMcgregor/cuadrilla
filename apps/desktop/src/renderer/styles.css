@@ -6147,9 +6147,9 @@ button.member-name:focus-visible {
 
 /* A line of text in a section, where its rows would be. */
 .source-line {
-  padding: 0 8px;
+  padding: 6px 8px;
   font-size: var(--text-small);
-  line-height: 30px;
+  line-height: 18px;
 }
 
 :is(.source-side, .source-overview) .placeholder {
@@ -6378,7 +6378,6 @@ button.member-name:focus-visible {
 
 .source-list .forge-sign-in .source-line {
   padding: 4px 0;
-  line-height: 18px;
 }
 
 /* The changed files: staged, then the rest. */
@@ -6394,10 +6393,10 @@ button.member-name:focus-visible {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
   height: 28px;
-  padding: 0 8px;
+  padding-right: 8px;
   border-radius: var(--radius-md);
+  background: var(--surface-side);
 }
 
 .change:hover,
@@ -6405,7 +6404,33 @@ button.member-name:focus-visible {
   background: var(--surface-hover);
 }
 
-.change > .ui-icon {
+.change:has([aria-current]) {
+  background: var(--surface-selected);
+}
+
+.source-overview .change:not(:hover, :focus-within) {
+  background: var(--surface);
+}
+
+.change-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.change-open:hover:enabled {
+  background: none;
+}
+
+.change .change-open > .ui-icon {
   width: 13px;
   height: 13px;
   color: var(--text-faint);
@@ -6441,7 +6466,7 @@ button.member-name:focus-visible {
   position: absolute;
   right: 24px;
   display: flex;
-  background: var(--surface-hover);
+  background: inherit;
   opacity: 0;
 }
 
@@ -6522,6 +6547,132 @@ button.member-name:focus-visible {
 .source-bar .ui-menu-items {
   right: auto;
   left: 0;
+}
+
+.source-bar .path {
+  min-width: 0;
+  margin-left: 9px;
+  overflow: hidden;
+  font-size: var(--text-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.source-bar .path:first-child {
+  margin-left: 0;
+}
+
+.source-bar .counts {
+  flex: none;
+  display: flex;
+  gap: 10px;
+  margin-left: 11px;
+  font-size: var(--text-sm);
+}
+
+.source-bar-end {
+  display: flex;
+  flex: none;
+  gap: 10px;
+  margin-left: auto;
+  padding-left: var(--space-5);
+}
+
+.source-bar-end :is(.ui-segmented, .ui-button) {
+  box-sizing: border-box;
+  height: 28px;
+}
+
+.source-bar-end button {
+  padding: 0 9px;
+  font-size: var(--text-control);
+}
+
+.source-bar-end > .ui-button {
+  padding: 0 11px;
+}
+
+/* What each side of the diff is, over its text: a half of the width each, as the editor's. */
+.diff-sides {
+  display: grid;
+  flex: none;
+  grid-template-columns: 1fr 1fr;
+  height: 30px;
+  border-bottom: 1px solid var(--line);
+  box-sizing: border-box;
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+  line-height: 29px;
+}
+
+.diff-sides > span {
+  padding-left: 50px;
+}
+
+.diff-sides > span + span {
+  padding-left: 49px;
+  border-left: 1px solid var(--line);
+}
+
+.source-main > .pane-state {
+  flex: 1;
+  height: auto;
+}
+
+/* Monaco's editor (source/monaco.ts): its font and size are read from here. */
+.diff-editor {
+  box-sizing: border-box;
+  flex: 1;
+  min-height: 0;
+  padding-top: 8px;
+  overflow: hidden;
+  font-family: var(--font-code);
+  font-size: var(--text-sm);
+}
+
+/* The line between the sides, over the first text line too. */
+.diff-editor[data-look="split"] {
+  background: linear-gradient(var(--line), var(--line)) 50% 0 / 1px 8px no-repeat;
+}
+
+.diff-editor .monaco-diff-editor.side-by-side .editor.modified {
+  border-left: 1px solid var(--line);
+  box-shadow: none;
+}
+
+/* The focus, over the layers of the side that has it. */
+.diff-editor .monaco-editor:has(:focus-visible)::after {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  content: "";
+  pointer-events: none;
+}
+
+/* Inline, the old numbers' gap beside added lines: Monaco colours it as removed. */
+.diff-editor .monaco-diff-editor:not(.side-by-side) .original .margin-view-zones .gutter-delete {
+  background: var(--diff-add);
+}
+
+/* The numbers end 10px before the text. */
+.diff-editor .side-by-side .margin-view-overlays .line-numbers {
+  transform: translateX(3px);
+}
+
+/* Where one side has no line for the other's: hatched, over the gutter too. Monaco hatches only
+   the text's part, so the gutter is hatched down to the last line, and its lines cover that. */
+.diff-editor .monaco-diff-editor .diagonal-fill {
+  background: var(--hatch);
+}
+
+.diff-editor .monaco-diff-editor.side-by-side .margin {
+  background: var(--hatch) 0 0 / 100% var(--lines-end, 0) no-repeat, var(--surface);
+}
+
+.diff-editor .monaco-diff-editor.side-by-side .margin-view-overlays > div {
+  background: var(--surface);
 }
 
 .source-graph {

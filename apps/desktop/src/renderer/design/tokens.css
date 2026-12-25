@@ -102,6 +102,12 @@
   --removed: light-dark(#b91c1c, #f87171);
   --diff-add: light-dark(#ecfdf3, #14251a);
   --diff-del: light-dark(#fef2f2, #2c1719);
+  /* Where one side of a diff has no line for the other's. */
+  --hatch: repeating-linear-gradient(
+    45deg,
+    light-dark(#f3f3f5, #232328) 0 4.243px,
+    light-dark(#fafafb, #18181b) 4.243px 8.485px
+  );
 
   /* An agent's square (design/Avatar.tsx): the lead's, then its workers' in turn. White reads on
      each in both themes. */

@@ -10,6 +10,7 @@ export function noGit(): OpenfleetApi["git"] {
     source: async () => null,
     sync: async () => ({ ok: false, error: "no git" }),
     addRemote: async () => ({ ok: false, error: "no git" }),
+    diff: async () => ({ kind: "gone" }),
     stage: async () => ({ ok: false, error: "no git" }),
     unstage: async () => ({ ok: false, error: "no git" }),
     discard: async () => ({ ok: false, error: "no git" }),

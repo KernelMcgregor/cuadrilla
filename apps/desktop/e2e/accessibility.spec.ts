@@ -223,8 +223,14 @@ test("every screen passes axe in both themes and shows the focus", async () => {
     await expect(panel("notes.md")).toBeVisible();
     await check("File");
 
-    await view("Source control");
+    writeFileSync(join(path, "draft.txt"), "one\ntwo\n");
+    const source = await view("Source control");
+    const draft = source.getByRole("button", { name: "draft.txt", exact: true });
+    await expect(draft).toBeVisible({ timeout: 30_000 });
     await check("Source control");
+    await draft.click();
+    await expect(source.locator(".counts")).toHaveText("+2 −0", { timeout: 15_000 });
+    await check("Source control's diff");
 
     const issues = await view("Issues");
     await issues.getByRole("button", { name: /T-1.*Fix the login/ }).click({ timeout: 30_000 });

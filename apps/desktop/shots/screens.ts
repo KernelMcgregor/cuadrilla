@@ -417,9 +417,15 @@ SCREENS.push(
     name: "29-source-two-repos",
     scene: "two-repos",
     uses: ["source", "graph"],
-    show: (page) => view(page, "Source control"),
-    missing:
-      "The side-by-side diff, with the file's name and Split beside the switcher, comes with #586's second pull request; the shot shows the graph.",
+    show: async (page) => {
+      await view(page, "Source control");
+      const staged = page.getByRole("region", { name: "Staged" });
+      await staged.getByRole("button", { name: "client.ts src/api", exact: true }).click();
+      await expect(page.locator(".diff-editor")).toContainText("credentials");
+      // Off the diff: its scrollbars show under the pointer.
+      await page.mouse.move(700, 20);
+      await staged.getByRole("button", { name: "client.ts src/api", exact: true }).blur();
+    },
   },
   {
     name: "30-chat-two-repos",

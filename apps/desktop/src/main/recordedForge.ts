@@ -35,6 +35,20 @@ async function recordedFetch(file: string, kind: keyof typeof API): Promise<type
   return fakeFetch(API[kind], recordings).fetch;
 }
 
+/** The same for a tracker, which is read again every two minutes with one sign-in: once a recording
+ *  has answered, the whole file answers again from its start, as a host would. */
+async function recordedAgain(file: string, kind: "github" | "linear"): Promise<typeof fetch> {
+  let answers = await recordedFetch(file, kind);
+  return async (...request) => {
+    try {
+      return await answers(...request);
+    } catch {
+      answers = await recordedFetch(file, kind);
+      return answers(...request);
+    }
+  };
+}
+
 /** The recorded Forge for an end-to-end run, or null outside one. */
 export function recordedForge(env: Record<string, string | undefined>): PullDeps["forge"] | null {
   const file = recordingsFile(env);
@@ -58,7 +72,7 @@ export function recordedGitHub(
     if (file === null) throw new TrackerError("No recorded GitHub in this run.");
     return cliGitHub(repo, status, {
       token: "placeholder-token",
-      fetch: await recordedFetch(file, "github"),
+      fetch: await recordedAgain(file, "github"),
     });
   };
 }
@@ -73,7 +87,7 @@ export function recordedLinearTracker(
   return async (team) => {
     if (file === null) throw new TrackerError("No recorded Linear in this run.");
     return keyedLinear(team, async () => "placeholder-token", {
-      fetch: await recordedFetch(file, "linear"),
+      fetch: await recordedAgain(file, "linear"),
     });
   };
 }
