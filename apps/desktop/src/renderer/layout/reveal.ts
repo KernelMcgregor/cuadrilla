@@ -8,3 +8,8 @@ import type { TabId } from "./model";
 export const RevealContext = createContext<(id: TabId) => void>(() => {});
 
 export const useReveal = (): ((id: TabId) => void) => useContext(RevealContext);
+
+/** Shows a workflow in its editor. */
+export const OpenWorkflowContext = createContext<(name: string) => void>(() => {});
+
+export const useOpenWorkflow = (): ((name: string) => void) => useContext(OpenWorkflowContext);

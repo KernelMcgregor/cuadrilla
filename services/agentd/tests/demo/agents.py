@@ -17,29 +17,29 @@ description: >-
   merges or asks you.
 roles:
   lead: {model: opus, effort: high}
-  worker: {model: sonnet, advisor: opus}
-  reviewer: {model: opus}
+  spec-writer: {model: opus, effort: high}
+  builder: {model: opus, effort: high}
 team: {max_subagents: 4, hard_slice_worker: false, worktrees: shared}
 gates: {questions: wait}
 finish: {commits: lead, curator: true}
 steps:
   - id: spec
     agent:
-      role: lead
+      role: spec-writer
       instructions: Write spec.md with its acceptance criteria. Change nothing yet.
     output: spec.md
   - id: approve-spec
     gate: {show: spec.md, ask: "Approve the spec?"}
   - id: build
     agent:
-      role: lead
+      role: builder
       instructions: Build the approved spec with your workers, and check each slice.
       sub_agents: {from: roles_and_own, roles: [frontend, backend], max_at_once: 4}
   - id: approve
     agent:
-      role: reviewer
+      role: approver
       instructions: Check the diff against the spec and the rules.
-    output: approval.md
+      read_only: true
     results: [approved, changes_needed]
     loop: {back_to: build, until: {step: approve, result: approved}, max_rounds: 2}
 end:

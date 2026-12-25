@@ -55,7 +55,7 @@ import {
   type Layout,
   type TabId,
 } from "./model";
-import { RevealContext } from "./reveal";
+import { OpenWorkflowContext, RevealContext } from "./reveal";
 import { Splitter } from "./Splitter";
 import { TopBar } from "./TopBar";
 import { useHead } from "./useHead";
@@ -133,6 +133,11 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
     }
   }
 
+  const openWorkflow = (name: string) => {
+    const project = state?.projects[0]?.name;
+    if (project !== undefined) openTarget({ kind: "workflow", project, name });
+  };
+
   const command = (title: string, icon: Item["icon"], run: () => void): Item => ({
     key: `command:${title}`,
     group: "Commands",
@@ -159,6 +164,7 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
   return (
     <DraftsContext.Provider value={drafts}>
       <RevealContext.Provider value={reveal}>
+        <OpenWorkflowContext.Provider value={openWorkflow}>
         <OpenChatContext.Provider value={chat}>
           <div className="app">
             <TopBar
@@ -258,6 +264,7 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
             )}
           </div>
         </OpenChatContext.Provider>
+        </OpenWorkflowContext.Provider>
       </RevealContext.Provider>
     </DraftsContext.Provider>
   );

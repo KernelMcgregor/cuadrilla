@@ -60,7 +60,14 @@ export function RolesPage({
   starts,
   page,
   onPage,
-}: PageProps & { project: string; state: LiveState | null; starts: number }) {
+  show,
+}: PageProps & {
+  project: string;
+  state: LiveState | null;
+  starts: number;
+  /** The role to show, once: a new object shows it again. */
+  show?: { name: string };
+}) {
   const [list, setList] = useState<RoleList | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [source, setSource] = useDraft<Source>("roles:source", "all");
@@ -70,6 +77,12 @@ export function RolesPage({
   const [errors, setErrors] = useState<{ of: string; said: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const latest = useRef(0);
+  useEffect(() => {
+    if (show === undefined) return;
+    setSource("all");
+    setChosen(show.name);
+    // Only when asked: the drafts' setters are new with each render.
+  }, [show]);
 
   const read = useCallback(async () => {
     // Only the last read counts: the folder is known once the live state comes.

@@ -1,9 +1,8 @@
-// A form generated from a JSON Schema (schema.ts): a field per property, its kind from the
-// schema. An optional field can be left unset ("default"), so the file holds only what was
+// Fields generated from a JSON Schema (schema.ts), for one part of a workflow's file or all of it,
+// as the editor's inspector shows them: a field per property, its kind from the schema. An optional field can be left unset ("default"), so the file holds only what was
 // chosen; an optional section left empty leaves the file. A map (the workflow's `roles`) lists
 // its entries with a remove button, except the required ones, and adds one by name. agentd's
-// error is shown at the field it names. `SchemaFields` is the same fields for one part of the
-// file, as the visual editor's inspector shows them.
+// error is shown at the field it names.
 
 import { createContext, useContext, useId, useState, type ReactNode } from "react";
 
@@ -21,9 +20,12 @@ interface FormProps {
   error: FieldError | null;
 }
 
-/** What the fields of one part may change: a control for a field the form has none for (the
- * inspector edits a step's conditions as YAML), and the fields it leaves out. */
+/** What the fields of one part may change: a control for a field there is none for (the
+ * inspector edits a step's conditions as YAML), the fields left out, and what a key or a choice
+ * is called. */
 export interface FormExtras {
+  word?(key: string): string;
+  choice?(option: string): string;
   other?(props: { id: string; value: unknown; onChange(value: unknown): void }): ReactNode;
   hidden?(path: Path): boolean;
 }
@@ -53,21 +55,6 @@ export function SchemaFields({ root, schema, value, path, onChange, error, extra
         />
       </div>
     </Extras.Provider>
-  );
-}
-
-export function SchemaForm({ schema, value, onChange, error }: FormProps) {
-  return (
-    <div className="schema-form">
-      <Properties
-        root={schema}
-        schema={schema}
-        value={value}
-        path={[]}
-        error={error}
-        onChange={(next) => onChange((next ?? {}) as Record<string, unknown>)}
-      />
-    </div>
   );
 }
 
@@ -125,7 +112,7 @@ interface FieldProps extends NodeProps {
 function Field(props: FieldProps) {
   const { name, schema, required, value, path, error, onChange } = props;
   const id = useId();
-  const { other } = useContext(Extras);
+  const { other, word = String, choice = String } = useContext(Extras);
   const kind = kindOf(schema);
   const mistake = errorAt(error?.field, path, kind === "object" || kind === "map") ? error : null;
   const shown = mistake && <FieldMessage>{mistake.message}</FieldMessage>;
@@ -133,7 +120,7 @@ function Field(props: FieldProps) {
   if (kind === "object" || kind === "map") {
     return (
       <fieldset className="section" data-field={dotted(path)} aria-invalid={mistake !== null}>
-        <legend title={schema.description}>{name}</legend>
+        <legend title={schema.description}>{word(name)}</legend>
         {shown}
         {kind === "object" ? (
           <Properties {...props} />
@@ -145,7 +132,7 @@ function Field(props: FieldProps) {
   }
 
   let control: ReactNode;
-  const unset = required ? null : <option value="">(default)</option>;
+  const unset = required ? null : <option value="">Default</option>;
   if (kind === "enum") {
     control = (
       <select
@@ -162,7 +149,7 @@ function Field(props: FieldProps) {
         {unset}
         {(schema.enum ?? []).map((option) => (
           <option key={String(option)} value={String(option)}>
-            {String(option)}
+            {choice(String(option))}
           </option>
         ))}
       </select>
@@ -223,7 +210,7 @@ function Field(props: FieldProps) {
   return (
     <div className="field" data-field={dotted(path)} aria-invalid={mistake !== null}>
       <label htmlFor={id} title={schema.description}>
-        {name}
+        {word(name)}
         {required && <span className="required" title="Required"> *</span>}
       </label>
       {control}
@@ -320,7 +307,7 @@ function IntegerInput(props: {
       min={min}
       max={max}
       value={value === undefined ? "" : value}
-      placeholder="(default)"
+      placeholder="Default"
       onChange={(event) => {
         const text = event.target.value;
         // A number out of bounds still goes to agentd, which says why it is refused.
@@ -338,7 +325,7 @@ function ListInput(props: { id: string; value: string[] | undefined; onChange(v:
     <input
       id={id}
       value={text}
-      placeholder="(default) a, b, c"
+      placeholder="a, b, c"
       onChange={(event) => {
         setText(event.target.value);
         const items = event.target.value

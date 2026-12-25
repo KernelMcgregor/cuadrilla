@@ -105,6 +105,66 @@ def test_a_chats_run_shows_each_step_with_its_agent_time_cost_and_state(
     assert review["agent"]["role"] == "reviewer"
 
 
+def test_a_step_says_what_its_card_shows(orch: Orchestrator, project: str) -> None:
+    data: dict[str, Any] = {
+        "name": "cards",
+        "description": "A spec, a build with workers, a read-only check.",
+        "roles": {"lead": {"model": "opus"}, "checker": {"model": "haiku"}},
+        "team": {"worktrees": "shared"},
+        "steps": [
+            {"id": "spec", "agent": {"instructions": "Write."}, "output": "spec.md"},
+            {"id": "ok", "gate": {"show": "spec.md"}},
+            {
+                "id": "build",
+                "agent": {
+                    "instructions": "Build.",
+                    "model": "sonnet",
+                    "sub_agents": {"from": "roles_and_own", "roles": ["worker"]},
+                },
+            },
+            {
+                "id": "check",
+                "agent": {"role": "checker", "read_only": True},
+                "loop": {"back_to": "build", "until": "checks_pass", "max_rounds": 3},
+            },
+        ],
+        "end": {"action": "merge", "when": "checks_pass", "otherwise": "ask"},
+    }
+    lead = start(orch, project, data)
+    with orch.store.transaction() as conn:
+        conn.execute("UPDATE step_runs SET started_at = '2026-12-20T10:00:00+00:00'")
+    worker, _ = orch.spawn(project, "Help.", parent_id=lead)
+    run = orch.chat_run(project, lead)
+    assert run is not None
+    assert (run["end"], run["otherwise"], run["rounds"]) == ("merge", "ask", 3)
+    spec, gate, build, check = run["steps"]
+    assert (spec["role"], spec["model"], spec["output"]) == ("lead", "opus", "spec.md")
+    assert spec["agents"] == [worker.id]
+    assert (gate["shows"], spec["shows"]) == ("spec.md", None)
+    assert (gate["role"], gate["model"], gate["agents"]) == (None, None, [])
+    assert (build["model"], build["splits"], build["sub_roles"]) == ("sonnet", True, ["worker"])
+    assert spec["splits"] is False
+    assert (check["role"], check["model"], check["read_only"]) == ("checker", "haiku", True)
+
+
+def test_a_step_a_branch_jumped_over_is_pending(orch: Orchestrator, project: str) -> None:
+    lead = start(orch, project)
+    record = step_runs.latest(orch.store, lead)
+    assert record is not None
+    spec = step_runs.current(orch.store, record.id)
+    assert spec is not None and step_runs.finish(orch.store, spec)
+    assert step_runs.add_step(orch.store, record, spec, 2)
+
+    run = orch.chat_run(project, lead)
+    assert run is not None
+    assert states(run) == [
+        ("spec", "done", False),
+        ("build", "pending", False),
+        ("review", "running", True),
+    ]
+    assert run["steps"][1]["agents"] == []
+
+
 def test_a_step_the_run_went_back_before_is_pending_again(orch: Orchestrator, project: str) -> None:
     lead = start(orch, project)
     hand_over(orch, lead)
