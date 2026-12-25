@@ -16,6 +16,14 @@ apps/desktop/src/renderer/public/licenses/JetBrainsMono-OFL.txt and ships with t
 It ships Inter (https://github.com/rsms/inter) too, SIL Open Font License 1.1. Its license text is
 kept in apps/desktop/src/renderer/public/licenses/Inter-OFL.txt and ships with the app.
 
+Editor
+
+The desktop app draws Source control's diff with parts of Monaco Editor
+(https://github.com/microsoft/monaco-editor), MIT License, Copyright (c) 2016 - present Microsoft
+Corporation. Its license text and its own third-party notices are kept in
+apps/desktop/src/renderer/public/licenses/ (monaco-editor-LICENSE.txt and
+monaco-editor-ThirdPartyNotices.txt) and ship with the app.
+
 Bundled programs
 
 The packaged desktop app (cuadrilla.app) ships two programs, for a computer without them:
