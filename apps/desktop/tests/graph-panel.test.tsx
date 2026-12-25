@@ -4,6 +4,7 @@ import { act, cleanup, render, screen, waitFor, within } from "@testing-library/
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { CommitDetails } from "../src/main/commit";
 import type { GitGraph } from "../src/main/git";
 import type { ServiceStatus } from "../src/main/service";
 import { GraphPanel } from "../src/renderer/graph/GraphPanel";
@@ -21,6 +22,12 @@ import { fakePreview } from "./fixtures/preview";
 import { fakeTerminal } from "./fixtures/terminal";
 import { noRelease } from "./fixtures/release";
 import { noForge } from "./fixtures/signIn";
+
+// Monaco draws nothing in jsdom.
+const shown = vi.hoisted(() => vi.fn());
+vi.mock("../src/renderer/source/monaco", () => ({
+  createDiff: () => ({ show: shown, split() {}, dark() {}, dispose() {} }),
+}));
 
 const RUNNING: ServiceStatus = {
   state: "running",
@@ -76,7 +83,7 @@ const LEAD = agent("lead-1a2b", {
 
 /** The panel as Source control shows it, with the live state. */
 function Panel() {
-  return <GraphPanel state={useLiveState().state} />;
+  return <GraphPanel state={useLiveState().state} look="split" onLook={() => {}} />;
 }
 
 function show(state: LiveState) {
@@ -94,7 +101,7 @@ const text = (hash: string, part: string) => row(hash).querySelector(`.${part}`)
 
 describe("GraphPanel", () => {
   it("says that it reads until it has", async () => {
-    render(<GraphPanel state={null} />);
+    render(<GraphPanel state={null} look="split" onLook={() => {}} />);
     expect(screen.getByRole("heading", { name: "Branches" })).toBeTruthy();
     expect(screen.getByText("Reading the branches…")).toBeTruthy();
   });
@@ -248,5 +255,131 @@ describe("GraphPanel", () => {
     act(() => pushState(live([{ ...LEAD, status: "done" }])));
     expect((await screen.findByRole("alert")).textContent).toBe("The branches can’t be read again.");
     expect(screen.getByText("c6 work")).toBeTruthy();
+  });
+});
+
+describe("A commit of the graph", () => {
+  const FILE = { path: "src/a.ts", from: null, kind: "modified", added: 3, removed: 1 } as const;
+  const DETAILS: CommitDetails = {
+    hash: "c6",
+    parent: "c5c5c5c5c5",
+    message: "c6 work\n\nWhy it was done.",
+    files: [FILE, { path: "logo.png", from: null, kind: "added", added: null, removed: null }],
+  };
+  let read: ReturnType<typeof vi.fn<(hash: string, repo?: string) => Promise<CommitDetails | null>>>;
+  const commitDiff = vi.fn(async () => ({ kind: "text", before: "1", after: "2" }) as const);
+  const opener = (hash: string) => screen.getByRole("button", { name: `${hash} work` });
+  const open = async (hash: string) => {
+    await screen.findByText("c6 work");
+    await userEvent.click(opener(hash));
+  };
+  const file = () => screen.findByRole("button", { name: /^a\.ts/ });
+
+  beforeEach(() => {
+    read = vi.fn(async () => DETAILS);
+    Object.assign(window.openfleet.git, { commitDetails: read, commitDiff });
+  });
+
+  it("opens under its row with its message, facts and files, and closes on a second click", async () => {
+    readGraph.mockResolvedValue(
+      graph({ commits: graph().commits.map((c) => ({ ...c, sync: c.hash === "c6" ? "outgoing" : null })) }),
+    );
+    show(live([]));
+    await open("c6");
+    expect(opener("c6").getAttribute("aria-expanded")).toBe("true");
+    expect(await within(row("c6")).findByText(/Why it was done/)).toBeTruthy();
+    expect(within(row("c6")).getByText("To push")).toBeTruthy();
+    const files = within(screen.getByRole("list", { name: "Files changed" })).getAllByRole("listitem");
+    expect(files.map((each) => each.textContent)).toEqual(["a.tssrc+3 −1M", "logo.pngA"]);
+    await userEvent.click(opener("c6"));
+    expect(screen.queryByRole("list", { name: "Files changed" })).toBeNull();
+    // It never changes, so it is not read again.
+    await userEvent.click(opener("c6"));
+    expect(await file()).toBeTruthy();
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("says what the host does of the branch it is the tip of, and of no other", async () => {
+    const pull = {
+      branch: "typo",
+      number: 7,
+      title: "Fix a typo",
+      url: "https://github.com/my-org/my-app/pull/7",
+      draft: false,
+      checks: "passed",
+      unresolved: 0,
+      review: "approved",
+    } as const;
+    Object.assign(window.openfleet.git, {
+      pulls: async () => ({ ok: true, host: "github.com", pulls: [pull] }),
+      branchChecks: async () => ({ main: "none" }),
+    });
+    readGraph.mockResolvedValue(
+      graph({
+        branches: graph().branches.map((branch) =>
+          branch.name === "fix/typo" ? { ...branch, upstream: "origin/typo" } : branch,
+        ),
+      }),
+    );
+    show(live([]));
+    await open("c4");
+    // Pushed under another name than its own.
+    expect((await screen.findByText("#7")).closest("p")?.textContent).toBe(
+      "fix/typo#7approvedchecks passed",
+    );
+    await open("c6");
+    expect((await screen.findByText("No CI")).closest("p")?.textContent).toBe("mainNo CI");
+    await open("c5");
+    await file();
+    expect(screen.queryByText("No CI")).toBeNull();
+  });
+
+  it("moves with the arrows, opens with Enter and closes with Escape", async () => {
+    show(live([]));
+    await screen.findByText("c6 work");
+    const stops = () => rows().filter((each) => within(each).getByRole("button").tabIndex === 0);
+    expect(stops().map((each) => each.dataset.commit)).toEqual(["c6"]);
+    act(() => opener("c6").focus());
+    await userEvent.keyboard("{ArrowUp}{ArrowDown}");
+    const second = rows()[1].dataset.commit!;
+    expect(document.activeElement).toBe(opener(second));
+    expect(stops().map((each) => each.dataset.commit)).toEqual([second]);
+    await userEvent.keyboard("{Enter}");
+    expect(read).toHaveBeenCalledWith(second, undefined);
+    (await file()).focus();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("list", { name: "Files changed" })).toBeNull();
+    expect(document.activeElement).toBe(opener(second));
+  });
+
+  it("shows a file's diff in place of the graph, and goes back to that file", async () => {
+    show(live([]));
+    await open("c6");
+    await userEvent.click(await file());
+    const diff = await screen.findByRole("region", { name: "Diff of src/a.ts" });
+    expect(commitDiff).toHaveBeenCalledWith("c6", "src/a.ts", undefined);
+    await waitFor(() => expect(shown).toHaveBeenCalled());
+    expect(within(diff).getByText("c5c5c5c")).toBeTruthy();
+    expect(within(diff).queryByRole("button", { name: /Stage/ })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Commits" })).toBeNull();
+    // The focus is in the diff's bar, so that Escape is heard.
+    await userEvent.keyboard("{Escape}");
+    expect(document.activeElement).toBe(await file());
+    await userEvent.click(await file());
+    await userEvent.click(await screen.findByRole("button", { name: "Back to the commit" }));
+    expect(document.activeElement).toBe(await file());
+  });
+
+  it("says that it reads, that it can't, and that nothing changed", async () => {
+    let answer!: (details: CommitDetails | null) => void;
+    read.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    show(live([]));
+    await open("c6");
+    expect(screen.getByText("Reading the commit…")).toBeTruthy();
+    await act(async () => answer(null));
+    expect(screen.getByRole("alert").textContent).toBe("This commit can’t be read.");
+    await open("c5");
+    await act(async () => answer({ ...DETAILS, files: [] }));
+    expect(screen.getByText("No files changed.")).toBeTruthy();
   });
 });

@@ -1,6 +1,7 @@
 // Source control in the built app, on a real repository: a changed file opens in Monaco's diff
-// editor, whose worker runs under the page's own policy, then it is staged and committed. Changes
-// are stashed and applied, and a branch is created, switched away from and deleted.
+// editor, whose worker runs under the page's own policy, then it is staged and committed, and found
+// again in the commit graph. Changes are stashed and applied, and a branch is created, switched away
+// from and deleted.
 
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -65,6 +66,15 @@ test("shows a file's diff, stages it and commits it", async () => {
     await expect(diff).toBeHidden();
     expect(git("log", "-1", "--format=%s")).toBe("Forty, and a half");
     expect(git("status", "--porcelain")).toBe("");
+
+    // The commit in the graph, with the file it changed.
+    const row = page.getByRole("list", { name: "Commits" }).getByRole("listitem").first();
+    await row.getByRole("button", { name: "Forty, and a half" }).click();
+    await row.getByRole("button", { name: "notes.txt", exact: true }).click();
+    await expect(diff.locator(".counts")).toHaveText("+2 −1", { timeout: 15_000 });
+    await expect(diff.getByRole("button", { name: "Unstage" })).toBeHidden();
+    await page.keyboard.press("Escape");
+    await expect(row.getByRole("button", { name: "notes.txt", exact: true })).toBeFocused();
     expect(refused).toEqual([]);
   } finally {
     await app.close();

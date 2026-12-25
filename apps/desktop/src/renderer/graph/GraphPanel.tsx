@@ -2,25 +2,45 @@
 // draws it: the base branch and every chat's, their lanes (lanes.ts, LaneDrawing.tsx) and a row for each
 // commit, with its branch, its author and its age. Tags and other branches on a commit have a chip
 // after its message. The menu in the bar narrows it to one branch; a chat's branch opens the chat.
+// A click on a commit opens it under its row (Details.tsx), and one on a file of it shows the
+// file's diff in place of the graph, until Escape or the arrow in its bar.
 // The main process reads it (src/main/git.ts), again whenever the sidebar is (usePolled).
 
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
+import type { FileDiff } from "../../main/fileDiff";
 import type { GitGraph, GraphBranch, GraphCommit } from "../../main/git";
 import { ago } from "../chats/list";
+import { IconButton } from "../design/Button";
 import { Empty } from "../design/Empty";
 import { Menu } from "../design/Menu";
 import { useReveal } from "../layout/reveal";
 import { selectAgent } from "../session/selection";
+import { DiffPane, type Look } from "../source/DiffView";
 import { usePolled } from "../source/polled";
 import type { AgentView, LiveState } from "../tasks/state";
+import { Details, type Known } from "./Details";
 import { columnsOf, layOut, type Row } from "./lanes";
-import { Lanes } from "./LaneDrawing";
+import { Lanes, LanesOn } from "./LaneDrawing";
 
 /** The last graph read, kept when a later read fails, and whether the last one did. */
 interface Read {
   graph: GitGraph | null;
   failed: boolean;
+}
+
+/** A file of a commit, open in the diff. */
+interface Opened {
+  hash: string;
+  path: string;
+  /** The commit it is compared with. */
+  parent: string | null;
+}
+
+/** How the diffs are drawn, the sidebar's files and a commit's alike. */
+interface Looks {
+  look: Look;
+  onLook(look: Look): void;
 }
 
 /** `repo`: the folder's repository to draw, when it holds several; the panel is keyed by it.
@@ -29,11 +49,12 @@ export function GraphPanel({
   state,
   repo,
   switcher,
+  ...looks
 }: {
   state: LiveState | null;
   repo?: string;
   switcher?: ReactNode;
-}) {
+} & Looks) {
   const project = state?.projects[0]?.name;
   if (state === null || project === undefined) {
     return (
@@ -43,7 +64,16 @@ export function GraphPanel({
       </section>
     );
   }
-  return <Graph key={project} state={state} project={project} repo={repo} switcher={switcher} />;
+  return (
+    <Graph
+      key={project}
+      state={state}
+      project={project}
+      repo={repo}
+      switcher={switcher}
+      {...looks}
+    />
+  );
 }
 
 function Bar({
@@ -70,12 +100,13 @@ function Graph({
   project,
   repo,
   switcher,
+  ...looks
 }: {
   state: LiveState;
   project: string;
   repo?: string;
   switcher?: ReactNode;
-}) {
+} & Looks) {
   const last = useRef<GitGraph | null>(null);
   const read = usePolled(state, () =>
     window.openfleet.git.graph(project, repo).then(
@@ -90,6 +121,29 @@ function Graph({
   const rows = useMemo(() => (graph === null ? [] : layOut(graph, only)), [graph, only]);
   const agents = agentsByBranch(state, repo, graph?.branches ?? []);
 
+  const [open, setOpen] = useState<string | null>(null);
+  const [file, setFile] = useState<Opened | null>(null);
+  // The file the diff was closed on, which the focus goes back to.
+  const [returned, setReturned] = useState<string | null>(null);
+  const known = useRef<Known>(new Map());
+  const narrow = (branch: string | null) => {
+    setPicked(branch);
+    setOpen(null);
+  };
+
+  if (file !== null) {
+    return (
+      <CommitDiff
+        file={file}
+        repo={repo}
+        onClose={() => {
+          setReturned(file.path);
+          setFile(null);
+        }}
+        {...looks}
+      />
+    );
+  }
   return (
     <section className="source-main" aria-labelledby="graph-title">
       <Bar
@@ -112,10 +166,10 @@ function Graph({
               </>
             }
             items={[
-              ["All branches", () => setPicked(null), only === null],
+              ["All branches", () => narrow(null), only === null],
               ...graph.branches.map(({ name }): Parameters<typeof Menu>[0]["items"][number] => [
                 name,
-                () => setPicked(name),
+                () => narrow(name),
                 name === only,
               ]),
             ]}
@@ -139,7 +193,28 @@ function Graph({
             <Empty icon="source">No commits yet.</Empty>
           ) : (
             <div className="graph">
-              <Commits rows={rows} agents={agents} />
+              <Commits
+                rows={rows}
+                agents={agents}
+                open={open}
+                onOpen={(hash) => {
+                  setOpen(hash);
+                  setReturned(null);
+                }}
+                details={(commit, author) => (
+                  <Details
+                    key={commit.hash}
+                    commit={commit}
+                    author={author}
+                    tips={graph.branches.filter(({ head }) => head === commit.hash)}
+                    state={state}
+                    repo={repo}
+                    known={known.current}
+                    returned={returned}
+                    onPick={({ path }, { hash, parent }) => setFile({ hash, path, parent })}
+                  />
+                )}
+              />
               {graph.truncated && (
                 <p className="older">
                   Older commits than the last {graph.commits.length} are not shown.
@@ -177,52 +252,149 @@ function agentsByBranch(
   return agents;
 }
 
-function Commits({ rows, agents }: { rows: Row[]; agents: ReadonlyMap<string, AgentView> }) {
+function CommitDiff({
+  file: { hash, path, parent },
+  repo,
+  onClose,
+  look,
+  onLook,
+}: { file: Opened; repo?: string; onClose(): void } & Looks) {
+  const [read, setRead] = useState<FileDiff>();
+  useEffect(() => {
+    let gone = false;
+    window.openfleet.git
+      .commitDiff(hash, path, repo)
+      .catch((): FileDiff => ({ kind: "failed", error: "This change can't be shown." }))
+      .then((diff) => !gone && setRead(diff));
+    return () => {
+      gone = true;
+    };
+  }, [hash, path, repo]);
+  return (
+    <div
+      className="source-main"
+      onKeyDown={(event) => {
+        // Unless it is a dialog's, a menu's, or the diff's own search.
+        if (event.key !== "Escape" || event.defaultPrevented) return;
+        if ((event.target as Element).closest(".ui-dialog, .ui-menu, .find-widget")) return;
+        event.preventDefault();
+        onClose();
+      }}
+    >
+      <DiffPane
+        lead={<IconButton icon="back" label="Back to the commit" autoFocus onClick={onClose} />}
+        path={path}
+        sides={[parent?.slice(0, 7) ?? "Before", hash.slice(0, 7)]}
+        read={read}
+        look={look}
+        onLook={onLook}
+      />
+    </div>
+  );
+}
+
+function Commits({
+  rows,
+  agents,
+  open,
+  onOpen,
+  details,
+}: {
+  rows: Row[];
+  agents: ReadonlyMap<string, AgentView>;
+  /** The commit whose details show. */
+  open: string | null;
+  onOpen(hash: string | null): void;
+  details(commit: GraphCommit, author: string): ReactNode;
+}) {
   const reveal = useReveal();
+  const list = useRef<HTMLOListElement>(null);
+  // Tab stops at one commit, and the arrows go from there to the others.
+  const [at, setAt] = useState(open);
+  const stop = rows.some(({ commit }) => commit.hash === at) ? at : rows[0].commit.hash;
   const columns = columnsOf(rows);
   // Tab stops once at each chat's branch, not at every commit of it.
   const seen = new Set<string>();
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    const all = [...(list.current?.querySelectorAll<HTMLElement>("button.message") ?? [])];
+    const of = (hash: string | null) =>
+      all.find((each) => each.closest<HTMLElement>("[data-commit]")?.dataset.commit === hash);
+    if (event.key === "Escape" && open !== null) {
+      event.preventDefault();
+      of(open)?.focus();
+      onOpen(null);
+      return;
+    }
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    const from = all.indexOf(event.target as HTMLElement);
+    if (step === undefined || from === -1) return;
+    event.preventDefault();
+    all[from + step]?.focus();
+  };
+
   return (
-    <ol className="commits" aria-label="Commits">
+    <ol className="commits" aria-label="Commits" ref={list} onKeyDown={onKeyDown}>
       {rows.map((row) => {
         const { commit } = row;
         const agent = agents.get(commit.branch);
         const first = !seen.has(commit.branch);
         seen.add(commit.branch);
+        const author = authorOf(commit, agent);
+        const opened = commit.hash === open;
         return (
-          <li key={commit.hash} className="commit" data-commit={commit.hash}>
-            <Lanes row={row} columns={columns} />
-            <div className="facts">
-              <span className="said">
-                <span className="message" title={commit.message}>
-                  {commit.message}
+          <li key={commit.hash} className="commit" data-commit={commit.hash} data-open={opened}>
+            <div className="commit-row">
+              <Lanes row={row} columns={columns} />
+              <div className="facts">
+                <span className="said">
+                  <button
+                    type="button"
+                    className="message"
+                    title={commit.message}
+                    aria-expanded={opened}
+                    tabIndex={commit.hash === stop ? undefined : -1}
+                    onFocus={() => setAt(commit.hash)}
+                    onClick={() => onOpen(opened ? null : commit.hash)}
+                  >
+                    {commit.message || "No message"}
+                  </button>
+                  <Refs commit={commit} />
                 </span>
-                <Refs commit={commit} />
-              </span>
-              {agent === undefined ? (
-                <span className="on" data-lane={row.colour} title={commit.branch}>
-                  {commit.branch}
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  className="on"
-                  data-lane={row.colour}
-                  title={`Open ${agent.name}`}
-                  tabIndex={first ? undefined : -1}
-                  onClick={() => {
-                    selectAgent(agent.id);
-                    reveal("chat");
-                  }}
+                {agent === undefined ? (
+                  <span className="on" data-lane={row.colour} title={commit.branch}>
+                    {commit.branch}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="on"
+                    data-lane={row.colour}
+                    title={`Open ${agent.name}`}
+                    tabIndex={first ? undefined : -1}
+                    onClick={() => {
+                      selectAgent(agent.id);
+                      reveal("chat");
+                    }}
+                  >
+                    {commit.branch}
+                  </button>
+                )}
+                <span className="author">{author}</span>
+                <time
+                  dateTime={commit.committerDate}
+                  title={new Date(commit.committerDate).toLocaleString()}
                 >
-                  {commit.branch}
-                </button>
-              )}
-              <span className="author">{authorOf(commit, agent)}</span>
-              <time dateTime={commit.committerDate} title={new Date(commit.committerDate).toLocaleString()}>
-                {ago(commit.committerDate, Date.now(), 2)}
-              </time>
+                  {ago(commit.committerDate, Date.now(), 2)}
+                </time>
+              </div>
             </div>
+            {opened && (
+              <div className="commit-row">
+                <LanesOn row={row} columns={columns} />
+                <div className="details">{details(commit, author)}</div>
+              </div>
+            )}
           </li>
         );
       })}

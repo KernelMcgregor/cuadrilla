@@ -16,7 +16,7 @@ import { useDraft } from "../layout/drafts";
 import { mac } from "../palette/keys";
 import type { Doing, Run, RunIn } from "./runs";
 
-const LETTER: Record<ChangeKind, string> = {
+export const LETTER: Record<ChangeKind, string> = {
   modified: "M",
   added: "A",
   deleted: "D",
@@ -26,7 +26,7 @@ const LETTER: Record<ChangeKind, string> = {
   conflicted: "!",
 };
 
-const KIND: Record<ChangeKind, string> = {
+export const KIND: Record<ChangeKind, string> = {
   modified: "Modified",
   added: "Added",
   deleted: "Deleted",
@@ -39,7 +39,7 @@ const KIND: Record<ChangeKind, string> = {
 const CHANGING: readonly Doing[] = ["changes", "commit", "stash"];
 
 /** How many files a group shows; its heading's button takes them all. */
-const SHOWN = 500;
+export const SHOWN = 500;
 
 /** A path's last part and the folder it is in. A repository inside this one ends in a slash. */
 export function split(path: string): [name: string, folder: string] {

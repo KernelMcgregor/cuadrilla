@@ -41,6 +41,7 @@ import {
   type ShownFolder,
   shownFolders,
 } from "./folders";
+import { type CommitDetails, readCommit, readCommitDiff } from "./commit";
 import { type FileDiff, readFileDiff } from "./fileDiff";
 import { findProject, type GitHead, readGraph, readHead } from "./git";
 import { startBridge } from "./browserBridge";
@@ -550,6 +551,24 @@ async function main(): Promise<void> {
       return { kind: "failed", error: "git:diff needs a file and a side" };
     return readFileDiff(runGit, path, file, side);
   });
+  // A commit picked in the graph, and one of the files it changed.
+  ipcMain.handle(
+    "git:commitDetails",
+    async (event, hash: unknown, repo: unknown): Promise<CommitDetails | null> => {
+      const path = await windowRepo(event.sender, repo);
+      return path === null || !isText(hash) ? null : readCommit(runGit, path, hash);
+    },
+  );
+  ipcMain.handle(
+    "git:commitDiff",
+    async (event, hash: unknown, file: unknown, repo: unknown): Promise<FileDiff> => {
+      const path = await windowRepo(event.sender, repo);
+      if (path === null) return { kind: "failed", error: "This window has no such repository." };
+      if (!isText(hash) || !isText(file))
+        return { kind: "failed", error: "git:commitDiff needs a commit and a file" };
+      return readCommitDiff(runGit, path, hash, file);
+    },
+  );
   const isPaths = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText);
   for (const action of ["stage", "unstage"] as const) {
     ipcMain.handle(`git:${action}`, async (event, paths: unknown, repo: unknown): Promise<SyncResult> => {

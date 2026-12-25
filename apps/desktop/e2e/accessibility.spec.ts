@@ -232,6 +232,10 @@ test("every screen passes axe in both themes and shows the focus", async () => {
     const draft = source.getByRole("button", { name: "draft.txt", exact: true });
     await expect(draft).toBeVisible({ timeout: 30_000 });
     await check("Source control");
+    const commit = source.getByRole("list", { name: "Commits" }).getByRole("listitem").first();
+    await commit.getByRole("button").first().click();
+    await expect(commit.getByRole("list", { name: "Files changed" })).toBeVisible();
+    await check("Source control's commit");
     await draft.click();
     await expect(source.locator(".counts")).toHaveText("+2 −0", { timeout: 15_000 });
     await check("Source control's diff");

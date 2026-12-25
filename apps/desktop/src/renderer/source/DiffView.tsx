@@ -60,25 +60,60 @@ export function DiffView({
       (): FileDiff => ({ kind: "failed", error: "This change can't be shown." }),
     ),
   );
-  const [counts, setCounts] = useState<{ added: number; removed: number } | null>(null);
-  const [before, after] = titles(picked, change);
   const action = side === "staged" ? "unstage" : "stage";
+  return (
+    <DiffPane
+      lead={switcher}
+      path={path}
+      sides={titles(picked, change)}
+      read={read}
+      look={look}
+      onLook={onLook}
+    >
+      <Button
+        disabled={run.busy !== null}
+        onClick={() => void onRun(repo ?? "", "changes", () => git[action]([path], repo))}
+      >
+        {side === "staged" ? "Unstage" : "Stage"}
+      </Button>
+    </DiffPane>
+  );
+}
+
+/** A file before and after, under its bar. Must be keyed by what it shows. */
+export function DiffPane({
+  lead,
+  path,
+  sides: [before, after],
+  read,
+  look,
+  onLook,
+  children,
+}: {
+  /** What comes before the file in the bar. */
+  lead?: ReactNode;
+  path: string;
+  /** What each side is. */
+  sides: readonly [before: string, after: string];
+  /** Undefined until it is read. */
+  read: FileDiff | undefined;
+  look: Look;
+  onLook(look: Look): void;
+  /** What can be done with it, at the bar's end. */
+  children?: ReactNode;
+}) {
+  const [counts, setCounts] = useState<{ added: number; removed: number } | null>(null);
   return (
     <section className="source-main" aria-label={`Diff of ${path}`}>
       <header className="source-bar">
-        {switcher}
+        {lead}
         <code className="path" title={path}>
           {path}
         </code>
         {counts !== null && read?.kind === "text" && <Counts {...counts} />}
         <span className="source-bar-end">
           <Segmented label="Diff view" options={LOOKS} value={look} onChange={onLook} />
-          <Button
-            disabled={run.busy !== null}
-            onClick={() => void onRun(repo ?? "", "changes", () => git[action]([path], repo))}
-          >
-            {side === "staged" ? "Unstage" : "Stage"}
-          </Button>
+          {children}
         </span>
       </header>
       {read?.kind === "text" ? (

@@ -50,3 +50,17 @@ export function Lanes({ row, columns }: { row: Row; columns: number }) {
     </svg>
   );
 }
+
+/** The lanes that go on below the row, beside its commit's details, as tall as those are. */
+export function LanesOn({ row, columns }: { row: Row; columns: number }) {
+  const on = new Map(row.lines.flatMap(({ kind, to, colour }) => (kind === "in" ? [] : [[to, colour]])));
+  return (
+    <div className="lanes-on" style={{ width: lanesWidth(columns) }}>
+      <svg className="lanes" width="100%" height="100%" aria-hidden>
+        {[...on].map(([column, colour]) => (
+          <line key={column} data-lane={colour} x1={x(column)} x2={x(column)} y1="0" y2="100%" />
+        ))}
+      </svg>
+    </div>
+  );
+}

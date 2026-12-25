@@ -71,7 +71,8 @@ export const LIST_LIMIT = 50;
 const FIELD = "\x1f";
 const RECORD = "\x1e";
 
-const KINDS: Record<string, ChangeKind> = {
+/** Git's letters. */
+export const KINDS: Record<string, ChangeKind> = {
   M: "modified",
   T: "modified",
   A: "added",
