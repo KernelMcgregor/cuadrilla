@@ -566,7 +566,9 @@ describe("The diff of a file", () => {
     changed(A, { ...B, staged: "modified", unstaged: null });
     await userEvent.click(within(await diffOf("src/b.ts")).getByRole("button", { name: "Stage" }));
     expect(stage).toHaveBeenCalledWith(["src/b.ts"], undefined);
-    expect(await within(await diffOf("src/b.ts")).findByRole("button", { name: "Unstage" })).toBeTruthy();
+    // Not inside the diff there is now: the staged side's takes its place.
+    await screen.findByRole("button", { name: "Unstage" });
+    expect(within(await diffOf("src/b.ts")).getByRole("button", { name: "Unstage" })).toBeTruthy();
     expect(read).toHaveBeenLastCalledWith("src/b.ts", "staged", undefined);
     changed();
     act(() => void window.dispatchEvent(new Event("focus")));
