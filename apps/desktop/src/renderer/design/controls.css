@@ -695,7 +695,7 @@
 
 .ui-setting .ui-segmented > button {
   height: 30px;
-  padding: 0 14px;
+  padding: 0 14px 1px;
   border-left: 0;
   font-size: var(--text-small);
 }
@@ -708,19 +708,20 @@
 
 .ui-select > select {
   height: 32px;
-  padding: 0 28px 0 10px;
+  padding: 0 28px 1px 10px;
   border-radius: var(--radius-row);
   font-size: var(--text-small);
   appearance: none;
 }
 
-.ui-select > span {
+/* Drawn, not typed: the sign for it differs with the system's fonts. */
+.ui-select > .mark {
   position: absolute;
-  right: 10px;
+  right: 11px;
   align-self: center;
-  color: var(--text-muted);
-  font-size: var(--text-heading);
-  line-height: 1;
+  border: 3.5px solid transparent;
+  border-top: 6px solid var(--text-muted);
+  border-bottom: 0;
   pointer-events: none;
 }
 
