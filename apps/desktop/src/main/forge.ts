@@ -1,4 +1,4 @@
-// The Graph panel's pull requests: for a project's repo, the open pull or merge requests on its
+// Source control's pull requests: for a project's repo, the open pull or merge requests on its
 // host, each with its checks and unresolved review threads (ADR 0003). The host comes from the
 // repo's `origin` remote and the token from the user's CLI sign-in; neither the token nor a
 // host's own error text reaches the renderer.

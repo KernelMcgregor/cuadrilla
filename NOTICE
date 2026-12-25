@@ -24,6 +24,13 @@ Corporation. Its license text and its own third-party notices are kept in
 apps/desktop/src/renderer/public/licenses/ (monaco-editor-LICENSE.txt and
 monaco-editor-ThirdPartyNotices.txt) and ship with the app.
 
+Commit graph
+
+The lanes of Source control's commit graph (apps/desktop/src/renderer/graph/lanes.ts) follow Visual
+Studio Code's Source Control Graph (https://github.com/microsoft/vscode), MIT License, Copyright (c)
+2015 - present Microsoft Corporation. Its license text is kept in
+apps/desktop/src/renderer/public/licenses/vscode-LICENSE.txt and ships with the app.
+
 Bundled programs
 
 The packaged desktop app (cuadrilla.app) ships two programs, for a computer without them:

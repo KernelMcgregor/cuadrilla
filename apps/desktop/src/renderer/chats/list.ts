@@ -253,15 +253,16 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-/** When it was, in a word: now, 4m, 2h, 3d, the weekday within a week, else the date. */
-export function ago(iso: string | null | undefined, now = Date.now()): string {
+/** When it was, in a word: now, 4m, 2h, 3d, the weekday within a week, else the date. `days`: from
+ *  how many days on it is the weekday. */
+export function ago(iso: string | null | undefined, now = Date.now(), days = 4): string {
   const at = Date.parse(iso ?? "");
   if (Number.isNaN(at)) return "";
   const past = now - at;
   if (past < MINUTE) return "now";
   if (past < HOUR) return `${Math.floor(past / MINUTE)}m`;
   if (past < DAY) return `${Math.floor(past / HOUR)}h`;
-  if (past < 4 * DAY) return `${Math.floor(past / DAY)}d`;
+  if (past < days * DAY) return `${Math.floor(past / DAY)}d`;
   const day = new Date(at);
   return past < 6 * DAY
     ? day.toLocaleDateString(undefined, { weekday: "short" })

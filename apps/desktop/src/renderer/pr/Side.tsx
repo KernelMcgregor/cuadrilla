@@ -10,11 +10,11 @@ import type { PostResult, PullView } from "../../main/pullView";
 import { Dot } from "../design/Badge";
 import { Button } from "../design/Button";
 import { Icon } from "../design/Icon";
-import { CHECKS_TONE } from "../graph/GraphPanel";
+import { CHECKS_TONE } from "../forge/checks";
 
 const FAILED = new Set(["failure", "cancelled", "timed_out", "action_required"]);
 
-/** A check's state as the Graph panel's dots name them. */
+/** A check's state as its dot names it. */
 function checkState(check: Check): "passed" | "failed" | "pending" | "none" {
   if (check.conclusion !== undefined && FAILED.has(check.conclusion)) return "failed";
   if (check.status !== "completed") return "pending";

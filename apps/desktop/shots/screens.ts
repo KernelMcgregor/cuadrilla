@@ -290,8 +290,10 @@ export const SCREENS: Screen[] = [
     name: "16-view-source-control",
     scene: "main",
     uses: ["source", "graph"],
-    show: (page) => view(page, "Source control"),
-    missing: "The commit graph, with its heading and its table, is laid out as designed in #587.",
+    show: async (page) => {
+      await view(page, "Source control");
+      await expect(page.getByRole("list", { name: "Commits" })).toContainText("Release 0.2.0");
+    },
   },
   {
     name: "17-view-issues",

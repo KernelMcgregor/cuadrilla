@@ -5088,107 +5088,6 @@ button.member-name:focus-visible {
   overflow-wrap: anywhere;
 }
 
-/* An agent, by name: a small button with its state. */
-.agent-badge {
-  padding: 0 var(--space-3);
-  font-size: var(--text-xs);
-}
-
-/* The Graph panel: warnings, the branch list and react-git-log's graph and rows. */
-.graph {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  margin: var(--space-4);
-}
-
-.graph .stale {
-  margin: 0;
-  color: var(--waiting);
-}
-
-.graph .error {
-  margin: 0;
-  color: var(--failed);
-}
-
-.graph .warning {
-  margin: 0;
-  color: var(--waiting);
-}
-
-.branches {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.branch {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  min-height: 20px;
-}
-
-.branch-name {
-  font-family: var(--font-code);
-}
-
-.branch .counts,
-.branch .worktree {
-  color: var(--text-muted);
-}
-
-.branch[data-far-behind="true"] .counts {
-  color: var(--waiting);
-}
-
-.commit {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  height: 24px;
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-.commit .message {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.commit .head {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.commit .head .branch-name {
-  padding: 0 var(--space-2);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  font-size: var(--text-xs);
-}
-
-.graph > .placeholder {
-  margin: 0;
-  color: var(--text-muted);
-}
-
-.branch .pull {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.branch .pull[data-draft="true"] .number {
-  color: var(--text-muted);
-}
-
-.branch .unresolved {
-  color: var(--waiting);
-}
-
 /* The Issues view (issues/): the sidebar, the list or the board, and an issue's detail. */
 .issues {
   display: flex;
@@ -7305,7 +7204,7 @@ button.member-name:focus-visible {
   gap: var(--space-4);
 }
 
-/* Beside the sidebar: the switcher's bar, and the graph or every repository in turn. */
+/* Beside the sidebar: a bar, and the graph, a diff or every repository in turn. */
 .source-main {
   display: flex;
   flex: 1;
@@ -7471,7 +7370,209 @@ button.member-name:focus-visible {
   background: var(--surface);
 }
 
-.source-graph {
+/* The commit graph (graph/): its bar, and a row per commit, the lanes beside it. */
+.source-bar > :is(h2, .about, .graph-branches) {
+  position: relative;
+  top: 1px;
+}
+
+.source-bar > h2 {
+  flex: none;
+  margin: 0;
+  font-size: var(--text-title);
+  font-weight: var(--weight-strong);
+}
+
+.source-bar .ui-menu + h2 {
+  margin-left: 14px;
+}
+
+.source-bar .about {
+  min-width: 0;
+  margin: 0 0 0 13px;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.source-bar .graph-branches [aria-haspopup="menu"] {
+  padding: 0 11px;
+  border-color: var(--line-strong);
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+}
+
+.source-bar .graph-branches .caret {
+  margin-left: -3px;
+  color: inherit;
+}
+
+.source-bar .graph-branches .ui-menu-items {
+  right: 0;
+  left: auto;
+  max-width: 360px;
+  max-height: 60vh;
+  overflow: auto;
+}
+
+.graph {
+  flex: 1;
+  min-height: 0;
+  padding: 18px 28px;
+  overflow: auto;
+}
+
+.source-main > .source-error {
+  margin: 0;
+  padding: 12px 28px 0;
+}
+
+.commits {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.commit {
+  display: flex;
+  height: 40px;
+}
+
+.commit .lanes {
+  flex: none;
+  overflow: visible;
+}
+
+.commit .facts {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(160px, 390fr) minmax(0, 180fr) minmax(0, 121fr) 60px;
+  align-items: center;
+  box-sizing: border-box;
+  max-width: 768px;
+  padding: 0 9px 0 8px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.commit:last-child .facts {
+  border-bottom: 0;
+}
+
+.commit .said {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding-right: 16px;
+}
+
+.commit .message,
+.commit .on,
+.commit .author {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.commit .on {
+  justify-self: start;
+  max-width: calc(100% - 12px);
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--lane);
+  font-family: var(--font-code);
+  font-size: var(--text-fine);
+  font-weight: var(--weight-normal);
+}
+
+.commit button.on:hover:enabled {
+  background: none;
+  text-decoration: underline;
+}
+
+.commit .author {
+  color: var(--text-muted);
+  font-size: var(--text-small);
+}
+
+.commit time {
+  color: var(--text-faint);
+  font-size: var(--text-small);
+  text-align: right;
+}
+
+/* A tag or a branch on the commit, besides the one its row names. */
+.commit .ref {
+  flex: none;
+  max-width: 150px;
+  overflow: hidden;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--text-faint);
+  font-family: var(--font-code);
+  font-size: var(--text-xs);
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.graph .older {
+  margin: 14px 0 0;
+  color: var(--text-faint);
+  font-size: var(--text-small);
+}
+
+.lanes path {
+  fill: none;
+  stroke: var(--lane);
+  stroke-width: 2px;
+}
+
+.lanes circle {
+  fill: var(--surface);
+  stroke: var(--lane);
+  stroke-width: 2px;
+}
+
+.lanes circle[data-sync="incoming"] {
+  stroke-dasharray: 3 2.2;
+}
+
+[data-lane="0"] {
+  --lane: var(--lane-0);
+}
+
+[data-lane="1"] {
+  --lane: var(--lane-1);
+}
+
+[data-lane="2"] {
+  --lane: var(--lane-2);
+}
+
+[data-lane="3"] {
+  --lane: var(--lane-3);
+}
+
+[data-lane="4"] {
+  --lane: var(--lane-4);
+}
+
+[data-lane="5"] {
+  --lane: var(--lane-5);
+}
+
+[data-lane="6"] {
+  --lane: var(--lane-6);
+}
+
+/* Every repository's changes, one under the other. */
+.source-all {
   flex: 1;
   min-width: 0;
   overflow: auto;

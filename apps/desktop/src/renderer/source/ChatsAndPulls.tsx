@@ -11,7 +11,7 @@ import { groupChats, type ListedChat, stateOf } from "../chats/list";
 import { useChatRows } from "../chats/open";
 import { readChats, useChatChanges } from "../chats/api";
 import { ForgeProblem } from "../forge/SignIn";
-import { CHECKS } from "../graph/GraphPanel";
+import { CHECKS } from "../forge/checks";
 import { useReveal } from "../layout/reveal";
 import { selectAgent } from "../session/selection";
 import { type AgentView, childRepos, type DecisionView, type LiveState } from "../tasks/state";

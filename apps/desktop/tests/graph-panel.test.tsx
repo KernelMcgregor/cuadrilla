@@ -4,15 +4,14 @@ import { act, cleanup, render, screen, waitFor, within } from "@testing-library/
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { PullsResult } from "../src/main/forge";
 import type { GitGraph } from "../src/main/git";
 import type { ServiceStatus } from "../src/main/service";
 import { GraphPanel } from "../src/renderer/graph/GraphPanel";
-import { FAR_BEHIND } from "../src/renderer/graph/overlay";
 import type { TabId } from "../src/renderer/layout/model";
 import { RevealContext } from "../src/renderer/layout/reveal";
 import { onSelectAgent } from "../src/renderer/session/selection";
 import type { LiveState } from "../src/renderer/tasks/state";
+import { useLiveState } from "../src/renderer/tasks/useLiveState";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
 import { noGit, noIssues } from "./fixtures/git";
@@ -33,30 +32,13 @@ const RUNNING: ServiceStatus = {
 };
 
 let pushState: (state: unknown) => void;
-let pullsChanged: (branches: string[]) => void;
 let current: LiveState | null;
 let readGraph: ReturnType<typeof vi.fn<(project: string) => Promise<GitGraph>>>;
-let readPulls: ReturnType<typeof vi.fn<(project: string) => Promise<PullsResult>>>;
 let reveal: ReturnType<typeof vi.fn<(id: TabId) => void>>;
 
 beforeEach(() => {
   current = null;
   readGraph = vi.fn(async () => graph());
-  readPulls = vi.fn(async (): Promise<PullsResult> => ({
-    ok: true,
-    host: "github.com",
-    pulls: [
-      {
-        branch: "task/m5-git",
-        number: 7,
-        title: "Graph panel",
-        url: "https://github.com/my-org/my-app/pull/7",
-        draft: false,
-        checks: "failed",
-        unresolved: 2,
-      },
-    ],
-  }));
   reveal = vi.fn<(id: TabId) => void>();
   window.openfleet = {
     folder: fakeFolder(),
@@ -78,15 +60,7 @@ beforeEach(() => {
       },
     },
     terminal: fakeTerminal().api,
-    git: {
-      ...noGit(),
-      graph: readGraph,
-      pulls: readPulls,
-      onPullsChanged: (callback) => {
-        pullsChanged = callback;
-        return () => {};
-      },
-    },
+    git: { ...noGit(), graph: readGraph },
     preview: fakePreview().api,
   };
 });
@@ -100,99 +74,146 @@ const LEAD = agent("lead-1a2b", {
   branch: "orch/lead-1a2b",
 });
 
+/** The panel as Source control shows it, with the live state. */
+function Panel() {
+  return <GraphPanel state={useLiveState().state} />;
+}
+
 function show(state: LiveState) {
   current = state;
   return render(
     <RevealContext.Provider value={reveal}>
-      <GraphPanel />
+      <Panel />
     </RevealContext.Provider>,
   );
 }
 
+const rows = () => within(screen.getByRole("list", { name: "Commits" })).getAllByRole("listitem");
+const row = (hash: string) => rows().find((each) => each.dataset.commit === hash)!;
+const text = (hash: string, part: string) => row(hash).querySelector(`.${part}`)?.textContent;
+
 describe("GraphPanel", () => {
-  it("reads the pull requests again when one changed on the host, not the graph", async () => {
-    show(live([LEAD]));
-    await screen.findByText("#7");
-    const before = [readPulls.mock.calls.length, readGraph.mock.calls.length];
-    readPulls.mockResolvedValueOnce({ ok: true, host: "github.com", pulls: [] });
-    act(() => pullsChanged(["task/m5-git"]));
-    await waitFor(() => expect(screen.queryByText("#7")).toBeNull());
-    expect([readPulls.mock.calls.length, readGraph.mock.calls.length]).toEqual([
-      before[0] + 1,
-      before[1],
-    ]);
+  it("says that it reads until it has", async () => {
+    render(<GraphPanel state={null} />);
+    expect(screen.getByRole("heading", { name: "Branches" })).toBeTruthy();
+    expect(screen.getByText("Reading the branches…")).toBeTruthy();
   });
 
-  it("waits for the live state", () => {
-    render(<GraphPanel />);
-    expect(screen.getByText("Waiting for the service…")).toBeTruthy();
-  });
-
-  it("says that it may be out of date while the service is not running", async () => {
-    window.openfleet.service.status = async () => ({ ...RUNNING, state: "error" });
-    show(live([LEAD]));
-    expect(await screen.findByText(/may be out of date/)).toBeTruthy();
-  });
-
-  it("draws the project's commits and lists its branches with ahead and behind", async () => {
-    show(live([LEAD]));
+  it("draws a row for each commit: message, branch, author and age", async () => {
+    show(live([]));
     await screen.findByText("c6 work");
     expect(readGraph).toHaveBeenCalledWith("my-app", undefined);
-    for (const message of ["l1 work", "t2 work", "c1 work"]) {
-      expect(screen.getByText(message)).toBeTruthy();
-    }
-    const list = screen.getByRole("list", { name: "Branches of my-app" });
-    const task = within(list).getByRole("listitem", { name: "task/m5-git" });
-    expect(within(task).getByText("2 ahead, 4 behind main")).toBeTruthy();
-    const lead = within(list).getByRole("listitem", { name: "orch/lead-1a2b" });
-    expect(within(lead).getByTitle("/work/my-app/.orch/worktrees/lead-1a2b")).toBeTruthy();
+    expect(screen.getByText("main and every chat’s branch, newest first")).toBeTruthy();
+    expect(rows()).toHaveLength(9);
+    expect([text("c4", "message"), text("c4", "on"), text("c4", "author")]).toEqual([
+      "c4 work",
+      "fix/typo",
+      "Dev",
+    ]);
+    expect(row("c4").querySelector("time")?.getAttribute("datetime")).toBe("2026-01-01T12:00:00Z");
+    // The branch's name and its lane have one colour.
+    expect(row("c4").querySelector(".on")?.getAttribute("data-lane")).toBe(
+      row("c4").querySelector("circle")?.getAttribute("data-lane"),
+    );
+    expect(row("c6").querySelector("circle")?.getAttribute("data-lane")).toBe("0");
   });
 
-  it("puts an agent's badge at its branch's head; a click selects it and shows the session", async () => {
-    show(live([LEAD]));
+  it("opens the chat of a branch, which Tab stops at once", async () => {
+    const worker = agent("worker-3c4d", { parent_id: "lead-1a2b", branch: "orch/lead-1a2b" });
+    readGraph.mockResolvedValue(
+      graph({ commits: graph().commits.map((c) => ({ ...c, branch: "orch/lead-1a2b" })) }),
+    );
+    show(live([worker, LEAD]));
     const selected: string[] = [];
     const stop = onSelectAgent((id) => selected.push(id));
-    const badge = await screen.findByRole("button", { name: "Open fix-login's session" });
-    // In the head commit's row.
-    expect(badge.closest("[data-commit]")?.getAttribute("data-commit")).toBe("l1");
-    expect(within(badge).getByTestId("status").getAttribute("data-status")).toBe("running");
-    await userEvent.click(badge);
+    const buttons = await screen.findAllByRole("button", { name: "orch/lead-1a2b" });
+    expect(buttons.filter((button) => button.tabIndex === 0)).toHaveLength(1);
+    await userEvent.click(buttons[1]);
     expect(selected).toEqual(["lead-1a2b"]);
     expect(reveal).toHaveBeenCalledWith("chat");
     stop();
   });
 
-  it("warns when a task branch is far behind the base", async () => {
+  it("says who made a commit: you, or a chat's agent, which commits as you", async () => {
+    readGraph.mockResolvedValue(
+      graph({ commits: graph().commits.map((c) => ({ ...c, yours: c.hash !== "c4" })) }),
+    );
+    show(live([LEAD]));
+    await screen.findByText("c6 work");
+    expect([text("c6", "author"), text("l1", "author"), text("c4", "author")]).toEqual([
+      "you",
+      "fix-login",
+      "Dev",
+    ]);
+  });
+
+  it("has a chip for a tag and for another branch on a commit, and counts the rest", async () => {
+    const [first, ...others] = graph().commits;
     readGraph.mockResolvedValue(
       graph({
-        branches: graph().branches.map((b) =>
-          b.name === "task/m5-git" ? { ...b, behind: FAR_BEHIND + 14 } : b,
-        ),
+        commits: [
+          {
+            ...first,
+            refs: [
+              { name: first.branch, kind: "branch" },
+              { name: "v1", kind: "tag" },
+              { name: `origin/${first.branch}`, kind: "remote" },
+              { name: "v1.0", kind: "tag" },
+            ],
+          },
+          ...others,
+        ],
       }),
     );
     show(live([]));
-    const warning = await screen.findByRole("alert");
-    expect(warning.textContent).toBe(
-      `task/m5-git is ${FAR_BEHIND + 14} commits behind main. Merge main into it.`,
-    );
+    await screen.findByText("c6 work");
+    const chips = [...row("l1").querySelectorAll(".ref")];
+    expect(chips.map((chip) => chip.textContent)).toEqual(["origin/orch/lead-1a2b", "+2"]);
+    expect(chips[1].getAttribute("title")).toBe("v1, v1.0");
+    expect(row("t2").querySelector(".ref")).toBeNull();
   });
 
-  it("gives no warning when the task branch is close to the base", async () => {
+  it("marks what is to pull", async () => {
+    readGraph.mockResolvedValue(
+      graph({ commits: graph().commits.map((c, i) => ({ ...c, sync: i === 3 ? "incoming" : null })) }),
+    );
     show(live([]));
     await screen.findByText("c6 work");
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(row("c6").querySelector("circle")?.getAttribute("data-sync")).toBe("incoming");
+  });
+
+  it("narrows to one branch, and back to all when it is gone", async () => {
+    show(live([]));
+    await userEvent.click(await screen.findByRole("button", { name: /All branches/ }));
+    await userEvent.click(screen.getByRole("menuitemcheckbox", { name: "fix/typo" }));
+    expect(rows().map((each) => each.dataset.commit)).toEqual(["c4", "c3", "c2", "c1"]);
+    expect(screen.getByText("fix/typo, newest first")).toBeTruthy();
+    readGraph.mockResolvedValue(
+      graph({ branches: graph().branches.filter(({ name }) => name !== "fix/typo") }),
+    );
+    act(() => void window.dispatchEvent(new Event("focus")));
+    await screen.findByRole("button", { name: /All branches/ });
+    expect(rows()).toHaveLength(9);
   });
 
   it("says when the log was cut short", async () => {
     readGraph.mockResolvedValue(graph({ truncated: true }));
     show(live([]));
-    expect(await screen.findByText(/Only the latest \d+ commits are shown/)).toBeTruthy();
+    expect(await screen.findByText("Older commits than the last 9 are not shown.")).toBeTruthy();
   });
 
-  it("shows why the graph can't be read", async () => {
+  it("says that there are no commits yet, with nothing to narrow", async () => {
+    readGraph.mockResolvedValue(graph({ commits: [], branches: [] }));
+    show(live([]));
+    expect(await screen.findByText("No commits yet.")).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says that the graph can't be read", async () => {
     readGraph.mockRejectedValue(new Error("git log failed"));
     show(live([]));
-    expect(await screen.findByText("git log failed")).toBeTruthy();
+    expect((await screen.findByRole("alert")).textContent).toBe("The branches can’t be read.");
   });
 
   it("reads the graph again when an agent's status changes, not on every state", async () => {
@@ -211,41 +232,7 @@ describe("GraphPanel", () => {
     await screen.findByText("c6 work");
     readGraph.mockRejectedValue(new Error("git log failed"));
     act(() => pushState(live([{ ...LEAD, status: "done" }])));
-    expect(await screen.findByText("git log failed")).toBeTruthy();
+    expect((await screen.findByRole("alert")).textContent).toBe("The branches can’t be read again.");
     expect(screen.getByText("c6 work")).toBeTruthy();
-  });
-
-  it("switches between projects", async () => {
-    const state = live([LEAD]);
-    state.projects.push({
-      name: "other-app",
-      path: "/work/other-app",
-      base_branch: "main",
-      agents: [],
-    });
-    show(state);
-    await screen.findByText("c6 work");
-    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Project" }), "other-app");
-    await waitFor(() => expect(readGraph).toHaveBeenLastCalledWith("other-app", undefined));
-  });
-
-  it("shows a branch's pull request with its checks and unresolved threads", async () => {
-    show(live([]));
-    const list = await screen.findByRole("list", { name: "Branches of my-app" });
-    const task = within(list).getByRole("listitem", { name: "task/m5-git" });
-    const pr = await within(task).findByText("#7");
-    expect(pr.getAttribute("title")).toBe("Graph panel");
-    expect(within(task).getByTitle("Checks failed")).toBeTruthy();
-    expect(within(task).getByText("2 unresolved")).toBeTruthy();
-    expect(readPulls).toHaveBeenCalledWith("my-app", undefined);
-    const main = within(list).getByRole("listitem", { name: "main" });
-    expect(within(main).queryByText(/^#/)).toBeNull();
-  });
-
-  it("draws the graph when the pull requests can't be read, and leaves saying so to the sidebar", async () => {
-    readPulls.mockResolvedValue({ ok: false, error: "Sign in with `gh auth login`." });
-    show(live([]));
-    expect(await screen.findByText("c6 work")).toBeTruthy();
-    expect(screen.queryByText("Sign in with `gh auth login`.")).toBeNull();
   });
 });

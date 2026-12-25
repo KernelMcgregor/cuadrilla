@@ -1,4 +1,4 @@
-// The Graph panel's data: a project's commits, branches and worktrees, read with `git` in the
+// The commit graph's data: a project's commits and branches, read with `git` in the
 // main process. The repo is the live state's project, found by name: never a path from the
 // renderer. `git` is injected, so the tests run it in a fixture repo.
 
@@ -7,44 +7,42 @@ import { isAbsolute } from "node:path";
 /** Runs `git` with these arguments in `cwd`: its stdout, or a thrown error when it fails. */
 export type GitRunner = (args: string[], cwd: string) => Promise<string>;
 
+export interface GraphRef {
+  /** `main`, `origin/main`, `v1`. */
+  name: string;
+  kind: "branch" | "remote" | "tag";
+}
+
 export interface GraphCommit {
   hash: string;
   parents: string[];
-  /** The branch the commit is drawn on (see `assignBranches`). */
+  /** The branch the commit is drawn on (see `assignBranches`); a remote's, when only it has it. */
   branch: string;
-  /** Git's decorations: `HEAD -> main`, `origin/main`, `tag: v1`. */
-  refs: string[];
+  refs: GraphRef[];
   message: string;
   /** ISO 8601. */
   committerDate: string;
   author: string;
+  /** Its author has the repository's own email: you, or an agent that commits as you. */
+  yours: boolean;
+  /** On the checked-out branch and not on its upstream (to push), or the other way (to pull). */
+  sync: "outgoing" | "incoming" | null;
 }
 
 export interface GraphBranch {
   name: string;
   head: string;
-  /** Commits on it and not on the base, and the other way; null without a base to count from. */
-  ahead: number | null;
-  behind: number | null;
-  /** The worktree it is checked out in, or null. */
-  worktree: string | null;
-}
-
-export interface Worktree {
-  path: string;
-  head: string;
-  /** Null for a detached head. */
-  branch: string | null;
+  /** Its remote branch, `origin/main`, when it has one that is there. */
+  upstream: string | null;
 }
 
 export interface GitGraph {
+  /** The project's base branch; the checked-out one where that isn't there. */
   base: string;
-  currentBranch: string;
-  /** Children before parents. */
+  /** The newest first, children always before parents. */
   commits: GraphCommit[];
   /** The local branches: the base first, then by name. */
   branches: GraphBranch[];
-  worktrees: Worktree[];
   /** More commits than the limit: the oldest are left out. */
   truncated: boolean;
 }
@@ -57,7 +55,24 @@ const COUNT_CONCURRENCY = 8;
 const FIELD = "\x1f";
 const RECORD = "\x1e";
 
-type LogRecord = Omit<GraphCommit, "branch">;
+const KINDS = [
+  ["refs/heads/", "branch"],
+  ["refs/remotes/", "remote"],
+  ["tag: refs/tags/", "tag"],
+] as const;
+
+/** Git's decorations by their full names: `HEAD -> refs/heads/main, tag: refs/tags/v1`. */
+export function parseRefs(text: string): GraphRef[] {
+  return text.split(", ").flatMap((each) => {
+    const full = each.replace(/^HEAD -> /, "");
+    const found = KINDS.find(([prefix]) => full.startsWith(prefix));
+    // A remote's HEAD only says which of its branches is the main one.
+    if (found === undefined || /^refs\/remotes\/.+\/HEAD$/.test(full)) return [];
+    return [{ name: full.slice(found[0].length), kind: found[1] }];
+  });
+}
+
+type LogRecord = Omit<GraphCommit, "branch" | "sync" | "yours"> & { email: string };
 
 /** `git log` records in the format of `readGraph`. */
 export function parseLog(text: string): LogRecord[] {
@@ -66,38 +81,17 @@ export function parseLog(text: string): LogRecord[] {
     .map((record) => record.replace(/^\n/, ""))
     .filter((record) => record !== "")
     .map((record) => {
-      const [hash, parents, refs, message, committerDate, author] = record.split(FIELD);
+      const [hash, parents, refs, message, committerDate, author, email] = record.split(FIELD);
       return {
         hash,
         parents: parents ? parents.split(" ") : [],
-        refs: refs ? refs.split(", ") : [],
+        refs: parseRefs(refs),
         message,
         committerDate,
         author,
+        email,
       };
     });
-}
-
-/** `git worktree list --porcelain`; bare entries are left out. */
-export function parseWorktrees(text: string): Worktree[] {
-  const worktrees: Worktree[] = [];
-  for (const block of text.split("\n\n")) {
-    const fields = new Map<string, string>();
-    for (const line of block.split("\n")) {
-      if (line === "") continue;
-      const space = line.indexOf(" ");
-      fields.set(
-        space === -1 ? line : line.slice(0, space),
-        space === -1 ? "" : line.slice(space + 1),
-      );
-    }
-    const path = fields.get("worktree");
-    const head = fields.get("HEAD");
-    if (path === undefined || head === undefined || fields.has("bare")) continue;
-    const ref = fields.get("branch");
-    worktrees.push({ path, head, branch: ref ? ref.replace(/^refs\/heads\//, "") : null });
-  }
-  return worktrees;
 }
 
 /**
@@ -141,33 +135,75 @@ async function inBatches<T, R>(
   return results;
 }
 
-/** The repo's graph: up to `limit` commits of every branch, its branches and its worktrees. */
+/** The repo's graph: up to `limit` commits of the local branches, of the remote branches they
+ *  track and of what is checked out. */
 export async function readGraph(
   run: GitRunner,
   repo: string,
   base: string,
   limit = LOG_LIMIT,
 ): Promise<GitGraph> {
-  const [log, refs, worktreeText, head] = await Promise.all([
+  const quiet = (...args: string[]) =>
+    run(args, repo).then(
+      (out) => out.trim(),
+      () => "",
+    );
+  const [refs, current, head, email, sides] = await Promise.all([
     run(
       [
-        "log",
-        "--exclude=refs/stash",
-        "--all",
-        "--topo-order",
-        `--max-count=${limit + 1}`,
-        `--format=%H${FIELD}%P${FIELD}%D${FIELD}%s${FIELD}%cI${FIELD}%an${RECORD}`,
+        "for-each-ref",
+        "--format=%(refname)%00%(objectname)%00%(upstream)",
+        "refs/heads",
+        "refs/remotes",
       ],
       repo,
     ),
-    run(
-      ["for-each-ref", "--format=%(refname)%00%(objectname)", "refs/heads", "refs/remotes"],
-      repo,
-    ),
-    run(["worktree", "list", "--porcelain"], repo),
-    run(["symbolic-ref", "--quiet", "--short", "HEAD"], repo).catch(() => ""),
+    // By its full name: the short one says heads/v1 when a tag is called v1 too.
+    quiet("symbolic-ref", "--quiet", "HEAD").then((ref) => ref.replace(/^refs\/heads\//, "")),
+    quiet("rev-parse", "--quiet", "--verify", "HEAD"),
+    quiet("config", "user.email"),
+    quiet("rev-list", "--left-right", `--max-count=${limit + 1}`, "HEAD...@{upstream}", "--"),
   ]);
 
+  const remote = new Map<string, string>();
+  const local: { name: string; head: string; tracks: string }[] = [];
+  for (const line of refs.split("\n")) {
+    const [ref, hash, tracks] = line.split("\0");
+    if (!hash) continue;
+    if (ref.startsWith("refs/heads/"))
+      local.push({ name: ref.slice("refs/heads/".length), head: hash, tracks });
+    else remote.set(ref, hash);
+  }
+  const has = (name: string) => local.some((branch) => branch.name === name);
+  const from = has(base) ? base : has(current) ? current : (local[0]?.name ?? base);
+  const branches: GraphBranch[] = local
+    .map(({ name, head, tracks }) => ({
+      name,
+      head,
+      upstream: remote.has(tracks) ? tracks.slice("refs/remotes/".length) : null,
+    }))
+    .sort(
+      (a, b) => Number(b.name === from) - Number(a.name === from) || a.name.localeCompare(b.name),
+    );
+  // Before the first commit there is no history to read.
+  if (branches.length === 0 && head === "")
+    return { base: from, commits: [], branches, truncated: false };
+
+  const upstreams = [...new Set(branches.flatMap(({ upstream }) => upstream ?? []))];
+  const log = await run(
+    [
+      "log",
+      "--date-order",
+      "--decorate=full",
+      `--max-count=${limit + 1}`,
+      `--format=%H${FIELD}%P${FIELD}%D${FIELD}%s${FIELD}%cI${FIELD}%an${FIELD}%ae${RECORD}`,
+      "--branches",
+      ...upstreams.map((name) => `refs/remotes/${name}`),
+      ...(head === "" ? [] : ["HEAD"]),
+      "--",
+    ],
+    repo,
+  );
   let records = parseLog(log);
   const truncated = records.length > limit;
   if (truncated) {
@@ -179,61 +215,38 @@ export async function readGraph(
     }));
   }
 
-  const local: [string, string][] = [];
-  const remote: [string, string][] = [];
-  for (const line of refs.split("\n")) {
-    const [ref, hash] = line.split("\0");
-    if (!hash) continue;
-    if (ref.startsWith("refs/heads/")) local.push([ref.slice("refs/heads/".length), hash]);
-    else if (!ref.endsWith("/HEAD")) remote.push([ref.slice("refs/remotes/".length), hash]);
-  }
-  const worktrees = parseWorktrees(worktreeText);
-  const checkedOut = new Map(
-    worktrees.flatMap((w) => (w.branch ? [[w.branch, w.path] as const] : [])),
-  );
-  const hasBase = local.some(([name]) => name === base);
-
-  const counts = await inBatches(local, COUNT_CONCURRENCY, async ([name]) => {
-    if (!hasBase) return { ahead: null, behind: null };
-    if (name === base) return { ahead: 0, behind: 0 };
-    try {
-      const out = await run(["rev-list", "--left-right", "--count", `${base}...${name}`], repo);
-      const [behind, ahead] = out.trim().split(/\s+/).map(Number);
-      return { ahead, behind };
-    } catch {
-      return { ahead: null, behind: null };
-    }
-  });
-
-  const currentBranch = head.trim() || base;
-  const branches: GraphBranch[] = local.map(([name, hash], i) => ({
-    name,
-    head: hash,
-    ...counts[i],
-    worktree: checkedOut.get(name) ?? null,
-  }));
-  branches.sort(
-    (a, b) => Number(b.name === base) - Number(a.name === base) || a.name.localeCompare(b.name),
-  );
-
   // The base and the checked-out branch claim their commits first, then the branches with the
   // fewest commits of their own: a task branch before the agent branches cut from it.
-  const rank = (branch: GraphBranch) =>
-    branch.name === base ? -2 : branch.name === currentBranch ? -1 : (branch.ahead ?? Infinity);
-  const claimOrder = [...branches].sort(
-    (a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name),
+  const own = await inBatches(branches, COUNT_CONCURRENCY, async ({ name }) => {
+    if (name === from) return -2;
+    if (name === current) return -1;
+    const count = await quiet("rev-list", "--count", `refs/heads/${from}..refs/heads/${name}`, "--");
+    return count === "" ? Infinity : Number(count);
+  });
+  const rank = new Map(branches.map((branch, i) => [branch, own[i]]));
+  const claimOrder = branches.toSorted(
+    (a, b) => rank.get(a)! - rank.get(b)! || a.name.localeCompare(b.name),
   );
   const names = assignBranches(records, [
     ...claimOrder.map((branch): [string, string] => [branch.name, branch.head]),
-    ...remote,
+    ...upstreams.map((name): [string, string] => [name, remote.get(`refs/remotes/${name}`)!]),
+    ...(head === "" ? [] : [["HEAD", head] as [string, string]]),
   ]);
+  const sync = new Map(
+    sides
+      .split("\n")
+      .map((line) => [line.slice(1), line[0] === "<" ? "outgoing" : "incoming"] as const),
+  );
 
   return {
-    base,
-    currentBranch,
-    commits: records.map((record, i) => ({ ...record, branch: names[i] })),
+    base: from,
+    commits: records.map(({ email: by, ...record }, i) => ({
+      ...record,
+      branch: names[i],
+      yours: email !== "" && by.toLowerCase() === email.toLowerCase(),
+      sync: sync.get(record.hash) ?? null,
+    })),
     branches,
-    worktrees,
     truncated,
   };
 }
