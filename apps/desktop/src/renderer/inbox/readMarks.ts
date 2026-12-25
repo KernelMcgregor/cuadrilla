@@ -17,26 +17,34 @@ export function parseMarks(stored: unknown): ReadMarks {
   );
 }
 
-/** The folder's marks, and how to add some; null marks until they are read, so that nothing shows
- *  as new for a moment. */
+const merged = (marks: ReadMarks, added: ReadMarks): ReadMarks =>
+  Object.fromEntries(
+    [
+      ...Object.entries(marks).filter(([name]) => !(name in added)),
+      ...Object.entries(added),
+    ].slice(-MOST),
+  );
+
+/** The marks of the folder at `path`, and how to add some; null marks until they are read, so that
+ *  nothing shows as new for a moment. */
 export function useReadMarks(
-  project: string | undefined,
+  path: string | undefined,
 ): [ReadMarks | null, (marks: ReadMarks) => void] {
   const [marks, setMarks] = useState<ReadMarks | null>(null);
-  const key = project === undefined ? null : `inbox:${project}`;
-  const latest = useRef<ReadMarks>({});
+  const key = path === undefined ? null : `inbox:${path}`;
+  /** Marks made in this window, which a read that ends later must not undo. */
+  const own = useRef<ReadMarks>({});
 
   useEffect(() => {
+    own.current = {};
+    setMarks(null);
     if (key === null) return;
     let current = true;
-    setMarks(null);
     window.openfleet.layout
       .load(key)
       .catch(() => null)
       .then((stored) => {
-        if (!current) return;
-        latest.current = parseMarks(stored);
-        setMarks(latest.current);
+        if (current) setMarks(merged(parseMarks(stored), own.current));
       });
     return () => {
       current = false;
@@ -46,11 +54,14 @@ export function useReadMarks(
   const mark = useCallback(
     (added: ReadMarks) => {
       if (key === null || Object.keys(added).length === 0) return;
-      const kept = Object.entries(latest.current).filter(([name]) => !(name in added));
-      latest.current = Object.fromEntries([...kept, ...Object.entries(added)].slice(-MOST));
-      setMarks(latest.current);
+      own.current = merged(own.current, added);
+      setMarks((now) => (now === null ? now : merged(now, added)));
+      const mine = own.current;
+      // Added to what is stored now: another window may have marked something since. Marks that
+      // can't be read are not written over.
       window.openfleet.layout
-        .save(key, { read: latest.current })
+        .load(key)
+        .then((stored) => window.openfleet.layout.save(key, { read: merged(parseMarks(stored), mine) }))
         .catch((error: unknown) => console.error("The Inbox's marks were not saved:", error));
     },
     [key],

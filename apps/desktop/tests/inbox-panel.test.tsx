@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -424,6 +424,7 @@ describe("InboxButton", () => {
     await userEvent.click(screen.getByRole("button", { name: "Mark all read" }));
     expect(screen.getByRole("button", { name: "Inbox 4" })).toBeTruthy();
     expect((await card(2)).dataset.unread).toBeUndefined();
+    await vi.waitFor(() => expect(stored).not.toBeNull());
     expect(screen.queryByRole("button", { name: "Mark all read" })).toBeNull();
 
     // Kept for the next window, and the result is back once the chat worked again.
@@ -434,6 +435,40 @@ describe("InboxButton", () => {
     at = "2026-12-20T12:00:00Z";
     render(<InboxButton state={state} />);
     expect(await screen.findByRole("button", { name: "Inbox 5" })).toBeTruthy();
+  });
+
+  it("keeps a chat whose last turn failed until it is opened", async () => {
+    const onRead = vi.fn();
+    decisions = [];
+    const failed = { ...FINISHED, id: "a-9", title: "Sync", lead: { status: "failed" } };
+    render(<InboxPanel finished={[FINISHED, failed]} onRead={onRead} />);
+    expect(await screen.findByRole("button", { name: "Sync: the last turn failed" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Mark all read" }));
+    expect(Object.keys(onRead.mock.calls[0][0])).toEqual(["chat:fix-login-3f2a"]);
+  });
+
+  it("keeps a mark made before the stored ones were read, and those of another window", async () => {
+    let answer: (stored: unknown) => void = () => {};
+    let stored: unknown = { read: { "decision:3": CARD.created_at } };
+    window.openfleet.layout = {
+      load: vi
+        .fn(async (): Promise<unknown> => stored)
+        .mockImplementationOnce(() => new Promise((resolve) => (answer = resolve))),
+      save: async (_key, value) => {
+        stored = value;
+      },
+    };
+    const state = live([agent("lead-1a2b", { role: "lead" })], { decisions });
+    render(<InboxButton state={state} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Inbox 4" }));
+    await answering(2);
+    answer({ read: {} });
+    await vi.waitFor(() =>
+      expect(Object.keys((stored as { read: object }).read)).toEqual(["decision:3", "decision:2"]),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("listitem", { name: "Decision #2" }).dataset.unread).toBeUndefined(),
+    );
   });
 
   it("counts the decisions alone when the chats can't be read", async () => {
