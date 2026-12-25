@@ -294,7 +294,7 @@ describe("what a row says", () => {
     await waitFor(() =>
       expect(call).toHaveBeenCalledWith("GET", "/api/projects/my-app/chats/lead-1a2b/checklists"),
     );
-    await userEvent.type(box(), "number roll");
+    await userEvent.type(box(), "for scores");
     expect(options()).toEqual(["Number roll for scoresworking"]);
     expect(within(dialog()!).queryByText(/no such chat/)).toBeNull();
   });
