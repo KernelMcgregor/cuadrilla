@@ -22,6 +22,10 @@ export interface Item {
   icon: IconName;
   title: string;
   detail?: string;
+  /** Searched too, and not shown: what a memory says. */
+  text?: string;
+  /** The shortcut that does the same. */
+  keys?: string;
   action: Target | { kind: "command"; run(): void };
 }
 
@@ -29,13 +33,13 @@ export interface Item {
 export const PER_GROUP = 6;
 
 /** How well a word matches: 0 at the start of the title (or of a file's name), 1 at the start of
- *  a word in it, 2 inside a word, 3 in the detail only; null when it doesn't. */
+ *  a word in it, 2 inside a word, 3 in the detail or the text only; null when it doesn't. */
 function rank(item: Item, word: string): number | null {
   const title = item.title.toLowerCase();
   const start = item.group === "Files" ? title.lastIndexOf("/") + 1 : 0;
   if (title.startsWith(word, start)) return 0;
   let at = title.indexOf(word);
-  if (at === -1) return item.detail?.toLowerCase().includes(word) ? 3 : null;
+  if (at === -1) return `${item.detail ?? ""}\n${item.text ?? ""}`.toLowerCase().includes(word) ? 3 : null;
   for (; at !== -1; at = title.indexOf(word, at + 1)) {
     // A new word: after a space or a sign, or a capital in the middle of a name.
     const pair = item.title.slice(Math.max(0, at - 1), at + 1);

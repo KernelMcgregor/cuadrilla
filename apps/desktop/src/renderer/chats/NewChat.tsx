@@ -399,6 +399,7 @@ export function NewChat({
               }
               workflow={workflowChoice}
               branch={git && base !== "" ? branchChoice : inRepoChoice}
+              picks={shown?.picksWorkflow ? shown : null}
               disabled={state === null}
             />
             <Dictation value={text} onChange={setText} onActive={setDictating} />

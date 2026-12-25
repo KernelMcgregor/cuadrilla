@@ -60,7 +60,9 @@
   --line-review: light-dark(#bfdbfe, #28406b);
   /* The mark of a step to come. */
   --mark: light-dark(#c4c4cc, #4a4a53);
-  --scrim: rgb(0 0 0 / 0.35);
+  --scrim: rgb(0 0 0 / 0.32);
+  /* Under the palette, which is gone in a moment. */
+  --scrim-light: rgb(0 0 0 / 0.165);
 
   --text: light-dark(#18181b, #ededf0);
   --text-muted: light-dark(#55555f, #a6a6b0);

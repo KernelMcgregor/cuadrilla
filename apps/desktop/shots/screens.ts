@@ -98,15 +98,20 @@ async function fromTheTop(page: Page): Promise<void> {
   await conversation(page).evaluate((log) => log.scrollTo({ top: 0 }));
 }
 
+/** Number roll's chat as screen 1 has it, which is also under Settings, the palette and the Inbox. */
+async function busyChat(page: Page): Promise<void> {
+  await everyTab(page, NUMBER_ROLL);
+  await page.getByRole("button", { name: "Changed lines of events.rs" }).click();
+  await fromTheTop(page);
+}
+
 export const SCREENS: Screen[] = [
   {
     name: "01-chat-busy",
     scene: "main",
     uses: ["chat", "chats"],
     show: async (page) => {
-      await everyTab(page, NUMBER_ROLL);
-      await page.getByRole("button", { name: "Changed lines of events.rs" }).click();
-      await fromTheTop(page);
+      await busyChat(page);
     },
   },
   {
@@ -353,7 +358,7 @@ export const SCREENS: Screen[] = [
     scene: "main",
     uses: ["settings", "chat", "chats"],
     show: async (page) => {
-      await tab(page, NUMBER_ROLL, /^Chat$/);
+      await busyChat(page);
       await views(page).getByRole("button", { name: "Settings" }).click();
       const dialog = page.getByRole("dialog", { name: "Settings" });
       await dialog.getByRole("button", { name: "Appearance" }).click();
@@ -365,7 +370,7 @@ export const SCREENS: Screen[] = [
     scene: "main",
     uses: ["palette", "chat", "chats"],
     show: async (page) => {
-      await tab(page, NUMBER_ROLL, /^Chat$/);
+      await busyChat(page);
       await page.keyboard.press("Meta+k");
       await page
         .getByRole("dialog", { name: "Command palette" })
@@ -378,7 +383,7 @@ export const SCREENS: Screen[] = [
     scene: "main",
     uses: ["inbox", "chat", "chats"],
     show: async (page) => {
-      await tab(page, NUMBER_ROLL, /^Chat$/);
+      await busyChat(page);
       await page.getByRole("button", { name: /^Inbox/ }).click();
       await expect(page.getByRole("dialog", { name: "Inbox" })).toBeVisible();
     },

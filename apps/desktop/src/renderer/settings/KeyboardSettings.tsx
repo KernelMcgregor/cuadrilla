@@ -1,7 +1,7 @@
 // Settings > Keyboard: the window's shortcuts (palette/keys.ts, and the app menu in main/index.ts).
 
 import { Setting } from "../design/AppearanceSettings";
-import { mac, shortcut } from "../palette/keys";
+import { mac, shortcut, TERMINAL_KEYS } from "../palette/keys";
 
 const shifted = (key: string) => (mac() ? `⇧⌘${key}` : `Ctrl+Shift+${key}`);
 
@@ -11,7 +11,7 @@ export function KeyboardSettings() {
     ["New chat", "In this folder", shortcut("N")],
     ["Open folder", "In this window", shortcut("O")],
     ["New window", "For another folder", shifted("N")],
-    ["Terminal", "Open it, and go back", mac() ? "⌃`" : "Ctrl+`"],
+    ["Terminal", "Open it, and go back", TERMINAL_KEYS()],
     ["Settings", "This window", shortcut(",")],
   ];
   return (
