@@ -94,7 +94,11 @@ beforeEach(() => {
     const asked = new URL(path, "http://x").searchParams.get("path")!;
     return patches[asked];
   });
-  window.openfleet = { agentd: { call } } as unknown as typeof window.openfleet;
+  window.openfleet = {
+    // What the live state reads: none comes.
+    agentd: { call, current: async () => null, onState: () => () => {} },
+    service: { status: async () => null, onStatus: () => () => {} },
+  } as unknown as typeof window.openfleet;
   openChange(LEAD, null, null);
 });
 

@@ -10,6 +10,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import type { PreviewTab } from "../../main/previews";
+import { NoChat } from "../chats/NoChat";
 import { useOpenChat, type OpenChat } from "../chats/open";
 import { serverName, serverOf } from "../chats/servers";
 import { Button, IconButton } from "../design/Button";
@@ -85,7 +86,7 @@ function message(error: unknown): string {
 
 export function PreviewPanel() {
   const chat = useOpenChat();
-  if (chat === null) return <p className="placeholder">Open a chat to preview its app.</p>;
+  if (chat === null) return <NoChat>Open a chat to preview its app.</NoChat>;
   // A chat's own panel: what is typed in it stays with that chat.
   return <ChatPreview key={chat.id} chat={chat} />;
 }

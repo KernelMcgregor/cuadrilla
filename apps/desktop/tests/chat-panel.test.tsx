@@ -6,6 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ChatPush } from "../src/main/agentd";
 import type { ServiceStatus } from "../src/main/service";
+import { closeNewChat, newChatShown } from "../src/renderer/chats/newChatStore";
+import type { ListedChat } from "../src/renderer/chats/list";
+import { noteChats } from "../src/renderer/chats/open";
 import { usePicked } from "../src/renderer/changes/selection";
 import { ChatPanel } from "../src/renderer/chat/ChatPanel";
 import type { RecordEntry } from "../src/renderer/chat/record";
@@ -198,10 +201,17 @@ const progress = () => screen.getByRole("complementary", { name: "Progress" });
 const doing = () => [...document.querySelectorAll(".line.live .body")].map((each) => each.textContent);
 
 describe("ChatPanel", () => {
-  it("asks for a chat until one is opened", () => {
+  it("offers to start a chat until one is opened", async () => {
     // The first test: the selection outlives the panel, so later ones start with an agent.
     render(<ChatPanel />);
-    expect(screen.getByText("Open a chat from the list.")).toBeTruthy();
+    expect(await screen.findByText("Chats you start in my-app show here.")).toBeTruthy();
+    act(() => noteChats("my-app", [{ id: "lead-1a2b", title: "Fix the login", state: "working" } as ListedChat]));
+    expect(screen.getByText("Open a chat from the list, or start one.")).toBeTruthy();
+    const start = screen.getByRole("button", { name: "Start a chat" });
+    await waitFor(() => expect(start).toHaveProperty("disabled", false));
+    await userEvent.click(start);
+    expect(newChatShown()).not.toBeNull();
+    act(closeNewChat);
   });
 
   it("shows your messages and the lead's replies as a conversation", async () => {

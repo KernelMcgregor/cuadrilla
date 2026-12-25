@@ -5,12 +5,13 @@
 // or Closed. The list opens on its first issue's detail (IssueDetail.tsx); the board shows a
 // card's once it is picked. Read again whenever the trackers change.
 
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 
 import { sourceId } from "../../main/issueRules";
 import type { TrackersState } from "../../main/trackers";
 import { problem } from "../chats/api";
 import { Button } from "../design/Button";
+import { Empty } from "../design/Empty";
 import type { IssuesLayout } from "../layout/model";
 import { useLiveState } from "../tasks/useLiveState";
 import { BoardColumns } from "./BoardColumns";
@@ -125,6 +126,16 @@ export function IssuesPanel({
   const unconnected =
     !reading && rows.length === 0 && sources.every(({ source }) => source === "local");
 
+  const filtered =
+    rows.length > 0 && (show !== "open" || filter.trim() !== "" || hidden.length > 0);
+  // This project's own, which is always there; the header's menu has every source.
+  const own = sources.find(({ source }) => source === "local") ?? sources[0];
+  const newIssue = own && (
+    <Button variant="primary" onClick={() => setWriting(sourceId(own))}>
+      Write an issue
+    </Button>
+  );
+
   return (
     <div className="issues" data-layout={layout}>
       <IssuesSide
@@ -188,17 +199,31 @@ export function IssuesPanel({
             }}
           />
         ) : unconnected ? (
-          <Unconnected canConnect={problems.github === null} />
+          <Unconnected canConnect={problems.github === null} newIssue={newIssue} />
+        ) : viewed.length === 0 && reading ? (
+          error === null && <p className="placeholder">Reading the issues…</p>
+        ) : filtered ? (
+          <Empty
+            icon="issues"
+            action={
+              <Button
+                variant="primary"
+                onClick={() => {
+                  setShow("open");
+                  setFilter("");
+                  setHidden([]);
+                }}
+              >
+                Show open issues
+              </Button>
+            }
+          >
+            No issues match.
+          </Empty>
         ) : (
-          error === null && (
-            <p className="placeholder">
-              {viewed.length === 0 && reading
-                ? "Reading the issues…"
-                : rows.length === 0
-                  ? "No issues yet."
-                  : "No issues match."}
-            </p>
-          )
+          <Empty icon="issues" action={newIssue}>
+            {rows.length === 0 ? "Issues you write or your trackers hold show here." : "No open issues."}
+          </Empty>
         )}
       </section>
       {target !== undefined ? (
@@ -230,25 +255,25 @@ export function IssuesPanel({
   );
 }
 
-/** No issue and no tracker (screen 27; its drawing comes with #579). `canConnect`: no
- *  reason GitHub isn't there, which the sidebar would give with what mends it. */
-function Unconnected({ canConnect }: { canConnect: boolean }) {
+/** No issue and no tracker (docs/design/27). `canConnect`: no reason GitHub isn't there, which
+ *  the sidebar would give with what mends it. */
+function Unconnected({ canConnect, newIssue }: { canConnect: boolean; newIssue: ReactNode }) {
   const { error, connect } = useConnectGitHub();
   return (
-    <div className="issues-none">
-      <p>
-        Connect GitHub or Linear to see their issues here, or write the first one for this project.
-      </p>
-      {canConnect && (
-        <Button variant="primary" onClick={connect}>
-          Connect GitHub
-        </Button>
-      )}
-      {error !== null && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-    </div>
+    <Empty
+      icon="issues"
+      error={error}
+      action={
+        canConnect ? (
+          <Button variant="primary" onClick={connect}>
+            Connect GitHub
+          </Button>
+        ) : (
+          newIssue
+        )
+      }
+    >
+      Connect GitHub or Linear to see their issues here, or write the first one for this project.
+    </Empty>
   );
 }

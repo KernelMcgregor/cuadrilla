@@ -217,6 +217,8 @@ describe("IssuesPanel", () => {
     expect(views().getByRole("button", { name: /^Closed/ }).textContent).toBe("Closed0");
     await user.click(sources().getByRole("checkbox", { name: /This project/ }));
     expect(screen.getByText("No issues match.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Show open issues" }));
+    expect(listed()).toEqual(["Login fails", "Write the docs"]);
   });
 
   it("shows the open issues assigned to you in their own source", async () => {
@@ -242,11 +244,15 @@ describe("IssuesPanel", () => {
     tracked = { ...tracked, sources: [{ ...source("github"), syncedAt: null }], issues: [] };
     show();
     expect(await screen.findByText("Reading the issues…")).toBeTruthy();
-    expect(screen.queryByText("No issues yet.")).toBeNull();
+    expect(document.querySelector(".ui-empty")).toBeNull();
     expect(sources().getAllByRole("listitem")[0]!.textContent).not.toContain("0");
     tracked = { ...tracked, sources: [source("github")] };
     await act(async () => changed());
-    expect(await screen.findByText("No issues yet.")).toBeTruthy();
+    expect(
+      await screen.findByText("Issues you write or your trackers hold show here."),
+    ).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Write an issue" }));
+    expect(screen.getByRole("form", { name: "New issue" })).toBeTruthy();
   });
 
   it("opens the first issue's detail by itself, then the one picked", async () => {

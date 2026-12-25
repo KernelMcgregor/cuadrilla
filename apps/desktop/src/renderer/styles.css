@@ -619,6 +619,12 @@ body {
   position: relative;
 }
 
+/* An empty page is in the middle of its tab. */
+.tabpanel:has(> .ui-empty) {
+  display: flex;
+  flex-direction: column;
+}
+
 /* What a chat works on in a folder without Git, over its conversation. */
 .no-git {
   display: flex;
@@ -4902,6 +4908,10 @@ button.member-name:focus-visible {
   background: none;
 }
 
+.issue-views[data-empty] > button[aria-pressed="false"] {
+  color: var(--text-muted);
+}
+
 .issue-views > button:hover:enabled {
   background: var(--surface-hover);
 }
@@ -4961,34 +4971,6 @@ button.member-name:focus-visible {
 
 .issues-main > .error {
   padding: 8px 20px 0;
-}
-
-/* No tracker and no issue: what to do about it, in the middle. */
-.issues-none {
-  display: grid;
-  flex: 1;
-  align-content: center;
-  justify-items: center;
-  gap: 16px;
-  padding: 24px;
-  text-align: center;
-}
-
-.issues-none > p {
-  max-width: 360px;
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--text-box);
-  line-height: 21px;
-}
-
-.issues-none > .ui-button {
-  height: 32px;
-}
-
-.issues-none > .error {
-  color: var(--failed);
-  font-size: var(--text-sm);
 }
 
 .issues-head {
@@ -6505,8 +6487,7 @@ button.member-name:focus-visible {
   color: var(--text-muted);
 }
 
-.source .source-error,
-.source-none .source-error {
+.source .source-error {
   padding: var(--space-2) 8px;
   color: var(--failed);
   overflow-wrap: anywhere;
@@ -7039,23 +7020,6 @@ button.member-name:focus-visible {
 .source-overview h2 {
   padding: 0 8px;
   font-size: var(--text-lg);
-}
-
-/* A folder without Git. */
-.source-none {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  max-width: 480px;
-  padding: var(--space-4);
-}
-
-.source-none p {
-  margin: 0;
-}
-
-.source-none .source-actions {
-  margin-top: 0;
 }
 
 /* The Changes tab (changes/): the changed files by folder, and the diff of the one picked. */

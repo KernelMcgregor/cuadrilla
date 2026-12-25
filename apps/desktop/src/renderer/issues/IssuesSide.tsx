@@ -117,7 +117,12 @@ export function IssuesSide({
       {layout === "list" ? (
         <>
           <h3>Views</h3>
-          <div className="issue-views" role="group" aria-label="Views">
+          <div
+            className="issue-views"
+            role="group"
+            aria-label="Views"
+            data-empty={rows.length === 0 || undefined}
+          >
             {SHOWS.map(([view, name]) => (
               <button
                 key={view}

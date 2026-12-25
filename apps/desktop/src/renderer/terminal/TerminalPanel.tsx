@@ -12,6 +12,7 @@ import { Terminal } from "@xterm/xterm";
 import { useEffect, useRef, useState } from "react";
 
 import type { TerminalInfo } from "../../main/terminals";
+import { NoChat } from "../chats/NoChat";
 import { useOpenChat, type OpenChat } from "../chats/open";
 import { serverName } from "../chats/servers";
 import { DEFAULT_APPEARANCE, tokenColour, useAppearance, useDark } from "../design/appearance";
@@ -62,7 +63,7 @@ export function TerminalPanel() {
     if (shown?.attention) void window.openfleet.terminal.seen(shown.id);
   }, [shown?.id, shown?.attention]);
 
-  if (chat === null) return <p className="placeholder">Open a chat to use its terminal.</p>;
+  if (chat === null) return <NoChat>Open a chat to use its terminal.</NoChat>;
   if (terminals === null) return null;
   // Its opening and what went wrong with it are the chat's: they don't carry to another.
   return <ChatTerminals key={chat.id} chat={chat} terminals={terminals} shown={shown} />;

@@ -20,6 +20,7 @@ import { Icon } from "../design/Icon";
 import { InlineText } from "../design/InlineText";
 import { Menu, type MenuItem } from "../design/Menu";
 import { HeaderActions } from "../chats/HeaderActions";
+import { NoChat } from "../chats/NoChat";
 import { useOpenChat, type OpenChat } from "../chats/open";
 import { Dictation } from "../dictation/Dictation";
 import { answerPath } from "../inbox/inbox";
@@ -47,7 +48,7 @@ export function PlanPanel() {
   const { state } = useLiveState();
   const [, setPicks] = useState(0);
   useEffect(() => onSelectPlan(() => setPicks((count) => count + 1)), []);
-  if (chat === null) return <p className="placeholder">Open a chat to read its plan.</p>;
+  if (chat === null) return <NoChat>Open a chat to read its plan.</NoChat>;
   const id = chatPlan(chat, state?.decisions ?? []);
   if (id === null) {
     return (

@@ -17,6 +17,7 @@ import type { ReviewThread } from "@openfleet/forge";
 import type { SyncStatus } from "../../main/pullSync";
 import type { PostResult, PullView, PullViewResult } from "../../main/pullView";
 import { reviewNumber } from "../../main/task";
+import { NoChat } from "../chats/NoChat";
 import { useOpenChat } from "../chats/open";
 import { Dot } from "../design/Badge";
 import { Button, IconButton } from "../design/Button";
@@ -53,7 +54,7 @@ export function PullPanel() {
   return (
     <>
       {agentId === null ? (
-        <p className="placeholder">Open a chat to see its pull request.</p>
+        <NoChat>Open a chat to see its pull request.</NoChat>
       ) : reviewing && lead !== null ? (
         // Keyed by the lead: selecting another agent of the same review keeps the edits.
         <ReviewDraftPanel key={lead.id} agentId={lead.id} readKey={`${starts}\n${statuses}`} />

@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { clock } from "../chat/words";
 import type { RecordEntry } from "../chat/record";
+import { NoChat } from "../chats/NoChat";
 import { FOLLOW_MS, problem } from "../chats/api";
 import { Avatar } from "../design/Avatar";
 import { Badge } from "../design/Badge";
@@ -33,7 +34,7 @@ import {
 export function TeamPanel() {
   const { state, running, starts } = useLiveState();
   const found = useTeam(useSelectedAgent(), state, starts);
-  if (found === null) return <p className="pane-state">Open a chat to see its team.</p>;
+  if (found === null) return <NoChat>Open a chat to see its team.</NoChat>;
   if (found.team.length === 0) return <p className="pane-state">Reading the team…</p>;
   return <Team key={found.chatId} {...found} state={state} running={running} />;
 }

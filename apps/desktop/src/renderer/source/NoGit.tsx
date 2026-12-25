@@ -1,5 +1,4 @@
-// A folder without Git: Source control is one screen that offers to initialize it, not an error,
-// and a chat there says what its agents work on.
+// A folder without Git: Source control offers to initialize it in place of its branches, and a chat there says what its agents work on.
 // Initialize Git is agentd's (`POST /api/projects/<name>/init-git`, core/folders.py): it commits
 // the folder's files and makes each chat's copy a worktree on a branch of its own, and the live
 // state then says the project has Git, which shows the view.
@@ -10,6 +9,7 @@ import { ChangesContext } from "../changes/changes";
 import { chatPath, problem } from "../chats/api";
 import type { OpenChat } from "../chats/open";
 import { Button } from "../design/Button";
+import { Empty } from "../design/Empty";
 import { Icon } from "../design/Icon";
 import { childRepos, type LiveState } from "../tasks/state";
 import { gitChanged } from "./changed";
@@ -45,22 +45,21 @@ function useInitialize(project: string | null) {
   return { busy, error, initialize: () => void initialize() };
 }
 
+/** Beside the sidebar, where the branches would be. */
 export function NoGit({ project }: { project: string | null }) {
   const { busy, error, initialize } = useInitialize(project);
   return (
-    <div className="source-none">
-      <p>This folder has no Git.</p>
-      <div className="source-actions">
+    <Empty
+      icon="source"
+      error={error}
+      action={
         <Button variant="primary" disabled={busy || project === null} onClick={initialize}>
           {busy ? "Initializing…" : "Initialize Git"}
         </Button>
-      </div>
-      {error !== null && (
-        <p className="source-error" role="alert">
-          {error}
-        </p>
-      )}
-    </div>
+      }
+    >
+      Branches, changes and pull requests show here once this folder has Git.
+    </Empty>
   );
 }
 
