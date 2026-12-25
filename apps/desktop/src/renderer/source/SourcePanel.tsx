@@ -2,20 +2,22 @@
 // folder's Git as in VS Code. A sidebar with the branch and Fetch, Pull and Push (Branch.tsx), the
 // uncommitted changes to stage, discard and commit (Changes.tsx), the commits to push and to pull,
 // and each chat's branch and the open pull requests (ChatsAndPulls.tsx); beside it, the branch
-// graph with each chat's agents marked on its branch. A folder without Git gets Initialize Git
+// graph with each chat's agents marked on its branch, or the diff of the file you picked
+// (DiffView.tsx). A folder without Git gets Initialize Git
 // (NoGit.tsx), and one that holds several repositories a list of them and a switcher (Repos.tsx),
 // for one of them at a time or all. Everything comes from the window's folder (src/main/source.ts,
 // src/main/forge.ts).
 
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 
-import type { SourceCommit, SourceState } from "../../main/source";
+import type { Change, SourceCommit, SourceState } from "../../main/source";
 import { GraphPanel } from "../graph/GraphPanel";
 import { childRepos, type LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { Branch } from "./Branch";
-import { Changes } from "./Changes";
+import { Changes, type Picked } from "./Changes";
 import { ChatsAndPulls, Pulls } from "./ChatsAndPulls";
+import { DiffView, type Look } from "./DiffView";
 import { NoGit, withoutGit } from "./NoGit";
 import { usePolled } from "./polled";
 import { RepoList, RepoSwitcher, UNREADABLE, useRepos } from "./Repos";
@@ -31,11 +33,38 @@ function Side({ several = false, children }: { several?: boolean; children: Reac
   );
 }
 
+/** Where the file is now: on its side, or on the other after it was staged or unstaged; null
+ *  once it has no change left. */
+function follow({ path, side }: Picked, changes: readonly Change[]): Picked | null {
+  const change = changes.find((each) => each.path === path);
+  if (change === undefined) return null;
+  if (change[side] !== null) return { path, side };
+  return { path, side: side === "staged" ? "unstaged" : "staged" };
+}
+
+/** The repository the view is about ("": the folder's own) and what was last read of it. */
+interface Seen {
+  repo: string;
+  changes: readonly Change[];
+}
+
 export function SourcePanel({ onStartChat }: { onStartChat(branch: string): void }) {
   const { state } = useLiveState();
   const repos = useRepos(state);
   const [picked, setPicked] = useState<{ repo: string | null } | null>(null);
   const [runs, run] = useRuns();
+  // The file whose diff shows in place of the graph, and how its diff is drawn.
+  const [file, setFile] = useState<Picked | null>(null);
+  const [look, setLook] = useState<Look>("split");
+  const [seen, setSeen] = useState<Seen | null>(null);
+  const onRead = useCallback((repo: string, changes: readonly Change[]) => {
+    setSeen({ repo, changes });
+    setFile((now) => now && follow(now, changes));
+  }, []);
+  /** The same file again closes it. */
+  const pickFile = (next: Picked) =>
+    setFile((now) => (now?.path === next.path && now.side === next.side ? null : next));
+
   // Until they are read, the live state says whether there are several to list.
   if (repos === undefined && (state === null || childRepos(state.projects[0]).length > 1)) {
     return (
@@ -46,58 +75,99 @@ export function SourcePanel({ onStartChat }: { onStartChat(branch: string): void
       </div>
     );
   }
-  if (repos === undefined || repos.length < 2) {
-    return (
-      <div className="source">
-        <Side>
-          <SourceSide run={runs[""] ?? IDLE} onRun={run} onStartChat={onStartChat} />
-        </Side>
-        <div className="source-graph">
-          <GraphPanel />
-        </div>
-      </div>
-    );
-  }
+  const several = repos !== undefined && repos.length > 1 ? repos : null;
   // Null: all of them. One that is gone from the folder gives way to the first.
-  const all = picked !== null && picked.repo === null;
-  const current = all
-    ? null
-    : (repos.find((repo) => repo.name === picked?.repo) ?? repos[0]).name;
+  const all = several !== null && picked !== null && picked.repo === null;
+  const current =
+    several === null || all
+      ? undefined
+      : (several.find((repo) => repo.name === picked?.repo) ?? several[0]).name;
+  const pickRepo = (repo: string | null) => {
+    setPicked({ repo });
+    setFile(null);
+  };
   const project = state?.projects[0]?.name ?? null;
-  return (
-    <div className="source">
-      <Side several>
-        <RepoList repos={repos} current={current} onPick={(repo) => setPicked({ repo })} />
-        {current !== null && (
-          <SourceSide
-            key={current}
-            repo={current}
-            run={runs[current] ?? IDLE}
-            onRun={run}
-            onStartChat={onStartChat}
-          />
-        )}
-      </Side>
+  const switcher = several && (
+    <RepoSwitcher repos={several} current={current ?? null} onPick={pickRepo} />
+  );
+  const change =
+    file !== null && seen?.repo === (current ?? "")
+      ? seen.changes.find((each) => each.path === file.path)
+      : undefined;
+
+  const main = () => {
+    if (file !== null && !all) {
+      return change === undefined ? (
+        <section className="source-main">
+          <header className="source-bar">{switcher}</header>
+          <p className="pane-state">Reading the diff…</p>
+        </section>
+      ) : (
+        <DiffView
+          key={`${current ?? ""}:${file.side}:${file.path}`}
+          repo={current}
+          switcher={switcher}
+          picked={file}
+          change={change}
+          look={look}
+          onLook={setLook}
+          run={runs[current ?? ""] ?? IDLE}
+          onRun={run}
+        />
+      );
+    }
+    return (
       <div className="source-main">
-        <header className="source-bar">
-          <RepoSwitcher repos={repos} current={current} onPick={(repo) => setPicked({ repo })} />
-        </header>
+        {switcher && <header className="source-bar">{switcher}</header>}
         <div className="source-graph">
-          {current !== null ? (
-            <GraphPanel key={current} repo={current} />
-          ) : (
-            repos.map(({ name }) => (
+          {all ? (
+            several.map(({ name }) => (
               <RepoOverview
                 key={name}
                 repo={name}
                 project={project}
                 run={runs[name] ?? IDLE}
                 onRun={run}
+                onPick={(next) => {
+                  setPicked({ repo: name });
+                  setFile(next);
+                }}
               />
             ))
+          ) : (
+            <GraphPanel key={current} repo={current} />
           )}
         </div>
       </div>
+    );
+  };
+
+  return (
+    <div
+      className="source"
+      onKeyDown={(event) => {
+        // Escape closes the diff, unless it is a dialog's, a menu's, or the diff's own search.
+        if (event.key !== "Escape" || event.defaultPrevented) return;
+        if ((event.target as Element).closest(".ui-dialog, .ui-menu, .find-widget")) return;
+        setFile(null);
+      }}
+    >
+      <Side several={several !== null}>
+        {several && <RepoList repos={several} current={current ?? null} onPick={pickRepo} />}
+        {!all && (
+          <SourceSide
+            key={current}
+            repo={current}
+            run={runs[current ?? ""] ?? IDLE}
+            onRun={run}
+            onStartChat={onStartChat}
+            file={file}
+            onPick={pickFile}
+            onRead={onRead}
+          />
+        )}
+      </Side>
+      {main()}
     </div>
   );
 }
@@ -108,11 +178,13 @@ function RepoOverview({
   project,
   run,
   onRun,
+  onPick,
 }: {
   repo: string;
   project: string | null;
   run: Run;
   onRun: RunIn;
+  onPick(file: Picked): void;
 }) {
   const { state } = useLiveState();
   const read = useSource(state, repo);
@@ -126,7 +198,15 @@ function RepoOverview({
         </p>
       )}
       {read.kind === "read" && (
-        <Changes repo={repo} changes={read.source.changes} run={run} onRun={onRun} commits={false} />
+        <Changes
+          repo={repo}
+          changes={read.source.changes}
+          run={run}
+          onRun={onRun}
+          picked={null}
+          onPick={onPick}
+          commits={false}
+        />
       )}
       {project !== null && <Pulls project={project} repo={repo} />}
     </section>
@@ -142,14 +222,26 @@ function SourceSide({
   run,
   onRun,
   onStartChat,
+  file,
+  onPick,
+  onRead,
 }: {
   repo?: string;
   run: Run;
   onRun: RunIn;
   onStartChat(branch: string): void;
+  /** The file open beside it. */
+  file: Picked | null;
+  onPick(file: Picked): void;
+  /** Its changes were read; keep it the same between renders. */
+  onRead(repo: string, changes: readonly Change[]): void;
 }) {
   const { state } = useLiveState();
   const read = useSource(state, repo);
+  const changes = read.kind === "read" ? read.source.changes : null;
+  useEffect(() => {
+    if (changes !== null) onRead(repo ?? "", changes);
+  }, [repo, changes, onRead]);
   const git = window.openfleet.git;
   const several = repo !== undefined;
 
@@ -173,7 +265,14 @@ function SourceSide({
             onSync={(action) => void onRun(repo ?? "", action, () => git.sync(action, repo))}
             onAddRemote={(url) => void onRun(repo ?? "", "remote", () => git.addRemote(url, repo))}
           />
-          <Changes repo={repo} changes={read.source.changes} run={run} onRun={onRun} />
+          <Changes
+            repo={repo}
+            changes={read.source.changes}
+            run={run}
+            onRun={onRun}
+            picked={file}
+            onPick={onPick}
+          />
           {/* Among several, the list and the branch say how many there are. */}
           {!several && (
             <>

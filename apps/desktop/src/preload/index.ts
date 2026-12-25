@@ -24,6 +24,7 @@ import type { PullChatResult } from "../main/pullChat";
 import type { SyncStatus } from "../main/pullSync";
 import type { CheckLogResult, PostResult, PullViewResult } from "../main/pullView";
 import type { Folder, OpenResult, ShownFolder } from "../main/folders";
+import type { FileDiff, Side } from "../main/fileDiff";
 import type { GitGraph, GitHead } from "../main/git";
 import type { SourceState, SyncAction, SyncResult } from "../main/source";
 import type { PreviewLog } from "../main/previewLog";
@@ -222,6 +223,9 @@ const api = {
     /** Make `url` the origin of the window's folder, which has no remote yet. */
     addRemote: (url: string, repo?: string): Promise<SyncResult> =>
       ipcRenderer.invoke("git:addRemote", url, repo),
+    /** A changed file before and after: what is staged of it, or what isn't. */
+    diff: (path: string, side: Side, repo?: string): Promise<FileDiff> =>
+      ipcRenderer.invoke("git:diff", path, side, repo),
     /** Puts changes in the next commit, or takes them out; paths as `source` lists them. */
     stage: (paths: string[], repo?: string): Promise<SyncResult> =>
       ipcRenderer.invoke("git:stage", paths, repo),
