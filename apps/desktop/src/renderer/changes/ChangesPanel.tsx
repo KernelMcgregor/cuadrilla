@@ -114,7 +114,11 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
       <section className="changes-files" aria-label="Changed files">
         <Segmented<Group>
           label="Group the files"
-          options={chat.git || chat.repos.length > 0 ? GROUPS : GROUPS.filter(([value]) => value !== "commit")}
+          options={
+            chat.git || chat.repos.length > 0
+              ? GROUPS
+              : GROUPS.filter(([value]) => value !== "commit")
+          }
           value={group}
           onChange={setGroup}
         />

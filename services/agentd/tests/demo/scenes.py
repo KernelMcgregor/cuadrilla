@@ -18,10 +18,11 @@ from __future__ import annotations
 import shutil
 from datetime import timedelta
 from pathlib import Path
+from typing import Any
 
 from agentd import copies
 
-from . import repo
+from . import files, repo
 from .state import Seed
 
 OPUS, SONNET, GPT = "claude-opus-5-5", "claude-sonnet-5-5", "gpt-5.2"
@@ -696,46 +697,77 @@ def empty(seed: Seed, root: Path) -> None:
 
 
 def two_repos(seed: Seed, folder: Path) -> None:
-    """AlphaLox's chats (screen 30): Sign in with passkeys at work in both repos, and the rest
-    of its list."""
-    front = folder / "frontend"
+    """AlphaLox's chats (screen 30): Sign in with passkeys at work in both repos, in a real
+    workspace (repo_trees.py), and the rest of its list."""
+    home = Path(seed.store.path).parent
+    places = home / "worktrees" / seed.project.name
+    root, branch = places / "passkeys", "chat/passkeys"
+    copy = copies.Copy(root, home / "snapshots" / seed.project.name / "passkeys")
+    copies.make(copy, folder, ("backend", "frontend"))
+    starts = repo.workspace(folder, root, branch)
     chat = seed.agent(
-        "passkeys", "lead", "lead", "claude", "opus", folder, 20, title="Sign in with passkeys"
+        "passkeys",
+        "lead",
+        "lead",
+        "claude",
+        "opus",
+        root,
+        21,
+        branch="",
+        title="Sign in with passkeys",
+        workflow="default",
     )
-    api = seed.agent(
-        "passkeys-api", "api", "worker", "claude", "sonnet", folder / "backend", 18, parent=chat
-    )
-    web = seed.agent("passkeys-web", "web", "worker", "claude", "sonnet", front, 18, parent=chat)
+    api = seed.agent("passkeys-api", "api", "worker", "claude", "sonnet", root, 18, parent=chat)
+    web = seed.agent("passkeys-web", "web", "worker", "claude", "sonnet", root, 18, parent=chat)
     ask = 'Add sign-in with passkeys. The login page needs a "Use a passkey" button.'
-    first = seed.run(chat, ask, 20, 18, cost=0.8, model=OPUS, tokens=18000)
-    seed.record(chat, chat, first, 20, "message", "user", ask)
+    first = seed.run(chat, ask, 21, 18, cost=0.8, model=OPUS, tokens=18000)
+    seed.record(chat, chat, first, 21, "message", "user", ask)
     seed.record(
         chat,
         chat,
         first,
-        19,
+        21,
         "reply",
         chat,
         "This needs both repos. **api** adds the WebAuthn endpoints in **backend**; **web** adds the "
         "button and the browser calls in **frontend**. Each repo gets its own branch, "
         "`chat/passkeys`.",
     )
-    seed.run(chat, "Wait for both workers.", 18, None, cost=0.3, model=OPUS, tokens=6000)
+    seed.run(chat, "Wait for both workers.", 0.3, None, cost=0.3, model=OPUS, tokens=6000)
     api_run = seed.run(
-        api, "WebAuthn endpoints.", 18, 3, cost=0.9, model=SONNET, tokens=30000, sender=chat
+        api, "WebAuthn endpoints.", 18, 6, cost=0.9, model=SONNET, tokens=30000, sender=chat
     )
     web_run = seed.run(
         web, "The passkey button.", 18, None, cost=0.6, model=SONNET, tokens=20000, sender=chat
     )
+    back, front = root / "backend", root / "frontend"
+    repo.write(back, files.ROUTES_PASSKEY)
+    seed.edit(chat, api, api_run, 13, back, "src/routes.rs", since="HEAD", within="backend/")
+    repo.write(back, files.PASSKEY)
+    seed.edit(chat, api, api_run, 7, back, "src/auth/passkey.rs", since="HEAD", within="backend/")
     seed.commands(
         chat,
         api,
         api_run,
-        4,
+        6,
         [("test", "cargo test", "test result: ok. 64 passed"), ("command", "cargo clippy", "")],
     )
-    seed.record(
-        chat, web, web_run, 0.5, "reply", web, "The button is on the login page; the hook is next."
+    repo.write(front, files.LOGIN_PASSKEY)
+    seed.edit(chat, web, web_run, 2, front, "src/pages/Login.tsx", since="HEAD", within="frontend/")
+    hook = "src/hooks/usePasskey.ts"
+    seed.edit(chat, web, web_run, 0.5, front, hook, done=False, within="frontend/")
+    seed.repos(
+        chat,
+        branch,
+        backend={
+            "base_ref": "feat/auth",
+            "start": starts["backend"],
+            "added": 120,
+            "removed": 0,
+            "edited_by": api,
+            "tests": 1,
+        },
+        frontend={"start": starts["frontend"], "added": 41, "removed": 6, "edited_by": web},
     )
     seed.checklist(
         chat,
@@ -747,7 +779,7 @@ def two_repos(seed: Seed, folder: Path) -> None:
         ],
     )
     seed.checklist(
-        api, 3, [("Passkey start", "done"), ("Passkey finish", "done"), ("cargo test", "done")]
+        api, 6, [("Passkey start", "done"), ("Passkey finish", "done"), ("cargo test", "done")]
     )
     seed.checklist(
         web,
@@ -758,6 +790,21 @@ def two_repos(seed: Seed, folder: Path) -> None:
             ("Error states", "pending"),
         ],
     )
+    seed.workflow_run(
+        chat,
+        "default",
+        ask,
+        21,
+        [("plan", "done", 21), ("approve-plan", "done", 20), ("build", "running", 19)],
+        running=True,
+    )
+    # What the others changed, as the service recorded it: their worktrees are not made.
+    changed: dict[str, dict[str, dict[str, Any]]] = {
+        "rate-limit": {"backend": {"added": 38, "removed": 2, "tests": 1}},
+        "dark-settings": {"frontend": {"added": 64, "removed": 12}},
+        "pnpm": {"backend": {"added": 9, "removed": 4}, "frontend": {"added": 21, "removed": 30}},
+        "cors": {"backend": {"added": 6, "removed": 1, "merged": 1}},
+    }
     for id_, title, ask, minutes, state in [
         ("rate-limit", "Rate limit the login route", "Rate limit the login route.", 60, "working"),
         (
@@ -780,13 +827,22 @@ def two_repos(seed: Seed, folder: Path) -> None:
             "cookie",
             "Where is the session cookie set?",
             "Where is the session cookie set?",
-            60 * 24 * 5,
+            60 * 24 * 4,
             "done",
         ),
     ]:
         lead = seed.agent(
-            id_, "lead", "lead", "claude", "sonnet", folder, minutes + 10, title=title
+            id_,
+            "lead",
+            "lead",
+            "claude",
+            "sonnet",
+            places / id_,
+            minutes + 10,
+            branch="",
+            title=title,
         )
+        seed.repos(id_, f"chat/{id_}", **changed.get(id_, {}))
         run = seed.run(
             lead,
             ask,

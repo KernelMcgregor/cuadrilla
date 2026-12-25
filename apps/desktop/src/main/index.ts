@@ -485,7 +485,9 @@ async function main(): Promise<void> {
     if (!found || !path) return null;
     return path === found.path ? found : { path, base: await baseOf(runGit, path) };
   };
-  const named = (repo: unknown) => (isText(repo) ? repo : undefined);
+  /** The name the page gave; one that is no text names no repository. */
+  const named = (repo: unknown) =>
+    repo === undefined || repo === null ? undefined : isText(repo) ? repo : "";
   const noRepo = (project: unknown, repo: unknown) =>
     isText(repo) ? `no repository ${repo} in ${String(project)}` : `no project ${String(project)}`;
   ipcMain.handle("git:graph", async (_event, project: unknown, repo: unknown) => {

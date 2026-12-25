@@ -389,7 +389,9 @@ function Chats({
   const chatId = chat?.id ?? picked;
   const row = useChatRows().find((each) => each.id === chatId);
   const project = state?.projects[0]?.name;
-  const changed = totals(useContext(ChangesContext)?.changes ?? null);
+  const changes = useContext(ChangesContext)?.changes ?? null;
+  const changed = totals(changes);
+  const inRepos = changes?.repos.length ?? 0;
 
   return (
     <>
@@ -420,6 +422,7 @@ function Chats({
                 {id === "changes" && changed !== null && (
                   <>
                     {" "}
+                    {inRepos > 1 && <span className="count">{inRepos} repos · </span>}
                     <Counts {...changed} />
                   </>
                 )}

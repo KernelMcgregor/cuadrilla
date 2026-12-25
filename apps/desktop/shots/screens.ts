@@ -430,8 +430,11 @@ SCREENS.push(
     name: "30-chat-two-repos",
     scene: "two-repos",
     uses: ["chat", "chats"],
-    show: (page) => tab(page, "Sign in with passkeys", /^Chat$/),
-    missing: "A chat does not work in several repos yet (#585).",
+    show: async (page) => {
+      await tab(page, "Sign in with passkeys", /^Chat$/);
+      await page.getByRole("button", { name: "Changed lines of routes.rs" }).click();
+      await fromTheTop(page);
+    },
   },
 );
 

@@ -661,8 +661,17 @@ STEP_RUNS_ADDED = (
 # opens a pull request (core/step_end.py); NULL: an ordinary run.
 WORKFLOW_RUNS_ADDED = (("trial", "INTEGER"),)
 # agent_repos columns added after its first version (repo_trees.measure). changed: 1 once the
-# chat changed the repository, as last looked; added, removed: its lines against its base then.
-AGENT_REPOS_ADDED = (("changed", "INTEGER"), ("added", "INTEGER"), ("removed", "INTEGER"))
+# chat changed the repository, as last looked; added, removed: its lines against its base then;
+# merged: 1 when its base had all of that. edited_by: the agent that edited it last; tests: how the
+# last test run in it since that edit ended, 1 passed, 0 failed (NULL: none, or not known).
+AGENT_REPOS_ADDED = (
+    ("changed", "INTEGER"),
+    ("added", "INTEGER"),
+    ("removed", "INTEGER"),
+    ("merged", "INTEGER"),
+    ("edited_by", "TEXT"),
+    ("tests", "INTEGER"),
+)
 # run_usage columns added after its first version.
 RUN_USAGE_ADDED = (
     ("session_id", "TEXT"),

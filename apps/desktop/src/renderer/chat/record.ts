@@ -299,6 +299,8 @@ export interface Doing {
   what: string | null;
   /** The place of its step in progress, from 1, and how many there are. */
   step: { at: number; of: number } | null;
+  /** The file it edits, from its worktree's top; null for anything else, or several. */
+  where: string | null;
   /** The entry of a tool use or an edit under way; null for a command, whose batch shows. */
   entryId: number | null;
 }
@@ -318,9 +320,13 @@ export function liveLines(
     const open = last?.kind === "commands" ? last.commands?.findLast(isOpen) : last;
     if (last && open && USES.has(open.kind) && isOpen(open)) {
       const [verb, what] = doing(open);
-      return { agentId, verb, what, step, entryId: last.kind === "commands" ? null : last.id };
+      const edits = open.kind === "edit" ? (open.edits ?? []) : [];
+      const where = edits.length === 1 ? edits[0].path : null;
+      const entryId = last.kind === "commands" ? null : last.id;
+      return { agentId, verb, what, step, where, entryId };
     }
-    return { agentId, verb: null, what: steps[at]?.text ?? null, step, entryId: null };
+    const what = steps[at]?.text ?? null;
+    return { agentId, verb: null, what, step, where: null, entryId: null };
   });
 }
 

@@ -48,11 +48,22 @@ export interface Changed {
   removed: number;
 }
 
+/** A repository the chat changed, in a folder of several. */
+export interface RepoCard {
+  name: string;
+  branch: string;
+  added: number;
+  removed: number;
+  /** How it stands: who is editing it, what its tests say, or that it is merged. */
+  standing: { text: string; tone: "good" | "bad" | "busy" } | null;
+}
+
 export function Progress({
   chat,
-  workers,
+  workers: everyone,
   who,
   run,
+  repos = [],
   changed,
   onShow,
 }: {
@@ -61,33 +72,45 @@ export function Progress({
   who: Who;
   /** The chat's workflow run with steps; null: it runs none. */
   run: WorkflowRun | null;
+  repos?: readonly RepoCard[];
   /** What the chat changed so far; null while nothing, or not known. */
   changed: Changed | null;
   /** Shows the agent's own conversation. */
   onShow(id: string): void;
 }) {
   const workflow = run?.workflow ?? chat.workflow;
+  const stepped = run !== null && run.steps.length > 0;
+  // Beside the repositories, a lead that only waits for its workers says nothing they don't.
+  const workers =
+    repos.length === 0
+      ? everyone
+      : everyone.filter((each) => each.id !== chat.id || each.waits.length === 0);
   return (
     <aside className="progress" aria-label="Progress">
       <header>
         <h3>Progress</h3>
         <span>
-          {workers.length} {workers.length === 1 ? "agent" : "agents"}
+          {repos.length > 0 && `${repos.length} ${repos.length === 1 ? "repo" : "repos"} · `}
+          {everyone.length} {everyone.length === 1 ? "agent" : "agents"}
         </span>
       </header>
       <div className="progress-body">
-        {run && run.steps.length > 0 && <Stepper run={run} />}
-        <p className="workflow">
-          Workflow <strong>{workflow === null ? PICKING : spoken(workflow)}</strong>
-          {run && ` · ${took(run.created_at, run.ended_at)}`}
-          {run?.status === "stopped" && " · stopped"}
-          {changed !== null && (
-            <>
-              {` · ${changed.files} ${changed.files === 1 ? "file" : "files"} `}
-              <Counts added={changed.added} removed={changed.removed} />
-            </>
-          )}
-        </p>
+        {stepped && <Stepper run={run} />}
+        {/* The steps name the workflow, and each repository has its own counts. */}
+        {!(stepped && repos.length > 0) && (
+          <p className="workflow">
+            Workflow <strong>{workflow === null ? PICKING : spoken(workflow)}</strong>
+            {run && ` · ${took(run.created_at, run.ended_at)}`}
+            {run?.status === "stopped" && " · stopped"}
+            {changed !== null && (
+              <>
+                {` · ${changed.files} ${changed.files === 1 ? "file" : "files"} `}
+                <Counts added={changed.added} removed={changed.removed} />
+              </>
+            )}
+          </p>
+        )}
+        {repos.length > 0 && <Repos repos={repos} />}
         {workers.length === 0 ? (
           <p className="placeholder">No agents yet.</p>
         ) : (
@@ -98,7 +121,7 @@ export function Progress({
                 worker={worker}
                 who={who}
                 listed={!FINISHED.has(worker.status)}
-                others={workers}
+                others={everyone}
                 onShow={() => onShow(worker.id)}
               />
             ))}
@@ -106,6 +129,34 @@ export function Progress({
         )}
       </div>
     </aside>
+  );
+}
+
+function Repos({ repos }: { repos: readonly RepoCard[] }) {
+  return (
+    <section className="in-repos" aria-label="Repositories">
+      <h4>Repositories</h4>
+      <ul className="cards">
+        {repos.map(({ name, branch, added, removed, standing }) => (
+          <li key={name} className="card" aria-label={name}>
+            <div className="card-head">
+              <Icon name="folder" size="sm" />
+              <strong className="name">{name}</strong>
+              <code title={branch}>{branch}</code>
+            </div>
+            <p className="standing">
+              <Counts added={added} removed={removed} />
+              {standing !== null && (
+                <>
+                  {" · "}
+                  <span data-tone={standing.tone}>{standing.text}</span>
+                </>
+              )}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

@@ -226,3 +226,20 @@ def test_alphalox_holds_two_repos_and_their_chats(
         "Fix CORS on staging": "done",
         "Where is the session cookie set?": "done",
     }
+    repos = {title: chat["repos"] for title, chat in chats("AlphaLox").items()}
+    assert [repo["name"] for repo in repos["Move to pnpm"]] == ["backend", "frontend"]
+    assert repos["Where is the session cookie set?"] == []
+
+
+def test_the_passkeys_chat_works_in_both_repos(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    demo(tmp_path, monkeypatch, "two-repos")
+    found = get("/api/agents/passkeys/code/changes")
+    counts = [(r["name"], r["branch"], r["added"], r["removed"]) for r in found["repos"]]
+    assert counts == [
+        ("backend", "chat/passkeys", 120, 0),
+        ("frontend", "chat/passkeys", 41, 6),
+    ]
+    listed = chats("AlphaLox")["Sign in with passkeys"]["repos"]
+    assert [(r["name"], r["branch"], r["added"], r["removed"]) for r in listed] == counts

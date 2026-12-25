@@ -199,8 +199,7 @@ class _Reader:
             "worktree_agent": host.id if host else None,
             "copy": folders.view(host),
             "repos": [
-                {"name": tree.name, "branch": tree.branch, "base": tree.base_ref}
-                | {"added": tree.added, "removed": tree.removed}
+                tree.view()
                 for tree in (self.trees.get(host.id, []) if host else [])
                 if tree.changed
             ],
@@ -280,8 +279,8 @@ def chat_list(
     `plans`: its workflow has a plan gate. `branch`, `worktree` and `worktree_agent` (whose it is,
     maybe archived) are null while the chat has none; `copy` (folders.view), in a folder without
     Git, is what `worktree` is then. `repos`: in a folder of several repositories, those the chat
-    changed, as of its last turn (repo_trees.measure): [{name, branch, base, added, removed}]; else
-    empty. `ports`
+    changed, as of its last turn (repo_trees.measure): [{name, branch, base, added, removed,
+    merged, edited_by, tests}] (repo_trees.Tree); else empty. `ports`
     ({first, last}) until something of it needed one; `servers`: what runs for it, on any port
     (ports.server_view). First runs the idle rule and clear_worktrees when they are due."""
     project = orch.project(project_name)
@@ -494,6 +493,8 @@ def mark_chat_done(
         busy = {run.agent_id for run in orch.store.active_runs()}
         names = ", ".join(sorted(ids & busy)) or "an agent of the chat"
         raise NeedsConfirmation(f"still working: {names}")
+    host = reader._host(lead, reader.team(lead))
+    repo_trees.measure(orch.store, reader.trees.get(host.id, []) if host else [])
     return _view(orch, project_name, chat_id)
 
 

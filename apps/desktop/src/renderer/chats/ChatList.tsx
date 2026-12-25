@@ -15,7 +15,7 @@ import { Menu, type MenuItem } from "../design/Menu";
 import { useReveal } from "../layout/reveal";
 import { mac, shortcut } from "../palette/keys";
 import { selectAgent, useSelectedAgent } from "../session/selection";
-import type { AgentView, LiveState } from "../tasks/state";
+import { childRepos, type AgentView, type LiveState } from "../tasks/state";
 import { statusOf, statusTone, waitingOnYou } from "../tasks/tree";
 import { useLiveState } from "../tasks/useLiveState";
 import { chatIdOf } from "../team/team";
@@ -25,7 +25,7 @@ import type { Action } from "./ChatDialog";
 import { noteChats } from "./open";
 import { ago, groupChats, outsideChats, stateOf, summary, teamOf, type ListedChat } from "./list";
 import { openNewChat, useNewChat } from "./newChatStore";
-import { useBranchPulls } from "./pulls";
+import { pullsOf, useBranchPulls } from "./pulls";
 import { foundLine, searchChats, SEARCH_MS, type Found } from "./search";
 
 const NONE: ListedChat[] = [];
@@ -125,8 +125,12 @@ function ProjectChats({
     };
   }, [project, archivedIds, starts, changes]);
 
-  const branches = (chats ?? []).map((chat) => `${chat.branch}:${chat.state}`).join(" ");
-  const pulls = useBranchPulls(project, branches);
+  const branches = (chats ?? [])
+    .map((chat) => `${chat.branch}:${chat.state}:${chat.repos?.map((repo) => repo.name)}`)
+    .join(" ");
+  const repos = childRepos(state.projects.find((each) => each.name === project));
+  const names = repos.map((repo) => repo.name);
+  const pulls = useBranchPulls(project, branches, names);
 
   const agents = agentsOf(state);
   const everyChat = [...(chats ?? []), ...snoozed, ...archived];
@@ -165,7 +169,8 @@ function ProjectChats({
       state={state}
       starts={starts}
       selected={chat.id === open?.id}
-      pull={pulls.get(chat.branch ?? "") ?? null}
+      pulls={pullsOf(chat, pulls)}
+      repos={repos.length}
       error={failed?.id === chat.id ? failed.text : null}
       onOpen={() => openChat(chat)}
       onAct={(action, body) => void act(chat, action, body)}
@@ -386,7 +391,8 @@ function ChatRow({
   state,
   starts,
   selected,
-  pull,
+  pulls,
+  repos,
   error,
   onOpen,
   onAct,
@@ -397,8 +403,10 @@ function ChatRow({
   state: LiveState;
   starts: number;
   selected: boolean;
-  /** The number of its open pull request; null: none. */
-  pull: number | null;
+  /** Its open pull requests. */
+  pulls: ReturnType<typeof pullsOf>;
+  /** How many repositories the folder holds, when it is none itself. */
+  repos: number;
   error: string | null;
   onOpen(): void;
   onAct(action: Action, body?: Record<string, unknown>): void;
@@ -410,7 +418,16 @@ function ChatRow({
   const { id, label, dot } = stateOf(chat);
   const line = chat.snoozed_until
     ? `${label} · until ${new Date(chat.snoozed_until).toLocaleDateString()}`
-    : summary(chat, agents, state.decisions, checklists, pull);
+    : summary(
+        chat,
+        agents,
+        state.decisions,
+        checklists,
+        pulls[0]?.number ?? null,
+        repos === 0
+          ? null
+          : { total: repos, pulls: pulls.flatMap(({ number, repo }) => (repo ? [{ number, repo }] : [])) },
+      );
 
   const items: MenuItem[] = [];
   if (chat.archived) items.push(["Restore", () => onAct("restore")]);

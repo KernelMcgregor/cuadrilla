@@ -3825,6 +3825,7 @@ div.chat-settings-row {
   max-height: calc(6 * 1.6em);
   padding: 6px 0 5px;
   line-height: 1.6;
+  font-variant-ligatures: none;
   scrollbar-width: none;
 }
 
@@ -4333,6 +4334,38 @@ div.chat-settings-row {
   overflow: hidden;
   font-size: var(--text-fine);
   text-overflow: ellipsis;
+}
+
+/* The repositories the chat changed, in a folder of several, above its agents. */
+.chat .progress .in-repos {
+  gap: 9px;
+  margin: 0 0 12px;
+}
+
+.chat .progress .in-repos h4 {
+  margin: 0;
+}
+
+.chat .in-repos .card-head .ui-icon {
+  color: var(--text);
+}
+
+.chat .in-repos .card-head code {
+  min-width: 0;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.chat .in-repos [data-tone="good"] {
+  color: var(--passed);
+}
+
+.chat .in-repos [data-tone="bad"] {
+  color: var(--failed);
+}
+
+.chat .in-repos [data-tone="busy"] {
+  color: var(--waiting);
 }
 
 .chat .progress .files {

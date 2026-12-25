@@ -489,6 +489,17 @@ def refresh(copy: Copy) -> None:
         _sync(copy)
 
 
+def ever_changed(copy: Copy) -> bool:
+    """Whether a turn ever left the copy other than it was made, read from its files alone, for
+    what is asked too often to run git."""
+    refs = [copy.store / "repo.git" / name for name in (BASE, TAKEN)]
+    try:
+        base, taken = (ref.read_text(encoding="ascii") for ref in refs)
+    except OSError, ValueError:
+        return False  # not made yet
+    return base != taken
+
+
 def fingerprint(copy: Copy) -> str:
     """What the copy holds now, as one id: the same for the same files."""
     with _locked(copy):

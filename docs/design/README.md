@@ -109,7 +109,7 @@ is said in the report:
 - The service reads its own clock, so the Usage view's week runs from the demo's Monday to the
   day the shots run.
 - Screen 2's workflow menu is a list in screen 25's panel, and its shot shows that.
-- A screen the app has nowhere to show yet (a chat in several repos, 30) is shot as the nearest screen, marked `missing`.
+- A screen the app has nowhere to show yet is shot as the nearest screen, marked `missing`.
 
 **The score ranks; the review decides.** Fonts differ (the images use the system's monospace)
 and a dialog's dimmed backdrop counts as a change of every pixel behind it, so a score is no

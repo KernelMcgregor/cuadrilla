@@ -156,12 +156,18 @@ def repo_worktrees(store: Store, agent: Agent, project: Project) -> list[repo_tr
 
 
 def view(agent: Agent | None) -> dict[str, Any] | None:
-    """An agent's own copy, as a chat shows it: {folder, made_at, left_out, left_out_total},
-    all null or empty before it is made; None: it has none."""
+    """An agent's own copy, as a chat shows it: {folder, made_at, left_out, left_out_total,
+    changed: whether a turn ever changed it}, all null or empty before it is made; None: it has none."""
     if agent is None or not agent.owns_copy or agent.project is None:
         return None
-    about = copies.about(copies.of(agent.project, agent.id, agent.cwd))
-    return about or {"folder": None, "made_at": None, "left_out": [], "left_out_total": 0}
+    copy = copies.of(agent.project, agent.id, agent.cwd)
+    about = copies.about(copy) or {
+        "folder": None,
+        "made_at": None,
+        "left_out": [],
+        "left_out_total": 0,
+    }
+    return about | {"changed": copies.ever_changed(copy)}
 
 
 def _chat_copy(orch: Facade, project_name: str, chat_id: str) -> tuple[Project, Agent, copies.Copy]:
