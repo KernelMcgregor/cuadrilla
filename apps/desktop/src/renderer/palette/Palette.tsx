@@ -36,6 +36,8 @@ export function Palette({
   const [query, setQuery] = useState("");
   // By key, so what is picked stays picked while more is read; null: the first.
   const [picked, setPicked] = useState<string | null>(null);
+  // Tab stays in the box, and asks where the focus is: the box then shows it with a ring, too.
+  const [ringed, setRinged] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -71,7 +73,9 @@ export function Palette({
       if (active) onOpen(active, event.metaKey || event.ctrlKey);
     } else if (event.key === "Escape") {
       onClose();
-    } else if (event.key !== "Tab") {
+    } else if (event.key === "Tab") {
+      setRinged(true);
+    } else {
       return; // typed into the box
     }
     event.preventDefault();
@@ -93,7 +97,7 @@ export function Palette({
         aria-label="Command palette"
         onKeyDown={onKeyDown}
       >
-        <div className="palette-box">
+        <div className="palette-box" data-ringed={ringed || undefined}>
           <Icon name="search" />
           <input
             ref={input}

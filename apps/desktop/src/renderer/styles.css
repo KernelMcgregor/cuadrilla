@@ -141,7 +141,7 @@ body {
   box-shadow: var(--shadow-window);
 }
 
-/* The caret shows the focus: the keyboard never leaves the field. */
+/* The caret shows the focus, as the keyboard never leaves the field; after Tab, a ring too. */
 .palette-box {
   display: flex;
   flex: none;
@@ -153,11 +153,16 @@ body {
   color: var(--text-faint);
 }
 
+.palette-box[data-ringed] {
+  border-radius: var(--radius-window) var(--radius-window) 0 0;
+}
+
 .palette-box kbd {
   font-family: var(--font-ui);
 }
 
 /* The composers, the Team tab's box and a comment's card show the focus of their bare field. */
+.palette-box[data-ringed],
 .chat .composer:has(> textarea:focus-visible),
 .message-box form:has(> textarea:focus-visible),
 .changes-ask:has(> textarea:focus-visible),
