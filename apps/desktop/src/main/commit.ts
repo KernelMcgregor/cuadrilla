@@ -105,7 +105,7 @@ export function readCommitDiff(
   return compared(async () => {
     const { parent, files } = await read(run, folder, hash);
     const file = files.find((each) => each.path === path);
-    if (file === undefined) return null;
+    if (file === undefined) return { kind: "gone" };
     return Promise.all([
       file.kind === "added" || parent === null ? "" : blob(run, folder, `${parent}:${file.from ?? path}`),
       file.kind === "deleted" ? "" : blob(run, folder, `${hash}:${path}`),

@@ -85,13 +85,13 @@ function sides(run: GitRunner, top: string, change: Change, side: Side) {
   ] as const;
 }
 
-/** The two texts as a diff, or why there is none to show; null when it has no such change. */
+/** The two texts as a diff, or why there is none to show. */
 export async function compared(
-  read: () => Promise<readonly [before: string, after: string] | null>,
+  read: () => Promise<readonly [before: string, after: string] | FileDiff>,
 ): Promise<FileDiff> {
   try {
     const texts = await read();
-    if (texts === null) return { kind: "gone" };
+    if ("kind" in texts) return texts;
     const [before, after] = texts;
     if (before.includes("\0") || after.includes("\0")) return { kind: "binary" };
     return { kind: "text", before, after };
@@ -107,11 +107,11 @@ export async function readFileDiff(
   path: string,
   side: Side,
 ): Promise<FileDiff> {
-  // Another repository in this one, or a folder with too many new files to list.
-  if (path.endsWith("/")) return { kind: "failed", error: "A folder, not a file." };
   return compared(async () => {
     const found = await findChange(run, folder, path);
-    if (found === null || found.change[side] === null) return null;
+    if (found === null || found.change[side] === null) return { kind: "gone" };
+    // Another repository in this one, or a folder with too many new files to list.
+    if (path.endsWith("/")) return { kind: "failed", error: "A folder, not a file." };
     const [before, after] = sides(run, found.top, found.change, side);
     return Promise.all([before(), after()]);
   });

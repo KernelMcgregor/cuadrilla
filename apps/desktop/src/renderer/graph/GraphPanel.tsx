@@ -126,6 +126,10 @@ function Graph({
   // The file the diff was closed on, which the focus goes back to.
   const [returned, setReturned] = useState<string | null>(null);
   const known = useRef<Known>(new Map());
+  const narrow = (branch: string | null) => {
+    setPicked(branch);
+    setOpen(null);
+  };
 
   if (file !== null) {
     return (
@@ -162,10 +166,10 @@ function Graph({
               </>
             }
             items={[
-              ["All branches", () => setPicked(null), only === null],
+              ["All branches", () => narrow(null), only === null],
               ...graph.branches.map(({ name }): Parameters<typeof Menu>[0]["items"][number] => [
                 name,
-                () => setPicked(name),
+                () => narrow(name),
                 name === only,
               ]),
             ]}
@@ -268,9 +272,9 @@ function CommitDiff({
     <div
       className="source-main"
       onKeyDown={(event) => {
-        // Not the Escape that closes the diff's own search.
+        // Unless it is a dialog's, a menu's, or the diff's own search.
         if (event.key !== "Escape" || event.defaultPrevented) return;
-        if ((event.target as Element).closest(".find-widget")) return;
+        if ((event.target as Element).closest(".ui-dialog, .ui-menu, .find-widget")) return;
         event.preventDefault();
         onClose();
       }}
