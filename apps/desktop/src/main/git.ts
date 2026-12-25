@@ -204,16 +204,15 @@ export async function readGraph(
     ],
     repo,
   );
-  let records = parseLog(log);
-  const truncated = records.length > limit;
-  if (truncated) {
-    records = records.slice(0, limit);
-    const read = new Set(records.map((record) => record.hash));
-    records = records.map((record) => ({
-      ...record,
-      parents: record.parents.filter((p) => read.has(p)),
-    }));
-  }
+  const read = parseLog(log);
+  const truncated = read.length > limit;
+  const kept = read.slice(0, limit);
+  const known = new Set(kept.map((record) => record.hash));
+  // A parent that wasn't read has no row to lead to.
+  const records = kept.map((record) => ({
+    ...record,
+    parents: record.parents.filter((parent) => known.has(parent)),
+  }));
 
   // The base and the checked-out branch claim their commits first, then the branches with the
   // fewest commits of their own: a task branch before the agent branches cut from it.

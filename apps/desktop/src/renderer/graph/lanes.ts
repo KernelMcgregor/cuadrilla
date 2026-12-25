@@ -54,7 +54,7 @@ function headsOf(graph: GitGraph, name: string): string[] {
 export function orderCommits(graph: GitGraph, only: string | null = null): GraphCommit[] {
   const byHash = new Map(graph.commits.map((commit) => [commit.hash, commit]));
   const wanted = only === null ? null : reach(byHash, headsOf(graph, only));
-  const commits = wanted === null ? graph.commits : graph.commits.filter((c) => wanted.has(c.hash));
+  const commits = graph.commits.filter(({ hash }) => wanted === null || wanted.has(hash));
   const ofBase = reach(byHash, headsOf(graph, graph.base));
 
   const children = new Map<string, number>();
@@ -168,7 +168,8 @@ export function layOut(graph: GitGraph, only: string | null = null): Row[] {
         to = next.length;
         const parent = byHash.get(hash);
         const known = parent !== undefined && own.has(hash);
-        next.push({ hash, colour: known ? colourOf(parent.branch) : free([...lanes, ...next]), drawn: true });
+        const colour = known ? colourOf(parent.branch) : free([...lanes, ...next]);
+        next.push({ hash, colour, drawn: true });
       }
       next[to].drawn = true;
       lines.push({ kind: "out", from: column, to, colour: next[to].colour });
@@ -179,5 +180,9 @@ export function layOut(graph: GitGraph, only: string | null = null): Row[] {
 }
 
 /** How many columns the rows take. */
-export const columnsOf = (rows: readonly Row[]): number =>
-  Math.max(1, ...rows.flatMap(({ column, lines }) => [column, ...lines.flatMap((l) => [l.from, l.to])]).map((c) => c + 1));
+export function columnsOf(rows: readonly Row[]): number {
+  let last = 0;
+  for (const { column, lines } of rows)
+    last = Math.max(last, column, ...lines.flatMap(({ from, to }) => [from, to]));
+  return last + 1;
+}

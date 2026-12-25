@@ -134,6 +134,20 @@ describe("GraphPanel", () => {
     stop();
   });
 
+  it("opens it from a commit only its remote branch has too", async () => {
+    const [first, ...others] = graph().commits;
+    readGraph.mockResolvedValue(
+      graph({
+        commits: [{ ...first, branch: "origin/lead" }, ...others],
+        branches: graph().branches.map((branch) =>
+          branch.name === "orch/lead-1a2b" ? { ...branch, upstream: "origin/lead" } : branch,
+        ),
+      }),
+    );
+    show(live([LEAD]));
+    expect(await screen.findByRole("button", { name: "origin/lead" })).toBeTruthy();
+  });
+
   it("says who made a commit: you, or a chat's agent, which commits as you", async () => {
     readGraph.mockResolvedValue(
       graph({ commits: graph().commits.map((c) => ({ ...c, yours: c.hash !== "c4" })) }),

@@ -792,15 +792,14 @@ Control Graph does.
 - **Lanes** (`lanes.ts`): the base's is on the left, in the text's colour; each other branch has a
   colour, which its name in the row has too. A remote branch has the colour of the local one that
   tracks it, and a branch that was merged and is gone has one of its own.
-- **Tags and other branches** on a commit have a chip after its message, or a count when
-  there are several. `origin/main` there shows
-  how far you have pushed; the commits above it on `main` are to push. A commit to pull has a
-  dashed node.
+- **Tags and other branches** on a commit have a chip after its message, or a count when there are
+  several. `origin/main` there shows how far you have pushed: the commits above it on `main` are to
+  push. A commit to pull has a dashed node.
 - **Author:** "you", for a commit with the repository's `user.email`. Agents mostly commit with
   that email too, so on a chat's branch it is the chat's agent.
 - **All branches** narrows the graph to one branch. A click on a chat's branch opens the chat.
 
-The pull requests come from the host of the repo's `origin` remote: GitHub (`github.com`) or
+The sidebar's pull requests come from the host of the repo's `origin` remote: GitHub (`github.com`) or
 GitLab (`gitlab.com`, or a host with `gitlab` as one of its labels, such as
 `gitlab.example.com`), through
 [`packages/forge`](../../packages/forge) with the token of your `gh` or `glab` sign-in. They

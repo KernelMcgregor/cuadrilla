@@ -6,7 +6,7 @@
 
 import { type ReactNode, useMemo, useRef, useState } from "react";
 
-import type { GitGraph, GraphCommit } from "../../main/git";
+import type { GitGraph, GraphBranch, GraphCommit } from "../../main/git";
 import { ago } from "../chats/list";
 import { Empty } from "../design/Empty";
 import { Menu } from "../design/Menu";
@@ -88,7 +88,7 @@ function Graph({
   // One that is gone gives way to all of them.
   const only = graph?.branches.some(({ name }) => name === picked) ? picked : null;
   const rows = useMemo(() => (graph === null ? [] : layOut(graph, only)), [graph, only]);
-  const agents = agentsByBranch(state, repo);
+  const agents = agentsByBranch(state, repo, graph?.branches ?? []);
 
   return (
     <section className="source-main" aria-labelledby="graph-title">
@@ -141,7 +141,9 @@ function Graph({
             <div className="graph">
               <Commits rows={rows} agents={agents} />
               {graph.truncated && (
-                <p className="older">Older commits than the last {graph.commits.length} are not shown.</p>
+                <p className="older">
+                  Older commits than the last {graph.commits.length} are not shown.
+                </p>
               )}
             </div>
           )}
@@ -152,14 +154,25 @@ function Graph({
 }
 
 /** The agent of each branch: the chat's lead before the others that work on it. */
-function agentsByBranch(state: LiveState, repo: string | undefined): Map<string, AgentView> {
+function agentsByBranch(
+  state: LiveState,
+  repo: string | undefined,
+  branches: readonly GraphBranch[],
+): Map<string, AgentView> {
   const agents = new Map<string, AgentView>();
   const live = state.projects[0].agents.filter(({ id }) => !state.archived?.includes(id));
-  const leadsFirst = live.toSorted((a, b) => Number(a.parent_id !== null) - Number(b.parent_id !== null));
+  const leadsFirst = live.toSorted(
+    (a, b) => Number(a.parent_id !== null) - Number(b.parent_id !== null),
+  );
   for (const agent of leadsFirst) {
     const branch =
       agent.branch || agent.repos?.find((each) => each.name === repo && each.changed)?.branch;
     if (branch && !agents.has(branch)) agents.set(branch, agent);
+  }
+  // What only the branch's remote has yet is the chat's too.
+  for (const { name, upstream } of branches) {
+    const agent = agents.get(name);
+    if (agent !== undefined && upstream !== null) agents.set(upstream, agent);
   }
   return agents;
 }
