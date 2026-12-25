@@ -69,8 +69,10 @@ export function ChatSettings({
   const list = [model, workflow, branch].find((each) => each?.label === listed) ?? null;
   const shown = list?.label ?? null;
 
+  const pickedFor = useRef<object | null>(null);
   useEffect(() => {
-    if (!picks || disabled) return;
+    if (!picks || disabled || pickedFor.current === picks) return;
+    pickedFor.current = picks;
     setOpen(true);
     setListed(workflow.label);
     // Only when asked again, not when the workflow's words change.

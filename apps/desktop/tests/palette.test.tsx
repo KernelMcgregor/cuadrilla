@@ -373,7 +373,7 @@ describe("commands", () => {
       "Settings: agents and models",
       "Settings: workflows",
       "Settings: chats",
-      "Settings: git and GitHub",
+      "Settings: Git and GitHub",
       "Settings: notifications",
       "Settings: keyboard",
       "Settings: usage and limits",
