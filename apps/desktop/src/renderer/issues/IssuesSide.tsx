@@ -6,7 +6,6 @@ import { useState } from "react";
 
 import { sourceId } from "../../main/issueRules";
 import type { IssueMove, TrackersState } from "../../main/trackers";
-import { problem } from "../chats/api";
 import { Button } from "../design/Button";
 import { Icon } from "../design/Icon";
 import { Segmented } from "../design/Segmented";
@@ -14,6 +13,7 @@ import { ForgeProblem, signInTarget } from "../forge/SignIn";
 import type { IssuesLayout } from "../layout/model";
 import { LAYOUTS } from "./board";
 import { LiveList } from "./BoardView";
+import { useConnectGitHub } from "./connectGitHub";
 import { ConnectLinear } from "./ConnectLinear";
 import { filterRows, type IssueRow, type Me, type Show, SHOWS, sourceTitle } from "./issues";
 
@@ -168,30 +168,11 @@ function Missing({ name, onConnect }: { name: string; onConnect?(): void }) {
 
 /** GitHub's issues come with a repository on GitHub: Connect looks for one again. */
 function GitHubMissing({ why }: { why: string | null }) {
-  const [error, setError] = useState<string | null>(null);
-
-  async function connect() {
-    setError(null);
-    try {
-      const { issues } = window.openfleet;
-      const settings = await issues.settings();
-      if (!settings.github.on) {
-        await issues.saveSettings({ ...settings, github: { ...settings.github, on: true } });
-      }
-      await issues.refresh();
-      // One found takes this row's place, and one that can't be read says why by itself.
-      const { sources, problems } = await issues.state();
-      if (problems.github === null && !sources.some(({ source }) => source === "github")) {
-        setError("This folder has no repository on GitHub.");
-      }
-    } catch (failure) {
-      setError(problem(failure));
-    }
-  }
+  const { error, connect } = useConnectGitHub();
 
   return (
     <li>
-      <Missing name="GitHub" onConnect={why === null ? () => void connect() : undefined} />
+      <Missing name="GitHub" onConnect={why === null ? connect : undefined} />
       {why !== null ? (
         <SourceProblem message={why} />
       ) : (

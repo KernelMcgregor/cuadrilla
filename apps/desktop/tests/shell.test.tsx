@@ -92,7 +92,8 @@ async function renderApp() {
 
 const tabs = () => screen.getAllByRole("tab").map((tab) => tab.textContent);
 const shownTab = () => screen.getByRole("tabpanel").getAttribute("aria-label");
-const view = (name: string) => screen.getByRole("button", { name });
+/** A button of the window: a view's in the left bar, whose name a button in the view may share. */
+const view = (name: string) => screen.getAllByRole("button", { name })[0];
 
 describe("the window", () => {
   it("shows the Terminal with ⌃`, and goes back to where you were", async () => {

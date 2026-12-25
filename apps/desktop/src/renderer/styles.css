@@ -2169,14 +2169,16 @@ body {
   padding-left: var(--space-6);
 }
 
-/* The Workflows panel: the list beside the editor, the generated form and the YAML view. */
+/* The Workflows view: its sidebar beside the library, the Roles page or the editor. The pages'
+   sizes are the design's (screens 12 and 14). */
 .workflows {
-  margin: var(--space-4);
+  display: grid;
+  grid-template-columns: 261px minmax(0, 1fr);
+  height: 100%;
 }
 
-.workflows .stale {
-  margin: 0 0 var(--space-4);
-  color: var(--waiting);
+.workflows[data-page="roles"] {
+  grid-template-columns: 221px minmax(0, 1fr);
 }
 
 .workflows .error,
@@ -2185,76 +2187,100 @@ body {
   color: var(--failed);
 }
 
-.workflows label,
+.workflows .editor label,
 .schema-form label {
   display: grid;
   gap: var(--space-1);
   color: var(--text-muted);
 }
 
-.workflows-filters {
-  margin-bottom: var(--space-4);
-}
-
-.workflows-body {
-  display: grid;
-  grid-template-columns: minmax(140px, 200px) minmax(0, 1fr);
-  gap: var(--space-5);
-  align-items: start;
-}
-
-.workflows nav ul {
-  list-style: none;
-  margin: 0 0 var(--space-4);
-  padding: 0;
-}
-
-.workflows nav li {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin-bottom: var(--space-1);
-}
-
 .workflows .problems {
+  margin: var(--space-6) 0 0;
+  padding: 0;
   color: var(--failed);
   font-size: var(--text-sm);
+  list-style: none;
+  overflow-wrap: anywhere;
 }
 
-/* The library: the sources and the running chats beside the workflows' cards. */
-.workflows-library {
-  display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
-  gap: var(--space-6);
-  align-items: start;
-}
-
-.workflows-side,
-.workflows-main {
+.workflows-side {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
-  min-width: 0;
+  box-sizing: border-box;
+  min-height: 0;
+  padding: 0 10px 19px;
+  overflow: auto;
+  border-right: 1px solid var(--line);
+  background: var(--surface-side);
+}
+
+.workflows-side > h2 {
+  margin: 0;
+  padding: 13px 4px 14px;
+  font-size: var(--text-md);
+  line-height: 17px;
+}
+
+.workflows-side > .ui-segmented {
+  flex: none;
+  justify-self: stretch;
+  margin-bottom: 12px;
+}
+
+.workflows-side > .ui-segmented > button {
+  flex: 1;
+  height: 25px;
+  padding: 0;
+  font-size: var(--text-small);
+}
+
+.workflows-side > .ui-list {
+  flex: none;
+  gap: 3px;
+}
+
+.workflows[data-page="roles"] .workflows-side > .ui-list {
+  gap: 12px;
+}
+
+.workflows-side .ui-list-row {
+  align-items: center;
+  height: 32px;
+  padding: 0 8px;
+}
+
+.workflows[data-page="roles"] .workflows-side .ui-list-row {
+  height: 33px;
+}
+
+.workflows-side .ui-list-title {
+  font-weight: var(--weight-normal);
+}
+
+.workflows-side [aria-current="true"] .ui-list-title {
+  font-weight: var(--weight-strong);
+}
+
+.workflows-side .ui-list-meta {
+  color: var(--text-faint);
+}
+
+.workflows-side [aria-current="true"] .ui-list-meta {
+  font-weight: var(--weight-medium);
 }
 
 .workflows-heading {
-  margin: var(--space-2) 0 0;
-  color: var(--text-muted);
+  margin: 13px 8px 8px;
+  color: var(--text-faint);
   font-size: var(--text-xs);
   font-weight: var(--weight-strong);
+  letter-spacing: 0.05em;
+  line-height: 14px;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.workflows-note {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--text-sm);
 }
 
 .workflows-running {
   display: grid;
-  gap: var(--space-3);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -2262,130 +2288,425 @@ body {
 
 .workflows-running li {
   display: flex;
-  align-items: baseline;
-  gap: var(--space-3);
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 8px;
 }
 
-.workflows-running-text {
-  display: grid;
+.workflows-running-title {
+  flex: 1;
   min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .workflows-running-step {
-  color: var(--text-muted);
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.workflows-about {
+  margin: auto 8px 0;
+  padding-top: var(--space-6);
+  color: var(--text-faint);
   font-size: var(--text-sm);
+  line-height: 18px;
 }
 
-.workflows-main > header {
+.workflows-main {
   display: flex;
-  flex-wrap: wrap;
-  align-items: start;
-  gap: var(--space-4);
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
 }
 
-.workflows-main > header > div {
-  flex: 1 1 240px;
+.workflows-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  min-height: 61px;
+  padding: 0 28px;
+  border-bottom: 1px solid var(--line);
 }
 
-.workflows-main h2 {
-  margin: 0 0 var(--space-2);
-  font-size: var(--text-lg);
+.workflows-head > h2 {
+  margin: 0;
+  font-size: var(--text-xl);
+}
+
+.workflows-head > p {
+  flex: 1;
+  margin: 0 0 0 2px;
+  color: var(--text-muted);
+  font-size: var(--text-small);
+}
+
+.workflows-head > .ui-button {
+  flex: none;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  font-size: var(--text-small);
+}
+
+.workflows-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 20px 28px;
+  overflow: auto;
 }
 
 .workflow-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: var(--space-5);
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 14px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.workflow-card article {
+.workflow-card {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  height: 100%;
   box-sizing: border-box;
+  height: 100%;
+  padding: 14px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  padding: var(--space-5) var(--space-6);
+  border-radius: var(--radius-box);
   background: var(--surface);
+}
+
+.workflow-card:is(:hover, :focus-within) {
+  border-color: var(--accent);
 }
 
 .workflow-card header {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
+  gap: 8px;
+  height: 19px;
 }
 
 .workflow-card h3 {
+  min-width: 0;
   margin: 0;
-  font-size: var(--text-md);
+  overflow: hidden;
+  font-size: var(--text-box);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .workflow-card-name {
-  border: 0;
+  display: inline;
   padding: 0;
+  border: 0;
   background: none;
-  color: inherit;
-  font: inherit;
   font-weight: var(--weight-strong);
-  text-align: left;
 }
 
-.workflow-card-name:hover {
-  text-decoration: underline;
+.workflow-card-name:hover:enabled {
+  background: none;
 }
 
-.workflow-card-default,
-.workflow-card-uses {
+.workflow-card .ui-menu {
+  margin: -8px -5px -4px auto;
+}
+
+.workflow-tag {
+  flex: none;
+  padding: 0 7px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-hover);
   color: var(--text-muted);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-normal);
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.workflow-tag[data-strong] {
+  background: var(--track);
+  color: var(--text);
 }
 
 .workflow-card-description {
-  margin: 0;
+  display: -webkit-box;
+  min-height: 36px;
+  margin: 10px 0 0;
+  overflow: hidden;
   color: var(--text-muted);
-  font-size: var(--text-sm);
+  font-size: var(--text-small);
+  line-height: 18px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }
 
 .workflow-steps {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: 4px;
+  margin: 9px 0 0;
+  padding: 0;
+  font-size: var(--text-xs);
+  list-style: none;
+}
+
+.workflow-steps li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.workflow-steps li > .ui-icon {
+  width: 12px;
+  height: 12px;
+  color: var(--text-faint);
+}
+
+.workflow-steps span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 7px;
+  border-radius: var(--radius-sm);
+  background: var(--line-soft);
+  line-height: 17px;
+}
+
+.workflow-steps span > .ui-icon {
+  width: 11px;
+  height: 11px;
+}
+
+.workflow-card-uses {
+  margin: 9px 0 0;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  line-height: 16px;
+}
+
+/* A card whose content is still read. */
+:is(.workflow-card, .role-card)[data-loading] {
+  gap: 10px;
+  border-color: var(--line);
+}
+
+:is(.workflow-card, .role-card)[data-loading] > span {
+  display: block;
+  width: 40%;
+  height: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-hover);
+}
+
+:is(.workflow-card, .role-card)[data-loading] > span + span {
+  width: 85%;
+}
+
+/* The Roles page: the roles, and the one picked. */
+.workflows[data-page="roles"] .workflows-head {
+  min-height: 57px;
+  padding: 0 24px;
+}
+
+.workflows[data-page="roles"] .workflows-head > h2 {
+  font-size: var(--text-title);
+}
+
+.roles-body {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 363px minmax(0, 1fr);
+  min-height: 0;
+}
+
+.roles-list {
+  min-height: 0;
+  padding: 16px;
+  overflow: auto;
+  border-right: 1px solid var(--line);
+}
+
+.roles-list > ul:not(.problems) {
+  display: grid;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
-  font-family: var(--font-code);
-  font-size: var(--text-xs);
 }
 
-.workflow-steps li + li::before {
-  content: "→ ";
-  color: var(--text-muted);
+.role-card {
+  display: grid;
+  align-content: center;
+  justify-content: stretch;
+  gap: 3px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 60px;
+  padding: 0 12px;
+  border-color: var(--line);
+  border-radius: var(--radius-lg);
+  text-align: left;
 }
 
-.workflow-card footer {
+.role-card[data-loading] {
+  margin-bottom: 8px;
+  border: 1px solid var(--line);
+}
+
+.role-card[aria-current="true"] {
+  border-color: var(--accent);
+}
+
+.role-card-name {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
-  margin-top: auto;
+  gap: 8px;
+  min-width: 0;
+  height: 18px;
 }
 
-.workflow-card footer .ui-button {
+.role-card strong {
+  overflow: hidden;
+  font-weight: var(--weight-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.role-card-description {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.role {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  min-height: 0;
+  padding: 18px 24px;
+  overflow: auto;
+}
+
+.role > * {
+  flex: none;
+}
+
+.role > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+}
+
+.role > header > h3 {
+  min-width: 0;
+  margin: 0 2px 0 0;
+  overflow: hidden;
+  font-size: var(--text-role);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.role > header > .ui-button {
+  height: 28px;
+  padding: 0 11px;
+  font-size: var(--text-small);
+}
+
+:is(.workflows-head, .role > header) > .ui-button[data-variant="primary"] {
+  padding: 0 10px;
+}
+
+.role > header > .ui-button:first-of-type {
   margin-left: auto;
 }
 
-.workflow-card-copy select {
-  max-width: 160px;
+.role .ui-field {
+  gap: 5px;
+  font-size: var(--text-sm);
+}
+
+.role .ui-field :is(input, textarea, select) {
+  padding: 7px 10px;
+  border-radius: var(--radius-row);
+  font-size: var(--text-small);
+  line-height: 19px;
+}
+
+.role .ui-field :is(input, select) {
+  height: 34px;
+}
+
+.role .role-pick select {
+  height: 35px;
+}
+
+/* As tall as what is in it, up to most of the page. */
+.role textarea {
+  resize: none;
+  min-height: 54px;
+  max-height: 60vh;
+  field-sizing: content;
+}
+
+.role .ui-field .role-files {
+  font-family: var(--font-code);
+  font-size: var(--text-sm);
+}
+
+.role-setup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 12px;
+}
+
+.role-pick {
+  position: relative;
+  justify-self: start;
+}
+
+.role .role-pick select {
+  max-width: 260px;
+  padding-right: 20px;
+  appearance: none;
+  field-sizing: content;
+}
+
+/* The design's small triangle, drawn: a glyph's size is its font's. */
+.role-pick::after {
+  position: absolute;
+  top: 14.5px;
+  right: 10px;
+  width: 7px;
+  height: 6px;
+  background: var(--text);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  content: "";
+  pointer-events: none;
+}
+
+.role-about {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-sm);
 }
 
 .workflow-notes {
-  font-size: var(--text-sm);
+  margin-bottom: 14px;
   color: var(--text-muted);
+  font-size: var(--text-sm);
 }
 
 .workflow-notes ul {
@@ -2393,10 +2714,10 @@ body {
   padding-left: var(--space-6);
 }
 
-@media (max-width: 640px) {
-  .workflows-library {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.workflows .editor {
+  min-width: 0;
+  padding: var(--space-5) var(--space-6);
+  overflow: auto;
 }
 
 .workflows .editor header {
@@ -4640,6 +4961,34 @@ button.member-name:focus-visible {
 
 .issues-main > .error {
   padding: 8px 20px 0;
+}
+
+/* No tracker and no issue: what to do about it, in the middle. */
+.issues-none {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  justify-items: center;
+  gap: 16px;
+  padding: 24px;
+  text-align: center;
+}
+
+.issues-none > p {
+  max-width: 360px;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-box);
+  line-height: 21px;
+}
+
+.issues-none > .ui-button {
+  height: 32px;
+}
+
+.issues-none > .error {
+  color: var(--failed);
+  font-size: var(--text-sm);
 }
 
 .issues-head {

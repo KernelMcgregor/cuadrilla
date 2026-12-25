@@ -14,7 +14,7 @@
       "maxLength": 64
     },
     "description": {
-      "description": "When to use it, shown in the workflow picker.",
+      "description": "When to use it, shown in the workflow picker. The first paragraph alone is shown on the workflow's card.",
       "type": "string",
       "minLength": 1,
       "maxLength": 1000

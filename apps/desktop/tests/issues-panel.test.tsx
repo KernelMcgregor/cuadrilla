@@ -529,11 +529,17 @@ describe("connecting a source", () => {
     tracked = { ...tracked, sources: [source("local")], issues: [], links: [] };
     show();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Connect GitHub" }));
+    await screen.findByText(/^Connect GitHub or Linear to see their issues here/);
+    const [side, middle] = screen.getAllByRole("button", { name: "Connect GitHub" });
+    await user.click(side!);
     expect(refresh).toHaveBeenCalled();
     expect((await screen.findByRole("alert")).textContent).toBe(
       "This folder has no repository on GitHub.",
     );
+    // The middle's button does the same, and says so there.
+    await user.click(middle!);
+    await waitFor(() => expect(screen.getAllByRole("alert")).toHaveLength(2));
+    expect(refresh).toHaveBeenCalledTimes(2);
   });
 
   it("turns GitHub on, and says nothing when it finds a repository", async () => {

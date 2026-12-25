@@ -399,12 +399,32 @@ def _lines_file(name: str, path: Path) -> Role:
     return _parse(name, text, str(path))
 
 
+def in_lines(path: Path) -> bool:
+    """Whether a role file's frontmatter has `key: value` lines, not YAML: one of the older
+    `.orch/roles/` and `$ORCH_HOME/roles/`."""
+    return path.parent.parent.name == ".orch" or path.parent == config.user_roles_dir()
+
+
+def from_text(name: str, text: str, path: Path, *, from_project: bool) -> Role:
+    """The role a role folder's file `path` would give if it held `text`. Raises
+    RoleFileError."""
+    if in_lines(path):
+        role = _parse(name, text, str(path))
+        role.from_project = from_project
+        return role
+    try:
+        meta, body = skills.split(text)
+    except ValueError as exc:
+        raise RoleFileError(f"{path}: {exc}") from None
+    return _from_yaml(name, meta, body, path, from_project=from_project)
+
+
 def _role_file(name: str, directory: Path, *, from_project: bool) -> Role | None:
     """The role `name` of a role folder; None without its file. Raises RoleFileError."""
     path = directory / f"{name}.md"
     if not path.is_file():
         return None
-    if directory.parent.name == ".orch" or directory == config.user_roles_dir():
+    if in_lines(path):
         role = _lines_file(name, path)
         role.from_project = from_project
         return role
@@ -472,6 +492,11 @@ def own(name: str, project_path: str | Path | None) -> Role | None:
     return _claude_agents(project_path).get(name)
 
 
+def in_folder(path: Path, project_path: str | Path | None) -> bool:
+    """Whether the file is one of a role folder: the project's, or without one the owner's."""
+    return path.parent in (_project_dirs(project_path) if project_path else _home_dirs())
+
+
 def folder(project_path: str | Path | None) -> Path:
     """Where new roles go: the project's `.agents/roles/`, or without one the owner's."""
     return (Path(project_path) / ".agents" if project_path else config.agents_home()) / "roles"
@@ -493,14 +518,19 @@ def schema_file(role: Role, project_path: str | Path | None) -> Path | None:
 def available(project_path: str | Path | None = None) -> list[Role]:
     """Every role an agent can start with. One whose file cannot be used is left out; loading
     it says why."""
+    return scan(project_path)[0]
+
+
+def scan(project_path: str | Path | None = None) -> tuple[list[Role], list[str]]:
+    """The roles `available` gives, and why each other one cannot be used."""
     names = set(_packaged()) | set(_vendored(project_path)) | set(_claude_agents(project_path))
     for directory in (*_project_dirs(project_path), *_home_dirs()):
         if directory.is_dir():
             names.update(path.stem for path in directory.glob("*.md") if path.is_file())
-    found = []
+    found, problems = [], []
     for name in sorted(names):
         try:
             found.append(load(name, project_path))
-        except RoleFileError:
-            continue
-    return found
+        except RoleFileError as exc:
+            problems.append(str(exc))
+    return found, problems
