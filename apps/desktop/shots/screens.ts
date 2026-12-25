@@ -113,13 +113,11 @@ export const SCREENS: Screen[] = [
     name: "02-chat-new",
     scene: "main",
     uses: ["chats"],
+    // Screen 25 replaced its menus: here, the workflows in the settings button's panel.
     show: async (page) => {
-      await chats(page).getByRole("button", { name: "New chat" }).click();
-      const form = page.getByRole("form", { name: "New chat" });
-      await form
-        .getByRole("textbox", { name: "Message" })
-        .fill("Prices flash white for a frame when the socket reconnects");
-      await form.getByRole("button", { name: /^Workflow/ }).click();
+      await newChat(page);
+      await page.getByRole("dialog", { name: "Chat settings" }).getByRole("button", { name: /^Workflow/ }).click();
+      await page.mouse.move(0, 0);
     },
   },
   {
@@ -379,12 +377,14 @@ export const SCREENS: Screen[] = [
   },
 ];
 
+/** New chat, where the window opens, with a message written and the composer's settings open. */
 async function newChat(page: Page): Promise<void> {
-  await chats(page).getByRole("button", { name: "New chat" }).click();
-  await page
-    .getByRole("form", { name: "New chat" })
+  const form = page.getByRole("form", { name: "New chat" });
+  await form
     .getByRole("textbox", { name: "Message" })
     .fill("Prices flash white for a frame when the socket reconnects");
+  await form.getByRole("button", { name: /^Runs with: Opus/ }).click();
+  await page.mouse.move(0, 0);
 }
 
 SCREENS.push(
@@ -392,13 +392,7 @@ SCREENS.push(
     name: "25-new-chat-settings",
     scene: "main",
     uses: ["chats"],
-    show: async (page) => {
-      await newChat(page);
-      // The one settings button of the design; until there is one, the composer as it is.
-      const settings = page.getByRole("form", { name: "New chat" }).getByRole("button", { name: /settings/i });
-      if ((await settings.count()) > 0) await settings.first().click();
-    },
-    missing: "The composer has no settings button yet (#581); the shot shows the composer.",
+    show: newChat,
   },
   {
     name: "26-empty-memory",

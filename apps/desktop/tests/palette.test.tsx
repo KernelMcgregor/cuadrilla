@@ -376,7 +376,7 @@ describe("open beside", () => {
     await open();
     await userEvent.type(box(), "debug{Control>}{Enter}{/Control}");
     expect(await within(beside("debug")!).findByRole("heading", { level: 3 })).toBeTruthy();
-    expect(shownTab()).toBe("Chat");
+    expect(screen.getByRole("main", { name: "New chat" })).toBeTruthy();
     await userEvent.keyboard("{Control>}k{/Control}");
     await waitFor(() => expect(options()).toContain("Fix the loginDone"));
     await userEvent.type(box(), "rolling{Control>}{Enter}{/Control}");

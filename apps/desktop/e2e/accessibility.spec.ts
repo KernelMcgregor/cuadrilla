@@ -103,6 +103,10 @@ test("every screen passes axe in both themes and shows the focus", async () => {
     await page.getByRole("button", { name: "New chat" }).click({ timeout: 15_000 });
     await expect(page.getByRole("form", { name: "New chat" })).toBeVisible();
     await check("New chat");
+    await page.getByRole("button", { name: /^Runs with: / }).click();
+    await expect(page.getByRole("dialog", { name: "Chat settings" })).toBeVisible();
+    await checkScreen(app, page, "New chat's settings", problems); // no walk: Tab leaves it
+    await page.keyboard.press("Escape");
 
     await startChat(page, "PLAN fix the login redirect");
     await page.getByRole("tab", { name: "Plan", exact: true }).click({ timeout: 30_000 });

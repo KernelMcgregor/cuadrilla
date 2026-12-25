@@ -9,7 +9,7 @@ import { expect, test, type Page } from "@playwright/test";
 import electronPath from "electron";
 
 import type { ServiceStatus } from "../src/main/service";
-import { freePort, launch, openFolder, repo } from "./helpers";
+import { freePort, launch, openFolder, repo, showTabs } from "./helpers";
 
 async function answers(port: number): Promise<boolean> {
   try {
@@ -97,7 +97,7 @@ test("reaches agentd through the main process: its routes and its live state", a
   }
 });
 
-test("keeps the open view, the tab and the sidebar across restarts", async () => {
+test("saves the layout, and opens on New chat with the sidebar as it was", async () => {
   const home = mkdtempSync(join(tmpdir(), "desktop-e2e-"));
   const port = await freePort();
   try {
@@ -105,6 +105,7 @@ test("keeps the open view, the tab and the sidebar across restarts", async () =>
     let page = await app.firstWindow();
     const path = repo(home);
     await openFolder(app, page, path);
+    await expect(page.getByRole("main", { name: "New chat" })).toBeVisible();
     // The folder's branch in the top bar, and every view of the left bar.
     await expect(page.getByTestId("branch")).toHaveText("main");
     for (const name of ["Source control", "Issues", "Memory", "Workflows", "Usage"]) {
@@ -117,7 +118,7 @@ test("keeps the open view, the tab and the sidebar across restarts", async () =>
     await splitter.focus();
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowRight");
-    await page.getByRole("tab", { name: "Terminal", exact: true }).click();
+    await showTabs(page);
     await page.getByRole("button", { name: "Usage", exact: true }).click();
     // Saved once the change settles.
     const layout = {
@@ -143,9 +144,7 @@ test("keeps the open view, the tab and the sidebar across restarts", async () =>
       page = await app.firstWindow();
       // From the recent folders, as the welcome screen of a second launch has it.
       await page.getByRole("button", { name: /^my-app/ }).click();
-      await expect(page.getByRole("main", { name: "Usage" })).toBeVisible({ timeout: 60_000 });
-      await page.getByRole("button", { name: "Chats", exact: true }).click();
-      await expect(page.getByRole("tabpanel", { name: "Terminal" })).toBeVisible();
+      await expect(page.getByRole("main", { name: "New chat" })).toBeVisible({ timeout: 60_000 });
       await expect(splitterOf(page)).toHaveAttribute("aria-valuenow", String(layout.sidebar));
     } finally {
       await app.close();
