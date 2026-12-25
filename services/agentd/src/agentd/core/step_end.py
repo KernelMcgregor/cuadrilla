@@ -39,7 +39,7 @@ from ..models import Agent, Project
 from ..step_runs import StepRun, WorkflowRun
 from ..store import Store
 from ..textfmt import fit_line
-from . import steps
+from . import steps, usage
 
 REPORT_FILE = "report.md"
 NONE, REPORT, PULL_REQUEST, MERGE = "none", "report", "pull_request", "merge"
@@ -76,7 +76,11 @@ def carry_out(store: Store, run: WorkflowRun, rules_fail: Check) -> str:
         return _held_back(store, run)
     if run.end["action"] == MERGE:
         try:
-            return _merge(store, run, rules_fail)
+            work = _deliveries(store, run)
+            said = _merge(store, run, rules_fail)
+            if work:
+                usage.note_merged(store, _chat(store, run)[0])
+            return said
         finally:
             _measure(store, run)
     if why := rules_fail():
