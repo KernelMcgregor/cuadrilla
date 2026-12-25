@@ -206,6 +206,8 @@ function Graph({
                     key={commit.hash}
                     commit={commit}
                     author={author}
+                    tips={graph.branches.filter(({ head }) => head === commit.hash)}
+                    state={state}
                     repo={repo}
                     known={known.current}
                     returned={returned}

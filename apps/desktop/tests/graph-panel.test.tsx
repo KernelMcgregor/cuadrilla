@@ -299,6 +299,41 @@ describe("A commit of the graph", () => {
     expect(read).toHaveBeenCalledTimes(1);
   });
 
+  it("says what the host does of the branch it is the tip of, and of no other", async () => {
+    const pull = {
+      branch: "typo",
+      number: 7,
+      title: "Fix a typo",
+      url: "https://github.com/my-org/my-app/pull/7",
+      draft: false,
+      checks: "passed",
+      unresolved: 0,
+      review: "approved",
+    } as const;
+    Object.assign(window.openfleet.git, {
+      pulls: async () => ({ ok: true, host: "github.com", pulls: [pull] }),
+      branchChecks: async () => ({ main: "none" }),
+    });
+    readGraph.mockResolvedValue(
+      graph({
+        branches: graph().branches.map((branch) =>
+          branch.name === "fix/typo" ? { ...branch, upstream: "origin/typo" } : branch,
+        ),
+      }),
+    );
+    show(live([]));
+    await open("c4");
+    // Pushed under another name than its own.
+    expect((await screen.findByText("#7")).closest("p")?.textContent).toBe(
+      "fix/typo#7approvedchecks passed",
+    );
+    await open("c6");
+    expect((await screen.findByText("No CI")).closest("p")?.textContent).toBe("mainNo CI");
+    await open("c5");
+    await file();
+    expect(screen.queryByText("No CI")).toBeNull();
+  });
+
   it("moves with the arrows, opens with Enter and closes with Escape", async () => {
     show(live([]));
     await screen.findByText("c6 work");

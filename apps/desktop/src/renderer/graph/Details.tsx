@@ -1,13 +1,17 @@
 // A commit of the graph, opened under its row: its whole message, its hash, author, date and refs,
-// whether it is to push or to pull, and the files it changed, each of which opens its diff.
+// whether it is to push or to pull, at a branch's tip what the host says of that branch, and the files it changed, each of which opens its diff.
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { CommitDetails, CommitFile } from "../../main/commit";
-import type { GraphCommit } from "../../main/git";
+import type { GraphBranch, GraphCommit } from "../../main/git";
 import { Counts } from "../design/Counts";
 import { Icon } from "../design/Icon";
+import { BranchFacts } from "../source/BranchFacts";
 import { KIND, LETTER, SHOWN, split } from "../source/Changes";
+import { usePulls } from "../source/ChatsAndPulls";
+import { useBranchChecks } from "../source/polled";
+import type { LiveState } from "../tasks/state";
 
 const SYNC = { outgoing: "To push", incoming: "To pull" } as const;
 
@@ -18,6 +22,8 @@ export type Known = Map<string, CommitDetails>;
 export function Details({
   commit,
   author,
+  tips,
+  state,
   repo,
   known,
   returned,
@@ -25,6 +31,9 @@ export function Details({
 }: {
   commit: GraphCommit;
   author: string;
+  /** The local branches it is the last commit of. */
+  tips: readonly GraphBranch[];
+  state: LiveState;
   repo?: string;
   known: Known;
   /** The file whose diff was just closed: it gets the focus back. */
@@ -73,6 +82,7 @@ export function Details({
           </span>
         ))}
       </p>
+      {tips.length > 0 && <Tips tips={tips} state={state} repo={repo} />}
       {files.length === 0 ? (
         <p className="quiet">No files changed.</p>
       ) : (
@@ -105,4 +115,32 @@ export function Details({
       )}
     </>
   );
+}
+
+/** Each branch's pull request, review and checks; nothing of one the host says nothing of. */
+function Tips({
+  tips,
+  state,
+  repo,
+}: {
+  tips: readonly GraphBranch[];
+  state: LiveState;
+  repo?: string;
+}) {
+  const project = state.projects[0]?.name ?? null;
+  const [pulls] = usePulls(project, repo);
+  const checks = useBranchChecks(state, project, repo);
+  const found = tips.flatMap(({ name, upstream }) => {
+    // Its name on the remote, which its pull request has.
+    const pushed = upstream?.slice(upstream.indexOf("/") + 1) ?? name;
+    const pull = pulls?.ok ? pulls.pulls.find(({ branch }) => branch === pushed) : undefined;
+    const known = checks[name] !== undefined && checks[name] !== "unknown";
+    return pull !== undefined || known ? [{ name, pull, checks: checks[name] }] : [];
+  });
+  return found.map(({ name, ...facts }) => (
+    <p key={name} className="about">
+      <code>{name}</code>
+      <BranchFacts {...facts} />
+    </p>
+  ));
 }

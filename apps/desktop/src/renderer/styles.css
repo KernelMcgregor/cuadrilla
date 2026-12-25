@@ -8397,6 +8397,16 @@ button.member-name:focus-visible {
   overflow: visible;
 }
 
+/* As tall as the details beside it, which its drawing never stretches. */
+.commit .lanes-on {
+  position: relative;
+  flex: none;
+}
+
+.lanes-on > .lanes {
+  position: absolute;
+}
+
 .commit .facts {
   position: relative;
   display: grid;
