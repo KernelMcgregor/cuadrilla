@@ -1247,7 +1247,7 @@ The entry picked, the first one until you pick, shows beside the list: the file 
 body, and **Why it was saved**: your own words, one per correction for a learned entry, each with
 the chat and the day (`evidence`, which this computer's service knows). **Applies to** says whom it is
 for and moves it, to this project's memory or to yours for all projects (`POST /api/memory/move`);
-the service refuses where an entry there has its title or its text. **Used by** says who is given it,
+the service refuses where an entry there has its title or its text. A private entry stays private. **Used by** says who is given it,
 and how many agents were. *Stale* marks an entry not validated for 90 days, *Conflict* one whose
 title clashes with another entry's but whose body differs. The newest come first.
 

@@ -454,10 +454,14 @@ def move(
     """Moves the active entry `entry_id` to the location `to`, as it is: whom it applies to
     changes, not what it says or where it came from. The owner's choice validates it. Refused when
     an active entry there has its title or its body: one of the two would have to give way, which
-    is the owner's to decide. It is written there before it goes here, so nothing is ever lost."""
+    is the owner's to decide. So is a private entry: it holds what was not to be shared, and its
+    source the words that said so. It is written there before it goes here, so nothing is ever
+    lost; when it can't go here, it is taken back there."""
     day = today or dt.date.today()
     if to is scope:
         raise MemoryRefused(f"the entry is in {to} memory already")
+    if scope is Scope.PRIVATE:
+        raise MemoryRefused("a private entry stays private: add a note to share what it says")
     entry = _find(_load(scope, repo)[2], entry_id)
     if not entry.active_on(day):
         raise MemoryRefused("only an active entry can be moved")
@@ -479,7 +483,11 @@ def move(
     old = (texts.get(stored.file) or "").rstrip("\n")
     texts[stored.file] = (old + "\n\n" if old else "") + _render(stored)
     _commit(to, folder, texts, live, day)
-    remove(scope, repo, entry_id)
+    try:
+        remove(scope, repo, entry_id)
+    except (MemoryRefused, OSError) as exc:
+        remove(to, repo, stored.id)
+        raise MemoryRefused(f"the entry could not be moved: {exc}") from None
     return stored
 
 

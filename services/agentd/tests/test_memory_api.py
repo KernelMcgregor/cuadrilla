@@ -434,7 +434,7 @@ def test_a_learned_entry_names_the_chats_its_corrections_were_said_in(
           source="no, use pnpm\npnpm please", origin="owner, corrected 2 times")  # fmt: skip
     write(Scope.PROJECT, repo, title="Dark is default", body="Dark first.", type="decision",
           origin="owner, decision #3, proposed by add-dark-1b2c")  # fmt: skip
-    rows = {row["id"]: row for row in orch.memory_list(project)}
+    rows = {row["id"]: row for row in orch.memory_list(project, told=True)}
     learned = rows["use-pnpm"]
     assert [(each["words"], each["chat"]) for each in learned["evidence"]] == [
         ("no, use pnpm", "Fix the login"), ("pnpm please", None),
@@ -458,7 +458,11 @@ def test_an_entry_says_how_many_agents_were_given_it(
         )
         for _ in range(2):  # two turns of an agent count once
             memories.record_received(orch.store, orch.store.add_run(agent_id, "x").id, [entry])
-    rows = {row["id"]: row["given"] for row in orch.memory_list(project)}
+    for broken in ("not json", "3", '{"scope": "project"}', '["x"]'):  # never seen, never fatal
+        run = orch.store.add_run("add-dark-1b2c", "x")
+        with orch.store.connection() as conn:
+            conn.execute("UPDATE run_meta SET memory = ? WHERE run_id = ?", (broken, run.id))
+    rows = {row["id"]: row["given"] for row in orch.memory_list(project, told=True)}
     assert rows == {entry.id: 2, other.id: 0}
 
 
@@ -490,3 +494,41 @@ def test_a_move_is_refused_where_two_entries_would_say_it(
     with pytest.raises(OrchestratorError, match="corrections only"):
         orch.memory_move(project, "project", "fonts-are-inter", "learned")
     assert keys(orch.memory_list(project)) == before
+
+
+def test_a_private_entry_is_never_moved_out(orch: Orchestrator, project: str, repo: Path) -> None:
+    write(Scope.PRIVATE, repo, title="Salary", body="Never mention it.")
+    for to in ("project", "user"):
+        with pytest.raises(OrchestratorError, match="stays private"):
+            orch.memory_move(project, "private", "salary", to)
+    assert keys(orch.memory_list(project)) == [("private", "salary")]
+
+
+def test_a_move_that_fails_half_way_leaves_the_entry_where_it_was(
+    orch: Orchestrator, project: str, repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(Scope.PROJECT, repo)
+    real = memory.remove
+
+    def fails(scope: Scope, *args: object) -> memory.Entry:
+        if scope is Scope.PROJECT:
+            raise OSError("disk is full")
+        return real(scope, *args)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(memory, "remove", fails)
+    with pytest.raises(OrchestratorError, match="could not be moved: disk is full"):
+        orch.memory_move(project, "project", "fonts-are-inter", "user")
+    assert keys(orch.memory_list(project)) == [("project", "fonts-are-inter")]
+
+
+def test_a_move_takes_a_free_id_beside_a_superseded_entry(
+    orch: Orchestrator, project: str, repo: Path
+) -> None:
+    old = write(Scope.USER, None)
+    write(Scope.USER, None, title="Type", body="Use Geist.", replaces=old.id)
+    write(Scope.PROJECT, repo, body="Use Inter, always.")
+    assert orch.memory_move(project, "project", "fonts-are-inter", "user")["id"] == (
+        "fonts-are-inter-2"
+    )
+    with pytest.raises(OrchestratorError, match="only an active entry"):
+        orch.memory_move(project, "user", old.id, "project")
