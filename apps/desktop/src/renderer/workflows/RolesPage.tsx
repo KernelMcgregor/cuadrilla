@@ -290,7 +290,7 @@ function Card({
       >
         <span className="role-card-name">
           <strong>{roleTitle(name)}</strong>
-          {model !== "" && <span className="workflow-tag">{modelFamily(model)}</span>}
+          <span className="workflow-tag">{model === "" ? "default" : modelFamily(model)}</span>
         </span>
         <span className="role-card-description" title={description}>
           {description}

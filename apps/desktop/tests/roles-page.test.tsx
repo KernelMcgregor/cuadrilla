@@ -86,9 +86,9 @@ async function openRoles() {
 it("lists the roles, the lead first and picked, and filters them by source", async () => {
   const user = await openRoles();
   expect(cards().map((card) => card.textContent)).toEqual([
-    "leadWhat lead does",
+    "leaddefaultWhat lead does",
     "frontendSonnetWhat frontend does",
-    "spec writerWhat spec-writer does",
+    "spec writerdefaultWhat spec-writer does",
   ]);
   expect(screen.getByRole("form", { name: "lead" })).toBeTruthy();
   expect(screen.getByText("broken.md: no frontmatter")).toBeTruthy();
@@ -189,7 +189,7 @@ it("keeps a role being made when you start another", async () => {
   await user.click(screen.getByRole("button", { name: /^frontend/ }));
   await user.click(screen.getByRole("button", { name: "Duplicate" }));
   expect(cards()).toHaveLength(5);
-  await user.click(screen.getByRole("button", { name: "docs" }));
+  await user.click(screen.getByRole("button", { name: /^docs/ }));
   expect(field("Name").value).toBe("docs");
 });
 

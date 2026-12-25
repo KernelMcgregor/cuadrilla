@@ -2684,14 +2684,16 @@ body {
   field-sizing: content;
 }
 
+/* The design's small triangle, drawn: a glyph's size is its font's. */
 .role-pick::after {
   position: absolute;
-  top: 0;
-  right: 8px;
-  color: var(--text);
-  content: "▾";
-  font-size: var(--text-pull);
-  line-height: 34px;
+  top: 14.5px;
+  right: 10px;
+  width: 7px;
+  height: 6px;
+  background: var(--text);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  content: "";
   pointer-events: none;
 }
 
