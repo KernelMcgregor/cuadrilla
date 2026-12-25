@@ -6,6 +6,7 @@
 import { existsSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import type { GitRunner } from "./git";
+import { readStashes, type Stash } from "./stashes";
 
 /** A place git can clone from or push to: a URL, `git@host:owner/my-app.git` or an absolute
  * path. Never an option (`--upload-pack=…`), nor `ext::…`, which is a command, not a place. */
@@ -51,6 +52,8 @@ export interface SourceState {
   /** The newest first, at most LIST_LIMIT of each. */
   toPush: SourceCommit[];
   toPull: SourceCommit[];
+  /** The newest first. */
+  stashes: Stash[];
 }
 
 /** How many commits each list shows; the counts say how many there are. */
@@ -152,13 +155,13 @@ function parseCommits(text: string): SourceCommit[] {
 }
 
 /** Every new file by its own path; by its folder's when there are too many to list. */
-function statusOf(run: GitRunner, folder: string): Promise<string> {
+export function statusOf(run: GitRunner, folder: string): Promise<string> {
   const args = ["status", "--porcelain=v2", "--branch", "-z"];
   return run([...args, "--untracked-files=all"], folder).catch(() => run(args, folder));
 }
 
 /** The repository's top folder, which its changes' paths are from: it may be above the folder. */
-const topOf = async (run: GitRunner, folder: string) =>
+export const topOf = async (run: GitRunner, folder: string) =>
   (await run(["rev-parse", "--show-toplevel"], folder)).replace(/\r?\n$/, "");
 
 /** The repository's change of that path now, and its top folder; null when it has none. */
@@ -189,15 +192,16 @@ export async function readSource(run: GitRunner, folder: string): Promise<Source
       folder,
     ).then(parseCommits, () => []);
   const tracked = status.upstream !== null && status.ahead !== null;
-  const [remotes, toPush, toPull] = await Promise.all([
+  const [remotes, toPush, toPull, stashes] = await Promise.all([
     run(["remote"], folder).then(
       (out) => out.split("\n").filter((name) => name !== ""),
       () => [],
     ),
     tracked && status.ahead! > 0 ? log("@{upstream}..HEAD") : [],
     tracked && status.behind! > 0 ? log("HEAD..@{upstream}") : [],
+    readStashes(run, folder),
   ]);
-  return { ...status, remotes, toPush, toPull };
+  return { ...status, remotes, toPush, toPull, stashes };
 }
 
 export type SyncAction = "fetch" | "pull" | "push";
@@ -241,7 +245,7 @@ export const reasonLines = (args: readonly string[]) => (args.includes("commit")
 /** How many files one `git` takes, as a command line has its limit. */
 const FILES_AT_ONCE = 200;
 
-const conflicted = (path: string) => `${path} is in conflict: resolve it, then stage it.`;
+export const conflicted = (path: string) => `${path} is in conflict: resolve it, then stage it.`;
 
 /** Runs the view's actions on a folder, one at a time per folder. */
 export class SourceControl {

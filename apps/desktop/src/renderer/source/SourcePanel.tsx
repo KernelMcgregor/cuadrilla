@@ -21,6 +21,7 @@ import { DiffView, type Look } from "./DiffView";
 import { NoGit, withoutGit } from "./NoGit";
 import { usePolled } from "./polled";
 import { RepoList, RepoSwitcher, UNREADABLE, useRepos } from "./Repos";
+import { Stashes } from "./Stashes";
 import { IDLE, type Run, type RunIn, useRuns } from "./runs";
 
 /** The sidebar, under the view's name: the Shell leaves the heading of this view to it. */
@@ -299,6 +300,7 @@ function SourceSide({
             picked={file}
             onPick={onPick}
           />
+          <Stashes repo={repo} stashes={read.source.stashes} run={run} onRun={onRun} />
           {/* Among several, the list and the branch say how many there are. */}
           {!several && (
             <>

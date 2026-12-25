@@ -2,6 +2,8 @@
 // a change of icon is a change in this file.
 
 import {
+  Archive,
+  ArchiveRestore,
   ArrowLeft,
   ArrowRight,
   ArrowUp,
@@ -61,10 +63,12 @@ const ICONS = {
   remove: Minus,
   rename: Pencil,
   repeat: RotateCcw,
+  restore: ArchiveRestore,
   search: Search,
   send: ArrowUp,
   settings: Settings,
   source: Branches,
+  stash: Archive,
   undo: Undo2,
   usage: Bars,
   workflows: Steps,
