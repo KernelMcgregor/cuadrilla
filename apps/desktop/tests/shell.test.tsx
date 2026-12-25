@@ -217,7 +217,7 @@ describe("the window", () => {
         sources: [],
         issues: [login],
         links: [],
-        problem: null,
+        problems: { github: null, linear: null },
         columns: [],
         moves: [],
       }),
@@ -233,6 +233,21 @@ describe("the window", () => {
       "#12 Login fails",
     );
     act(() => closeNewChat());
+  });
+
+  it("opens Issues in the layout you used last", async () => {
+    stored = { ...DEFAULT_LAYOUT, view: "issues" };
+    const first = render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: "Board" }));
+    await waitFor(() => expect(saved.at(-1)?.layout.issues).toBe("board"));
+    first.unmount();
+
+    stored = saved.at(-1)!.layout;
+    await renderApp();
+    const main = screen.getByRole("main", { name: "Issues" });
+    expect(within(main).getByRole("button", { name: "Board" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
   });
 
   it("resizes the sidebar with the arrow keys on its splitter", async () => {

@@ -14,12 +14,20 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+from . import forge
+
 FAKECLI = Path(__file__).resolve().parents[1] / "fakecli" / "engine.py"
 
 COLUMNS = ["Backlog", "Ready", "In progress", "In review", "Blocked on design", "Done"]
 # Each source's statuses in those columns (trackers.ts `scopeOf`), as screen 18's map shows them.
 STATUS_COLUMNS = {
-    "github": {"Open": "Ready", "Closed": "Done"},
+    "github": {
+        "Triage": "Backlog",
+        "Ready": "Ready",
+        "In progress": "In progress",
+        "In review": "In review",
+        "Done": "Done",
+    },
     "linear:OT": {
         "Triage": "Backlog",
         "Backlog": "Backlog",
@@ -32,6 +40,17 @@ STATUS_COLUMNS = {
         "Canceled": "Done",
     },
 }
+
+
+# The issues whose chat works on them (screen 17).
+LINKS = [
+    {"source": source, "key": key, "url": None, "chat": chat}
+    for source, key, chat in (
+        ("linear", "OT-42", "team-logos"),
+        ("github", "62", "interrupt-queue"),
+        ("github", "61", "docs-typo"),
+    )
+]
 
 
 def digest(key: str) -> str:
@@ -53,11 +72,13 @@ def files(
         "issue-trackers",
         str(openticker),
         {
+            "github": {"status": {"projectId": forge.PROJECT, "fieldId": forge.STATUS}},
             "linear": {"on": linear, "team": "OT"},
             "columns": COLUMNS,
             "statusColumns": STATUS_COLUMNS,
         },
     )
+    store(home, "issue-links", str(openticker), LINKS if linear else [])
     opened = [{"path": str(p), "at": int(at.timestamp() * 1000)} for p, at in recent.items()]
     (home / "desktop" / "recent-folders.json").write_text(json.dumps(opened))
 

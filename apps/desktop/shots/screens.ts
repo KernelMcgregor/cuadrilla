@@ -299,7 +299,7 @@ export const SCREENS: Screen[] = [
     uses: ["issues"],
     show: async (page) => {
       await view(page, "Issues");
-      await page.getByRole("group", { name: "View" }).getByRole("button", { name: "List" }).click();
+      await page.getByRole("group", { name: "Layout" }).getByRole("button", { name: "List" }).click();
     },
   },
   {
@@ -308,7 +308,7 @@ export const SCREENS: Screen[] = [
     uses: ["issues"],
     show: async (page) => {
       await view(page, "Issues");
-      await page.getByRole("group", { name: "View" }).getByRole("button", { name: "Board" }).click();
+      await page.getByRole("group", { name: "Layout" }).getByRole("button", { name: "Board" }).click();
       await page.getByRole("button", { name: /^Columns and statuses/ }).click();
     },
   },

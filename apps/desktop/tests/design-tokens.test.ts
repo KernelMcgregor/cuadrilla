@@ -97,6 +97,11 @@ describe("text and meaning colours", () => {
           .toBeGreaterThanOrEqual(CONTRAST);
       }
     }
+    expect(contrast(tokens[theme]["--linear"], tokens[theme]["--surface"])).toBeGreaterThanOrEqual(CONTRAST);
+    for (const chip of ["--track", "--diff-del"]) {
+      const name = chip === "--track" ? "--text" : "--failed";
+      expect(contrast(tokens[theme][name], tokens[theme][chip])).toBeGreaterThanOrEqual(CONTRAST);
+    }
     for (const surface of ["--surface-bar", "--surface-waiting"]) {
       for (const name of ["--text", "--text-muted", "--text-faint", "--waiting"]) {
         expect(contrast(tokens[theme][name], tokens[theme][surface]), `${name} on ${surface}`)

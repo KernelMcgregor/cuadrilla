@@ -119,7 +119,7 @@ beforeEach(() => {
   });
   link = vi.fn(async () => null);
   reveal = vi.fn();
-  tracked = { sources: [], issues: [], links: [], problem: null, columns: [], moves: [] };
+  tracked = { sources: [], issues: [], links: [], problems: { github: null, linear: null }, columns: [], moves: [] };
   openNewChat();
 });
 
@@ -240,7 +240,7 @@ describe("NewChat", () => {
   it("offers the newest open issues with no chat, and starts from one", async () => {
     tracked = {
       sources: [],
-      problem: null,
+      problems: { github: null, linear: null },
       columns: [],
       moves: [],
       issues: [

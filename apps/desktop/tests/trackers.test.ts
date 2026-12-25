@@ -200,13 +200,13 @@ describe("Trackers", () => {
     origin = url;
     const state = await make().state(project);
     expect(state.sources.map(({ source }) => source)).toEqual(["local"]);
-    expect(state.problem).toBeNull();
+    expect(state.problems).toEqual({ github: null, linear: null });
   });
 
   it("says why GitHub is missing, and finds a sign-in made since", async () => {
     signedIn = false;
     const trackers = make();
-    expect((await trackers.state(project)).problem).toBe("Sign in with `gh auth login`.");
+    expect((await trackers.state(project)).problems.github).toBe("Sign in with `gh auth login`.");
     await expect(trackers.setStatus(project, "github", "12", "Closed")).rejects.toThrow("Sign in");
     signedIn = true;
     await trackers.refresh(project);
@@ -281,14 +281,14 @@ describe("a Linear team", () => {
     const trackers = make();
     expect((await trackers.state(project)).sources.map(({ source }) => source)).toEqual(["github", "local"]);
     await trackers.saveSettings(project, { linear: { on: true } });
-    expect((await trackers.state(project)).problem).toBe("Choose the Linear team whose issues to show.");
+    expect((await trackers.state(project)).problems.linear).toBe("Choose the Linear team whose issues to show.");
     linearKey = false;
     await trackers.saveSettings(project, team);
-    expect((await trackers.state(project)).problem).toBe("No Linear API key.");
+    expect((await trackers.state(project)).problems.linear).toBe("No Linear API key.");
     linearKey = true;
     await trackers.refresh(project);
     const state = await trackers.state(project);
-    expect(state.problem).toBeNull();
+    expect(state.problems).toEqual({ github: null, linear: null });
     expect(state.sources.map(({ source, scope }) => [source, scope])).toEqual([
       ["github", "github"],
       ["linear", "linear:ENG"],
@@ -299,10 +299,10 @@ describe("a Linear team", () => {
   it("signs in again when the key is saved or forgotten", async () => {
     const trackers = make();
     await trackers.saveSettings(project, team);
-    expect((await trackers.state(project)).problem).toBeNull();
+    expect((await trackers.state(project)).problems).toEqual({ github: null, linear: null });
     linearKey = false;
     await trackers.linearKeyChanged();
-    expect((await trackers.state(project)).problem).toBe("No Linear API key.");
+    expect((await trackers.state(project)).problems.linear).toBe("No Linear API key.");
   });
 
   it("takes a new GitHub sign-in in each project with GitHub on, even one already signed in", async () => {
@@ -478,13 +478,13 @@ describe("a folder that holds several repositories", () => {
       ["backend", "12", "Open"],
       ["frontend", "12", "Open"],
     ]);
-    const { sources, problem } = await trackers.state(project);
+    const { sources, problems } = await trackers.state(project);
     expect(sources.map(({ source, repo, scope }) => [source, repo, scope])).toEqual([
       ["github", "backend", "github"],
       ["github", "frontend", "github"],
       ["local", undefined, "local"],
     ]);
-    expect(problem).toBeNull();
+    expect(problems.github).toBeNull();
   });
 
   it("changes the issue of the repository named, and no other", async () => {
@@ -532,7 +532,7 @@ describe("a folder that holds several repositories", () => {
 
   it("says once that GitHub isn't signed in", async () => {
     signedIn = false;
-    expect((await makeMany().state(project)).problem).toBe("Sign in with `gh auth login`.");
+    expect((await makeMany().state(project)).problems.github).toBe("Sign in with `gh auth login`.");
   });
 
   it("takes an agent's frontend#12, and a bare #12 only from the chat that works on it", async () => {
@@ -603,7 +603,7 @@ describe("a folder that holds several repositories", () => {
     await refusing(trackers, "12", "may be an issue of backend or frontend");
     await trackers.link(project, { ...LEAD_ON_12, repo: "backend" });
     await refusing(trackers, "12", "gh took too long.");
-    expect((await trackers.state(project)).problem).toBe("backend: gh took too long.");
+    expect((await trackers.state(project)).problems.github).toBe("backend: gh took too long.");
     await rm(join(project, "backend"), { recursive: true });
     await trackers.refresh(project);
     await refusing(trackers, "12", "backend isn't a repository of this folder with GitHub issues");

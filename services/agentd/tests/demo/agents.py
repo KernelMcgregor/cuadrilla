@@ -184,9 +184,11 @@ def project(now: datetime) -> dict[str, str]:
     tree |= topics
     for number, slug, title, status, labels, ago in ISSUES:
         stamp = (now - timedelta(days=ago)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        # T-12 is the fourth of the design's list (screen 17; forge.py CHANGED has the others).
+        updated = (now - timedelta(hours=4)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
         tree[f".agents/issues/T-{number}-{slug}.md"] = (
             f"---\ntitle: {title}\nstatus: {status}\nlabels: [{', '.join(labels)}]\n"
-            f"created: {stamp}\nupdated: {stamp}\n---\n{title}.\n"
+            f"created: {stamp}\nupdated: {updated if number == 12 else stamp}\n---\n{title}.\n"
         )
     return tree
 

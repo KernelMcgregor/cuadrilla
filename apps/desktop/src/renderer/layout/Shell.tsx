@@ -47,6 +47,7 @@ import {
   addTab,
   DEFAULT_LAYOUT,
   resize,
+  showIssues,
   showTab,
   showView,
   TAB_IDS,
@@ -65,7 +66,7 @@ import { TABS, TOOLS, VIEWS, type Opened, type ToolId, type ViewActions } from "
 const KEPT: readonly ToolId[] = ["issues", "memory", "workflows", "usage"];
 
 /** Views that draw their own heading, `view-<id>`, in their own sidebar. */
-const OWN_HEADING: readonly ToolId[] = ["source", "workflows"];
+const OWN_HEADING: readonly ToolId[] = ["source", "issues", "workflows"];
 
 export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactNode }) {
   const [layout, update] = useSavedLayout(folder.path);
@@ -217,6 +218,8 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
                   actions={{
                     startChat: newChat,
                     startChatOn: (branch) => newChat(null, null, branch),
+                    issuesLayout: layout.issues,
+                    showIssues: (issues) => update((current) => showIssues(current, issues)),
                     openSettings: setSettings,
                   }}
                 />
