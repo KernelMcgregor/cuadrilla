@@ -172,7 +172,8 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
         update((current) => showView(current, id)),
       ),
     ),
-    ...tabs.map((id) => command(
+    ...tabs.map((id) =>
+      command(
         `Show ${tabTitle(id, file)}`,
         "command",
         () => reveal(id),
@@ -181,7 +182,8 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
     ),
     ...SETTINGS_FOUND.map(([name, section]) =>
       command(
-        `Settings: ${name.charAt(0).toLowerCase()}${name.slice(1)}`,
+        // Git keeps its capital: it is a name.
+        `Settings: ${name.startsWith("Git") ? name : name.charAt(0).toLowerCase() + name.slice(1)}`,
         "settings",
         () => setSettings(section),
         section === FIRST_SECTION ? shortcut(",") : undefined,

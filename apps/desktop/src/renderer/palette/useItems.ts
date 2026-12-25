@@ -27,6 +27,8 @@ export interface OpenFiles {
   changes: ChangeList | null;
 }
 
+const NOBODY: readonly AgentView[] = [];
+
 const get = (path: string) => window.openfleet.agentd.call("GET", path);
 
 async function chats(project: string): Promise<Read> {
@@ -97,7 +99,7 @@ const FROM_AGENTD = { Chats: chats, Workflows: workflows, Memory: memory };
 export function useItems(
   project: string | null,
   folder: boolean,
-  agents: readonly AgentView[] = [],
+  agents: readonly AgentView[] = NOBODY,
   open: OpenFiles | null = null,
 ): {
   items: Item[];
@@ -149,13 +151,18 @@ export function useItems(
   const openId = open?.id ?? null;
   const edited = (open?.changes?.files.length ?? 0) > 0;
   useEffect(() => {
+    setRecord([]);
     if (project === null || openId === null || !edited) return;
+    let current = true;
     get(`${chatPath(project, openId)}/record`).then(
       (raw) => {
-        if (!closed.current) setRecord(asRecord(raw)?.entries ?? []);
+        if (current) setRecord(asRecord(raw)?.entries ?? []);
       },
       () => {},
     );
+    return () => {
+      current = false;
+    };
   }, [project, openId, edited]);
 
   const done = Object.values(reads);
