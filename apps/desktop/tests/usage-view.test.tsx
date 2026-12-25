@@ -12,9 +12,11 @@ import {
   costPath,
   dayLabel,
   OTHER,
+  nothingSpent,
   periodStart,
   rangeLabel,
   stacks,
+  weekDays,
   type Report,
 } from "../src/renderer/usage/usage";
 import { UsageView } from "../src/renderer/usage/UsageView";
@@ -102,11 +104,13 @@ let pushState: (state: unknown) => void;
 let pushStatus: (status: ServiceStatus) => void;
 let call: ReturnType<typeof vi.fn>;
 let ledger: unknown;
+let onStartChat: ReturnType<typeof vi.fn<() => void>>;
 let onOpenSettings: ReturnType<typeof vi.fn<(section: string) => void>>;
 
 beforeEach(() => {
   ledger = ledgerBody();
   onOpenSettings = vi.fn();
+  onStartChat = vi.fn();
   call = vi.fn(async (_method: string, path: string) =>
     path === "/api/ledger" ? ledger : reportBody(),
   );
@@ -147,7 +151,7 @@ afterEach(() => {
 });
 
 const paths = () => call.mock.calls.map(([, path]) => path);
-const view = () => render(<UsageView onOpenSettings={onOpenSettings} />);
+const view = () => render(<UsageView onOpenSettings={onOpenSettings} onStartChat={onStartChat} />);
 
 describe("usage helpers", () => {
   it("reads only a ledger with a week and a total, and a report with rows and a total", () => {
@@ -202,6 +206,18 @@ describe("usage helpers", () => {
     expect(stacks(report).names).toEqual(["opus"]);
   });
 
+  it("gives the whole week, over a month's end too", () => {
+    expect(weekDays("2026-12-28").at(-1)).toBe("2027-01-03");
+    expect(weekDays("2026-12-14")).toHaveLength(7);
+  });
+
+  it("knows when nothing was spent, and counts a deleted chat as spend", () => {
+    const none = { ...asLedger(ledgerBody())!, tasks: [], total: row(null, "total", null, { turns: 0 }) };
+    expect(nothingSpent(none)).toBe(true);
+    expect(nothingSpent({ ...none, total: { ...none.total, turns: 1 } })).toBe(false);
+    expect(nothingSpent({ ...none, tasks: [row("old", "old", null, { removed: true })] })).toBe(false);
+  });
+
   it("words days and ranges", () => {
     expect(dayLabel("2026-12-14")).toBe("Mon 14");
     expect(rangeLabel("2026-12-14", "2026-12-20")).toBe("Dec 14 to 20");
@@ -230,6 +246,42 @@ describe("UsageView", () => {
     const models = within(week).getByRole("table", { name: "Spend by model" });
     expect(within(models).getAllByRole("row")[1].textContent).toContain("old");
     expect(paths()).toEqual(["/api/ledger", "/api/cost?by=model&since=2026-12-14"]);
+  });
+
+  it("shows its frame with zeros and an empty chart before the first chat", async () => {
+    const user = userEvent.setup();
+    const total = row(null, "total", null, { turns: 0 });
+    ledger = { ...ledgerBody(null), tasks: [], flags: [], total };
+    const report = { ...reportBody().report, rows: [], series: {}, total };
+    call.mockImplementation(async (_method: string, path: string) =>
+      path === "/api/ledger" ? ledger : { report },
+    );
+    view();
+    const chart = await screen.findByRole("region", { name: "Spend by day" });
+    expect(screen.getByText("Dec 14 to 20")).toBeTruthy();
+    const tile = (name: string) => screen.getByRole("region", { name }).querySelector("strong");
+    expect(tile("Spent")?.textContent).toBe("$0.00");
+    expect(tile("Chats")?.textContent).toBe("0");
+    expect(within(chart).getByText("Spend shows here after your first chat.")).toBeTruthy();
+    await user.click(within(chart).getByRole("button", { name: "Start a chat" }));
+    expect(onStartChat).toHaveBeenCalledOnce();
+    const periods = screen.getByRole("list", { name: "Show" });
+    for (const name of ["By chat", "By model"]) {
+      await user.click(within(periods).getByRole("button", { name }));
+      expect(await screen.findByText("Spend shows here after your first chat.")).toBeTruthy();
+      expect(screen.queryByRole("region", { name: "Spend by day" })).toBeNull();
+    }
+  });
+
+  it("keeps the chart's frame in a week without spend", async () => {
+    const report = { ...reportBody().report, rows: [], series: {} };
+    call.mockImplementation(async (_method: string, path: string) =>
+      path === "/api/ledger" ? ledger : { report },
+    );
+    view();
+    const chart = await screen.findByRole("region", { name: "By day" });
+    expect(within(chart).getByText("No spend this week.")).toBeTruthy();
+    expect(within(chart).queryByRole("button")).toBeNull();
   });
 
   it("opens the limit in Settings", async () => {
@@ -327,6 +379,8 @@ describe("UsageView", () => {
     call.mockRejectedValueOnce(new Error("agentd is not reachable"));
     view();
     expect((await screen.findByRole("alert")).textContent).toMatch(/not reachable/);
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("region", { name: "By day" })).toBeTruthy();
     cleanup();
     view();
     await screen.findByRole("region", { name: "By day" });

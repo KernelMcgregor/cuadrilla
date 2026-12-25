@@ -163,7 +163,7 @@ describe("a panel opened before the service is up", () => {
 
   // What these show is tested with each panel; here, that they ask again.
   it.each<[string, string, () => ReactElement]>([
-    ["Usage", "/api/ledger", () => <UsageView onOpenSettings={() => {}} />],
+    ["Usage", "/api/ledger", () => <UsageView onOpenSettings={() => {}} onStartChat={() => {}} />],
     ["Skills", "/api/skills", () => <SkillsPanel />],
     [
       "Plan",

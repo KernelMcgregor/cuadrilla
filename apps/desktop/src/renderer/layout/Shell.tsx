@@ -65,9 +65,6 @@ import { TABS, TOOLS, VIEWS, type Opened, type ToolId, type ViewActions } from "
 /** Views that stay as they were left, filters and unsaved edits included, once opened. */
 const KEPT: readonly ToolId[] = ["issues", "memory", "workflows", "usage"];
 
-/** Views that draw their own heading, `view-<id>`, in their own sidebar. */
-const OWN_HEADING: readonly ToolId[] = ["source", "issues", "memory", "workflows"];
-
 export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactNode }) {
   const [layout, update] = useSavedLayout(folder.path);
   const { state, running, starts } = useLiveState();
@@ -213,6 +210,7 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
                   opened={opened}
                   actions={{
                     startChatOn: newChat,
+                    startChat: () => newChat(),
                     issuesLayout: layout.issues,
                     showIssues: (issues) => update((current) => showIssues(current, issues)),
                     openSettings: setSettings,
@@ -475,7 +473,6 @@ function Tools({
     .filter((id) => id === view || kept.includes(id))
     .map((id) => (
       <main key={id} className="main" aria-labelledby={`view-${id}`} hidden={id !== view}>
-        {!OWN_HEADING.includes(id) && <h2 id={`view-${id}`}>{VIEWS[id].title}</h2>}
         <div className="view-body">
           {id === "source" && noGit !== null ? (
             <SourceWithoutGit project={noGit.name} />
