@@ -38,16 +38,20 @@ export function reviewOf({ draft, unresolved, review }: PullSummary): string | n
 export function BranchFacts({
   pull,
   checks = pull?.checks,
+  note = null,
 }: {
   pull: PullSummary | undefined;
   /** The checks of a branch without a pull request. */
   checks?: ChecksState;
+  /** A fact of its own, before the host's. */
+  note?: string | null;
 }) {
   const review = pull ? reviewOf(pull) : null;
   const known = checks !== undefined && checks !== "unknown";
-  if (pull === undefined && !known) return null;
+  if (pull === undefined && !known && note === null) return null;
   return (
     <span className="branch-facts">
+      {note !== null && <span>{note}</span>}
       {pull && <span title={pull.title}>#{pull.number}</span>}
       {review !== null && <span>{review}</span>}
       {known && (

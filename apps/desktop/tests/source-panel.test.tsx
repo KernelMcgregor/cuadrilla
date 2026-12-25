@@ -550,6 +550,7 @@ describe("The branches", () => {
     head: "a".repeat(40),
     current: false,
     worktree: false,
+    pushed: name,
     ...fields,
   });
   let list: BranchList;
@@ -590,7 +591,11 @@ describe("The branches", () => {
     const menu = await open();
     const rows = (name: string) =>
       within(within(menu).getByRole("region", { name })).getAllByRole("listitem");
-    expect(rows("Local").map((each) => each.textContent)).toEqual(["main", "topic", "elsewhere"]);
+    expect(rows("Local").map((each) => each.textContent)).toEqual([
+      "main",
+      "topic",
+      "elsewhereworktree",
+    ]);
     expect(rows("Chats").map((each) => each.textContent)).toEqual(["fix-login-3f2a"]);
     expect(rows("Remote").map((each) => each.textContent)).toEqual(["origin/theirs"]);
     expect(row(menu, "main").getAttribute("aria-current")).toBe("true");
@@ -613,6 +618,7 @@ describe("The branches", () => {
     Object.assign(window.openfleet.git, {
       branchChecks: async () => ({ main: "none", elsewhere: "unknown" }),
     });
+    list.local.push(branch("mine", { pushed: "theirs" }));
     show();
     const menu = await open();
     await within(menu).findByText("#7");
@@ -621,7 +627,8 @@ describe("The branches", () => {
     expect(text(/^topic/)).toBe("topic#7approvedchecks passed");
     expect(text(/^fix-login/)).toBe("fix-login-3f2a#8changes requestedchecks failed");
     expect(text(/^origin/)).toBe("origin/theirs#9No CI");
-    expect(text(/^elsewhere/)).toBe("elsewhere");
+    expect(text(/^elsewhere/)).toBe("elsewhereworktree");
+    expect(text(/^mine/)).toBe("mine#9No CI");
   });
 
   it("filters them, moves with the arrows and closes on Escape", async () => {

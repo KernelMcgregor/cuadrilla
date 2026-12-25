@@ -172,7 +172,7 @@ export class ReadCache<T extends { ok: boolean }> {
 export class PullReader {
   private readonly cache: ReadCache<PullsResult>;
   /** Each commit's checks, by its hash, and until when they are kept. */
-  private readonly commits = new Map<string, { until: number; checks: ChecksState }>();
+  private readonly commits = new Map<string, { until: number; checks: Promise<ChecksState> }>();
 
   constructor(
     private readonly deps: PullDeps,
@@ -196,32 +196,36 @@ export class PullReader {
     const pushed = (await pushedBranches(this.deps.run, repoPath))
       .filter((branch) => !taken.has(branch.name))
       .slice(0, BRANCH_LIMIT);
+    const forge = await this.deps.forge(remote.kind, remote.host).catch(() => null);
+    if (forge === null) return {};
+    const read = await inBatches(pushed, CONCURRENCY, async ({ name, local, head }) => {
+      const checks = await this.checksOf(forge, remote.repo, head);
+      return [`origin/${name}`, ...local].map((each) => [each, checks] as const);
+    });
+    return Object.fromEntries(read.flat());
+  }
+
+  /** A commit's checks, asked for once however many want them, and kept for a while. */
+  private checksOf(forge: Forge, repo: RepoRef, head: string): Promise<ChecksState> {
     const now = this.deps.now();
-    for (const [head, { until }] of this.commits) if (until <= now) this.commits.delete(head);
-    const known = new Map<string, ChecksState>();
-    const wanted = new Set<string>();
-    for (const { head } of pushed) {
-      const kept = this.commits.get(head);
-      if (kept === undefined) wanted.add(head);
-      else known.set(head, kept.checks);
-    }
-    if (wanted.size > 0) {
-      const forge = await this.deps.forge(remote.kind, remote.host).catch(() => null);
-      if (forge === null) return {};
-      await inBatches([...wanted], CONCURRENCY, async (head) => {
-        const checks = await forge
-          .listChecks(remote.repo, head)
-          .then(summariseChecks, (): ChecksState => "unknown");
-        const ended = checks === "passed" || checks === "failed";
-        this.commits.set(head, { until: now + (ended ? ENDED_TTL_MS : PULLS_TTL_MS), checks });
-        known.set(head, checks);
+    for (const [each, { until }] of this.commits)
+      if (until + ENDED_TTL_MS <= now) this.commits.delete(each);
+    const kept = this.commits.get(head);
+    if (kept !== undefined && now < kept.until) return kept.checks;
+    const checks = forge
+      .listChecks(repo, head)
+      .then(summariseChecks, (): ChecksState => "unknown")
+      .then(async (state) => {
+        // None at first may be checks yet to start; none again, a repository without CI.
+        const settled =
+          state === "passed" ||
+          state === "failed" ||
+          (state === "none" && (await kept?.checks) === "none");
+        if (settled) this.commits.set(head, { until: now + ENDED_TTL_MS, checks });
+        return state;
       });
-    }
-    return Object.fromEntries(
-      pushed.flatMap(({ name, local, head }) =>
-        [`origin/${name}`, ...local].map((each) => [each, known.get(head)!]),
-      ),
-    );
+    this.commits.set(head, { until: now + PULLS_TTL_MS, checks });
+    return checks;
   }
 
   /** Something changed on the host: the next read asks it again. */

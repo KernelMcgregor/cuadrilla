@@ -154,10 +154,11 @@ function Branches({
   const [pulls] = usePulls(project, repo);
   const checks = useBranchChecks(state, project, repo);
   /** `pushed`: its name on the remote, which its pull request has. */
-  const factsOf = (name: string, pushed = name) => (
+  const factsOf = (name: string, pushed: string, note: string | null = null) => (
     <BranchFacts
       pull={pulls?.ok ? pulls.pulls.find((pull) => pull.branch === pushed) : undefined}
       checks={checks[name]}
+      note={note}
     />
   );
   const [filter, setFilter] = useState("");
@@ -216,7 +217,11 @@ function Branches({
         title={title}
         current={current}
         disabled={archived || (agent === undefined && (worktree || (busy && !current)))}
-        facts={factsOf(name)}
+        facts={factsOf(
+          name,
+          branch.pushed,
+          worktree && agent === undefined ? "worktree" : null,
+        )}
         onPick={pick}
       >
         {agent === undefined && !worktree && (
@@ -300,7 +305,9 @@ function Branches({
                 name={name}
                 title={name}
                 disabled={busy}
-                facts={name.startsWith("origin/") && factsOf(name, name.slice("origin/".length))}
+                facts={
+                  name.startsWith("origin/") ? factsOf(name, name.slice("origin/".length)) : null
+                }
                 onPick={() => onSwitch(name)}
               />
             ))}

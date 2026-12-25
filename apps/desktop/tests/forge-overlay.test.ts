@@ -344,6 +344,21 @@ describe("PullReader.branchChecks", () => {
     expect(listChecks.mock.calls.map(([, sha]) => sha).slice(3)).toEqual(["sha7", "running"]);
   });
 
+  it("asks once for a commit two readers want, and seldom when there is no CI", async () => {
+    const listChecks = answers();
+    const d = withRefs(fakeForge({ listChecks, listPullRequests: async () => [] }), [[`${O}same`, "empty"]]);
+    const reader = new PullReader(d);
+    const both = [reader.branchChecks("/work/my-app"), reader.branchChecks("/work/my-app")];
+    expect(await Promise.all(both)).toEqual([{ "origin/same": "none" }, { "origin/same": "none" }]);
+    expect(listChecks).toHaveBeenCalledTimes(1);
+    d.clock.now = 61_000; // the checks may not have started: asked again soon
+    await reader.branchChecks("/work/my-app");
+    expect(listChecks).toHaveBeenCalledTimes(2);
+    d.clock.now = 300_000; // it has none
+    await reader.branchChecks("/work/my-app");
+    expect(listChecks).toHaveBeenCalledTimes(2);
+  });
+
   it("asks about 20 branches at most, and nothing without a sign-in", async () => {
     const many = Array.from({ length: 30 }, (_, i): [string, string] => [`${O}b${i}`, `c${i}`]);
     const listChecks = answers();

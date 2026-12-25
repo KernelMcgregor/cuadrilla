@@ -751,8 +751,8 @@ sidebar, with the [Graph panel](#the-graph-panel) beside it, or the diff of the 
   pull request); a click opens the chat. Its **…** menu, or a right-click, shows the chat's
   worktree in the Finder. Worktrees are removed with their chats, not here.
 - **Pull requests:** the open ones, the newest first, each with the comments that wait for you, else
-  its checks, or its review (approved, changes requested) once they passed. A chat's pull request opens that chat's Pull request tab. Any other opens as a new
-  chat: its head is fetched from `origin` (a fork's too) into a local
+  its checks, or its review (approved, changes requested) once they passed. A chat's pull request
+  opens that chat's Pull request tab. Any other opens as a new chat: its head is fetched from `origin` (a fork's too) into a local
   branch, and New chat opens with that branch picked, so the chat's worktrees start at the pull
   request's head. The branch has the pull request's name when it is in this repo, else
   `pr-<N>` (`src/main/pullChat.ts`). A local branch of that name is kept when it already has the
