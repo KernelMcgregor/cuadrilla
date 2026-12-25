@@ -7007,7 +7007,6 @@ button.member-name:focus-visible {
 }
 
 .branch-row {
-  position: relative;
   border-radius: var(--radius-md);
   background: var(--surface);
 }
@@ -7063,7 +7062,24 @@ button.member-name:focus-visible {
 }
 
 /* Over the row's end, with the pointer or the focus on it. */
-.branch-row-actions {
+.with-actions {
+  position: relative;
+  border-radius: var(--radius-md);
+}
+
+.source-list .with-actions {
+  background: var(--surface-side);
+}
+
+.source-list .with-actions:is(:hover, :focus-within) {
+  background: var(--surface-hover);
+}
+
+.source-list .with-actions > button.row:hover:enabled {
+  background: none;
+}
+
+.row-actions {
   position: absolute;
   top: 0;
   right: 4px;
@@ -7074,7 +7090,12 @@ button.member-name:focus-visible {
   opacity: 0;
 }
 
-.branch-row:is(:hover, :focus-within) .branch-row-actions {
+/* The actions take the fact's place. */
+.source-list .with-actions:is(:hover, :focus-within) .fact {
+  visibility: hidden;
+}
+
+.with-actions:is(:hover, :focus-within) .row-actions {
   opacity: 1;
 }
 
@@ -7302,6 +7323,10 @@ button.member-name:focus-visible {
   display: flex;
   background: inherit;
   opacity: 0;
+}
+
+.source-files > header > h3 {
+  margin-right: auto;
 }
 
 .source-files > header > button {

@@ -737,9 +737,15 @@ sidebar, with the [commit graph](#the-commit-graph) beside it, or the diff of th
 - **Message:** ⌘Enter (Ctrl+Enter elsewhere than on a Mac) commits what is staged, with the
   repository's hooks. With nothing staged it says so, and commits nothing. A message not sent stays
   while you look elsewhere.
+- **Stash**, in the heading of the changes, puts them all away: staged, unstaged and new files. A
+  repository inside this one, such as a worktree, stays as it is. **Stashes** shows while there are
+  any, each with the branch it was made on; with the pointer or the focus on one, **Apply** puts its
+  changes back and keeps it, and **Drop** deletes it, once you say so. The list is the
+  repository's, so what agents stash in their worktrees is in it too (`src/main/stashes.ts`).
 - **To push** and **To pull:** the commits on each side, the newest first, up to 50 each.
 - **Chats' branches:** each chat's branch with where the chat is (working, plan, in review, or its
-  pull request); a click opens the chat.
+  pull request); a click opens the chat. Its **…** menu, or a right-click, shows the chat's
+  worktree in the Finder. Worktrees are removed with their chats, not here.
 - **Pull requests:** the open ones, the newest first, each with the comments that wait for you, else
   its checks. A chat's pull request opens that chat's Pull request tab. Any other opens as a new
   chat: its head is fetched from `origin` (a fork's too) into a local

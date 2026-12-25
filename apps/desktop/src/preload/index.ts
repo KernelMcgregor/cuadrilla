@@ -255,6 +255,16 @@ const api = {
     /** Deletes a local branch whose last commit is still `head`. */
     deleteBranch: (name: string, head: string, repo?: string): Promise<SyncResult> =>
       ipcRenderer.invoke("git:deleteBranch", name, head, repo),
+    /** Shows in the Finder the worktree a chat's branch is checked out in. */
+    showWorktree: (branch: string, repo?: string): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:showWorktree", branch, repo),
+    /** Puts every uncommitted change in a stash, new files too. */
+    stash: (repo?: string): Promise<SyncResult> => ipcRenderer.invoke("git:stash", repo),
+    /** Puts back one of `source`'s stashes, by its hash, and keeps it. */
+    applyStash: (hash: string, repo?: string): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:applyStash", hash, repo),
+    dropStash: (hash: string, repo?: string): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:dropStash", hash, repo),
     /** The project's open pull requests, or why they can't be read (no remote, no sign-in). */
     pulls: (project: string, repo?: string): Promise<PullsResult> =>
       ipcRenderer.invoke("git:pulls", project, repo),
