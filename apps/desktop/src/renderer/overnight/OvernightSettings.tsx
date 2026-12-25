@@ -1,4 +1,4 @@
-// Settings > Overnight mode: the same switch as the top bar's.
+// Settings > General, Overnight mode: the same switch as the top bar's.
 
 import { Setting } from "../design/AppearanceSettings";
 import { useLiveState } from "../tasks/useLiveState";

@@ -1,7 +1,7 @@
 /* The design tokens: the only place colours, fonts, type sizes, radii and shadows are set
    (tests/design-tokens.test.ts refuses them elsewhere). Each colour has its light and dark value
    side by side; `color-scheme` picks one, so the theme is one property on the root. The accent,
-   theme, density and text size come from the user's appearance (appearance.ts). */
+   theme, density, text size and code font come from the user's appearance (appearance.ts). */
 
 @font-face {
   font-family: "Inter";
@@ -188,6 +188,8 @@
   --radius-avatar: 6px;
   --radius-composer: 14px;
   --radius-box: 12px;
+  /* The Settings window. */
+  --radius-window: 14px;
   /* New chat's composer. */
   --radius-prompt: 18px;
   --radius-full: 999px;
@@ -210,6 +212,7 @@
   --shadow-composer: 0 1px 3px rgb(0 0 0 / 0.05);
   --shadow-prompt: 0 2px 10px rgb(0 0 0 / 0.06);
   --shadow-card: 0 4px 14px rgb(0 0 0 / 0.08);
+  --shadow-window: 0 20px 60px rgb(0 0 0 / 0.3);
   --shadow-dialog: 0 8px 32px rgb(0 0 0 / 0.25);
 
   font-family: var(--font-ui);
@@ -227,6 +230,18 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
+}
+
+:root[data-code-font="system"] {
+  --font-code: ui-monospace, monospace;
+}
+
+:root[data-code-font="menlo"] {
+  --font-code: Menlo, ui-monospace, monospace;
+}
+
+:root[data-code-font="courier"] {
+  --font-code: "Courier New", Courier, monospace;
 }
 
 :root[data-density="compact"] {

@@ -10,7 +10,7 @@ cuadrilla overnight            # on or off, and the morning summary
 cuadrilla overnight off
 ```
 
-In the app, the **Overnight** button in the top bar and **Settings > Overnight mode** turn it on
+In the app, the **Overnight** button in the top bar and **Settings > General** turn it on
 until a time, or off; the morning summary is the first card of the Inbox
 ([the app's README](../apps/desktop/README.md#the-inbox)). The service offers it at `GET` and
 `POST /api/overnight` (`{"on": true, "until": "07:00"}` or `{"on": false}`), and `/api/state`

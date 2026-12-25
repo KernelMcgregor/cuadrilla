@@ -62,6 +62,16 @@ export function folderDefaults(state: LiveState | null, project: string, program
   return { model: own.model || yours.model, effort: own.effort || yours.effort };
 }
 
+/** The folder's model and effort settings, for a request that replaces them. */
+function tiersOf(state: LiveState | null, project: string): Scope {
+  const scope = scopeOf(state, project);
+  const data: Scope = {};
+  for (const tier of FOLDER_TIERS) {
+    if (typeof scope[tier] === "object" && scope[tier] !== null) data[tier] = { ...scope[tier] };
+  }
+  return data;
+}
+
 /** The body of `POST /api/settings` that sets the folder's chats on `program` to `setup` and
  *  keeps its other model and effort settings (the request replaces the folder's tiers). */
 export function withFolderSetup(
@@ -70,14 +80,30 @@ export function withFolderSetup(
   program: string,
   setup: Setup,
 ): { project: string; data: Scope } {
-  const scope = scopeOf(state, project);
-  const data: Scope = {};
-  for (const tier of FOLDER_TIERS) {
-    if (typeof scope[tier] === "object" && scope[tier] !== null) data[tier] = { ...scope[tier] };
-  }
+  const data = tiersOf(state, project);
   const entry = Object.fromEntries(Object.entries(setup).filter(([, value]) => value !== ""));
   data.lead = { ...(data.lead as Scope | undefined), [program]: entry };
   return { project, data };
+}
+
+const number = (value: unknown) => (typeof value === "number" ? value : null);
+
+/** A number the folder sets itself (such as `done_after_days`), or null when it takes yours. */
+export const folderValue = (state: LiveState | null, project: string, key: string) =>
+  number(scopeOf(state, project)[key]);
+
+/** The same number in your settings, or null for the service's own. */
+export const yourValue = (state: LiveState | null, key: string) => number(scopeOf(state)[key]);
+
+/** The body of `POST /api/settings` that sets one number of the folder (null: takes yours) and
+ *  keeps its tiers, which the request replaces; the service keeps what is not named. */
+export function withFolderValue(
+  state: LiveState | null,
+  project: string,
+  key: string,
+  value: number | null,
+): { project: string; data: Scope } {
+  return { project, data: { ...tiersOf(state, project), [key]: value } };
 }
 
 /** A program's name as people know it. */

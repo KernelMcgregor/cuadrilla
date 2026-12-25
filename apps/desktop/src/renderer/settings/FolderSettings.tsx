@@ -17,6 +17,7 @@ import {
   type Setup,
 } from "../chats/models";
 import { Setting } from "../design/AppearanceSettings";
+import { Select } from "../design/Select";
 import { useLiveState } from "../tasks/useLiveState";
 
 /** A change sent and not yet in the live state, shown meanwhile. */
@@ -97,7 +98,7 @@ export function FolderSettings() {
   return (
     <div>
       <Setting title="Program" about={`What new chats in ${folder} run on`}>
-        <select
+        <Select
           aria-label="Program"
           value={program}
           disabled={!running}
@@ -108,10 +109,10 @@ export function FolderSettings() {
               {programLabel(each, each.name)}
             </option>
           ))}
-        </select>
+        </Select>
       </Setting>
       <Setting title="Model" about="For this folder's chats on this program">
-        <select
+        <Select
           aria-label="Model"
           value={setup.model}
           disabled={!running}
@@ -126,11 +127,11 @@ export function FolderSettings() {
               {each.label}
             </option>
           ))}
-        </select>
+        </Select>
       </Setting>
       {(provider?.efforts.length ?? 0) > 0 && (
         <Setting title="Effort" about="How hard the model thinks">
-          <select
+          <Select
             aria-label="Effort"
             value={setup.effort}
             disabled={!running}
@@ -142,7 +143,7 @@ export function FolderSettings() {
                 {each}
               </option>
             ))}
-          </select>
+          </Select>
         </Setting>
       )}
       {error !== null && (

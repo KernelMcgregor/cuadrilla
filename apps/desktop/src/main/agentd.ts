@@ -55,7 +55,7 @@ const ROUTES: [Method, RegExp][] = [
   ["GET", new RegExp(`^/api/projects/${PROJECT}/chats/search\\?q=[A-Za-z0-9%._~!*'()-]+$`)],
   ["POST", new RegExp(`^/api/projects/${PROJECT}/chats$`)],
   ["POST", new RegExp(`^/api/projects/${PROJECT}/(provider|init-git)$`)],
-  ["POST", /^\/api\/settings$/],
+  ["POST", /^\/api\/settings(\/switch)?$/],
   ["GET", new RegExp(`^/api/projects/${PROJECT}/chats/${AGENT}/record(\\?before=\\d+)?$`)],
   ["GET", new RegExp(`^/api/projects/${PROJECT}/chats/${AGENT}/(checklists|steps)$`)],
   // A workflow's name is agentd's workflows.NAME.
@@ -79,9 +79,16 @@ export function allowed(method: string, path: string): boolean {
   return ROUTES.some(([m, pattern]) => m === method && pattern.test(path));
 }
 
-/** A route whose body names what it changes: the settings only of a folder, never yours. */
+/** The switches of yours that Settings shows. The others stay out of the page's reach: one of
+ *  them agrees to spend usage credits. */
+const SWITCHES: readonly unknown[] = ["keep_awake", "desktop_notifications"];
+
+/** A route whose body names what it changes: the settings only of a folder, and of yours only
+ *  the switches Settings shows. */
 export function allowedBody(method: string, path: string, body: unknown): boolean {
-  if (method !== "POST" || path !== "/api/settings") return true;
+  if (method !== "POST") return true;
+  if (path === "/api/settings/switch") return SWITCHES.includes((body as { key?: unknown } | null)?.key);
+  if (path !== "/api/settings") return true;
   const project = (body as { project?: unknown } | null)?.project;
   return typeof project === "string" && project !== "";
 }

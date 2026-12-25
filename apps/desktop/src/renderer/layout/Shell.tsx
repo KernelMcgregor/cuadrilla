@@ -36,7 +36,12 @@ import { chatPlan } from "../plan/selection";
 import { previewShown } from "../preview/shown";
 import { usePreviewTabs } from "../preview/usePreviewTabs";
 import { selectAgent, useSelectedAgent } from "../session/selection";
-import { SECTION_TITLES, SettingsDialog, type SectionTitle } from "../settings/SettingsDialog";
+import {
+  FIRST_SECTION,
+  SETTINGS_FOUND,
+  SettingsDialog,
+  type SectionTitle,
+} from "../settings/SettingsDialog";
 import { NoGitBanner, withoutGit } from "../source/NoGit";
 import { SourceWithoutGit } from "../source/SourcePanel";
 import type { LiveState } from "../tasks/state";
@@ -99,7 +104,7 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
     update((current) => showView(current, "chats"));
   };
   useNewChatKey(() => newChat());
-  useSettingsKey(() => setSettings((open) => open ?? SECTION_TITLES[0]));
+  useSettingsKey(() => setSettings((open) => open ?? FIRST_SECTION));
   // Back from the Terminal, to the tab, the view or New chat, whichever it was opened over.
   const before = useRef<{ layout: Layout; newChat: NewChatShown | null } | null>(null);
   const choosing = useNewChat();
@@ -153,8 +158,8 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
       ),
     ),
     ...tabs.map((id) => command(`Show ${tabTitle(id, file)}`, "command", () => reveal(id))),
-    ...SECTION_TITLES.map((title) =>
-      command(`Settings: ${title}`, "settings", () => setSettings(title)),
+    ...SETTINGS_FOUND.map(([name, section]) =>
+      command(`Settings: ${name}`, "settings", () => setSettings(section)),
     ),
     ...(beside === null
       ? []
@@ -193,7 +198,7 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
                     className="leftbar-end"
                     icon="settings"
                     label="Settings"
-                    onClick={() => setSettings(SECTION_TITLES[0])}
+                    onClick={() => setSettings(FIRST_SECTION)}
                   />
                 </nav>
                 {layout.view === "chats" && (

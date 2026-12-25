@@ -300,18 +300,22 @@ describe("the window", () => {
         .getAllByRole("button")
         .map((button) => button.textContent),
     ).toEqual([
+      "General",
       "Appearance",
       "Agents and models",
-      "Skills",
       "Workflows",
+      "Chats",
+      "Git and GitHub",
+      "Notifications",
+      "Keyboard",
       "Usage and limits",
-      "Overnight mode",
+      "Advanced",
     ]);
-    expect(within(sections).getByText("Saved as you go.")).toBeTruthy();
-    expect(screen.getByRole("region", { name: "Appearance" })).toBeTruthy();
-    for (const name of ["Agents and models", "Skills", "Usage and limits"]) {
+    expect(within(sections).getByText("Saved as you go")).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Appearance" })).toBeTruthy();
+    for (const name of ["General", "Agents and models", "Chats", "Keyboard", "Advanced"]) {
       await userEvent.click(within(sections).getByRole("button", { name }));
-      expect(screen.getByRole("region", { name })).toBeTruthy();
+      expect(within(settings).getByRole("group", { name })).toBeTruthy();
     }
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -325,11 +329,11 @@ describe("the window", () => {
     };
     await renderApp();
     await userEvent.keyboard("{Control>},{/Control}");
-    expect(screen.getByRole("region", { name: "Appearance" })).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Appearance" })).toBeTruthy();
     // Again over Settings: it stays as it is.
-    await userEvent.click(screen.getByRole("button", { name: "Skills" }));
+    await userEvent.click(screen.getByRole("button", { name: "Keyboard" }));
     await userEvent.keyboard("{Control>},{/Control}");
-    expect(screen.getByRole("region", { name: "Skills" })).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Keyboard" })).toBeTruthy();
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();
     act(() => fromMenu());

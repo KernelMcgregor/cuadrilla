@@ -513,6 +513,12 @@ def save_settings(orch: Orchestrator, request: Request, body: dict) -> dict[str,
     return orch.update_settings(body.get("data") or {}, optional(body, "project"))
 
 
+
+def set_switch(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """Turn one global switch (`key`) on or off (`on`)."""
+    return orch.set_switch(body.get("key"), body.get("on"))
+
+
 def stop_agent(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
     return {"stopped_runs": orch.stop(request.path_params["agent_id"])}
 
@@ -841,6 +847,7 @@ app = Starlette(
         Route("/api/projects/{name}/archive", api(archive_safe), methods=["POST"]),
         Route("/api/orchestrator", api(message_orchestrator), methods=["POST"]),
         Route("/api/settings", api(save_settings), methods=["POST"]),
+        Route("/api/settings/switch", api(set_switch), methods=["POST"]),
         Route("/api/capabilities", api(list_capabilities)),
         Route("/api/capabilities", api(set_capability), methods=["POST"]),
         Route("/api/agents", api(spawn_agent), methods=["POST"]),
