@@ -1,8 +1,9 @@
 // The foot of Source control's sidebar: each chat's branch with where the chat is and a menu that
-// shows its worktree in the Finder, and the open pull requests with what they wait for. A chat's pull request opens that chat's Pull request tab;
-// any other opens as a new chat: its head is fetched into a local branch (src/main/pullChat.ts),
-// and New chat opens on that branch. Why the pull requests can't be read shows in their own
-// section, with Sign in when that is what is missing (forge/SignIn.tsx).
+// shows its worktree in the Finder, and the open pull requests with what they wait for. A chat's
+// pull request opens that chat's Pull request tab; any other opens as a new chat: its head is
+// fetched into a local branch (src/main/pullChat.ts), and New chat opens on that branch. Why the
+// pull requests can't be read shows in their own section, with Sign in when that is what is
+// missing (forge/SignIn.tsx).
 
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 

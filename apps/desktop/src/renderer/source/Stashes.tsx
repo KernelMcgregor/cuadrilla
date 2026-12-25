@@ -4,7 +4,7 @@
 
 import { useState } from "react";
 
-import type { Stash } from "../../main/stashes";
+import type { Stash } from "../../main/source";
 import { Button, IconButton } from "../design/Button";
 import { Dialog } from "../design/Dialog";
 import type { Run, RunIn } from "./runs";

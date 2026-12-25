@@ -6,7 +6,6 @@
 import { existsSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import type { GitRunner } from "./git";
-import { readStashes, type Stash } from "./stashes";
 
 /** A place git can clone from or push to: a URL, `git@host:owner/my-app.git` or an absolute
  * path. Never an option (`--upload-pack=…`), nor `ext::…`, which is a command, not a place. */
@@ -35,6 +34,16 @@ export interface SourceCommit {
   author: string;
   /** ISO 8601. */
   committerDate: string;
+}
+
+export interface Stash {
+  hash: string;
+  /** What it was named, else the commit it was made on. */
+  message: string;
+  /** The branch it was made on; null for a detached head, or when git doesn't say. */
+  branch: string | null;
+  /** ISO 8601. */
+  date: string;
 }
 
 export interface SourceState {
@@ -153,6 +162,25 @@ function parseCommits(text: string): SourceCommit[] {
       return { hash, message, author, committerDate };
     });
 }
+
+/** `git stash list -z --format=%H%x1f%gs%x1f%cI`: the newest first. */
+export function parseStashes(text: string): Stash[] {
+  return text
+    .split("\0")
+    .filter((record) => record !== "")
+    .map((record) => {
+      const [hash, subject, date] = record.split("\x1f");
+      // `On main: a name`, or `WIP on main: 0123456 the commit's subject`.
+      const match = /^(WIP on|On) (.+?): (.*)$/.exec(subject);
+      if (match === null) return { hash, message: subject, branch: null, date };
+      const [, kind, branch, rest] = match;
+      const message = kind === "On" ? rest : rest.replace(/^[0-9a-f]{4,} /, "");
+      return { hash, message, branch: branch === "(no branch)" ? null : branch, date };
+    });
+}
+
+export const readStashes = (run: GitRunner, folder: string): Promise<Stash[]> =>
+  run(["stash", "list", "-z", "--format=%H%x1f%gs%x1f%cI"], folder).then(parseStashes, () => []);
 
 /** Every new file by its own path; by its folder's when there are too many to list. */
 export function statusOf(run: GitRunner, folder: string): Promise<string> {

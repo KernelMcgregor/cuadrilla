@@ -7,8 +7,14 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { worktreeOf } from "../src/main/branches";
 import type { GitRunner } from "../src/main/git";
-import { gitReason, readSource, SourceControl } from "../src/main/source";
-import { parseStashes, readStashes, Stashes } from "../src/main/stashes";
+import {
+  gitReason,
+  parseStashes,
+  readSource,
+  readStashes,
+  SourceControl,
+} from "../src/main/source";
+import { Stashes } from "../src/main/stashes";
 import { GIT_ENV } from "./fixtures/repo";
 
 const ENV = { ...GIT_ENV, LC_ALL: "C" };
