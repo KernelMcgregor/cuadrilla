@@ -1,5 +1,7 @@
 name: frontier
 description: >-
+  The steps of Default on the strongest models, for hard or high-stakes work.
+
   The steps of default on the strongest models: a Fable lead plans, you approve the plan, it
   builds with Opus workers and Sonnet and Haiku for mapping code and running tests, and an Opus
   reviewer checks the work until it is right before the pull request. Fable spends usage

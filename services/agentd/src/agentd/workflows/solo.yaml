@@ -1,5 +1,7 @@
 name: solo
 description: >-
+  One agent for small fixes. No plan gate or reviewer.
+
   One step: a Sonnet lead with an Opus advisor gets the whole task done with one worker, and at
   most one Haiku helper to map code or run the tests, then the pull request opens. No plan to
   approve, no reviewer and no curator. Use it for small issues, such as a bug with a known cause

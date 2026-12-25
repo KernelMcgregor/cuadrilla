@@ -108,7 +108,7 @@ is said in the report:
 
 - The service reads its own clock, so the Usage view's week runs from the demo's Monday to the
   day the shots run.
-- A screen the app has nowhere to show yet (Roles, 14; the composer's settings, 25; the diff
+- A screen the app has nowhere to show yet (the composer's settings, 25; the diff
   in Source control, 29; a chat in several repos, 30) is shot as the nearest screen, marked `missing`.
 
 **The score ranks; the review decides.** Fonts differ (the images use the system's monospace)

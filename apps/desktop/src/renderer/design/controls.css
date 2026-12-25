@@ -553,6 +553,54 @@
   width: var(--icon-sm);
 }
 
+/* Empty: a page with nothing in it. */
+.ui-empty {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  justify-items: center;
+  padding-bottom: 64px;
+  color: var(--text-muted);
+  font-size: var(--text-box);
+  line-height: 21px;
+  text-align: center;
+}
+
+/* Two rings round a tile that holds the icon. */
+.ui-empty-icon {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 116px;
+  height: 116px;
+  border: 10px solid var(--surface-side);
+  border-radius: var(--radius-full);
+  background: var(--surface-said);
+}
+
+.ui-empty-icon > .ui-icon {
+  width: 24px;
+  height: 24px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-composer);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  color: var(--text);
+}
+
+.ui-empty > p {
+  max-width: 360px;
+  margin: 8px 0 18px;
+  overflow-wrap: anywhere;
+}
+
+.ui-empty > .ui-button {
+  height: 32px;
+  padding: 0 11px;
+  font-size: var(--text-small);
+}
+
 /* Dialog */
 .ui-overlay {
   position: fixed;
