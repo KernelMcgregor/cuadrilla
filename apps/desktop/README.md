@@ -409,9 +409,9 @@ a summary of the record, and the chat shows one line saying so.
 ## New chat
 
 **New chat** (`src/renderer/chats/NewChat.tsx`) fills the main area, as a chat app does: "What
-should we work on in my-app?" over a large composer. A folder opens on it; so do the button
-at the top of the sidebar, **New chat…** in the palette, File > New Chat, or ⌘N (Ctrl+N elsewhere). Send, or
-Enter (Shift+Enter starts a new line), starts a chat with your message
+should we work on in my-app?" over a large composer. A folder opens on it. The button at the top of
+the sidebar, **New chat…** in the palette, File > New Chat and ⌘N (Ctrl+N elsewhere) open it too.
+Send, or Enter (Shift+Enter starts a new line), starts a chat with your message
 (`POST /api/projects/<name>/chats`, [docs/usage.md](../../docs/usage.md)) and opens it. The
 chat is titled from the message's first line. Opening another chat leaves New chat, and what you
 wrote stays until you send it.
@@ -1368,9 +1368,9 @@ pnpm --filter @openfleet/desktop test:e2e   # build, then Playwright: the app ag
 ```
 
 The end-to-end test starts the app with a temporary `ORCH_HOME` on a free port, and keeps its
-window hidden and its GPU off (`OPENFLEET_E2E=1`). Another opens every view, changes the layout, restarts
-the app on the same home and checks that it opens on New chat, with the rest of the layout back. A third starts it with neither variable
-set and checks that it refuses.
+window hidden and its GPU off (`OPENFLEET_E2E=1`). Another opens every view, changes the layout and
+restarts the app on the same home: it opens on New chat, with the rest of the layout back. A third
+starts it with neither variable set and checks that it refuses.
 
 `e2e/tasks.spec.ts` runs a task end to end. It puts a `claude` first on `PATH` that runs the
 test suite's fake CLI (`services/agentd/tests/fakecli`), so no real Claude runs. It then
