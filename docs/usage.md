@@ -459,7 +459,7 @@ Memory lives in four places: user memory (`~/.agents/memory/`), and a project's 
 (`.agents/memory/`, committed), learned memory (`.knowledge/learned/`, committed:
 [your corrections](agents.md#learned-from-your-corrections)) and private memory (`.agents/memory.local/`). Without `-p`, only
 user memory is listed. Scopes are `user`, `project`, `learned` and `private`; types are `preference`,
-`feedback`, `decision` and `fact`. An entry is named by its id and scope, because ids are
+`feedback`, `decision`, `fact`, `convention`, `gotcha` and `map` (where something is in the code). An entry is named by its id and scope, because ids are
 unique only within one place. `--all` also lists superseded and expired entries.
 
 Entries are marked `[stale]` when they were last validated more than 90 days ago, and

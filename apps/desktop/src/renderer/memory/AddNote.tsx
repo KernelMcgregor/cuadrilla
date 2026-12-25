@@ -7,7 +7,7 @@ import { problem } from "../chats/api";
 import { Button } from "../design/Button";
 import { Field } from "../design/Field";
 import { useDraft } from "../layout/drafts";
-import { kindTitle, TYPES, type MemoryEntry } from "./memory";
+import { TYPES, type MemoryEntry } from "./memory";
 
 const PLACES = [
   ["project", "This project"],
@@ -28,7 +28,7 @@ export function AddNote({
   // What you wrote stays while you look at something else.
   const [title, setTitle] = useDraft("add-note:title", "");
   const [body, setBody] = useDraft("add-note:body", "");
-  const [type, setType] = useDraft<string>("add-note:type", TYPES[0]);
+  const [type, setType] = useDraft<string>("add-note:type", TYPES[0][0]);
   // Not kept: the next note is for this project unless you say so again.
   const [scope, setScope] = useState<string>(PLACES[0][0]);
   const [busy, setBusy] = useState(false);
@@ -81,9 +81,9 @@ export function AddNote({
         </Field>
         <Field label="Kind">
           <select value={type} onChange={(event) => setType(event.target.value)}>
-            {TYPES.map((each) => (
+            {TYPES.map(([each, name]) => (
               <option key={each} value={each}>
-                {kindTitle(each)}
+                {name}
               </option>
             ))}
           </select>

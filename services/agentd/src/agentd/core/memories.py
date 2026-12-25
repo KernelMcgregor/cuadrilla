@@ -136,7 +136,7 @@ class _Told:
         """`evidence`: the corrections it was kept from, oldest first, each with the owner's
         `words`, when (`ts`) and the `chat` they were said in (its title, None once deleted);
         `corrected`: how many times, as its origin says; `chats`: the titles of the chats it came
-        from; `given`: how many agents had it in a turn."""
+        from, the latest first; `given`: how many agents had it in a turn."""
         learned = entry.origin.startswith(LEARNED_ORIGIN)
         lines = entry.source.splitlines() if learned else []
         said = [kept for kept in self._kept if kept.words in lines]
@@ -145,7 +145,7 @@ class _Told:
             for kept in said
         ]
         times = re.search(r"(\d+) times", entry.origin) if learned else None
-        chats = [each["chat"] for each in evidence]
+        chats = [each["chat"] for each in reversed(evidence)]
         if not evidence:  # "lead, task fix-login-3f2a", "owner, ..., proposed by fix-login-3f2a"
             chats = [self._titles.get(word) for word in re.findall(r"[\w-]+", entry.origin)]
         return {
