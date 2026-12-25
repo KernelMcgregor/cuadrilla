@@ -717,6 +717,16 @@ sidebar, with the [Graph panel](#the-graph-panel) beside it, or the diff of the 
   tracks it. While one runs, its button says so and all three wait; if it fails, git's own reason
   shows under them. A repository with no remote has a **Remote URL** field: **Add remote** runs
   `git remote add origin <url>`, and Push then reads Publish.
+- **Branches:** a click on the branch opens the repository's branches (`BranchMenu.tsx`,
+  `src/main/branches.ts`): the local ones and those only a remote has, the newest commit first,
+  with a box to filter them. A click on one switches to it; one of a remote's gets a local branch
+  that tracks it. **New branch…** starts one from the commit checked out and switches to it. With
+  the pointer or the focus on a row, **Rename** and **Delete** show. Delete asks first, says how
+  many commits are only on that branch, and leaves the remote's branch alone. A renamed branch that
+  was on a remote reads Publish again, under its new name. When your changes are in the way of a
+  switch, git's reason names the files and nothing changes. A chat's branch opens the chat: it
+  can't be switched to, renamed or deleted here, as its agents work on it in a worktree. Nor can
+  another branch checked out in a worktree.
 - **Staged** and **Changes:** the files not yet committed, new ones among the changes, each with its
   folder and a letter: M modified, A added, D deleted, R renamed, C copied, U untracked, ! in
   conflict. A file staged and changed again since is in both. With the pointer or the focus on a

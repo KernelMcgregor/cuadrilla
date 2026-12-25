@@ -1,12 +1,14 @@
-// The top of Source control's sidebar: the branch checked out and its upstream, Fetch, Pull and
-// Push, and a remote URL to add when the repository has none.
+// The top of Source control's sidebar: the branch checked out, which opens the others
+// (BranchMenu.tsx), and its upstream, Fetch, Pull and Push, and a remote URL to add when the repository has none.
 
 import { useState } from "react";
 
 import type { SourceState, SyncAction } from "../../main/source";
 import { Button } from "../design/Button";
 import { Field } from "../design/Field";
-import type { Doing, Run } from "./runs";
+import type { LiveState } from "../tasks/state";
+import { BranchMenu } from "./BranchMenu";
+import type { Doing, Run, RunIn } from "./runs";
 
 const DOING: Record<SyncAction, string> = {
   fetch: "Fetching…",
@@ -28,17 +30,25 @@ function toSync(ahead: number, behind: number): string {
 export function Branch({
   source,
   short,
-  run: { busy, failed },
+  state,
+  repo,
+  run,
+  onRun,
   onSync,
   onAddRemote,
 }: {
   source: SourceState;
   /** What to push and pull as arrows after the upstream, rather than on a line of its own. */
   short: boolean;
+  state: LiveState | null;
+  /** The repository's name, in a folder that holds several. */
+  repo?: string;
   run: Run;
+  onRun: RunIn;
   onSync(action: SyncAction): void;
   onAddRemote(url: string): void;
 }) {
+  const { busy, failed } = run;
   const { ahead, behind, upstream } = source;
   const noRemote = source.remotes.length === 0;
   const detached = source.branch === null;
@@ -66,10 +76,14 @@ export function Branch({
 
   return (
     <div className="source-branch">
-      <p className="source-head">
-        <span className="branch" data-testid="source-branch">
-          {source.branch ?? `Detached at ${source.head ?? "no commit"}`}
-        </span>
+      <div className="source-head">
+        <BranchMenu
+          text={source.branch ?? `Detached at ${source.head ?? "no commit"}`}
+          state={state}
+          repo={repo}
+          run={run}
+          onRun={onRun}
+        />
         {upstream !== null ? (
           <span className="upstream">{short && arrows ? `${upstream} · ${arrows}` : upstream}</span>
         ) : (
@@ -77,7 +91,7 @@ export function Branch({
             <span className="upstream">{noRemote ? "No remote" : "Not on a remote yet"}</span>
           )
         )}
-      </p>
+      </div>
       {!short && ahead !== null && behind !== null && (
         <p className="source-sync">{toSync(ahead, behind)}</p>
       )}
