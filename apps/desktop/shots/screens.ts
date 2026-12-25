@@ -22,6 +22,8 @@ export interface Screen {
   /** It opens a view over the window (a preview page) that a reload of the page leaves there
    *  (#602), so it is shot after the scene's other screens. */
   overlays?: true;
+  /** It changes the project, so it is shot after the scene's screens that show it as it was. */
+  changes?: true;
 }
 
 /** What a scene's shots have besides the window: the app, for the preview's own page. */
@@ -309,8 +311,17 @@ export const SCREENS: Screen[] = [
     show: async (page) => {
       await view(page, "Issues");
       await page.getByRole("group", { name: "Layout" }).getByRole("button", { name: "Board" }).click();
-      await page.getByRole("button", { name: /^Columns and statuses/ }).click();
+      // #70 is moved while the board looks on, with the chat of the design's renderer on it.
+      await expect(page.getByRole("button", { name: /#70/ })).toBeVisible();
+      await page.evaluate(async () => {
+        await window.openfleet.issues.link("github", "70", "number-roll");
+        await window.openfleet.issues.setStatus("github", "70", "In progress");
+      });
+      await expect(page.getByText("moved just now")).toBeVisible();
+      await page.getByRole("button", { name: "Columns and statuses" }).click();
+      await page.mouse.move(640, 700);
     },
+    changes: true,
   },
   {
     name: "19-view-memory",

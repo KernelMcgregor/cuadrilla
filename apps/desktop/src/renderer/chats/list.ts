@@ -138,7 +138,7 @@ export function summary(
 const isOpen = ({ state }: DecisionView) => state === undefined || state === "open";
 
 /** The agents at work: the lead only while no worker is, as it waits for them. */
-function atWork(chatId: string, team: readonly AgentView[]): AgentView[] {
+export function atWork(chatId: string, team: readonly AgentView[]): AgentView[] {
   const running = team.filter((agent) => agent.status === "running");
   const workers = running.filter((agent) => agent.id !== chatId);
   return workers.length > 0 ? workers : running;

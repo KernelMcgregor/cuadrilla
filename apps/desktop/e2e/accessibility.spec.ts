@@ -238,7 +238,7 @@ test("every screen passes axe in both themes and shows the focus", async () => {
     await check("Issues");
     await issues.getByRole("button", { name: "Board", exact: true }).click();
     await check("Board");
-    await issues.getByRole("button", { name: "Columns and statuses…" }).click();
+    await issues.getByRole("button", { name: "Columns and statuses" }).click();
     await expect(page.getByRole("dialog", { name: "Columns and statuses" })).toBeVisible();
     await check("Columns and statuses");
     await page.keyboard.press("Escape");

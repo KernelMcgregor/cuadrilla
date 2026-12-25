@@ -290,7 +290,7 @@ def pull_recordings(
     ]
 
 
-def project() -> list[dict[str, Any]]:
+def project(now: datetime) -> list[dict[str, Any]]:
     """The Project's Status field, asked for with the statuses and again with the issues, and its
     items."""
     field = {
@@ -314,6 +314,32 @@ def project() -> list[dict[str, Any]]:
             **ask,
             "operation": "ProjectItems",
             "response": {"data": {"node": {"items": {"pageInfo": page, "nodes": items}}}},
+        },
+        *moved(ask, field, now),
+    ]
+
+
+def moved(ask: dict[str, Any], field: dict[str, Any], now: datetime) -> list[dict[str, Any]]:
+    """#70 goes to In progress (screen 18): its item in the Project, the change, and the issue."""
+    number, title, labels, ago, body = ISSUES[0]
+    item = {"id": "PVTI_demo70", "project": {"id": PROJECT}, "fieldValueByName": {"name": "Triage"}}
+    found = {"id": f"I_demo{number}", "projectItems": {"nodes": [item]}}
+    changed = {"updateProjectV2ItemFieldValue": {"projectV2Item": {"id": item["id"]}}}
+    return [
+        {**ask, "operation": "StatusField", "response": {"data": {"node": field}}},
+        {
+            **ask,
+            "operation": "IssueItem",
+            "response": {"data": {"repository": {"issue": found}}},
+        },
+        {**ask, "operation": "SetStatus", "response": {"data": changed}},
+        {
+            "method": "GET",
+            "path": f"{REPO}/issues/{number}",
+            "response": {
+                **issue(number, title, labels, now - timedelta(days=ago), body),
+                "updated_at": stamp(now),
+            },
         },
     ]
 
@@ -346,7 +372,7 @@ def github(now: datetime, pulls: dict[str, tuple[str, str, str]]) -> list[dict[s
             ],
         },
         {"method": "GET", "path": "/user", "response": {**user("you"), "name": "You"}},
-        *project(),
+        *project(now),
         *(
             {
                 "method": "GET",

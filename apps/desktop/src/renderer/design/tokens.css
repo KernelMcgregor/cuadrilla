@@ -88,6 +88,7 @@
   --dot-working: #16a34a;
   --dot-waiting: #d97706;
   --dot-review: #2563eb;
+  --dot-idle: #a1a1aa;
   /* Linear's own colour, on its issues' badge. */
   --linear: light-dark(#5e6ad2, #a3acf5);
   /* The square before who wrote a comment: a person, a bot, one of your agents. */

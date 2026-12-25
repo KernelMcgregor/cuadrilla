@@ -5,7 +5,7 @@
 // or Closed. The list opens on its first issue's detail (IssueDetail.tsx); the board shows a
 // card's once it is picked. Read again whenever the trackers change.
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { sourceId } from "../../main/issueRules";
 import type { TrackersState } from "../../main/trackers";
@@ -27,6 +27,7 @@ import {
   matching,
   rowsOf,
   type Show,
+  SOURCE_NAMES,
 } from "./issues";
 import { IssuesSide } from "./IssuesSide";
 import { NewIssue, NewIssueButton } from "./NewIssue";
@@ -88,22 +89,31 @@ export function IssuesPanel({
   const [filter, setFilter] = useState("");
   const [picked, setPicked] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  /** The issue just written, and what had been read by then: the next read has it. */
+  const [created, setCreated] = useState<{ id: string; read: TrackersState | null } | null>(
+    null,
+  );
   /** The source (`sourceId`) a new issue is being written for. */
-  /** The issue just written, until the list has it. */
-  const [created, setCreated] = useState<string | null>(null);
   const [writing, setWriting] = useState<string | null>(null);
   const { sources, issues, links, columns, moves, problems } = tracked ?? NONE;
   const folder = state?.projects[0]?.name;
   const titles = useChatTitles(folder, links);
 
-  const rows = rowsOf(issues, links);
+  const rows = useMemo(() => rowsOf(issues, links), [issues, links]);
   const me = Object.fromEntries(sources.map((source) => [sourceId(source), source.me]));
   const viewed = filterRows(rows, show, hidden, me);
   const listed = matching(viewed, filter);
   const ticked = sources.filter((source) => !hidden.includes(sourceId(source)));
-  const onBoard = rows.filter(({ issue }) => !hidden.includes(sourceId(issue)));
+  // The board measures its cards when they change: not with each live state.
+  const onBoard = useMemo(
+    () => rows.filter(({ issue }) => !hidden.includes(sourceId(issue))),
+    [rows, hidden],
+  );
   const isPicked = ({ issue }: (typeof rows)[number]) => issueId(issue) === picked;
-  const awaited = created !== null && !rows.some(({ issue }) => issueId(issue) === created);
+  const awaited =
+    created !== null &&
+    created.read === tracked &&
+    !rows.some(({ issue }) => issueId(issue) === created.id);
   const first = layout === "board" || awaited ? undefined : listed[0];
   const chosen = (layout === "board" ? onBoard : listed).find(isPicked) ?? first;
   const target =
@@ -133,7 +143,6 @@ export function IssuesPanel({
         filter={filter}
         onFilter={setFilter}
         moves={moves}
-        onColumns={() => setEditing(true)}
       />
       <section className="issues-main" aria-label={layout === "board" ? "Board" : "Issues"}>
         {layout === "list" && (
@@ -153,7 +162,20 @@ export function IssuesPanel({
           </p>
         )}
         {layout === "board" && tracked !== null ? (
-          <Board rows={onBoard} columns={columns} picked={picked} onPick={setPicked} />
+          <Board
+            rows={onBoard}
+            reads={[...new Set(ticked.map(({ source }) => source))].map((source) =>
+              source === "local" ? "this project" : SOURCE_NAMES[source],
+            )}
+            columns={columns}
+            picked={picked}
+            onPick={setPicked}
+            onColumns={() => setEditing(!editing)}
+          >
+            {editing ? (
+              <BoardColumns sources={sources} onClose={() => setEditing(false)} />
+            ) : undefined}
+          </Board>
         ) : listed.length > 0 ? (
           <IssueList
             rows={listed}
@@ -187,7 +209,7 @@ export function IssuesPanel({
           onCreated={(id) => {
             setWriting(null);
             setPicked(id);
-            setCreated(id);
+            setCreated({ id, read: tracked });
             // Wherever it was written, it shows.
             setShow("open");
             setFilter("");
@@ -204,7 +226,6 @@ export function IssuesPanel({
           onClose={layout === "board" ? () => setPicked(null) : undefined}
         />
       )}
-      {editing && <BoardColumns sources={sources} onClose={() => setEditing(false)} />}
     </div>
   );
 }
