@@ -15,6 +15,7 @@ import type {
 } from "@openfleet/forge";
 
 import type { ChatPush, Method } from "../main/agentd";
+import type { BranchList } from "../main/branches";
 import type { DictationSetup, Engine } from "../main/dictation";
 import type { PickedElement } from "../main/elementPick";
 import type { FileList } from "../main/files";
@@ -237,6 +238,23 @@ const api = {
     /** Commits what is staged. */
     commit: (message: string, repo?: string): Promise<SyncResult> =>
       ipcRenderer.invoke("git:commit", message, repo),
+    /** The local branches and those only a remote has; null without Git. */
+    branches: (repo?: string): Promise<BranchList | null> =>
+      ipcRenderer.invoke("git:branches", repo),
+    /** Checks out one of `branches`; git's reason when your changes are in the way. */
+    switchBranch: (name: string, repo?: string): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:switchBranch", name, repo),
+    /** A new branch from the commit checked out, switched to. */
+    createBranch: (name: string, repo?: string): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:createBranch", name, repo),
+    renameBranch: (name: string, to: string, repo?: string): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:renameBranch", name, to, repo),
+    /** How many commits a delete of the branch would lose; null when there is no such branch. */
+    onlyOnBranch: (name: string, repo?: string): Promise<number | null> =>
+      ipcRenderer.invoke("git:onlyOnBranch", name, repo),
+    /** Deletes a local branch whose last commit is still `head`. */
+    deleteBranch: (name: string, head: string, repo?: string): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:deleteBranch", name, head, repo),
     /** The project's open pull requests, or why they can't be read (no remote, no sign-in). */
     pulls: (project: string, repo?: string): Promise<PullsResult> =>
       ipcRenderer.invoke("git:pulls", project, repo),

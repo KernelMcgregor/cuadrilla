@@ -92,6 +92,7 @@ import {
   type StartReviewResult,
 } from "./reviews";
 import { type ServiceStatus, ServiceSupervisor } from "./service";
+import { type BranchList, Branches, chatBranches } from "./branches";
 import {
   SourceControl,
   type SourceState,
@@ -569,6 +570,49 @@ async function main(): Promise<void> {
     if (typeof message !== "string") return { ok: false, error: "git:commit needs a message" };
     return source.commit(path, message);
   });
+  // Its branches, to switch, create, rename and delete; a chat's is its agents' alone.
+  const branches = new Branches(source, runGit, runGitRemote);
+  const owned = (sender: WebContents) => chatBranches(liveState, folderOf(sender)?.path ?? "");
+  ipcMain.handle("git:branches", async (event, repo: unknown): Promise<BranchList | null> => {
+    const path = await windowRepo(event.sender, repo);
+    return path === null ? null : branches.read(path);
+  });
+  ipcMain.handle("git:switchBranch", async (event, name: unknown, repo: unknown): Promise<SyncResult> => {
+    const path = await windowRepo(event.sender, repo);
+    if (path === null) return { ok: false, error: "This window has no such repository." };
+    if (!isText(name)) return { ok: false, error: "git:switchBranch needs a branch" };
+    return branches.switch(path, name, owned(event.sender));
+  });
+  ipcMain.handle("git:createBranch", async (event, name: unknown, repo: unknown): Promise<SyncResult> => {
+    const path = await windowRepo(event.sender, repo);
+    if (path === null) return { ok: false, error: "This window has no such repository." };
+    if (typeof name !== "string") return { ok: false, error: "git:createBranch needs a name" };
+    return branches.create(path, name);
+  });
+  ipcMain.handle(
+    "git:renameBranch",
+    async (event, name: unknown, to: unknown, repo: unknown): Promise<SyncResult> => {
+      const path = await windowRepo(event.sender, repo);
+      if (path === null) return { ok: false, error: "This window has no such repository." };
+      if (!isText(name) || typeof to !== "string")
+        return { ok: false, error: "git:renameBranch needs a branch and a name" };
+      return branches.rename(path, name, to, owned(event.sender));
+    },
+  );
+  ipcMain.handle("git:onlyOnBranch", async (event, name: unknown, repo: unknown): Promise<number | null> => {
+    const path = await windowRepo(event.sender, repo);
+    return path === null || !isText(name) ? null : branches.onlyOn(path, name);
+  });
+  ipcMain.handle(
+    "git:deleteBranch",
+    async (event, name: unknown, head: unknown, repo: unknown): Promise<SyncResult> => {
+      const path = await windowRepo(event.sender, repo);
+      if (path === null) return { ok: false, error: "This window has no such repository." };
+      if (!isText(name) || !isText(head))
+        return { ok: false, error: "git:deleteBranch needs a branch and its last commit" };
+      return branches.remove(path, name, head, owned(event.sender));
+    },
+  );
   // Its open pull requests, from the host of its origin remote; a failure is part of the answer.
   // The host: the user's sign-in, or recorded responses in an end-to-end run.
   const forge = recordedForge(process.env) ?? cliForge;
