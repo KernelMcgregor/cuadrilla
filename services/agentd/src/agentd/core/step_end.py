@@ -17,6 +17,11 @@ core/steps.py's.
   to MERGE_TRIES times. A branch the base has already is not merged twice.
 - `carry_out` checks first that nothing is left uncommitted (`unready`): a pull request and a
   merge take the chat's commits, so the rules are checked on what the end would deliver.
+- In a folder of several repositories (repo_trees.py) both take the branch in each repository the
+  chat changed, with a pull request or a merge for each. Git cannot merge several at once: every
+  refusal that can be known (permission, protection, conflicts, the rules) is looked for in all of
+  them before the first is merged, and an end that stops half-way says what it did. Trying again
+  goes on with the rest. The folder's other files are the owner's to apply.
 
 What fails raises EndError, and the chat waits on you with the reason. After any end the run is
 done and the chat is In review.
@@ -26,9 +31,10 @@ from __future__ import annotations
 
 import fnmatch
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
-from .. import git, hosts, rules, step_runs
+from .. import copies, git, hosts, repo_trees, rules, step_runs
 from ..models import Agent, Project
 from ..step_runs import StepRun, WorkflowRun
 from ..store import Store
@@ -69,28 +75,70 @@ def carry_out(store: Store, run: WorkflowRun, rules_fail: Check) -> str:
             raise EndError(why)
         return _held_back(store, run)
     if run.end["action"] == MERGE:
-        lead, project = _chat(store, run)
-        return _merge(run, lead, project, steps.worktree_of(store, run, None), rules_fail)
+        return _merge(store, run, rules_fail)
     if why := rules_fail():
         raise EndError(why)
     return deliver(store, run)
+
+
+@dataclass(frozen=True)
+class Delivery:
+    """A branch the end delivers: the chat's, in its one repository or in one of several. `repo`:
+    the owner's checkout; `tree`: the worktree; `name`: the repository's, None for the only one."""
+
+    repo: str
+    tree: str
+    branch: str
+    base: str
+    name: str | None = None
+
+    @property
+    def where(self) -> str:
+        return f" in {self.name}" if self.name else ""
+
+
+def _deliveries(store: Store, run: WorkflowRun) -> list[Delivery]:
+    """What the end delivers: the chat's branch, or in a folder of several repositories the one
+    in each repository it changed; [] when it changed nothing. Raises EndError."""
+    lead, project = _chat(store, run)
+    tree = steps.worktree_of(store, run, None)
+    if tree is None or not Path(tree.cwd).is_dir():
+        return []
+    if project.git:
+        if not tree.branch:
+            return []
+        return [Delivery(project.path, tree.cwd, tree.branch, lead.base_ref or project.base_branch)]
+    try:
+        changed = steps.changed_trees(store, lead, tree)
+    except (git.GitError, OSError) as exc:
+        raise EndError(f"the chat's worktrees cannot be read: {exc}") from None
+    return [
+        Delivery(str(each.repo), str(each.path), each.branch, each.base_ref, each.name)
+        for each in changed
+    ]
+
+
+def _has_repos(store: Store, run: WorkflowRun) -> bool:
+    """Whether the chat's work is in Git: its folder is a repository, or it has worktrees of
+    those in it."""
+    lead, project = _chat(store, run)
+    return project.git or bool(repo_trees.read(store, lead))
 
 
 def unready(store: Store, run: WorkflowRun) -> str | None:
     """Why the end's rules cannot be checked on what it would deliver yet; None: they can."""
     if run.end["action"] not in DELIVERED:
         return None
-    lead, project = _chat(store, run)
-    tree = steps.worktree_of(store, run, None)
-    if not project.git or tree is None or not Path(tree.cwd).is_dir():
-        return None
-    try:
-        left = git.status_paths(tree.cwd, git.view_env(tree.cwd))
-    except (git.GitError, OSError) as exc:
-        return f"the chat's worktree cannot be read: {exc}"
-    if left:
-        files = "1 file is" if len(left) == 1 else f"{len(left)} files are"
-        return f"{files} not committed in the chat's worktree: commit or discard them"
+    for each in _deliveries(store, run):
+        try:
+            left = git.status_paths(each.tree, git.view_env(each.tree))
+        except (git.GitError, OSError) as exc:
+            return f"the chat's worktree{each.where} cannot be read: {exc}"
+        if left:
+            files = "1 file is" if len(left) == 1 else f"{len(left)} files are"
+            return (
+                f"{files} not committed in the chat's worktree{each.where}: commit or discard them"
+            )
     return None
 
 
@@ -117,126 +165,229 @@ def _held_back(store: Store, run: WorkflowRun) -> str:
     """What a trial's end would have delivered, which it does not: nothing is merged, pushed
     or opened, so the try stays on this machine until its chat is deleted."""
     lead, project = _chat(store, run)
-    tree = steps.worktree_of(store, run, None)
-    branch = tree.branch if tree and tree.branch else "the chat's branch"
-    into = lead.base_ref or project.base_branch or "the base branch"
-    would = (
-        f"merged `{branch}` into `{into}`"
-        if run.end["action"] == MERGE
-        else f"opened a pull request of `{branch}` into `{into}`"
-    )
+    merges = run.end["action"] == MERGE
+    parts = [
+        f"merged `{each.branch}` into `{each.base}`{each.where}"
+        if merges
+        else f"opened a pull request of `{each.branch}` into `{each.base}`{each.where}"
+        for each in _deliveries(store, run)
+    ]
+    if not parts:
+        into = lead.base_ref or project.base_branch or "the base branch"
+        parts = [
+            f"merged the chat's branch into `{into}`"
+            if merges
+            else f"opened a pull request of the chat's branch into `{into}`"
+        ]
     return (
         f"The trial of the workflow `{run.workflow}` is done: its rules pass, and a run that is"
-        f" not a trial would have {would}. Nothing was merged, pushed or opened; delete the chat"
-        " to remove its worktree and branch."
+        f" not a trial would have {' and '.join(parts)}. Nothing was merged, pushed or opened;"
+        " delete the chat to remove its worktree and branch."
     )
+
+
+def _others(store: Store, run: WorkflowRun) -> str:
+    """In a folder of several repositories, that the changes to its other files are left to the
+    owner; "" when there are none."""
+    lead, project = _chat(store, run)
+    if project.git or not lead.owns_copy:
+        return ""
+    try:
+        count = copies.changed(copies.of(project.name, lead.id, lead.cwd))
+    except copies.CopyError, git.GitError, OSError:
+        return ""
+    files = "1 file" if count == 1 else f"{count} files"
+    return f" The chat also changed {files} outside the repositories: apply them." if count else ""
 
 
 def _pull_request(store: Store, run: WorkflowRun, lead: Agent, project: Project) -> str:
     done = f"The workflow `{run.workflow}` is done"
-    tree = steps.worktree_of(store, run, None)
-    if not project.git:
+    if not _has_repos(store, run):
         return (
             f"{done}. This folder is not a Git repository, so no pull request:"
             " review the chat's changes."
         )
-    if tree is None or not tree.branch or not Path(tree.cwd).is_dir():
-        return f"{done}. The chat changed nothing, so there is no pull request to open."
-    branch, base = tree.branch, lead.base_ref or project.base_branch
-    try:
-        ahead = git.git(tree.cwd, "rev-list", "--count", f"{base}..HEAD", timeout=git.CHECK_TIMEOUT)
-        remote = git.remote_of(project.path)
-    except git.GitError as exc:
-        raise EndError(str(exc)) from None
-    if ahead == "0":
-        return f"{done}. The chat's branch has no commit of its own, so no pull request."
-    if remote is None:
+    deliveries = _deliveries(store, run)
+    if not deliveries:
         return (
-            f"{done}. This repository has no remote, so no pull request: the chat's branch"
-            f" `{branch}` is yours to review and merge."
+            f"{done}. The chat changed nothing, so there is no pull request to open."
+            if project.git
+            else f"{done}. The chat changed no repository, so there is no pull request to open."
+            f"{_others(store, run)}"
         )
-    into = base.removeprefix(f"{remote}/")
-    try:
-        hosts.push(tree.cwd, remote, branch)
-        found = hosts.open_pull_request(tree.cwd, branch)
-        if found:
-            return f"{done}: `{branch}` is pushed to its open pull request {found}."
-        title = fit_line(lead.title or lead.name or run.task, 120)
-        url = hosts.new_pull_request(tree.cwd, branch, into, title, report_text(store, run))
-    except hosts.HostError as exc:
-        raise EndError(str(exc)) from None
-    return f"{done}: it opened the pull request {url} of `{branch}` into `{into}`."
+    said: list[str] = []
+    ready: list[tuple[Delivery, str]] = []  # each with its remote
+    for each in deliveries:
+        try:
+            remote = git.remote_of(each.repo)
+            ahead = git.git(
+                each.tree, "rev-list", "--count", f"{each.base}..HEAD", timeout=git.CHECK_TIMEOUT
+            )
+        except git.GitError as exc:
+            raise EndError(str(exc)) from None
+        if ahead == "0":
+            said.append(
+                f"The chat's branch{each.where} has no commit of its own, so no pull request."
+            )
+        elif remote is None:
+            place = f"The repository {each.name}" if each.name else "This repository"
+            said.append(
+                f"{place} has no remote, so no pull request: the chat's branch"
+                f" `{each.branch}` is yours to review and merge."
+            )
+        elif git.is_commit(each.base):
+            said.append(
+                f"{each.name} had no branch checked out when the chat started, so no pull request:"
+                f" its branch `{each.branch}` is yours to review and merge."
+            )
+        else:
+            ready.append((each, remote))
+    opened: list[str] = []
+    for each, remote in ready:
+        into = each.base.removeprefix(f"{remote}/")
+        try:
+            hosts.push(each.tree, remote, each.branch)
+            found = hosts.open_pull_request(each.tree, each.branch)
+            if found:
+                opened.append(
+                    f"`{each.branch}`{each.where} is pushed to its open pull request {found}"
+                )
+                continue
+            title = fit_line(lead.title or lead.name or run.task, 120)
+            body = report_text(store, run)
+            url = hosts.new_pull_request(each.tree, each.branch, into, title, body)
+        except hosts.HostError as exc:
+            raise EndError(
+                _so_far(f"{exc}{f' ({each.name})' if each.name else ''}", opened)
+            ) from None
+        opened.append(
+            f"it opened the pull request {url} of `{each.branch}` into `{into}`{each.where}"
+        )
+    first = f"{done}: {'; '.join(opened)}." if opened else f"{done}."
+    return " ".join([first, *said]) + _others(store, run)
 
 
-def _merge(
-    run: WorkflowRun,
-    lead: Agent,
-    project: Project,
-    tree: Agent | None,
-    rules_fail: Check,
-) -> str:
+def _so_far(why: str, done: list[str]) -> str:
+    """Why the end stopped, with what it did before in other repositories."""
+    return f"{why}. Done before that: {'; '.join(done)}" if done else why
+
+
+def _merge(store: Store, run: WorkflowRun, rules_fail: Check) -> str:
     done = f"The workflow `{run.workflow}` is done"
-    if not project.git:
+    _, project = _chat(store, run)
+    deliveries = _deliveries(store, run)
+    if not _has_repos(store, run):
         if why := rules_fail():
             raise EndError(why)
         return (
             f"{done}. This folder is not a Git repository, so nothing is merged:"
             " review the chat's changes."
         )
-    if tree is None or not tree.branch or not Path(tree.cwd).is_dir():
-        return f"{done}. The chat changed nothing, so there is nothing to merge."
-    branch, base = tree.branch, lead.base_ref or project.base_branch
+    if not deliveries:
+        nothing = "nothing" if project.git else "no repository"
+        return (
+            f"{done}. The chat changed {nothing}, so there is nothing to merge."
+            f"{_others(store, run)}"
+        )
+    # Everything that can refuse is asked in every repository before the first one is merged.
+    targets = [(each, *_may_merge(each)) for each in deliveries]
+    merged: list[str] = []
+    left = targets
+    for _ in range(MERGE_TRIES):
+        tips: dict[str, str] = {}
+        pending = []
+        for each, remote, into in left:
+            try:
+                tip = _tip(each.repo, remote, into)
+                if git.is_ancestor(each.tree, "HEAD", tip):
+                    merged.append(
+                        f"`{into}`{each.where} has the chat's branch `{each.branch}` already"
+                    )
+                    continue
+                if not git.is_ancestor(each.tree, tip, "HEAD"):
+                    message = f"Merge {into} into {each.branch}"
+                    if conflicts := git.merge_commit(each.tree, tip, message):
+                        raise EndError(
+                            _so_far(
+                                f"`{into}`{each.where} moved on and conflicts with the chat's"
+                                f" branch in {', '.join(conflicts[:5])}: merge `{into}` into"
+                                f" `{each.branch}` by hand in {each.tree}, then try again",
+                                merged,
+                            )
+                        )
+            except git.GitError as exc:
+                raise EndError(_so_far(_not_merged(each, into, exc), merged)) from None
+            tips[each.name or ""] = tip
+            pending.append((each, remote, into))
+        if not pending:
+            return f"{done}: {'; '.join(merged)}.{_others(store, run)}"
+        if why := rules_fail(tips if pending[0][0].name else tips[""]):
+            raise EndError(_so_far(why, merged))
+        left = []
+        for each, remote, into in pending:
+            tip = tips[each.name or ""]
+            try:
+                head = git.git(each.tree, "rev-parse", "HEAD", timeout=git.CHECK_TIMEOUT)
+                if remote:
+                    moved = git.push_commit(each.tree, remote, head, into, hosts.PUSH_SECONDS)
+                else:
+                    moved = git.move_branch(each.repo, into, tip, head)
+            except git.GitError as exc:
+                raise EndError(_so_far(_not_merged(each, into, exc), merged)) from None
+            if moved:
+                merged.append(f"it merged `{each.branch}` into `{into}`{each.where} ({head[:12]})")
+            else:
+                left.append((each, remote, into))
+        if not left:
+            return f"{done}: {'; '.join(merged)}.{_others(store, run)}"
+    names = ", ".join(f"`{into}`{each.where}" for each, _, into in left)
+    raise EndError(
+        _so_far(f"{names} kept moving while the rules were checked: try the end again", merged)
+    )
+
+
+def _not_merged(each: Delivery, into: str, exc: Exception) -> str:
+    return f"`{each.branch}` could not be merged into `{into}`{each.where}: {exc}"
+
+
+def _may_merge(each: Delivery) -> tuple[str | None, str]:
+    """The remote and the branch the end merges into, once the repository lets it: its
+    `allow_merge`, and no protected branch, its own or the host's. Raises EndError."""
+    branch = each.branch
     try:
-        settings, where = rules.settings(project.path)
-        remote = git.remote_of(project.path)
+        settings, where = rules.settings(each.repo)
+        remote = git.remote_of(each.repo)
     except (rules.RuleError, git.GitError) as exc:
-        raise EndError(f"whether it may merge cannot be read: {exc}") from None
-    into = base.removeprefix(f"{remote}/") if remote else base
+        raise EndError(f"whether it may merge{each.where} cannot be read: {exc}") from None
+    into = each.base.removeprefix(f"{remote}/") if remote else each.base
+    who = each.name or "this project"
+    if git.is_commit(into):
+        raise EndError(
+            f"{who} had no branch checked out when the chat started: merge `{branch}` yourself"
+        )
     if not settings.allow_merge:
         raise EndError(
-            f"this project does not let a workflow merge without you (`allow_merge` in {where}):"
+            f"{who} does not let a workflow merge without you (`allow_merge` in {where}):"
             f" merge `{branch}` into `{into}` yourself, or turn it on there"
         )
-    if any(fnmatch.fnmatchcase(into, each) for each in settings.protected_branches):
+    if any(fnmatch.fnmatchcase(into, pattern) for pattern in settings.protected_branches):
         raise EndError(
-            f"`{into}` is a protected branch of the project (`protected_branches` in {where}):"
-            " merge it yourself"
+            f"`{into}` is a protected branch of {each.name or 'the project'}"
+            f" (`protected_branches` in {where}): merge it yourself"
         )
     if remote:
         try:
-            on_host = hosts.protected(tree.cwd, into)
+            on_host = hosts.protected(each.tree, into)
         except hosts.HostError as exc:
             raise EndError(
-                f"the host cannot say whether `{into}` is protected ({exc}), so it counts as"
-                " protected: merge it yourself"
+                f"the host cannot say whether `{into}`{each.where} is protected ({exc}), so it"
+                " counts as protected: merge it yourself"
             ) from None
         if on_host:
-            raise EndError(f"`{into}` is a protected branch on the host: merge it yourself")
-    for _ in range(MERGE_TRIES):
-        try:
-            tip = _tip(project.path, remote, into)
-            if git.is_ancestor(tree.cwd, "HEAD", tip):
-                return f"{done}: `{into}` has the chat's branch `{branch}` already."
-            if not git.is_ancestor(tree.cwd, tip, "HEAD"):
-                conflicts = git.merge_commit(tree.cwd, tip, f"Merge {into} into {branch}")
-                if conflicts:
-                    raise EndError(
-                        f"`{into}` moved on and conflicts with the chat's branch in"
-                        f" {', '.join(conflicts[:5])}: merge `{into}` into `{branch}` by hand in"
-                        f" {tree.cwd}, then try again"
-                    )
-            if why := rules_fail(tip):
-                raise EndError(why)
-            head = git.git(tree.cwd, "rev-parse", "HEAD", timeout=git.CHECK_TIMEOUT)
-            if remote:
-                moved = git.push_commit(tree.cwd, remote, head, into, hosts.PUSH_SECONDS)
-            else:
-                moved = git.move_branch(project.path, into, tip, head)
-        except git.GitError as exc:
-            raise EndError(f"`{branch}` could not be merged into `{into}`: {exc}") from None
-        if moved:
-            return f"{done}: it merged `{branch}` into `{into}` ({head[:12]})."
-    raise EndError(f"`{into}` kept moving while the rules were checked: try the end again")
+            raise EndError(
+                f"`{into}`{each.where} is a protected branch on the host: merge it yourself"
+            )
+    return remote, into
 
 
 def _tip(repo: str, remote: str | None, into: str) -> str:
@@ -307,14 +458,25 @@ def _rule_name(condition: object) -> str:
 
 def _changes(store: Store, run: WorkflowRun, lead: Agent, project: Project) -> str | None:
     tree = steps.worktree_of(store, run, None)
-    if not project.git or tree is None or not Path(tree.cwd).is_dir():
+    if not _has_repos(store, run) or tree is None or not Path(tree.cwd).is_dir():
         return None
-    base = lead.base_ref or project.base_branch
     try:
-        found = rules.diff(tree.cwd, base)
+        if project.git:
+            base = lead.base_ref or project.base_branch
+            return _counted(rules.diff(tree.cwd, base).files, f"`{base}`")
+        found = steps.workspace_diff(store, lead, tree, project)
     except rules.RuleError:
         return None
-    added = sum(each.added for each in found.files)
-    removed = sum(each.removed for each in found.files)
-    files = "1 file" if len(found.files) == 1 else f"{len(found.files)} files"
-    return f"{files} changed against `{base}`, {added} lines added and {removed} removed."
+    return "\n".join(
+        f"- {f'`{name}`' if name else 'Other files'}:"
+        f" {_counted(part.files, f'`{part.branch}`' if name else 'the folder')}"
+        for name, part in found.parts.items()
+        if part.files
+    )
+
+
+def _counted(files: list[rules.File], base: str) -> str:
+    added = sum(each.added for each in files)
+    removed = sum(each.removed for each in files)
+    shown = "1 file" if len(files) == 1 else f"{len(files)} files"
+    return f"{shown} changed against {base}, {added} lines added and {removed} removed."

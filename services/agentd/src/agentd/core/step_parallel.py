@@ -116,6 +116,7 @@ def join(store: Store, run: WorkflowRun, block: StepRun, taken: list[StepRun]) -
     into = into or found[0]
     if into.owns_copy:
         join_workspaces(store, into, found)
+        repo_trees.measure(store, repo_trees.read(store, into))
         step_runs.joined(store, block, into.id)
         return
     for agent in found:

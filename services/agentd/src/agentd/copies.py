@@ -489,6 +489,13 @@ def refresh(copy: Copy) -> None:
         _sync(copy)
 
 
+def fingerprint(copy: Copy) -> str:
+    """What the copy holds now, as one id: the same for the same files."""
+    with _locked(copy):
+        _sync(copy)
+        return _write_tree(copy)
+
+
 def snapshots(copy: Copy, limit: int = SNAPSHOTS_SHOWN) -> list[Snapshot]:
     """The latest snapshots, the newest first; the first one ever taken is the folder's copy."""
     if not copy.made:

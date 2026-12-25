@@ -602,6 +602,8 @@ def execute(
                 call = event.call or tool_of(event.text)
                 complete_call(call, files, called)
                 record.tool(store, run, call)
+                for edit in call.edits or []:
+                    repo_trees.mark_changed(store, trees, edit.path)
                 if copy and wrote(call, commands):
                     taking.changed(edited_files(call))
         if event.kind == TOOL_DONE:
@@ -716,6 +718,7 @@ def execute(
             reader.join(timeout=2)
             if not reader.is_alive():
                 child.stdout.close()
+            repo_trees.measure(store, trees)
 
     result = combine_results(results)
     if agent.session_id and not (acted or compact) and (code or (result and result.is_error)):

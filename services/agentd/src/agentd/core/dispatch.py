@@ -13,9 +13,11 @@ from typing import Any, Protocol
 
 from .. import (
     config,
+    git,
     ownership_guard,
     plans,
     providers,
+    repo_trees,
     roles,
     settings,
     skill_routing,
@@ -53,6 +55,7 @@ class Facade(Protocol):
         worktree: bool | None = None,
         share_with: str | None = None,
         base: str | None = None,
+        repo: str | None = None,
         parent_id: str | None = None,
         permission: str | None = None,
         capabilities: dict[str, bool] | None = None,
@@ -126,6 +129,7 @@ def create_agent(
     worktree: bool | None = None,
     share_with: str | None = None,
     base: str | None = None,
+    repo: str | None = None,
     parent_id: str | None = None,
     permission: str | None = None,
     capabilities: dict[str, bool] | None = None,
@@ -160,10 +164,15 @@ def create_agent(
     comes from the task's roles, generated from the workflow (task_workflow.py), when it has
     them.
     `title`: a chat's, on its lead (core/chats.py).
+    `repo`: in a folder of several repositories, the one that `base`, a branch or a commit of it,
+    is in: the agent's branch there starts from it, and in the others from what is checked out.
     `instructions`: written by the parent, the lead of a workflow's step that may make agents of
     its own (step_team.py), in place of a saved role (core/made_agents.py)."""
     project = orch.project(project_name)
     parent = orch.agent(parent_id) if parent_id else None
+    begin = _beginning(project, repo, base) if repo else None
+    if begin:
+        base, worktree = None, True
     task_roles = task_workflow.roles_dir(orch.store, parent) if parent else None
     if parent and workflow_picks.picking(orch.store, parent.id):
         raise OrchestratorError(
@@ -366,6 +375,8 @@ def create_agent(
         break
     else:
         raise OrchestratorError(f"no free agent id for '{slug(name or role)}': use another name")
+    if repo and begin:  # before its first turn, which makes the worktrees
+        repo_trees.begin_at(orch.store, agent.id, repo, *begin)
     if role_def.lead and workflow_picks.on_auto(agent):  # created without a workflow (above)
         workflow_picks.open_pick(orch.store, agent.id)
     agent = _noted(agent, note)
@@ -377,6 +388,20 @@ def create_agent(
         )
         agent.provider_note = "; ".join(filter(None, (agent.provider_note, dropped)))
     return agent
+
+
+def _beginning(project: Project, repo: str, base: str | None) -> tuple[str, str]:
+    """`base` in the repository `repo` of the project's folder, and the commit it is at."""
+    path = next((each for each in repo_trees.sources(project) if each.name == repo), None)
+    if path is None:
+        raise OrchestratorError(f"{project.name} holds no repository '{repo}'")
+    try:
+        at = git.resolve_commit(path, base or "", git.view_env(path))
+    except (git.GitError, OSError) as exc:
+        raise OrchestratorError(str(exc)) from None
+    if not base or at is None:
+        raise OrchestratorError(f"{repo} has no branch '{base or ''}'")
+    return base, at
 
 
 def _routing(
@@ -580,7 +605,7 @@ def _lead_workflow(
     if parent is not None or title is None or not named:
         return None if inherited else workflows.as_team(found)
     try:
-        steps.check(found, project.path, project.git)
+        steps.check(found, project.path, steps.compares(project))
     except steps.StepError as exc:
         raise workflows.WorkflowError(str(exc)) from None
     return found

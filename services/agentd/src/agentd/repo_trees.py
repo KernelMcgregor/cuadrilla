@@ -12,11 +12,11 @@ from __future__ import annotations
 
 import contextlib
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import config, copies, git
+from . import config, copies, git, rules
 from .models import Agent, Project
 from .store import Store
 
@@ -24,7 +24,9 @@ from .store import Store
 @dataclass(frozen=True)
 class Tree:
     """A repository of a workspace. `repo`: the owner's checkout of it; `path`: the worktree;
-    `base_ref`: what its branch started from, and is compared with; `start`: that commit then."""
+    `base_ref`: what its branch started from, and is compared with; `start`: that commit then.
+    `changed`, `added`, `removed`: whether the chat changed it and by how many lines, as `measure`
+    last found, for what is read too often to ask git (a listing of chats)."""
 
     agent_id: str
     name: str
@@ -33,10 +35,14 @@ class Tree:
     branch: str
     base_ref: str
     start: str
+    changed: bool = field(default=False, compare=False)
+    added: int = field(default=0, compare=False)
+    removed: int = field(default=0, compare=False)
 
 
 _SELECT = (
-    "SELECT r.agent_id, r.name, r.branch, r.base_ref, r.start, a.cwd, p.path"
+    "SELECT r.agent_id, r.name, r.branch, r.base_ref, r.start, r.changed, r.added, r.removed,"
+    " a.cwd, p.path"
     " FROM agent_repos r JOIN agents a ON a.id = r.agent_id JOIN projects p ON p.name = a.project"
 )
 
@@ -44,7 +50,18 @@ _SELECT = (
 def _tree(row: Any) -> Tree:
     name = row["name"]
     repo, path = Path(row["path"], name), Path(row["cwd"], name)
-    return Tree(row["agent_id"], name, repo, path, row["branch"], row["base_ref"], row["start"])
+    return Tree(
+        row["agent_id"],
+        name,
+        repo,
+        path,
+        row["branch"],
+        row["base_ref"],
+        row["start"],
+        bool(row["changed"]),
+        row["added"] or 0,
+        row["removed"] or 0,
+    )
 
 
 def read(store: Store, agent: Agent) -> list[Tree]:
@@ -130,6 +147,17 @@ def _add(store: Store, owner: Agent, copy: copies.Copy, repo: Path, path: Path) 
         raise
 
 
+def begin_at(store: Store, agent_id: str, name: str, base: str, start: str) -> None:
+    """Have the agent's branch in the repository `name` start from `base`, at the commit `start`,
+    when its workspace is made (ensure)."""
+    with store.connection() as conn:
+        conn.execute(
+            "INSERT INTO agent_repos (agent_id, name, branch, base_ref, start)"
+            " VALUES (?, ?, ?, ?, ?)",
+            (agent_id, name, branch_of(agent_id), base, start),
+        )
+
+
 def _forget(store: Store, agent_id: str, name: str) -> None:
     with store.connection() as conn:
         conn.execute("DELETE FROM agent_repos WHERE agent_id = ? AND name = ?", (agent_id, name))
@@ -152,6 +180,37 @@ def touched(tree: Tree) -> bool:
         return False
     head = git.git(tree.path, "rev-parse", "HEAD", timeout=git.CHECK_TIMEOUT)
     return head != tree.start or git.uncommitted(tree.path) > 0
+
+
+def measure(store: Store, trees: list[Tree]) -> None:
+    """Record what the chat changed in each repository now. One that cannot be read keeps what
+    was recorded; never raises."""
+    for tree in trees:
+        try:
+            changed, files = touched(tree), []
+            if changed and tree.path.is_dir():
+                files = rules.diff(str(tree.path), _base(tree)).files
+        except git.GitError, rules.RuleError, OSError:
+            continue
+        lines = sum(file.added for file in files), sum(file.removed for file in files)
+        with store.connection() as conn:
+            conn.execute(
+                "UPDATE agent_repos SET changed = ?, added = ?, removed = ?"
+                " WHERE agent_id = ? AND name = ?",
+                (int(changed), *lines, tree.agent_id, tree.name),
+            )
+
+
+def mark_changed(store: Store, trees: list[Tree], path: str) -> None:
+    """Record that an agent edited the file `path`, from the workspace's top: its repository is
+    the chat's from now on, before the turn's end measures it."""
+    name = path.split("/")[0]
+    if any(tree.name == name and not tree.changed for tree in trees):
+        with store.connection() as conn:
+            conn.execute(
+                "UPDATE agent_repos SET changed = 1 WHERE agent_id = ? AND name = ?",
+                (trees[0].agent_id, name),
+            )
 
 
 def _base(tree: Tree) -> str:

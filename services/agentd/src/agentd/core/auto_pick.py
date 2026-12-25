@@ -34,7 +34,7 @@ WHY_CHARS = 300  # of the lead's reason, in the chat's note
 
 def _project_of(store: Store, lead: Agent) -> tuple[str | None, bool]:
     project = store.get_project(lead.project) if lead.project else None
-    return (project.path, project.git) if project else (None, True)
+    return (project.path, steps.compares(project)) if project else (None, True)
 
 
 def runnable(store: Store, lead: Agent, name: str) -> workflows.Workflow:

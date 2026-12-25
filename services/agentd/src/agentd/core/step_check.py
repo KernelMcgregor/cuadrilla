@@ -23,7 +23,7 @@ import sys
 from collections.abc import Iterator
 from pathlib import Path
 
-from .. import devserver, preview, rules, step_runs
+from .. import devserver, git, preview, repo_trees, rules, step_runs
 from ..step_runs import StepRun, WorkflowRun
 from ..store import Store
 from . import lifecycle, step_end, steps
@@ -54,7 +54,9 @@ def run_command(command: str, cwd: str, log: Path, seconds: float) -> int | None
             proc.wait()
 
 
-def failure(store: Store, run: WorkflowRun, step: StepRun, at: str | None = None) -> str | None:
+def failure(
+    store: Store, run: WorkflowRun, step: StepRun, at: str | dict[str, str] | None = None
+) -> str | None:
     """Check the step's rules until one fails: which one and why, in words; None: all passed.
     `at`: the commit the base branch is at (steps.Changes)."""
     folder = steps.history(store, run, step)
@@ -65,9 +67,9 @@ def failure(store: Store, run: WorkflowRun, step: StepRun, at: str | None = None
         rule = rules.kind(condition)
         try:
             if rule == rules.COMMAND:
-                why = _run_all([condition[rule]], cwd, logs)
+                why = _run_all([(condition[rule], cwd)], logs)
             elif rule == rules.CHECKS:
-                why = _run_all(_checks(store, run), cwd, logs)
+                why = _run_all(_checks(store, run, step, cwd), logs)
             elif rule is not None:
                 why = changes.failure(condition)
             else:
@@ -88,18 +90,40 @@ def end(store: Store, run: WorkflowRun, step: StepRun) -> tuple[str | None, str 
         return str(exc), str(exc)
 
 
-def _checks(store: Store, run: WorkflowRun) -> list[str]:
-    """The project's checks, as its default branch has them. Raises RuleError."""
+def _checks(store: Store, run: WorkflowRun, step: StepRun, cwd: str) -> list[tuple[str, str]]:
+    """The project's checks, as its default branch has them, each with where it runs. In a folder
+    of several repositories: those of each repository the work changed (of all of them while it
+    changed none), in its worktree, and for one that names none the folder's own, in the
+    workspace. Raises RuleError."""
     lead = store.get_agent(run.chat_id)
     project = store.get_project(lead.project) if lead and lead.project else None
     if project is None:
         raise rules.RuleError("the chat has no project")
-    return rules.checks(project.path, project.git)
+    owner = None if project.git else steps.worktree_of(store, run, step)
+    trees = repo_trees.read(store, owner) if owner else []
+    if not owner or not trees:
+        return [(command, cwd) for command in rules.checks(project.path, project.git)]
+    try:
+        changed = [tree for tree in trees if repo_trees.touched(tree)]
+    except git.GitError as exc:
+        raise rules.RuleError(f"the changes cannot be read: {exc}") from None
+    found = []
+    for tree in changed or trees:
+        own, where = rules.settings(str(tree.repo))
+        shared = [] if own.checks else rules.settings(project.path, with_git=False)[0].checks
+        if not own.checks and not shared:
+            raise rules.RuleError(
+                f"{tree.name} names no checks (`checks` in {where}), nor does the folder"
+            )
+        found += [(command, str(tree.path)) for command in own.checks]
+        found += [(command, cwd) for command in shared]
+    return list(dict.fromkeys(found))
 
 
-def _run_all(commands: list[str], cwd: str, logs: Iterator[Path]) -> str | None:
-    """Run the commands until one fails: which one and why; None: all passed."""
-    for command in commands:
+def _run_all(commands: list[tuple[str, str]], logs: Iterator[Path]) -> str | None:
+    """Run the commands, each in its directory, until one fails: which one and why; None: all
+    passed."""
+    for command, cwd in commands:
         log = next(logs)
         try:
             code = run_command(command, cwd, log, COMMAND_SECONDS)
