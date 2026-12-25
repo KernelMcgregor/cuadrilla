@@ -18,6 +18,7 @@ import { fakeTerminal } from "./fixtures/terminal";
 import { WORKFLOW_SCHEMA } from "./fixtures/workflow-schema";
 import { noRelease } from "./fixtures/release";
 import { noForge } from "./fixtures/signIn";
+import "./fixtures/resize";
 import { runRow, workflowRun } from "./fixtures/run";
 
 const RUNNING: ServiceStatus = {
@@ -762,14 +763,6 @@ describe("trying a workflow on an issue", () => {
     expect(run.textContent).toContain("would have opened a pull request");
   });
 });
-
-// The Visual view: React Flow measures its nodes with a ResizeObserver, which jsdom has not.
-class NoResize {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
-}
-globalThis.ResizeObserver ??= NoResize as unknown as typeof ResizeObserver;
 
 const STEPPED_TEXT = `# Spec, then build.
 name: stepped

@@ -3890,6 +3890,33 @@ div.chat-settings-row {
   transform: rotate(90deg);
 }
 
+/* Opened beside a chat there is no room for three columns: the inspector goes under the canvas. */
+.beside .workflows[data-page="editor"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.beside .workflows[data-page="editor"] > .workflows-side,
+.beside .workflows .editor > header :is(.back, code) {
+  display: none;
+}
+
+.beside .workflows .editor > header {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 53px;
+  padding: 8px 20px;
+}
+
+.beside .workflow-canvas {
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.beside .workflow-canvas .inspector {
+  border-top: 1px solid var(--line);
+  border-left: 0;
+}
+
 .schema-form .field-error {
   margin: var(--space-2) 0;
   color: var(--failed);
