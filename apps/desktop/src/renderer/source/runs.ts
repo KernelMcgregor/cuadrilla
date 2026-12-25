@@ -7,8 +7,8 @@ import { useState } from "react";
 import type { SyncAction, SyncResult } from "../../main/source";
 import { gitChanged } from "./changed";
 
-/** What runs: Fetch, Pull, Push, Add remote, or something done to the changes. */
-export type Doing = SyncAction | "remote" | "changes" | "commit";
+/** What runs: Fetch, Pull, Push, Add remote, or something done to the changes or a branch. */
+export type Doing = SyncAction | "remote" | "changes" | "commit" | "branch";
 
 export interface Run {
   busy: Doing | null;
