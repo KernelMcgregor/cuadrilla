@@ -42,6 +42,9 @@ def commit(tree: Path, name: str, text: str = "x\n") -> str:
 @pytest.fixture
 def folder(tmp_path: Path, orch: Orchestrator, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(folders, "REPOS_KEPT", 0.0)
+    for who in ("AUTHOR", "COMMITTER"):  # joins and merges are commits
+        monkeypatch.setenv(f"GIT_{who}_NAME", "t")
+        monkeypatch.setenv(f"GIT_{who}_EMAIL", "t@example.com")
     path = tmp_path / "my-app"
     new_repo(path / "frontend")
     new_repo(path / "backend", "trunk")
