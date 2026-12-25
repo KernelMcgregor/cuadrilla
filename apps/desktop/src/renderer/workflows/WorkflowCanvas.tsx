@@ -378,7 +378,7 @@ export function WorkflowCanvas({
               {said}
             </p>
           )}
-          <div className="block-palette" role="toolbar" aria-label="Add a block">
+          <div className="block-palette" role="group" aria-label="Add a block">
             {PALETTE.map(([block, label]) => (
               <button
                 key={block}

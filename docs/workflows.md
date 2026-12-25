@@ -921,10 +921,12 @@ run's cost adds up its steps', without counting those of a block twice. The mode
 step is the one the workflow or the chat set; one that only its role file sets is not shown.
 
 The service gives the same as JSON: `GET /api/projects/<project>/chats/<chat>/steps` for a chat's
-latest run (`{run}`, `null` without one; each of its `steps` has what its card says: `role`,
-`model`, `output`, `shows` (a gate's file), `read_only`, `sub_roles` and the `agents` started during it), the same path with `/<step>/file` for the file a gate shows
-(`{name, text}`), and `GET /api/projects/<project>/workflows/<name>/runs`
-for a workflow's runs (`{runs}`, the latest 20, or `?limit=` up to 100).
+latest run (`{run}`, `null` without one), the same path with `/<step>/file` for the file a gate
+shows (`{name, text}`), and `GET /api/projects/<project>/workflows/<name>/runs` for a workflow's
+runs (`{runs}`, the latest 20, or `?limit=` up to 100). Each of a run's `steps` has what its card
+says (`role`, `model`, `output`, `shows` for a gate's file, `read_only`, `splits`, `sub_roles`, and
+the `agents` started during it), and the run has its `end`, `otherwise` and the most `rounds` a
+loop of it runs.
 
 #### Trying a workflow on an issue
 

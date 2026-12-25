@@ -525,7 +525,7 @@ export function disconnect(data: Data, edgeId: string): Data {
 
 // ---- Edits from the palette and the inspector ----
 
-function idsOf(data: Data): Set<string> {
+export function idsOf(data: Data): Set<string> {
   const ids = new Set<string>();
   for (const step of stepsOf(data)) {
     ids.add(step.id);

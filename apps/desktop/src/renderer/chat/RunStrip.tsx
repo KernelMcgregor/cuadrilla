@@ -60,9 +60,8 @@ export function RunStrip({
   onShow(id: string): void;
 }) {
   const steps = run.steps.filter((step) => step.kind !== "gate" || step.current);
-  const looks = stepLooks(
-    steps.map((step) => ({ name: nameOf(step), splits: (step.sub_roles ?? []).length > 0 })),
-  );
+  const led = steps.filter((step) => step.kind === "agent");
+  const looks = stepLooks(led.map((step) => ({ name: nameOf(step), splits: step.splits === true })));
   // What changed is the work of the step that splits it, once it has started.
   const builder = steps.findLast(
     (step) => step.state !== "pending" && !step.read_only && step.kind !== "gate",
@@ -71,7 +70,7 @@ export function RunStrip({
   return (
     <section className="run-strip" aria-label={`Run of ${workflowTitle(run.workflow)}`}>
       <ol>
-        {steps.map((step, at) => {
+        {steps.map((step) => {
           const team = (step.agents ?? []).filter((id) => agents.some((each) => each.id === id));
           const own = team.find((id) => isOwn(step, who.name(id)));
           const runner = workers.find((each) => each.id === (own ?? lead));
@@ -86,7 +85,7 @@ export function RunStrip({
                 step.kind !== "agent" ? null : own !== undefined ? (
                   <Face who={who} id={own} size="md" />
                 ) : (
-                  <Avatar name={nameOf(step)} look={looks[at]} />
+                  <Avatar name={nameOf(step)} look={looks[led.indexOf(step)]} />
                 )
               }
               step={step}

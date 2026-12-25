@@ -7,12 +7,14 @@ import { useId, useState, type ReactNode } from "react";
 import { parse as parseYaml, stringify } from "yaml";
 
 import { Avatar } from "../design/Avatar";
+import { Field } from "../design/Field";
 import { Icon, type IconName } from "../design/Icon";
 import { Menu, type MenuItem } from "../design/Menu";
 import type { LiveState } from "../tasks/state";
 import {
   definitionOf,
   disconnect,
+  idsOf,
   isObject,
   moveStep,
   putIn,
@@ -31,7 +33,6 @@ import { errorAt, getIn, resolve, type Path, type Schema } from "./schema";
 
 /** What the file's keys are called; any other as it is written. */
 const WORDS: Record<string, string> = {
-  id: "Step name",
   output: "File it hands over",
   results: "Verdicts it may give",
   back_to: "Back to",
@@ -88,19 +89,24 @@ export function Inspector(props: InspectorProps) {
   const set = (at: Path, next: unknown) => onChange(putIn(data, [...path, ...at], next) as Data);
 
   function edit(next: Data) {
-    const { id: oldId } = value;
-    const { id: newId } = next;
-    // A new id is taken by every reference to the step, and the step stays selected; agentd
-    // says when the id is not one an id may be.
-    if (typeof oldId === "string" && typeof newId === "string" && newId !== oldId) {
-      const renamed = renameStep(putIn(data, path, { ...next, id: oldId }) as Data, oldId, newId);
-      return onChange(renamed, node.kind === "inner" ? node.id : `step:${newId}`);
-    }
     const gone = path[0] === "end" && Object.keys(next).length === 0;
     onChange(putIn(data, path, gone ? undefined : next) as Data);
   }
 
   const definition = definitionOf(node);
+  const id = typeof value.id === "string" ? value.id : null;
+  const name = id !== null && (
+    <StepName
+      key={id}
+      id={id}
+      taken={[...idsOf(data)]}
+      error={errorAt(error?.field, [...path, "id"]) ? (error?.message ?? null) : null}
+      // Every reference to the step takes the new name, and the step stays picked.
+      onRename={(to) =>
+        onChange(renameStep(data, id, to), node.kind === "inner" ? node.id : `step:${to}`)
+      }
+    />
+  );
   const fields = schema !== null && definition !== null && schema.$defs?.[definition] && (
     <SchemaFields
       root={schema}
@@ -121,7 +127,10 @@ export function Inspector(props: InspectorProps) {
         <StepMenu {...props} />
       </header>
       {agent === null ? (
-        fields
+        <>
+          {name}
+          {fields}
+        </>
       ) : (
         <>
           <RunsWith
@@ -153,11 +162,45 @@ export function Inspector(props: InspectorProps) {
               !errorAt(error.field, [...path, "agent", "sub_agents"])
             }
           >
+            {name}
             {fields}
           </Fold>
         </>
       )}
     </>
+  );
+}
+
+/** The step's id, taken once it is written: on the way it could be another step's, whose
+ *  references would then follow it. */
+function StepName({
+  id,
+  taken,
+  error,
+  onRename,
+}: {
+  id: string;
+  taken: readonly string[];
+  error: string | null;
+  onRename(to: string): void;
+}) {
+  const [text, setText] = useState(id);
+  const to = text.trim();
+  const refused = to !== id && taken.includes(to) ? "Another step has this name." : null;
+  const take = () => {
+    if (to === "") setText(id);
+    else if (to !== id && refused === null) onRename(to);
+  };
+  return (
+    <Field label="Step name" error={refused ?? error}>
+      <input
+        value={text}
+        spellCheck={false}
+        onChange={(event) => setText(event.target.value)}
+        onBlur={take}
+        onKeyDown={(event) => event.key === "Enter" && take()}
+      />
+    </Field>
   );
 }
 
@@ -399,6 +442,7 @@ const EXTRAS: FormExtras = {
   other: ({ id, value, onChange }) => <FlowInput id={id} value={value} onChange={onChange} />,
   // What the inspector has a control for, and a parallel step's steps, edited on their nodes.
   hidden: (path: Path) =>
+    path.at(-1) === "id" ||
     (path.at(-2) === "agent" && ["program", "model", "sub_agents"].includes(String(path.at(-1)))) ||
     (path.at(-1) === "steps" && path.at(-2) === "parallel"),
 };

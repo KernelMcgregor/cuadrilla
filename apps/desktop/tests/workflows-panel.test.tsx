@@ -263,6 +263,32 @@ describe("WorkflowsPanel", () => {
     expect(calls("/api/workflows/save")).toHaveLength(0);
   });
 
+  it("keeps an earlier workflow's late answer off the one that shows", async () => {
+    const user = userEvent.setup();
+    const editor = await openFast(user);
+    let answer: (value: unknown) => void = () => {};
+    checkReply = () => new Promise((resolve) => (answer = resolve));
+    await user.type(within(editor).getByLabelText("When to use it"), "!");
+    await waitFor(() => expect(calls("/api/workflows/check")).toHaveLength(1), { timeout: 2000 });
+    await user.click(screen.getByRole("button", { name: "Default" }));
+    answer({ text: "", data: FAST, error: { field: "", message: "about fast" } });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps a new workflow you were writing when you duplicate one", async () => {
+    const user = userEvent.setup();
+    render(<WorkflowsPanel />);
+    await screen.findByRole("list", { name: "Running now" });
+    await user.click(screen.getByRole("button", { name: "New workflow" }));
+    await user.type(screen.getByLabelText("Name"), "mine");
+    await user.click(screen.getByRole("button", { name: "All workflows" }));
+    await pick(user, "default", "Duplicate");
+    await user.click(screen.getByRole("button", { name: "All workflows" }));
+    await user.click(screen.getByRole("button", { name: "New workflow" }));
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("mine");
+  });
+
   it("goes from one workflow to another in the sidebar, and keeps what was not saved", async () => {
     const user = userEvent.setup();
     let editor = await openFast(user);
@@ -793,7 +819,7 @@ describe("WorkflowsPanel's Visual view", () => {
     render(<WorkflowsPanel />);
     await user.click(await within(await cards()).findByRole("button", { name: "Stepped" }));
     const editor = screen.getByRole("region", { name: "Workflow editor" });
-    await within(editor).findByRole("toolbar", { name: "Add a block" });
+    await within(editor).findByRole("group", { name: "Add a block" });
     return editor;
   }
 
@@ -865,7 +891,7 @@ describe("WorkflowsPanel's Visual view", () => {
   it("adds a block from the palette into the file, keeping its comments", async () => {
     const user = userEvent.setup();
     const editor = await openStepped(user);
-    const palette = within(editor).getByRole("toolbar", { name: "Add a block" });
+    const palette = within(editor).getByRole("group", { name: "Add a block" });
     await user.click(within(palette).getByRole("button", { name: "Gate" }));
     expect(
       within(within(editor).getByLabelText("Workflow canvas")).getByText("Go on?"),
@@ -879,7 +905,7 @@ describe("WorkflowsPanel's Visual view", () => {
   it("adds sub-agents and a loop to the picked step, else to the last", async () => {
     const user = userEvent.setup();
     const editor = await openStepped(user);
-    const palette = within(editor).getByRole("toolbar", { name: "Add a block" });
+    const palette = within(editor).getByRole("group", { name: "Add a block" });
     pickNode(editor, "Builder");
     await user.click(within(palette).getByRole("button", { name: "Sub-agents" }));
     await user.click(within(palette).getByRole("button", { name: "Loop" }));
@@ -899,12 +925,29 @@ describe("WorkflowsPanel's Visual view", () => {
     const output = (await within(inspector).findByLabelText("File it hands over")) as HTMLInputElement;
     await user.clear(output);
     await user.type(output, "plan.md");
-    const id = within(inspector).getByLabelText(/^Step name/) as HTMLInputElement;
+    const id = within(inspector).getByLabelText("Step name") as HTMLInputElement;
     await user.type(id, "-1");
     const text = await yamlOf(user, editor);
     expect(text).toContain(
       "  - id: spec-1\n    agent: {role: spec-writer} # writes spec.md\n    output: plan.md\n",
     );
+  });
+
+  it("takes a step's new name once it is written, and refuses another step's", async () => {
+    const user = userEvent.setup();
+    const editor = await openStepped(user);
+    pickNode(editor, "Builder");
+    await user.click(within(editor).getByRole("button", { name: "Loop" }));
+    pickNode(editor, "Spec writer");
+    await user.click(within(editor).getByText("Instructions and more"));
+    const name = await within(editor).findByLabelText("Step name");
+    await user.clear(name);
+    await user.type(name, "build");
+    expect(within(editor).getByRole("alert").textContent).toBe("Another step has this name.");
+    await user.type(name, "-spec{Enter}");
+    const text = await yamlOf(user, editor);
+    expect(text).toContain("- id: build-spec\n");
+    expect(text).toContain("- id: build\n");
   });
 
   it("removes the selected step", async () => {
@@ -947,7 +990,7 @@ describe("WorkflowsPanel's Visual view", () => {
       data: STEPPED.data,
       error: { field: "steps.2.gate.ask", message: "must be at most 1000 characters" },
     });
-    const palette = within(editor).getByRole("toolbar", { name: "Add a block" });
+    const palette = within(editor).getByRole("group", { name: "Add a block" });
     await user.click(within(palette).getByRole("button", { name: "Gate" }));
     // The new gate is picked, so the inspector says it at its field, and nothing else does.
     const alert = await within(editor).findByRole("alert", {}, { timeout: 2000 });
@@ -971,7 +1014,7 @@ describe("WorkflowsPanel's Visual view", () => {
   it("saves the canvas's edits as text, comments and all", async () => {
     const user = userEvent.setup();
     const editor = await openStepped(user);
-    const palette = within(editor).getByRole("toolbar", { name: "Add a block" });
+    const palette = within(editor).getByRole("group", { name: "Add a block" });
     await user.click(within(palette).getByRole("button", { name: "Agent" }));
     await user.click(within(editor).getByRole("button", { name: "Save" }));
     const saved = calls("/api/workflows/save")[0][2] as { text: string };

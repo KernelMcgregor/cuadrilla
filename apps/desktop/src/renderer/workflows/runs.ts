@@ -19,6 +19,8 @@ export interface RunStep {
   /** The file a gate shows for your approval. */
   shows?: string | null;
   read_only?: boolean;
+  /** It starts sub-agents. */
+  splits?: boolean;
   /** The saved roles it may start. */
   sub_roles?: string[];
   /** The chat's agents started during it, oldest first. */

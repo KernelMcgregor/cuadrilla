@@ -142,8 +142,27 @@ def test_a_step_says_what_its_card_shows(orch: Orchestrator, project: str) -> No
     assert spec["agents"] == [worker.id]
     assert (gate["shows"], spec["shows"]) == ("spec.md", None)
     assert (gate["role"], gate["model"], gate["agents"]) == (None, None, [])
-    assert (build["model"], build["sub_roles"]) == ("sonnet", ["worker"])
+    assert (build["model"], build["splits"], build["sub_roles"]) == ("sonnet", True, ["worker"])
+    assert spec["splits"] is False
     assert (check["role"], check["model"], check["read_only"]) == ("checker", "haiku", True)
+
+
+def test_a_step_a_branch_jumped_over_is_pending(orch: Orchestrator, project: str) -> None:
+    lead = start(orch, project)
+    record = step_runs.latest(orch.store, lead)
+    assert record is not None
+    spec = step_runs.current(orch.store, record.id)
+    assert spec is not None and step_runs.finish(orch.store, spec)
+    assert step_runs.add_step(orch.store, record, spec, 2)
+
+    run = orch.chat_run(project, lead)
+    assert run is not None
+    assert states(run) == [
+        ("spec", "done", False),
+        ("build", "pending", False),
+        ("review", "running", True),
+    ]
+    assert run["steps"][1]["agents"] == []
 
 
 def test_a_step_the_run_went_back_before_is_pending_again(orch: Orchestrator, project: str) -> None:

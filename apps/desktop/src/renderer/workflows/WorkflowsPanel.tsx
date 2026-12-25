@@ -79,7 +79,7 @@ const call = (method: "GET" | "POST", path: string, body?: unknown) =>
 
 /** Under which name an edited draft is kept while another one shows. */
 const NEW = "+new";
-const keptAs = (draft: Draft) => draft.original?.name ?? NEW;
+const keptAs = (draft: Draft) => draft.original?.name ?? draft.from ?? NEW;
 
 /** Where the workflow's file is, from the repo's root or with ~; null for one with none. */
 function placeOf(row: WorkflowRow | null): string | null {
@@ -183,6 +183,7 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
 
   /** Closes the draft; what was edited is there when it is opened again. */
   function leave() {
+    dropPendingCheck(); // its answer is about the draft that goes
     const now = shown.current;
     if (now !== null && now.revision > 0) kept.current.set(keptAs(now), now);
     shown.current = null;
@@ -206,7 +207,8 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
     const old = fresh ? undefined : kept.current.get(keptAs(next));
     // An edit of a file that has changed since would undo that change.
     const back = old !== undefined && old.original?.text === row?.text ? old : null;
-    kept.current.delete(keptAs(next));
+    // A copy or an import leaves the new one you were writing where it is.
+    if (!fresh) kept.current.delete(keptAs(next));
     const now = back ?? next;
     shown.current = now; // a reply may come before the next render
     setDraft(now);
@@ -309,12 +311,13 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
 
   /** agentd's check of the draft. */
   async function check(current: Draft): Promise<Checked | null> {
+    const shows = () => shown.current?.key === current.key;
     try {
       const checked = asChecked(await call("POST", "/api/workflows/check", { text: current.text }));
-      setFailure(null);
+      if (shows()) setFailure(null);
       return checked;
     } catch (failed) {
-      setFailure(message(failed));
+      if (shows()) setFailure(message(failed));
       return null;
     }
   }
@@ -389,6 +392,9 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
         setView(seen);
         // The same one still: its canvas keeps the step you picked.
         setDraft((now) => now && { ...now, key: draft.key });
+      } else if (row) {
+        // Written on meanwhile: what is left to save is over the file as it is now.
+        setDraft((now) => (now?.key === draft.key ? { ...now, original: row } : now));
       }
     } catch (failed) {
       setFailure(message(failed));

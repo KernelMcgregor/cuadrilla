@@ -264,7 +264,7 @@ test("every screen passes axe in both themes and shows the focus", async () => {
     await workflows.getByLabel("Workflow canvas").getByText("Build", { exact: true }).click();
     await workflows.getByRole("button", { name: "Sub-agents", exact: true }).click();
     await workflows.getByText("Instructions and more").click();
-    await expect(workflows.getByLabel(/^Step name/)).toBeVisible();
+    await expect(workflows.getByLabel("Step name")).toBeVisible();
     await check("Workflow editor: a step");
     await workflows.getByRole("button", { name: "YAML", exact: true }).click();
     await check("Workflow editor: YAML");
