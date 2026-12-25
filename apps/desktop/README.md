@@ -331,7 +331,8 @@ progress. `tests/no-ai-tells.test.ts` fails when one comes back.
 ### Empty pages
 
 A page with nothing in it keeps its layout and shows `design/Empty.tsx` where its content would be:
-the view's icon on two rings, one line and one primary button, as `docs/design/` 26 and 27 draw it.
+the view's icon on two rings, one line and one primary button, as `docs/design/` 26 and 27 draw it. Usage (28) keeps its figures
+and its chart's frame instead.
 The line says what will show there, never how to use the app, and the button does the first thing
 that fills the page. What stops the button from working shows under it. The tabs beside the chats
 share `chats/NoChat.tsx` while no chat is open.
@@ -1094,6 +1095,9 @@ them; Codex reports no cost, so its turns count as turns without one.
   and cost. A chat is an agent at the top of its project's tree with every agent under it;
   deleted agents have one row per project.
 - **By model:** every model's recorded spend.
+
+Before the first turn of any chat the view keeps its frame: the week's or month's figures at zero
+and the chart without bars, with **Start a chat** in it.
 
 "n/a" means no turn reported a cost, and `*` marks turns without one. Spend is shown here, not
 in the status bar (ADR 0015).

@@ -2,7 +2,7 @@
 // services/agentd/src/agentd/core/costs.py) of a period, grouped by model, with its spend per
 // day; and the periods and series the view draws from it.
 
-import type { LedgerRow } from "../ledger/ledger";
+import type { Ledger, LedgerRow } from "../ledger/ledger";
 
 export type Period = "week" | "month";
 
@@ -26,6 +26,16 @@ export function periodStart(period: Period, weekStart: string, today = new Date(
   if (period === "week") return weekStart;
   return day(new Date(today.getFullYear(), today.getMonth(), 1));
 }
+
+/** The seven days of the week that starts on the Monday given. */
+export function weekDays(start: string): string[] {
+  const [year, month, dayOf] = start.split("-").map(Number);
+  return Array.from({ length: 7 }, (_, at) => day(new Date(year, month - 1, dayOf + at)));
+}
+
+/** Whether no chat has a turn yet, a deleted one included: the ledger lists those that do. */
+export const nothingSpent = ({ total, tasks }: Ledger): boolean =>
+  tasks.length === 0 && total.turns === 0;
 
 /** The report's route: by model, from the day given, or of all the recorded spend. */
 export const costPath = (since: string | null) =>
