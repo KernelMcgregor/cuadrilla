@@ -4642,6 +4642,34 @@ button.member-name:focus-visible {
   padding: 8px 20px 0;
 }
 
+/* No tracker and no issue: what to do about it, in the middle. */
+.issues-none {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  justify-items: center;
+  gap: 16px;
+  padding: 24px;
+  text-align: center;
+}
+
+.issues-none > p {
+  max-width: 360px;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-box);
+  line-height: 21px;
+}
+
+.issues-none > .ui-button {
+  height: 32px;
+}
+
+.issues-none > .error {
+  color: var(--failed);
+  font-size: var(--text-sm);
+}
+
 .issues-head {
   display: flex;
   flex: none;

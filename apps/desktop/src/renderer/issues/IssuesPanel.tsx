@@ -10,11 +10,13 @@ import { useEffect, useState } from "react";
 import { sourceId } from "../../main/issueRules";
 import type { ListedIssue, TrackersState } from "../../main/trackers";
 import { problem } from "../chats/api";
+import { Button } from "../design/Button";
 import type { IssuesLayout } from "../layout/model";
 import { useLiveState } from "../tasks/useLiveState";
 import { BoardColumns } from "./BoardColumns";
 import { Board } from "./BoardView";
 import { useChatTitles } from "./chatTitles";
+import { useConnectGitHub } from "./connectGitHub";
 import { IssueDetail } from "./IssueDetail";
 import { IssueList } from "./IssueList";
 import {
@@ -104,6 +106,9 @@ export function IssuesPanel({
   const reading =
     tracked === null || ticked.some((source) => source.syncedAt === null && source.error === null);
 
+  const unconnected =
+    !reading && rows.length === 0 && sources.every(({ source }) => source === "local");
+
   return (
     <div className="issues" data-layout={layout}>
       <IssuesSide
@@ -145,6 +150,8 @@ export function IssuesPanel({
             chosen={chosen}
             onPick={({ issue }) => setPicked(issueId(issue))}
           />
+        ) : unconnected ? (
+          <Unconnected canConnect={problems.github === null} />
         ) : (
           error === null && (
             <p className="placeholder">
@@ -169,6 +176,29 @@ export function IssuesPanel({
         />
       )}
       {editing && <BoardColumns sources={sources} onClose={() => setEditing(false)} />}
+    </div>
+  );
+}
+
+/** No issue and no tracker (screen 27; its drawing comes with #579). `canConnect`: no
+ *  reason GitHub isn't there, which the sidebar would give with what mends it. */
+function Unconnected({ canConnect }: { canConnect: boolean }) {
+  const { error, connect } = useConnectGitHub();
+  return (
+    <div className="issues-none">
+      <p>
+        Connect GitHub or Linear to see their issues here, or write the first one for this project.
+      </p>
+      {canConnect && (
+        <Button variant="primary" onClick={connect}>
+          Connect GitHub
+        </Button>
+      )}
+      {error !== null && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
