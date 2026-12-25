@@ -59,12 +59,14 @@ from pathlib import Path
 from typing import Any
 
 from .. import (
+    copies,
     decisions,
     git,
     overnight,
     ownership_guard,
     providers,
     record,
+    repo_trees,
     roles,
     rules,
     settings,
@@ -72,7 +74,7 @@ from .. import (
     task_workflow,
     workflows,
 )
-from ..models import Agent, Run, RunStatus
+from ..models import Agent, Project, Run, RunStatus
 from ..step_runs import StepRun, WorkflowRun
 from ..store import Store, pid_alive
 from ..textfmt import fit_line
@@ -96,9 +98,15 @@ class StepError(ValueError):
 # -- what a chat can run --------------------------------------------------------------------
 
 
+def compares(project: Project) -> bool:
+    """Whether a chat of the project has something to compare its work with (`with_git` below):
+    its folder is a repository, or holds some (repo_trees.py)."""
+    return project.git or bool(repo_trees.sources(project))
+
+
 def unsupported(workflow: workflows.Workflow, with_git: bool = True) -> str | None:
     """Why a chat cannot run the workflow (yet), or None; `with_git`: whether its folder is a
-    Git repository. Checked when the chat starts, so no run stops half-way at a block the runner
+    Git repository, or holds some. Checked when the chat starts, so no run stops half-way at a block the runner
     does not have."""
     first = workflow.steps[0]
     if "agent" not in first and "parallel" not in first:
@@ -276,9 +284,11 @@ def _record(store: Store, step: StepRun, lead: Agent) -> None:
         raise StepError(f"step '{step.step}' is read-only, and the chat has no project")
     try:
         tree = read_only.record(
-            _team(store, lead), project.path, lead.base_ref or project.base_branch
+            read_only.places(store, _team(store, lead)),
+            project.path if project.git else None,
+            lead.base_ref or project.base_branch,
         )
-    except (git.GitError, OSError) as exc:
+    except (copies.CopyError, git.GitError, OSError) as exc:
         raise StepError(
             f"step '{step.step}' is read-only, and the worktrees could not be read: {exc}"
         ) from None
@@ -291,8 +301,8 @@ def _changed(store: Store, step: StepRun, lead: Agent) -> str | None:
     if step.tree is None:
         return None
     try:
-        found = read_only.changed(_team(store, lead), step.tree)
-    except (git.GitError, OSError, ValueError) as exc:
+        found = read_only.changed(read_only.places(store, _team(store, lead)), step.tree)
+    except (copies.CopyError, git.GitError, OSError, ValueError) as exc:
         return f"Step `{step.step}` is read-only, and the worktrees could not be read: {exc}"
     if not found:
         return None
@@ -748,16 +758,50 @@ def worktree_of(store: Store, run: WorkflowRun, step: StepRun | None) -> Agent |
     return step_parallel.chat_tree(store, lead)
 
 
+def changed_trees(store: Store, lead: Agent, owner: Agent) -> list[repo_trees.Tree]:
+    """The repositories changed in the workspace of `owner`, each with what the chat's own branch
+    there started from as its base: a parallel step's branch started from the chat's. Raises
+    GitError."""
+    bases = {tree.name: tree.base_ref for tree in repo_trees.read(store, lead)}
+    return [
+        replace(tree, base_ref=bases.get(tree.name, tree.base_ref))
+        for tree in repo_trees.read(store, owner)
+        if repo_trees.touched(tree)
+    ]
+
+
+def workspace_diff(
+    store: Store, lead: Agent, owner: Agent, project: Project, at: dict[str, str] | None = None
+) -> rules.Joined:
+    """The changes in the workspace of `owner`; `at`: by repository, the commit its base is at.
+    Raises RuleError."""
+    copy = copies.of(project.name, owner.id, owner.cwd)
+    try:
+        trees = changed_trees(store, lead, owner)
+    except (git.GitError, OSError) as exc:
+        raise rules.RuleError(f"the changes cannot be read: {exc}") from None
+    parts = {"": rules.diff_copy(copy, project.name)}
+    for tree in trees:
+        parts[tree.name] = rules.diff(str(tree.path), tree.base_ref, (at or {}).get(tree.name))
+    return rules.Joined(parts)
+
+
 class Changes:
     """The chat's changes, which the rules on the diff read, read once: in the step's worktree
     (`worktree_of`), against the chat's base branch (`at`: the commit it is at, when that is
-    newer than the repository's branch). Before it has one, nothing changed."""
+    newer than the repository's branch). Before it has one, nothing changed. In a folder of
+    several repositories, the changes in each and to the other files (rules.Joined), against what
+    the chat's branch in each started from; `at` is by repository."""
 
     def __init__(
-        self, store: Store, run: WorkflowRun, step: StepRun | None = None, at: str | None = None
+        self,
+        store: Store,
+        run: WorkflowRun,
+        step: StepRun | None = None,
+        at: str | dict[str, str] | None = None,
     ) -> None:
         self.store, self.run, self.step, self.at = store, run, step, at
-        self._diff: rules.Diff | None = None
+        self._diff: rules.Diff | rules.Joined | None = None
 
     def failure(self, condition: Any) -> str | None:
         """Why the rule on the diff does not hold; None: it holds. Raises RuleError."""
@@ -767,10 +811,15 @@ class Changes:
                 return None  # no work yet
             lead = self.store.get_agent(self.run.chat_id)
             project = self.store.get_project(lead.project) if lead and lead.project else None
+            if lead and project and tree.owns_copy:
+                at = self.at if isinstance(self.at, dict) else {}
+                self._diff = workspace_diff(self.store, lead, tree, project, at)
+                return rules.failure(condition, self._diff)
             branch = (lead.base_ref if lead else None) or (project.base_branch if project else "")
             if not branch:
                 raise rules.RuleError("the chat has no base branch")
-            self._diff = rules.diff(tree.cwd, branch, self.at)
+            at = self.at if isinstance(self.at, str) else None
+            self._diff = rules.diff(tree.cwd, branch, at)
         return rules.failure(condition, self._diff)
 
 

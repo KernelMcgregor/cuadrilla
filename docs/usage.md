@@ -853,11 +853,15 @@ convenient from scripts:
   `worktree` is the chat's copy of the folder, and `copy` tells about it (`null` elsewhere):
   `folder`, `made_at` (both `null` until the first turn makes it), `left_out` (at most 200, each
   with its `path`, its `reason`: `ignored`, `large`, `link`, `git` or `unreadable`, and its `size`, set
-  for `large`) and `left_out_total`.
+  for `large`) and `left_out_total`. In a
+  [folder with several repositories](concepts.md#folders-with-several-repositories) `repos` lists
+  those the chat changed, as of its last edit or turn: each with its `name`, the chat's `branch` in
+  it, the `base` that started from, and the lines `added` and `removed`; elsewhere it is empty.
 - `POST /api/projects/<name>/chats` with `{"message": "How does the login work?"}` starts a
   chat, titled from the message. Optional: `"workflow"` (default: the repo's), `"provider"`,
   `"model"`, `"effort"` and `"branch"`, the local branch the chat's worktrees start from
-  (default: the project's base branch; refused in a folder without Git). The reply has the
+  (default: the project's base branch; refused in a folder without Git). In a folder with several
+  repositories `"repo"` names the one the branch is in. The reply has the
   `chat`, the `run_id` and a `note` (`null`, or a provider fallback). Follow up with
   `POST /api/agents/<chat id>/messages` and `{"message": "..."}`.
 - `GET /api/projects/<name>/chats/search?q=<text>`: the chats, archived ones included, whose
@@ -982,7 +986,12 @@ convenient from scripts:
   `…/code/file?path=<path>`: the code view (`web/code_api.py`). Besides the Host check, these
   refuse a request whose `Origin` or `Sec-Fetch-Site` names another site, GET included. For a copy
   of a folder without Git the changes are counted from the folder as it was copied; `changes` and
-  `patch` take `?since=<snapshot id>` to count them from a snapshot.
+  `patch` take `?since=<snapshot id>` to count them from a snapshot. In a folder with several
+  repositories a file is named with its repository's directory, `frontend/src/app.ts`, here and in
+  every route below; `changes` also has `repos`, those the chat changed, each with its `name`,
+  `branch`, `base`, `files` (how many), `added` and `removed`, and `commits` has the commits of all
+  of them, each with its `repo`, and `repos` with whether each branch is pushed. `unreadable` names the
+  repositories that could not be read; `since` is about the folder's other files alone.
   `…/code/commits` lists the branch's commits since it left its base, newest first, each with
   the files it changed, and whether the branch is pushed: `upstream` is the remote-tracking
   branch it is compared with (its upstream, else the remote's branch of the same name) and

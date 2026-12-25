@@ -20,11 +20,11 @@ from __future__ import annotations
 import glob
 import os
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from . import dependencies, git, workflows
+from . import copies, dependencies, git, workflows
 
 CHECKS, COMMAND = "checks_pass", "command"
 LINES, PATHS, DEPENDENCIES = "max_changed_lines", "allowed_paths", "no_new_dependencies"
@@ -134,6 +134,53 @@ class Diff:
         return None if data is None else data.decode("utf-8", "replace")
 
 
+@dataclass
+class Joined:
+    """The changes of a workspace of several repositories (repo_trees.py) as one Diff: each file
+    under its repository's directory, and those of the folder's other files (the part "")."""
+
+    parts: dict[str, Diff]
+
+    @property
+    def files(self) -> list[File]:
+        return [
+            replace(file, path=f"{name}/{file.path}" if name else file.path)
+            for name, part in self.parts.items()
+            for file in part.files
+        ]
+
+    @property
+    def branch(self) -> str:
+        return ", ".join(f"{name}: {part.branch}" for name, part in self.parts.items() if name)
+
+    def _part(self, path: str) -> tuple[Diff, str]:
+        name, _, inner = path.partition("/")
+        found = self.parts.get(name) if inner else None
+        return (found, inner) if found else (self.parts[""], path)
+
+    def before(self, path: str) -> str | None:
+        part, inner = self._part(path)
+        return part.before(inner)
+
+    def after(self, path: str) -> str | None:
+        part, inner = self._part(path)
+        return part.after(inner)
+
+
+def diff_copy(copy: copies.Copy, folder: str) -> Diff:
+    """What the copy of a folder's files changed since it was made. Raises RuleError."""
+    try:
+        copies.refresh(copy)
+        base = copies.base(copy)
+        changes, cut = git.diff_stat(copy.root, base, copy.env)
+    except (copies.CopyError, git.GitError, OSError) as exc:
+        raise RuleError(f"the changes cannot be read: {exc}") from None
+    if cut:
+        raise RuleError("the changes are too many to read")
+    files = [File(c.path, c.added or 0, c.removed or 0, c.status == "D") for c in changes]
+    return Diff(str(copy.root), folder, base, copy.env, files)
+
+
 def diff(worktree: str, branch: str, at: str | None = None) -> Diff:
     """The worktree's changes against the base branch `branch`, or against `at`, the commit
     the base is at now when the repository's branch lags behind it. Raises RuleError."""
@@ -196,7 +243,7 @@ def _read(path: Path) -> bytes | None:
         raise RuleError(f"`{path.name}` cannot be read ({exc.strerror})") from None
 
 
-def failure(condition: Any, found: Diff) -> str | None:
+def failure(condition: Any, found: Diff | Joined) -> str | None:
     """Why the diff rule does not hold, in words; None: it holds. Raises RuleError."""
     rule = kind(condition)
     if rule == LINES:
@@ -225,7 +272,7 @@ def _pattern(pattern: str) -> re.Pattern[str]:
     return re.compile(glob.translate(pattern, recursive=True, include_hidden=True, seps="/"))
 
 
-def _new_dependencies(found: Diff) -> str | None:
+def _new_dependencies(found: Diff | Joined) -> str | None:
     added: list[str] = []
     for each in found.files:
         if not dependencies.known(each.path):

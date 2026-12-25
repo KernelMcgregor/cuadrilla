@@ -434,6 +434,7 @@ def spawn_agent(orch: Orchestrator, request: Request, body: dict) -> dict[str, A
         worktree=worktree,
         share_with=optional(body, "share_with"),
         base=optional(body, "base"),
+        repo=optional(body, "repo"),
         after=optional(body, "after"),
         capabilities=body.get("capabilities") or None,
         workflow=optional(body, "workflow"),

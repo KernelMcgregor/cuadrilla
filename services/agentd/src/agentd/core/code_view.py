@@ -19,6 +19,11 @@ any more, with the project's base branch; the answer names the base used.
 In a folder without Git an agent has a copy (folders.py): the same reads, against its snapshots.
 Its changes are counted from the folder as it was copied, or from one of them (`since`).
 
+In a folder of several repositories (repo_trees.py) an agent's workspace has a worktree of each and
+a copy of the other files. Its files are named from the workspace's top, `<repository>/<path>`, and
+each is read in the worktree it is in, verified as one of that repository, or in the copy. The
+changes are those of every repository the chat changed and of the copy (`since`: of the copy alone).
+
 A failure (unknown agent, no worktree, a path refused, a file gone meanwhile, a git error) is
 an OrchestratorError with a short message.
 """
@@ -30,13 +35,15 @@ import functools
 import os
 import stat
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Protocol
 
-from .. import copies, git
+from .. import copies, git, repo_trees
 from ..errors import OrchestratorError
 from ..models import Agent, Project
+from ..store import Store
 from . import worktrees
 
 MAX_FILE_BYTES = 512 * 1024  # of a file's content served (and of an untracked file counted)
@@ -55,6 +62,8 @@ NOTHING = "none"  # the state of a file that is not there, as revert_file names 
 class Facade(Protocol):
     """What these functions use of the facade (they are its methods)."""
 
+    store: Store
+
     def project(self, name: str) -> Project: ...
 
     def agent(self, agent_id: str) -> Agent: ...
@@ -70,6 +79,11 @@ class Worktree:
     root: Path
     env: dict[str, str]
     copy: copies.Copy | None = None  # in place of a worktree
+    repo: repo_trees.Tree | None = None  # the repository of a workspace of several it is of
+
+    @property
+    def prefix(self) -> str:
+        return f"{self.repo.name}/" if self.repo else ""
 
 
 @dataclass(frozen=True)
@@ -106,6 +120,44 @@ def _worktree(orch: Facade, agent_id: str) -> Worktree:
     return Worktree(agent, project, root, git.view_env(root))
 
 
+def _inside(tree: Worktree, repo: repo_trees.Tree) -> Worktree:
+    """The verified worktree of one repository of the workspace `tree`."""
+    root = git.verified_worktree(repo.repo, repo.path)
+    return replace(tree, root=root, env=git.view_env(root), copy=None, repo=repo)
+
+
+def _repos(orch: Facade, tree: Worktree, changed: bool = False) -> tuple[list[Worktree], list[str]]:
+    """The worktrees of the workspace's repositories that are there, or only of those the chat
+    changed; and the names of those that cannot be read, which hide none of the others."""
+    found, unreadable = [], []
+    for repo in repo_trees.read(orch.store, tree.agent) if tree.copy else []:
+        try:
+            if repo.path.is_dir() and (not changed or repo_trees.touched(repo)):
+                found.append(_inside(tree, repo))
+        except git.GitError, OSError:
+            unreadable.append(repo.name)
+    return found, unreadable
+
+
+def _placed(orch: Facade, agent_id: str, path: str) -> tuple[Worktree, str]:
+    """The worktree, or the copy, that the file at `path` is in, and its path there."""
+    tree = _worktree(orch, agent_id)
+    name, _, inner = path.partition("/")
+    if tree.copy and inner:
+        for repo in repo_trees.read(orch.store, tree.agent):
+            if repo.name == name:
+                return _inside(tree, repo), inner
+    return tree, path
+
+
+def _others(tree: Worktree) -> tuple[list[str], bool]:
+    """The untracked files, as the file system spells them; and whether git's listing was cut.
+    A repository of the workspace is none of its copy's."""
+    found, cut = git.listed_files(tree.root, tree.env, untracked=True, cap=LIST_BYTES)
+    repos = (tree.copy.repos if tree.copy else None) or ()
+    return on_disk(tree.root, [p for p in found if p.split("/")[0] not in repos]), cut
+
+
 def _base(tree: Worktree, since: str | None = None) -> Base:
     """The agent's base, or the project's base branch when the agent's names no commit
     (or none sharing history with HEAD) any more. Of a copy: the folder as it was copied, or
@@ -116,11 +168,15 @@ def _base(tree: Worktree, since: str | None = None) -> Base:
         return Base(name, name, found)
     if since:
         raise OrchestratorError("only a folder without Git has snapshots")
-    project = tree.project.base_branch
-    requested = tree.agent.base_ref or project
-    candidates = [(requested, requested)]
-    if project != requested and git.valid_branch(project):
-        candidates.append((project, f"refs/heads/{project}"))
+    if tree.repo:
+        project, requested = tree.repo.start[:12], tree.repo.base_ref
+        candidates = [(requested, requested), (project, tree.repo.start)]
+    else:
+        project = tree.project.base_branch
+        requested = tree.agent.base_ref or project
+        candidates = [(requested, requested)]
+        if project != requested and git.valid_branch(project):
+            candidates.append((project, f"refs/heads/{project}"))
     for name, revision in candidates:
         commit = git.resolve_commit(tree.root, revision, tree.env)
         shared = commit and git.merge_base(tree.root, commit, tree.env)
@@ -292,6 +348,19 @@ def _untracked_stat(tree: Worktree, path: str) -> dict[str, Any]:
     return {**row, "added": line_count(entry.data.decode("utf-8", "replace"))}
 
 
+def _changed(tree: Worktree, base: Base) -> tuple[list[str], dict[str, dict[str, Any]], bool]:
+    """The paths of the files that differ from the base, sorted, the rows of the tracked ones,
+    and whether a listing was cut."""
+    changes, cut = git.diff_stat(tree.root, base.merge_base, tree.env, cap=LIST_BYTES)
+    rows: dict[str, dict[str, Any]] = {}
+    for change in changes:
+        row = {"path": change.path, "status": change.status, "added": change.added}
+        row.update(removed=change.removed, binary=change.added is None, too_large=False)
+        rows[change.path] = {**row, "untracked": False, "submodule": change.submodule}
+    others, others_cut = _others(tree)  # what code_patch would serve, no other spelling
+    return sorted({*rows, *others}), rows, cut or others_cut
+
+
 @_guarded
 def code_changes(orch: Facade, agent_id: str, since: str | None = None) -> dict[str, Any]:
     """The files the agent's worktree changed against its base (from the commit its HEAD
@@ -301,21 +370,30 @@ def code_changes(orch: Facade, agent_id: str, since: str | None = None) -> dict[
     M, D, T), added and removed lines (null for a binary or too large file), binary,
     too_large, untracked, submodule (a changed commit; its own files are never looked at).
     {agent_id, base, requested_base, base_fallback, merge_base, files, total (null when a
-    listing was cut), truncated, max_files}."""
+    listing was cut), truncated, max_files, repos}. `repos`: in a folder of several repositories,
+    those the chat changed, whose files come after the folder's other ones: {name, branch, base,
+    requested_base, base_fallback, merge_base, files (how many), added, removed}; else [].
+    `unreadable`: the names of those that cannot be read."""
     tree = _worktree(orch, agent_id)
     base = _base(tree, since)
-    changes, cut = git.diff_stat(tree.root, base.merge_base, tree.env, cap=LIST_BYTES)
-    rows: dict[str, dict[str, Any]] = {}
-    for change in changes:
-        row = {"path": change.path, "status": change.status, "added": change.added}
-        row.update(removed=change.removed, binary=change.added is None, too_large=False)
-        rows[change.path] = {**row, "untracked": False, "submodule": change.submodule}
-    others, others_cut = git.listed_files(tree.root, tree.env, untracked=True, cap=LIST_BYTES)
-    others = on_disk(tree.root, others)  # what code_patch would serve, no other spelling
-    cut = cut or others_cut
-    paths = sorted({*rows, *others})
-    shown = paths[:MAX_CHANGED]
-    files = [rows[p] if p in rows else _untracked_stat(tree, p) for p in shown]
+    files: list[dict[str, Any]] = []
+    repos: list[dict[str, Any]] = []
+    total, cut = 0, False
+    inner, unreadable = ([], []) if since else _repos(orch, tree, changed=True)
+    for each in [tree, *inner]:
+        own = base if each is tree else _base(each)
+        paths, rows, cut_here = _changed(each, own)
+        total, cut = total + len(paths), cut or cut_here
+        shown = paths[: MAX_CHANGED - len(files)]
+        found = [rows[p] if p in rows else _untracked_stat(each, p) for p in shown]
+        files += [{**row, "path": f"{each.prefix}{row['path']}"} for row in found]
+        if each.repo:
+            about: dict[str, Any] = {"name": each.repo.name, "branch": each.repo.branch}
+            about.update(base=own.name, requested_base=own.requested)
+            about.update(base_fallback=own.fallback, merge_base=own.merge_base, files=len(paths))
+            for key in ("added", "removed"):
+                about[key] = sum(row[key] or 0 for row in found)
+            repos.append(about)
     return {
         "agent_id": tree.agent.id,
         "base": base.name,
@@ -323,9 +401,11 @@ def code_changes(orch: Facade, agent_id: str, since: str | None = None) -> dict[
         "base_fallback": base.fallback,
         "merge_base": base.merge_base,
         "files": files,
-        "total": None if cut else len(paths),
-        "truncated": cut or len(paths) > len(shown),
+        "total": None if cut else total,
+        "truncated": cut or total > len(files),
         "max_files": MAX_CHANGED,
+        "repos": repos,
+        "unreadable": unreadable,
     }
 
 
@@ -336,28 +416,43 @@ def code_commits(orch: Facade, agent_id: str) -> dict[str, Any]:
     (from at most LIST_BYTES of git's listing); and whether the branch is pushed, from what
     the repository last fetched or pushed (git.push_state). A folder without Git has no
     commits and nothing pushed. {agent_id, base, merge_base, commits: [{sha, author, date,
-    subject, files}], total, truncated, max_commits, branch, upstream, unpushed}."""
+    subject, files, repo}], total, truncated, max_commits, branch, upstream, unpushed, repos}. In
+    a folder of several repositories: the commits in each the chat changed, `repo` its name (else
+    null), and `repos` [{name, branch, upstream, unpushed, total}]; `branch` is null there."""
     tree = _worktree(orch, agent_id)
     base = _base(tree)
     answer: dict[str, Any] = {"agent_id": tree.agent.id, "base": base.name}
-    answer.update(merge_base=base.merge_base, max_commits=MAX_COMMITS)
-    if tree.copy:
-        answer.update(commits=[], total=0, truncated=False)
-        return {**answer, "branch": None, "upstream": None, "unpushed": None}
+    answer.update(merge_base=base.merge_base, max_commits=MAX_COMMITS, repos=[])
+    if not tree.copy:
+        found = _commits(tree, base)
+        commits, total, cut, pushed = found
+        answer.update(commits=commits, total=total, truncated=cut or total > len(commits))
+        answer.update(branch=pushed.branch, upstream=pushed.upstream, unpushed=pushed.unpushed)
+        return answer
+    commits, total, cut = [], 0, False
+    for each in _repos(orch, tree, changed=True)[0]:
+        found, count, cut_here, pushed = _commits(each, _base(each))
+        commits, total, cut = commits + found, total + count, cut or cut_here
+        about = {"name": each.prefix[:-1], "branch": pushed.branch, "upstream": pushed.upstream}
+        answer["repos"].append({**about, "unpushed": pushed.unpushed, "total": count})
+    commits.sort(key=lambda commit: datetime.fromisoformat(commit["date"]), reverse=True)
+    commits = commits[:MAX_COMMITS]
+    answer.update(commits=commits, total=total, truncated=cut or total > len(commits))
+    return {**answer, "branch": None, "upstream": None, "unpushed": None}
+
+
+def _commits(tree: Worktree, base: Base) -> tuple[list[dict[str, Any]], int, bool, git.Pushed]:
+    """The commits of one branch since its base, how many there are, whether git's listing was
+    cut, and whether the branch is pushed."""
     total = git.count_commits(tree.root, base.merge_base, tree.env)
     found, cut = git.branch_commits(tree.root, base.merge_base, tree.env, MAX_COMMITS, LIST_BYTES)
+    repo = tree.repo.name if tree.repo else None
     commits = [
-        {"sha": c.sha, "author": c.author, "date": c.date, "subject": c.subject, "files": c.paths}
+        {"sha": c.sha, "author": c.author, "date": c.date, "subject": c.subject}
+        | {"files": [f"{tree.prefix}{path}" for path in c.paths], "repo": repo}
         for c in found
     ]
-    pushed = git.push_state(tree.root, tree.env)
-    answer.update(commits=commits, total=total, truncated=cut or total > len(commits))
-    return {
-        **answer,
-        "branch": pushed.branch,
-        "upstream": pushed.upstream,
-        "unpushed": pushed.unpushed,
-    }
+    return commits, total, cut, git.push_state(tree.root, tree.env)
 
 
 def _cut(patch: str, cut: bool) -> tuple[str, int | None, bool]:
@@ -384,14 +479,14 @@ def _new_file_patch(path: str, entry: Entry) -> str:
 
 @_guarded
 def code_patch(orch: Facade, agent_id: str, path: Any, since: str | None = None) -> dict[str, Any]:
-    """The patch of one changed file of `code_changes`, at most MAX_PATCH_BYTES read from
+    """The patch of one changed file of `code_changes` (with `since`, of the copy alone), at most MAX_PATCH_BYTES read from
     git and cut at MAX_PATCH_LINES lines; a binary or too large file has none, a submodule
     only its commit change. {path, base, patch, binary, too_large, submodule, lines (null
     when cut by bytes), truncated, max_lines, max_bytes}."""
-    path = checked_path(path)
-    tree = _worktree(orch, agent_id)
+    shown = checked_path(path)
+    tree, path = _placed(orch, agent_id, shown)
     base = _base(tree, since)
-    answer: dict[str, Any] = {"path": path, "base": base.name, "patch": None, "binary": False}
+    answer: dict[str, Any] = {"path": shown, "base": base.name, "patch": None, "binary": False}
     answer.update(too_large=False, submodule=False, lines=0, truncated=False)
     answer.update(max_lines=MAX_PATCH_LINES, max_bytes=MAX_PATCH_BYTES)
     changes = git.diff_stat(tree.root, base.merge_base, tree.env, path, LIST_BYTES)[0]
@@ -423,13 +518,19 @@ def code_tree(orch: Facade, agent_id: str) -> dict[str, Any]:
     {agent_id, files, submodules, total (null when a listing was cut), truncated,
     max_files}."""
     tree = _worktree(orch, agent_id)
-    tracked, cut = git.tracked_files(tree.root, tree.env, LIST_BYTES)
-    others, others_cut = git.listed_files(tree.root, tree.env, untracked=True, cap=LIST_BYTES)
-    cut = cut or others_cut
-    # What code_file would serve: listed by git in the bytes the file system has.
-    files = on_disk(tree.root, sorted({path for path, _ in tracked} | set(others)))
+    files: list[str] = []
+    modules: set[str] = set()
+    cut = False
+    for each in [tree, *_repos(orch, tree)[0]]:
+        tracked, tracked_cut = git.tracked_files(each.root, each.env, LIST_BYTES)
+        others, others_cut = _others(each)
+        cut = cut or tracked_cut or others_cut
+        # What code_file would serve: listed by git in the bytes the file system has.
+        found = on_disk(each.root, sorted({path for path, _ in tracked} | set(others)))
+        files += [f"{each.prefix}{path}" for path in found]
+        modules |= {f"{each.prefix}{path}" for path, submodule in tracked if submodule}
+    files.sort()
     shown = files[:MAX_TREE]
-    modules = {path for path, submodule in tracked if submodule}
     return {
         "agent_id": tree.agent.id,
         "files": shown,
@@ -445,15 +546,15 @@ def code_file(orch: Facade, agent_id: str, path: Any) -> dict[str, Any]:
     """One file of the worktree that git lists: its text cut at MAX_FILE_BYTES bytes (none
     for a binary file), or for a symbolic link its target, never followed.
     {path, kind (file, symlink), target, content, binary, size, truncated, max_bytes}."""
-    path = checked_path(path)
-    tree = _worktree(orch, agent_id)
+    shown = checked_path(path)
+    tree, path = _placed(orch, agent_id, shown)
     if not _known(tree, path):
-        raise OrchestratorError(f"{path} is not a file git lists in this worktree")
+        raise OrchestratorError(f"{shown} is not a file git lists in this worktree")
     try:
         entry = read_entry(tree.root, path, MAX_FILE_BYTES)
     except FileNotFoundError:
-        raise OrchestratorError(f"{path} does not exist in the worktree") from None
-    answer: dict[str, Any] = {"path": path, "kind": entry.kind, "target": entry.target}
+        raise OrchestratorError(f"{shown} does not exist in the worktree") from None
+    answer: dict[str, Any] = {"path": shown, "kind": entry.kind, "target": entry.target}
     answer.update(content=None, binary=False, size=entry.size, truncated=False)
     answer["max_bytes"] = MAX_FILE_BYTES
     if entry.kind == "symlink":
@@ -534,10 +635,10 @@ def revert_file(orch: Facade, agent_id: str, path: Any, to: Any = None) -> dict[
     gc drops it once its prune expiry passes, two weeks by default): {path, snapshot}, the
     state to put back with `to`. A file the code view does not list as changed is refused
     (but with `to`), and a submodule always. A folder without Git: folders.undo_file."""
-    path = checked_path(path)
+    shown = checked_path(path)
     if to is not None and not isinstance(to, str):
         raise OrchestratorError("'to' must be a state an earlier revert answered")
-    tree = _worktree(orch, agent_id)
+    tree, path = _placed(orch, agent_id, shown)
     if tree.copy:
         raise OrchestratorError("a folder without Git undoes a file of the chat's copy instead")
     base = _base(tree)
@@ -558,4 +659,6 @@ def revert_file(orch: Facade, agent_id: str, path: Any, to: Any = None) -> dict[
             raise OrchestratorError(f"{base.name} has {path} as something other than a file")
     before = _kept(tree, path)
     _put(tree, path, goal)
-    return {"path": path, "snapshot": before}
+    if tree.repo:
+        repo_trees.measure(orch.store, [tree.repo])
+    return {"path": shown, "snapshot": before}

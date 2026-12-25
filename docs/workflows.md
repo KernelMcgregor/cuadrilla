@@ -686,6 +686,24 @@ a local one, and an end that opens a pull request leaves the chat In review
 with its branch. In a folder without Git both leave it In review with its changes for you to
 apply. The chat says why.
 
+#### Several repositories
+
+In a [folder with several repositories](concepts.md#folders-with-several-repositories) a workflow
+runs as in one, on every repository the chat changed:
+
+- **Rules on the diff** read the changes of all of them and to the folder's other files, against the
+  branch the chat started from in each. A path has its repository's directory in front:
+  `allowed_paths: ["backend/", "frontend/src/"]`. `max_changed_lines` counts them together.
+- **`checks_pass`** runs each changed repository's own `checks`, in its worktree. One that names none
+  takes the `checks` of the folder's own `.agents/config.yaml`, which run at the top. A `command` runs
+  at the top too.
+- **`pull_request`** opens one in each, and skips one without a remote or without a commit.
+- **`merge`** asks each repository's own `allow_merge` and `protected_branches`. Git cannot merge
+  several at once, so everything that can refuse (permission, protection, conflicts, the rules) is
+  looked at in all of them before the first is merged. If one still fails after that, the chat waits
+  on you and says which are merged, and trying the end again goes on with the rest.
+- **The folder's other files** are never merged: the chat says how many it changed, for you to apply.
+
 ### The project's part
 
 A workflow never names a repository's branch or tools. The project does, in the
@@ -875,6 +893,9 @@ When it starts, so that no run stops half-way:
 - `fresh_context: false` in a loop with parallel steps, whose agents are new in each round;
 - an end with rules, or one that opens a pull request, without `team: {worktrees: shared}`: it
   delivers the chat's one worktree.
+
+In a [folder with several repositories](concepts.md#folders-with-several-repositories) nothing is
+refused for want of Git: see [Several repositories](#several-repositories).
 
 #### Watching a run
 

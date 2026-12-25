@@ -660,6 +660,9 @@ STEP_RUNS_ADDED = (
 # workflow editor started to try the workflow on an issue, which stops before its end merges or
 # opens a pull request (core/step_end.py); NULL: an ordinary run.
 WORKFLOW_RUNS_ADDED = (("trial", "INTEGER"),)
+# agent_repos columns added after its first version (repo_trees.measure). changed: 1 once the
+# chat changed the repository, as last looked; added, removed: its lines against its base then.
+AGENT_REPOS_ADDED = (("changed", "INTEGER"), ("added", "INTEGER"), ("removed", "INTEGER"))
 # run_usage columns added after its first version.
 RUN_USAGE_ADDED = (
     ("session_id", "TEXT"),
@@ -714,7 +717,7 @@ def known_schema() -> dict[str, set[str]]:
         added = (("run_meta", RUN_META_ADDED), ("run_usage", RUN_USAGE_ADDED))
         added += (("notices", NOTICES_ADDED), ("agents", AGENTS_ADDED))
         added += (("chat_record", CHAT_RECORD_ADDED), ("step_runs", STEP_RUNS_ADDED))
-        added += (("workflow_runs", WORKFLOW_RUNS_ADDED),)
+        added += (("workflow_runs", WORKFLOW_RUNS_ADDED), ("agent_repos", AGENT_REPOS_ADDED))
         for table, columns in (*added, ("decisions", DECISIONS_ADDED)):
             present = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
             for name, ddl in columns:
@@ -921,6 +924,7 @@ class Store:
                 ("chat_record", CHAT_RECORD_ADDED),
                 ("step_runs", STEP_RUNS_ADDED),
                 ("workflow_runs", WORKFLOW_RUNS_ADDED),
+                ("agent_repos", AGENT_REPOS_ADDED),
             ):
                 present = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
                 for name, ddl in added:

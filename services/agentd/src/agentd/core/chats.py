@@ -198,6 +198,12 @@ class _Reader:
             "worktree": host.cwd if host else None,
             "worktree_agent": host.id if host else None,
             "copy": folders.view(host),
+            "repos": [
+                {"name": tree.name, "branch": tree.branch, "base": tree.base_ref}
+                | {"added": tree.added, "removed": tree.removed}
+                for tree in (self.trees.get(host.id, []) if host else [])
+                if tree.changed
+            ],
             "agents": len(ids),
             "ports": self.ports[lead.id].view() if lead.id in self.ports else None,
             "servers": [ports.server_view(s) for s in self.servers if s.chat_id == lead.id],
@@ -264,7 +270,8 @@ def chat_list(
     """The project's chats, the last active first, without the archived and the snoozed ones;
     with `archived` only the archived ones, with `snoozed` only the snoozed ones: {id, title,
     state, marked_done, snoozed_until, archived, lead: {id, provider, status}, workflow, plans,
-    branch, worktree, worktree_agent, copy, agents, ports, servers, created_at, last_activity}.
+    branch, worktree, worktree_agent, copy, repos, agents, ports, servers, created_at,
+    last_activity}.
     `id` is the lead's. `state`: see the module; a plan review counts as a question.
     `marked_done`: {at, how} once the owner (`manual`) or the idle rule (`auto`) marked it
     done, also while its agents still finish, else null. `lead.status` tells how the lead's
@@ -272,7 +279,9 @@ def chat_list(
     `workflow` is null while the lead of a chat on Auto picks it (core/auto_pick.py).
     `plans`: its workflow has a plan gate. `branch`, `worktree` and `worktree_agent` (whose it is,
     maybe archived) are null while the chat has none; `copy` (folders.view), in a folder without
-    Git, is what `worktree` is then. `ports`
+    Git, is what `worktree` is then. `repos`: in a folder of several repositories, those the chat
+    changed, as of its last turn (repo_trees.measure): [{name, branch, base, added, removed}]; else
+    empty. `ports`
     ({first, last}) until something of it needed one; `servers`: what runs for it, on any port
     (ports.server_view). First runs the idle rule and clear_worktrees when they are due."""
     project = orch.project(project_name)
@@ -372,12 +381,14 @@ def start_chat(
     model: str | None = None,
     effort: str | None = None,
     branch: str | None = None,
+    repo: str | None = None,
     trial: bool = False,
 ) -> dict[str, Any]:
     """Start a chat from its first message: a lead without a worktree, in a folder without Git
     with a copy of it (see the module), with
     the project's defaults for what is not given, titled from the message. `branch`: the
-    local branch its worktrees start from, else the project's base branch. `trial`: the
+    local branch its worktrees start from, else the project's base branch; in a folder of several
+    repositories, the one of `repo` that its worktree there starts from. `trial`: the
     workflow editor's try of `workflow`, one with steps, on an issue: titled `Trial: …`, and
     its end checks the rules and delivers nothing (core/step_end.py). Returns {chat, run_id,
     note}; `note`: what choosing the provider had to tell, else null."""
@@ -389,6 +400,8 @@ def start_chat(
         and not (git.valid_branch(branch) and git.branch_exists(project.path, branch))
     ):
         raise OrchestratorError(f"{project.name} has no branch '{branch}'")
+    if repo and not branch:
+        raise OrchestratorError("'repo' says which repository 'branch' is in: name one")
     if trial and not workflow:
         raise OrchestratorError("a trial names the workflow it tries")
     title = title_of(f"{TRIAL_TITLE}{title_of(message)}" if trial else message)
@@ -400,6 +413,7 @@ def start_chat(
         role=LEAD_ROLE,
         worktree=not project.git,
         base=branch,
+        repo=repo,
         workflow=workflow,
         provider=provider,
         model=model,
