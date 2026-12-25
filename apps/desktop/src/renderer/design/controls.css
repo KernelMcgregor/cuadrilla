@@ -559,7 +559,7 @@
   flex: 1;
   align-content: center;
   justify-items: center;
-  padding-bottom: 64px;
+  padding-bottom: 71px;
   color: var(--text-muted);
   font-size: var(--text-box);
   line-height: 21px;
@@ -591,13 +591,20 @@
 
 .ui-empty > p {
   max-width: 360px;
-  margin: 8px 0 18px;
+  margin: 7px 0 18px;
   overflow-wrap: anywhere;
+}
+
+.ui-empty > .error {
+  margin: 12px 0 0;
+  color: var(--failed);
+  font-size: var(--text-sm);
+  line-height: 18px;
 }
 
 .ui-empty > .ui-button {
   height: 32px;
-  padding: 0 11px;
+  padding: 0 10px;
   font-size: var(--text-small);
 }
 

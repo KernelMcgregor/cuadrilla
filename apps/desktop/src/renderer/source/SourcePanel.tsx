@@ -42,10 +42,27 @@ function follow({ path, side }: Picked, changes: readonly Change[]): Picked | nu
   return { path, side: side === "staged" ? "unstaged" : "staged" };
 }
 
+/** Whether a folder whose Git can't be read has some: it holds a repository. */
+const unreadable = (state: LiveState | null) =>
+  Boolean(state?.projects[0]?.repos?.length) && withoutGit(state) === null;
+
+/** The view of a folder without Git: its frame, with nothing to list. */
+export function SourceWithoutGit({ project }: { project: string }) {
+  return (
+    <div className="source">
+      <Side>{null}</Side>
+      <div className="source-main">
+        <NoGit project={project} />
+      </div>
+    </div>
+  );
+}
+
 /** The repository the view is about ("": the folder's own) and what was last read of it. */
 interface Seen {
   repo: string;
-  changes: readonly Change[];
+  /** Null: it has no Git. */
+  changes: readonly Change[] | null;
 }
 
 export function SourcePanel({ onStartChat }: { onStartChat(branch: string): void }) {
@@ -57,9 +74,9 @@ export function SourcePanel({ onStartChat }: { onStartChat(branch: string): void
   const [file, setFile] = useState<Picked | null>(null);
   const [look, setLook] = useState<Look>("split");
   const [seen, setSeen] = useState<Seen | null>(null);
-  const onRead = useCallback((repo: string, changes: readonly Change[]) => {
+  const onRead = useCallback((repo: string, changes: readonly Change[] | null) => {
     setSeen({ repo, changes });
-    setFile((now) => now && follow(now, changes));
+    setFile((now) => now && follow(now, changes ?? []));
   }, []);
   /** The same file again closes it. */
   const pickFile = (next: Picked) =>
@@ -92,10 +109,17 @@ export function SourcePanel({ onStartChat }: { onStartChat(branch: string): void
   );
   const change =
     file !== null && seen?.repo === (current ?? "")
-      ? seen.changes.find((each) => each.path === file.path)
+      ? seen.changes?.find((each) => each.path === file.path)
       : undefined;
 
   const main = () => {
+    if (several === null && seen?.changes === null && !unreadable(state)) {
+      return (
+        <div className="source-main">
+          <NoGit project={project} />
+        </div>
+      );
+    }
     if (file !== null && !all) {
       return change === undefined ? (
         <section className="source-main">
@@ -234,13 +258,15 @@ function SourceSide({
   file: Picked | null;
   onPick(file: Picked): void;
   /** Its changes were read; keep it the same between renders. */
-  onRead(repo: string, changes: readonly Change[]): void;
+  onRead(repo: string, changes: readonly Change[] | null): void;
 }) {
   const { state } = useLiveState();
   const read = useSource(state, repo);
-  const changes = read.kind === "read" ? read.source.changes : null;
+  // Undefined until it is read.
+  const changes =
+    read.kind === "read" ? read.source.changes : read.kind === "none" ? null : undefined;
   useEffect(() => {
-    if (changes !== null) onRead(repo ?? "", changes);
+    if (changes !== undefined) onRead(repo ?? "", changes);
   }, [repo, changes, onRead]);
   const git = window.openfleet.git;
   const several = repo !== undefined;
@@ -248,14 +274,11 @@ function SourceSide({
   return (
     <>
       {read.kind === "reading" && <p className="source-line placeholder">Reading Git…</p>}
-      {read.kind === "none" &&
-        (state?.projects[0]?.repos?.length && withoutGit(state) === null ? (
-          <p className="source-error" role="alert">
-            {UNREADABLE}.
-          </p>
-        ) : (
-          <NoGit project={(withoutGit(state) ?? state?.projects[0])?.name ?? null} />
-        ))}
+      {read.kind === "none" && unreadable(state) && (
+        <p className="source-error" role="alert">
+          {UNREADABLE}.
+        </p>
+      )}
       {read.kind === "read" && (
         <>
           <Branch

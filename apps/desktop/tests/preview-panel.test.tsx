@@ -125,7 +125,7 @@ describe("PreviewPanel", () => {
   it("asks for a chat while none is open", async () => {
     current = live([]);
     render(inChat(<PreviewPanel />));
-    expect(await screen.findByText("Open a chat to preview its app.")).toBeTruthy();
+    expect(await screen.findByText("The app a chat runs shows here.")).toBeTruthy();
   });
 
   it("shows the open chat's pages only, and never draws another chat's", async () => {

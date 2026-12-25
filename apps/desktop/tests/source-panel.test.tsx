@@ -161,6 +161,9 @@ function show(state: LiveState = live([LEAD])) {
 }
 
 const side = () => screen.getByRole("region", { name: "Source control" });
+/** Beside the sidebar. */
+const initialize = () =>
+  screen.getByRole("button", { name: "Initialize Git" }) as HTMLButtonElement;
 const button = (name: string) =>
   within(side()).getByRole("button", { name }) as HTMLButtonElement;
 
@@ -331,20 +334,23 @@ describe("SourcePanel", () => {
   it("offers to initialize Git in a folder without it", async () => {
     readSource.mockResolvedValue(null);
     show();
-    expect(await screen.findByText(/This folder has no Git/)).toBeTruthy();
-    await userEvent.click(button("Initialize Git"));
+    expect(await screen.findByText(/once this folder has Git/)).toBeTruthy();
+    await userEvent.click(initialize());
     expect(call).toHaveBeenCalledWith("POST", "/api/projects/my-app/init-git");
+    // In place of the branches, which there are none of.
+    expect(within(side()).queryByRole("button", { name: "Initialize Git" })).toBeNull();
+    expect(document.querySelector(".graph")).toBeNull();
   });
 
   it("says why Git couldn't be initialized", async () => {
     readSource.mockResolvedValue(null);
     call.mockRejectedValue(new Error("lead-1a2b has a queued or running turn: stop it first"));
     show();
-    await userEvent.click(await within(side()).findByRole("button", { name: "Initialize Git" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Initialize Git" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
       "lead-1a2b has a queued or running turn: stop it first",
     );
-    expect(button("Initialize Git").disabled).toBe(false);
+    expect(initialize().disabled).toBe(false);
   });
 
   it("lists each chat's branch, and opens the chat", async () => {

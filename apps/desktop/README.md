@@ -328,6 +328,14 @@ success messages and no lines that explain a field or a button. A failure shows 
 it happened, with `role="alert"`, beside the action that fixes it. `role="status"` is only for
 progress. `tests/no-ai-tells.test.ts` fails when one comes back.
 
+### Empty pages
+
+A page with nothing in it keeps its layout and shows `design/Empty.tsx` where its content would be:
+the view's icon on two rings, one line and one primary button, as `docs/design/` 26 and 27 draw it.
+The line says what will show there, never how to use the app, and the button does the first thing
+that fills the page. What stops the button from working shows under it. The tabs beside the chats
+share `chats/NoChat.tsx` while no chat is open.
+
 ### Settings
 
 Settings (`src/renderer/settings/`) opens from the gear at the foot of the left bar, with ⌘,
@@ -739,7 +747,7 @@ many there are in place of a branch, and pull requests of all of them are kept i
 work on a copy of the folder until a chat can have a branch in each repository (#585), so
 a pull request can't be opened as a chat or reviewed with agents there.
 
-In a folder without Git the view is one screen with **Initialize Git**
+In a folder without Git the view has **Initialize Git** where the branches would be
 (`src/renderer/source/NoGit.tsx`). It asks the service (`POST /api/projects/<name>/init-git`)
 to make the folder a repository with its files committed, and each chat's copy a worktree on a
 branch of its own; the service says why not while a chat's turn runs. The project then has Git,

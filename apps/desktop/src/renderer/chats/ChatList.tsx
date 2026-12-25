@@ -238,9 +238,6 @@ function ProjectChats({
                   <List label={group.state.label}>{group.chats.map(row)}</List>
                 </section>
               )))}
-        {listing === null && chats?.length === 0 && (
-          <p className="placeholder">No chats here. New chat starts one.</p>
-        )}
         {listing === null && outside.length > 0 && (
           <section className="chat-group">
             <h2>Outside chats</h2>

@@ -37,7 +37,8 @@ import { previewShown } from "../preview/shown";
 import { usePreviewTabs } from "../preview/usePreviewTabs";
 import { selectAgent, useSelectedAgent } from "../session/selection";
 import { SECTION_TITLES, SettingsDialog, type SectionTitle } from "../settings/SettingsDialog";
-import { NoGit, NoGitBanner, withoutGit } from "../source/NoGit";
+import { NoGitBanner, withoutGit } from "../source/NoGit";
+import { SourceWithoutGit } from "../source/SourcePanel";
 import type { LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { chatsWaiting, useTeam } from "../team/team";
@@ -478,13 +479,10 @@ function Tools({
     .filter((id) => id === view || kept.includes(id))
     .map((id) => (
       <main key={id} className="main" aria-labelledby={`view-${id}`} hidden={id !== view}>
-        {/* A folder without Git has no Source control to name itself. */}
-        {(!OWN_HEADING.includes(id) || (id === "source" && noGit !== null)) && (
-          <h2 id={`view-${id}`}>{VIEWS[id].title}</h2>
-        )}
+        {!OWN_HEADING.includes(id) && <h2 id={`view-${id}`}>{VIEWS[id].title}</h2>}
         <div className="view-body">
           {id === "source" && noGit !== null ? (
-            <NoGit project={noGit.name} />
+            <SourceWithoutGit project={noGit.name} />
           ) : (
             TOOLS[id](opened, actions)
           )}
