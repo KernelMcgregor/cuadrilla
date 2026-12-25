@@ -11,6 +11,7 @@ import {
   type GitRunner,
   parseLog,
   parseRefs,
+  parseWorktrees,
   readGraph,
   readHead,
 } from "../src/main/git";
@@ -263,6 +264,17 @@ describe("parseRefs", () => {
   it("leaves out a detached head, a remote's head and the stash", () => {
     expect(parseRefs("HEAD, refs/remotes/origin/HEAD, refs/remotes/origin/fix/a, refs/stash")).toEqual([
       { name: "origin/fix/a", kind: "remote" },
+    ]);
+  });
+});
+
+describe("parseWorktrees", () => {
+  it("reads branches, detached heads and skips bare entries", () => {
+    const text =
+      "worktree /r\nHEAD aaa\nbranch refs/heads/main\n\nworktree /w\nHEAD bbb\ndetached\n\nworktree /b\nbare\n";
+    expect(parseWorktrees(text)).toEqual([
+      { path: "/r", head: "aaa", branch: "main" },
+      { path: "/w", head: "bbb", branch: null },
     ]);
   });
 });

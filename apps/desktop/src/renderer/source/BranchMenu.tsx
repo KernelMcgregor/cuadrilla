@@ -202,7 +202,7 @@ function Branches({
         onPick={pick}
       >
         {agent === undefined && !worktree && (
-          <span className="branch-row-actions">
+          <span className="row-actions">
             <IconButton
               icon="rename"
               label={`Rename ${name}`}
@@ -318,7 +318,7 @@ function Row({
   children?: ReactNode;
 }) {
   return (
-    <li className="branch-row">
+    <li className="branch-row with-actions">
       <button
         type="button"
         className="branch-pick"

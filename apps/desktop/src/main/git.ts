@@ -36,6 +36,13 @@ export interface GraphBranch {
   upstream: string | null;
 }
 
+export interface Worktree {
+  path: string;
+  head: string;
+  /** Null for a detached head. */
+  branch: string | null;
+}
+
 export interface GitGraph {
   /** The project's base branch; the checked-out one where that isn't there. */
   base: string;
@@ -92,6 +99,28 @@ export function parseLog(text: string): LogRecord[] {
         email,
       };
     });
+}
+
+/** `git worktree list --porcelain`; bare entries are left out. */
+export function parseWorktrees(text: string): Worktree[] {
+  const worktrees: Worktree[] = [];
+  for (const block of text.split("\n\n")) {
+    const fields = new Map<string, string>();
+    for (const line of block.split("\n")) {
+      if (line === "") continue;
+      const space = line.indexOf(" ");
+      fields.set(
+        space === -1 ? line : line.slice(0, space),
+        space === -1 ? "" : line.slice(space + 1),
+      );
+    }
+    const path = fields.get("worktree");
+    const head = fields.get("HEAD");
+    if (path === undefined || head === undefined || fields.has("bare")) continue;
+    const ref = fields.get("branch");
+    worktrees.push({ path, head, branch: ref ? ref.replace(/^refs\/heads\//, "") : null });
+  }
+  return worktrees;
 }
 
 /**

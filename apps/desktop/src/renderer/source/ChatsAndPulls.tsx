@@ -1,8 +1,9 @@
-// The foot of Source control's sidebar: each chat's branch with where the chat is, and the open
-// pull requests with what they wait for. A chat's pull request opens that chat's Pull request tab;
-// any other opens as a new chat: its head is fetched into a local branch (src/main/pullChat.ts),
-// and New chat opens on that branch. Why the pull requests can't be read shows in their own
-// section, with Sign in when that is what is missing (forge/SignIn.tsx).
+// The foot of Source control's sidebar: each chat's branch with where the chat is and a menu that
+// shows its worktree in the Finder, and the open pull requests with what they wait for. A chat's
+// pull request opens that chat's Pull request tab; any other opens as a new chat: its head is
+// fetched into a local branch (src/main/pullChat.ts), and New chat opens on that branch. Why the
+// pull requests can't be read shows in their own section, with Sign in when that is what is
+// missing (forge/SignIn.tsx).
 
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 
@@ -12,12 +13,16 @@ import { useChatRows } from "../chats/open";
 import { readChats, useChatChanges } from "../chats/api";
 import { ForgeProblem } from "../forge/SignIn";
 import { CHECKS } from "../forge/checks";
+import { Menu } from "../design/Menu";
 import { useReveal } from "../layout/reveal";
+import { mac } from "../palette/keys";
 import { selectAgent } from "../session/selection";
 import { type AgentView, childRepos, type DecisionView, type LiveState } from "../tasks/state";
 import { statusOf } from "../tasks/tree";
 import { useGitChanges } from "./changed";
 import { failure } from "./runs";
+
+const WORKTREE = mac() ? "Show worktree in Finder" : "Show worktree in its folder";
 
 /** One fact of the chat, the one that asks most of you: its plan, its review, its pull request. */
 function whereIs(
@@ -102,19 +107,14 @@ export function ChatsAndPulls({
               const chat = rows.find((each) => each.id === lead.id);
               const pull = list.find((each) => each.branch === branchOf(lead));
               return (
-                <li key={lead.id}>
-                  <button
-                    type="button"
-                    className="row"
-                    title={chat?.title ?? lead.name}
-                    onClick={() => open(lead, "chat")}
-                  >
-                    <span className="branch">{branchOf(lead)}</span>
-                    <span className="fact">
-                      {whereIs(chat, lead, pull, state?.decisions ?? [])}
-                    </span>
-                  </button>
-                </li>
+                <ChatRow
+                  key={lead.id}
+                  branch={branchOf(lead)!}
+                  repo={holds.length > 0 ? inside : undefined}
+                  title={chat?.title ?? lead.name}
+                  fact={whereIs(chat, lead, pull, state?.decisions ?? [])}
+                  onOpen={() => open(lead, "chat")}
+                />
               );
             })}
           </ul>
@@ -137,6 +137,60 @@ export function ChatsAndPulls({
         )}
       />
     </>
+  );
+}
+
+function ChatRow({
+  branch,
+  repo,
+  title,
+  fact,
+  onOpen,
+}: {
+  branch: string;
+  repo?: string;
+  title: string;
+  fact: string;
+  onOpen(): void;
+}) {
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const showWorktree = async () => {
+    setError(null);
+    try {
+      const result = await window.openfleet.git.showWorktree(branch, repo);
+      if (!result.ok) setError(result.error);
+    } catch (failed) {
+      setError(failure(failed));
+    }
+  };
+  return (
+    <li>
+      <div
+        className="with-actions"
+        onContextMenu={(event) => {
+          event.preventDefault();
+          setMenuAt({ x: event.clientX, y: event.clientY });
+        }}
+      >
+        <button type="button" className="row" title={title} onClick={onOpen}>
+          <span className="branch">{branch}</span>
+          <span className="fact">{fact}</span>
+        </button>
+        <span className="row-actions">
+          <Menu
+            label={`Actions for ${branch}`}
+            items={[[WORKTREE, () => void showWorktree()]]}
+            at={menuAt}
+          />
+        </span>
+      </div>
+      {error !== null && (
+        <p className="source-error" role="alert">
+          {error}
+        </p>
+      )}
+    </li>
   );
 }
 

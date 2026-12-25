@@ -1,6 +1,7 @@
 // Source control in the built app, on a real repository: a changed file opens in Monaco's diff
 // editor, whose worker runs under the page's own policy, then it is staged and committed, and found
-// again in the commit graph. Then a branch is created, switched away from and deleted.
+// again in the commit graph. Changes are stashed and applied, and a branch is created, switched away
+// from and deleted.
 
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -75,6 +76,55 @@ test("shows a file's diff, stages it and commits it", async () => {
     await page.keyboard.press("Escape");
     await expect(row.getByRole("button", { name: "notes.txt", exact: true })).toBeFocused();
     expect(refused).toEqual([]);
+  } finally {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("stashes the changes, applies them and drops the stash", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "desktop-e2e-"));
+  const path = repo(dir);
+  const git = (...args: string[]) =>
+    execFileSync("git", args, { cwd: path, encoding: "utf8" }).trim();
+  git("config", "user.name", "Dev");
+  git("config", "user.email", "dev@example.com");
+  writeFileSync(join(path, "notes.txt"), "a note\n");
+
+  const app = await launch(join(dir, "home"), await freePort());
+  try {
+    const page = await app.firstWindow();
+    await expect(page.getByTestId("service-state")).toHaveAttribute("data-state", "running", {
+      timeout: 60_000,
+    });
+    await openFolder(app, page, path);
+    await page
+      .getByRole("navigation", { name: "Views" })
+      .getByRole("button", { name: "Source control" })
+      .click();
+
+    const changes = page.getByRole("region", { name: "Changes", exact: true });
+    const stashes = page.getByRole("region", { name: "Stashes" });
+    await expect(changes).toContainText("notes.txt");
+    await expect(stashes).toBeHidden();
+    await changes.hover();
+    await changes.getByRole("button", { name: "Stash all changes" }).click();
+    await expect(changes).toContainText("No uncommitted changes");
+    expect(git("status", "--porcelain")).toBe("");
+
+    const row = stashes.getByRole("listitem");
+    await row.hover();
+    await row.getByRole("button", { name: /^Apply/ }).click();
+    await expect(changes).toContainText("notes.txt");
+    await row.hover();
+    await row.getByRole("button", { name: /^Drop/ }).click();
+    await page
+      .getByRole("dialog", { name: "Drop this stash?" })
+      .getByRole("button", { name: "Drop", exact: true })
+      .click();
+    await expect(stashes).toBeHidden();
+    expect(git("stash", "list")).toBe("");
+    expect(git("status", "--porcelain")).toBe("?? notes.txt");
   } finally {
     await app.close();
     rmSync(dir, { recursive: true, force: true });
