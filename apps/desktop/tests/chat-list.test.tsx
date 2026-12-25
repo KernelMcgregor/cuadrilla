@@ -473,7 +473,9 @@ describe("ChatList", () => {
   it("says when there are no chats, and when they can't be read", async () => {
     listed = [];
     await show();
-    expect(screen.getByText("No chats here. New chat starts one.")).toBeTruthy();
+    expect(screen.queryByText("Reading the chats…")).toBeNull();
+    expect(screen.queryByRole("list", { name: "Working" })).toBeNull();
+    expect(screen.getByRole("button", { name: "New chat" })).toHaveProperty("disabled", false);
     cleanup();
     call.mockRejectedValue(new Error("agentd is not reachable"));
     render(<ChatList />);

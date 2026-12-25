@@ -187,6 +187,58 @@ def test_route_writes(client: TestClient, project: str) -> None:
     assert keys(left.json()["entries"]) == [("project", "fonts-are-inter")]
 
 
+NOTE = {"title": "Deploy on Mondays", "body": "Never on a Friday.", "type": "preference"}
+
+
+@pytest.mark.usefixtures("entries")
+def test_route_add(client: TestClient, project: str, repo: Path) -> None:
+    named = {"project": project, "scope": "project"}
+    added = client.post("/api/memory/add", json={**named, "entry": NOTE}, headers=ORIGIN)
+    assert added.status_code == 200
+    entry = added.json()["entry"]
+    assert (entry["scope"], entry["id"]) == ("project", "deploy-on-mondays")
+    assert (entry["file"], entry["origin"]) == ("notes.md", "owner, added by hand")
+    assert entry["source"] == NOTE["body"] and not entry["learned"]
+    # The same title again takes its place, never a second answer beside it.
+    changed = {**NOTE, "body": "Never on a Thursday."}
+    client.post("/api/memory/add", json={**named, "entry": changed}, headers=ORIGIN)
+    live = [e.body for e in memory.active(Scope.PROJECT, repo) if e.title == NOTE["title"]]
+    assert live == [changed["body"]]
+    # What an entry there says already stays that entry, under its own title and type.
+    again = {**changed, "title": "Another title", "type": "fact"}
+    kept = client.post("/api/memory/add", json={**named, "entry": again}, headers=ORIGIN)
+    held = kept.json()["entry"]
+    assert (held["title"], held["type"]) == (NOTE["title"], NOTE["type"])
+
+
+def test_route_add_for_every_project(client: TestClient) -> None:
+    response = client.post("/api/memory/add", json={"scope": "user", "entry": NOTE}, headers=ORIGIN)
+    assert response.status_code == 200
+    assert [e.title for e in memory.read(Scope.USER, None)] == [NOTE["title"]]
+
+
+@pytest.mark.parametrize(
+    ("body", "why"),
+    [
+        ({"scope": "project"}, "required"),
+        ({"scope": "learned", "entry": NOTE}, "corrections"),
+        ({"scope": "nowhere", "entry": NOTE}, "scope"),
+        ({"scope": "project", "entry": {**NOTE, "title": " "}}, "needs a title"),
+        ({"scope": "project", "entry": {**NOTE, "body": ""}}, "needs a text"),
+        ({"scope": "project", "entry": {**NOTE, "body": None}}, "must be text"),
+        ({"scope": "project", "entry": {**NOTE, "type": "x"}}, "type"),
+        ({"scope": "project", "entry": {**NOTE, "origin": "agent"}}, "unknown fields"),
+        ({"scope": "project", "entry": {**NOTE, "body": "password: hunter2hunter2"}}, "secret"),
+    ],
+)
+def test_route_add_refusals(
+    client: TestClient, project: str, repo: Path, body: dict, why: str
+) -> None:
+    response = client.post("/api/memory/add", json={"project": project, **body}, headers=ORIGIN)
+    assert response.status_code == 400 and why in response.json()["error"]
+    assert memory.read(Scope.PROJECT, repo) == []
+
+
 @pytest.mark.usefixtures("entries")
 def test_route_edit_global(client: TestClient, project: str) -> None:
     named = {"project": project, "scope": "user", "id": "fonts-are-inter"}

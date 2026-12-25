@@ -1,5 +1,5 @@
-"""The memory dialog's JSON API (core/memories.py): list and search entries, edit, validate and
-delete one. `ROUTES` is mounted by app.py, behind its LocalOnly middleware like every route.
+"""The memory dialog's JSON API (core/memories.py): list and search entries, add, edit, validate
+and delete one. `ROUTES` is mounted by app.py, behind its LocalOnly middleware like every route.
 
 Memory may hold the owner's private notes, so the listing, like the code view's routes, refuses
 a request another site's page makes (code_api.foreign). The writes take a JSON body, which the
@@ -59,6 +59,15 @@ def listing(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[
         all=query.get("all") in ("1", "true"),
     )
     return {"entries": entries}
+
+
+@route("/api/memory/add", post=True)
+def add(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """`entry`: the title, body and type of a note of the owner's own, for `scope`."""
+    scope, entry = body.get("scope"), body.get("entry")
+    if not isinstance(scope, str) or not isinstance(entry, dict):
+        raise OrchestratorError("'scope' and 'entry' are required")
+    return {"entry": orch.memory_add(body.get("project") or None, scope, entry)}
 
 
 @route("/api/memory/edit", post=True)

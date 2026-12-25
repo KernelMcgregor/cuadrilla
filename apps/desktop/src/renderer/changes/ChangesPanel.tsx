@@ -12,6 +12,7 @@ import { Fragment, useCallback, useContext, useEffect, useRef, useState } from "
 
 import { type DiffFile, splitDiff } from "../../main/diff";
 import { chatPath, problem } from "../chats/api";
+import { NoChat } from "../chats/NoChat";
 import { useOpenChat, type OpenChat } from "../chats/open";
 import { Avatar } from "../design/Avatar";
 import { Badge } from "../design/Badge";
@@ -40,7 +41,7 @@ export function ChangesPanel() {
   const chat = useOpenChat();
   const open = useContext(ChangesContext);
   if (chat === null || open === null) {
-    return <p className="pane-state">Open a chat to see its changes.</p>;
+    return <NoChat>A chat's changes show here.</NoChat>;
   }
   if (open.owner === null) {
     return <p className="pane-state">No changes yet.</p>;

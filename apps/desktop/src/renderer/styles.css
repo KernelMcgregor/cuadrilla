@@ -619,6 +619,12 @@ body {
   position: relative;
 }
 
+/* An empty page is in the middle of its tab. */
+.tabpanel:has(> .ui-empty) {
+  display: flex;
+  flex-direction: column;
+}
+
 /* What a chat works on in a folder without Git, over its conversation. */
 .no-git {
   display: flex;
@@ -1933,42 +1939,160 @@ body {
   }
 }
 
-/* The Memory view: the kinds and the cards waiting, the entries, and the entry picked. */
+/* The Memory view (docs/design/19 and 26): the kinds and the cards waiting, the entries, and
+   beside them the entry picked or the note being written. */
 .memory-view {
-  display: grid;
-  grid-template-columns: 240px minmax(0, 1fr) minmax(0, 1fr);
+  display: flex;
   height: 100%;
   min-height: 0;
 }
 
 .beside .memory-view {
-  grid-template-columns: minmax(0, 1fr);
+  flex-direction: column;
   height: auto;
 }
 
-.memory-side,
-.memory-list,
-.memory-detail {
+.memory-side {
   display: flex;
+  flex: none;
   flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  min-height: 0;
+  box-sizing: border-box;
+  width: 301px;
+  padding: 12px 10px;
   overflow-y: auto;
+  border-right: 1px solid var(--line);
+  background: var(--surface-side);
 }
 
-.memory-side,
+.memory-side > * {
+  flex: none;
+}
+
+.memory-side > h2 {
+  margin: 0;
+  padding: 0 4px 13px;
+  font-size: var(--text-field);
+  line-height: 19px;
+}
+
 .memory-list {
-  border-right: 1px solid var(--line);
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.memory-detail {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  width: clamp(320px, 31.7vw, 500px);
+  padding: 18px;
+  overflow-y: auto;
+  border-left: 1px solid var(--line);
+}
+
+.beside :is(.memory-side, .memory-detail) {
+  width: auto;
 }
 
 .memory-scope {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  margin: 0;
+  gap: 6px;
+  margin: 0 4px 11px;
   color: var(--text-muted);
+  font-size: var(--text-small);
+  line-height: 18px;
+}
+
+.memory-search {
+  position: relative;
+  margin-bottom: 12px;
+  color: var(--text-faint);
+}
+
+.memory-search .ui-icon {
+  position: absolute;
+  top: 8px;
+  left: 9px;
+}
+
+.memory-search input {
+  width: 100%;
+  height: 30px;
+  padding: 0 8px 0 27px;
   font-size: var(--text-sm);
+  border-radius: var(--radius-row);
+}
+
+.memory-search input::placeholder {
+  color: var(--text-faint);
+}
+
+.memory-kinds .ui-list {
+  gap: 11.7px;
+}
+
+.memory-kinds .ui-list-row {
+  align-items: center;
+  height: 33px;
+  padding: 0 8px;
+  border-radius: var(--radius-md);
+}
+
+.memory-kinds .ui-list-title {
+  font-weight: var(--weight-normal);
+}
+
+.memory-kinds .ui-list-row[aria-current="true"] :is(.ui-list-title, .ui-list-meta) {
+  font-weight: var(--weight-strong);
+}
+
+/* Nothing in any of them. */
+.memory-kinds[data-empty] .ui-list-row:not([aria-current="true"]) {
+  color: var(--text-muted);
+}
+
+.memory-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  height: 57px;
+  padding: 0 20px 2px;
+  border-bottom: 1px solid var(--line);
+}
+
+.memory-head > p {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.memory-head > .ui-button {
+  flex: none;
+  gap: 6px;
+  height: 28px;
+  margin-left: auto;
+  padding: 0 11px;
+  font-size: var(--text-small);
+}
+
+.memory-entries,
+.memory-list > .memory-cards {
+  min-height: 0;
+  padding: 16px 20px;
+  overflow-y: auto;
+}
+
+.memory-list > :is(.stale, .error) {
+  padding: 8px 20px 0;
 }
 
 .memory-heading,
@@ -1981,8 +2105,14 @@ body {
   letter-spacing: 0.04em;
 }
 
+.memory-side > .memory-heading {
+  margin: 0;
+  padding: 11px 8px 7px;
+}
+
 .memory-about {
-  margin: auto 0 0;
+  margin: auto 8px 0;
+  padding-top: var(--space-6);
   color: var(--text-muted);
   font-size: var(--text-xs);
 }
@@ -1994,10 +2124,11 @@ body {
   font-size: var(--text-sm);
 }
 
-.memory-list > header h3,
+.memory-head h3,
 .memory-detail h3 {
+  flex: none;
   margin: 0;
-  font-size: var(--text-lg);
+  font-size: var(--text-title);
 }
 
 .memory-view .stale {
@@ -4902,6 +5033,10 @@ button.member-name:focus-visible {
   background: none;
 }
 
+.issue-views[data-empty] > button[aria-pressed="false"] {
+  color: var(--text-muted);
+}
+
 .issue-views > button:hover:enabled {
   background: var(--surface-hover);
 }
@@ -4961,34 +5096,6 @@ button.member-name:focus-visible {
 
 .issues-main > .error {
   padding: 8px 20px 0;
-}
-
-/* No tracker and no issue: what to do about it, in the middle. */
-.issues-none {
-  display: grid;
-  flex: 1;
-  align-content: center;
-  justify-items: center;
-  gap: 16px;
-  padding: 24px;
-  text-align: center;
-}
-
-.issues-none > p {
-  max-width: 360px;
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--text-box);
-  line-height: 21px;
-}
-
-.issues-none > .ui-button {
-  height: 32px;
-}
-
-.issues-none > .error {
-  color: var(--failed);
-  font-size: var(--text-sm);
 }
 
 .issues-head {
@@ -6505,8 +6612,7 @@ button.member-name:focus-visible {
   color: var(--text-muted);
 }
 
-.source .source-error,
-.source-none .source-error {
+.source .source-error {
   padding: var(--space-2) 8px;
   color: var(--failed);
   overflow-wrap: anywhere;
@@ -7039,23 +7145,6 @@ button.member-name:focus-visible {
 .source-overview h2 {
   padding: 0 8px;
   font-size: var(--text-lg);
-}
-
-/* A folder without Git. */
-.source-none {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  max-width: 480px;
-  padding: var(--space-4);
-}
-
-.source-none p {
-  margin: 0;
-}
-
-.source-none .source-actions {
-  margin-top: 0;
 }
 
 /* The Changes tab (changes/): the changed files by folder, and the diff of the one picked. */

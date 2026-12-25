@@ -17,6 +17,7 @@ import { chatPath, problem as message, readChats, useChatChanges } from "../chat
 import { ChatHeader } from "../chats/ChatHeader";
 import type { ListedChat } from "../chats/list";
 import { runsOn } from "../chats/models";
+import { NoChat } from "../chats/NoChat";
 import { useBranchPulls } from "../chats/pulls";
 import { Announce, PAUSE_MS } from "../design/Announce";
 import { Button } from "../design/Button";
@@ -59,9 +60,7 @@ export function ChatPanel({ agent }: { agent?: string }) {
   const [picked, setAgentId] = useState(selectedAgent);
   const agentId = agent ?? picked;
   useEffect(() => onSelectAgent(setAgentId), []);
-  if (agentId === null) {
-    return <p className="placeholder">Open a chat from the list.</p>;
-  }
+  if (agentId === null) return <NoChat />;
   // An archived chat's agents may not be in the live state; the window has one project.
   const project =
     agentsOf(state).find((agent) => agent.id === agentId)?.project ??
