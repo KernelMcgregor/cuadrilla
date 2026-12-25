@@ -31,12 +31,15 @@ let pushState: (state: unknown) => void;
 let reveal: ReturnType<typeof vi.fn<(id: TabId) => void>>;
 let terminal: ReturnType<typeof fakeTerminal>;
 let call: ReturnType<typeof vi.fn>;
+/** What a POST to a path answers. By path, since the Team tab's reads use the same `call`. */
+let answers: Record<string, (body: unknown) => unknown>;
 
 beforeEach(() => {
   reveal = vi.fn<(id: TabId) => void>();
   terminal = fakeTerminal();
-  call = vi.fn(async (method: string, path: string) => {
-    if (method === "POST") return {};
+  answers = {};
+  call = vi.fn(async (method: string, path: string, body?: unknown) => {
+    if (method === "POST") return answers[path]?.(body) ?? {};
     if (path.endsWith("/checklists")) return { checklists: [DOCS] };
     return { messages: [] };
   });
@@ -169,7 +172,8 @@ describe("an agent's actions on its card in the Team tab", () => {
 
   it("asks before archiving an agent with unmerged work", async () => {
     await showTeam();
-    call.mockResolvedValueOnce({ confirm: "2 commits not merged" });
+    answers["/api/agents/w-3f2a/archive"] = (body) =>
+      (body as { confirm?: boolean }).confirm ? {} : { confirm: "2 commits not merged" };
     const user = userEvent.setup();
     await choose("tests", "Archive");
     expect(call).toHaveBeenCalledWith("POST", "/api/agents/w-3f2a/archive", {});
@@ -224,7 +228,9 @@ describe("an agent's actions on its card in the Team tab", () => {
 
   it("shows agentd's error on the card", async () => {
     await showTeam();
-    call.mockRejectedValueOnce(new Error("nothing to compact"));
+    answers["/api/agents/lead-1a2b/compact"] = () => {
+      throw new Error("nothing to compact");
+    };
     await choose("fix-login", "Compact");
     expect((await within(card("fix-login")).findByRole("alert")).textContent).toBe(
       "nothing to compact",
