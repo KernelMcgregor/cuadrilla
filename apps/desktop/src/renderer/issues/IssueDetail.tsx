@@ -7,29 +7,24 @@ import { type ReactNode, useState } from "react";
 import { issueLabel } from "../../main/issueRules";
 import { problem } from "../chats/api";
 import { Badge } from "../design/Badge";
-import { Button, IconButton } from "../design/Button";
+import { IconButton } from "../design/Button";
 import { Menu } from "../design/Menu";
-import { useReveal } from "../layout/reveal";
-import { selectAgent } from "../session/selection";
 import { age, isBug, type IssueRow, SOURCE_NAMES } from "./issues";
+import { StartChat } from "./StartChat";
 
 export function IssueDetail({
   row: { issue, chats },
   statuses,
   onClose,
-  onStartChat,
 }: {
   row: IssueRow;
   /** Those of its source. */
   statuses: string[];
   /** On the board, where nothing has to be open. */
   onClose?(): void;
-  onStartChat(): void;
 }) {
-  const reveal = useReveal();
   const [error, setError] = useState<string | null>(null);
   const label = issueLabel(issue.key, issue.repo);
-  const chat = chats.at(-1);
   const opened = age(issue.createdAt);
 
   function setStatus(status: string) {
@@ -91,21 +86,7 @@ export function IssueDetail({
           {error}
         </p>
       )}
-      <div className="issue-actions">
-        <Button variant="primary" onClick={onStartChat}>
-          Start a chat for this issue
-        </Button>
-        {chat !== undefined && (
-          <Button
-            onClick={() => {
-              selectAgent(chat);
-              reveal("chat");
-            }}
-          >
-            Open chat
-          </Button>
-        )}
-      </div>
+      <StartChat issue={issue} chat={chats.at(-1)} />
     </section>
   );
 }

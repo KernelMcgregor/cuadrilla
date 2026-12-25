@@ -4,7 +4,6 @@
 
 import type { ReactNode } from "react";
 
-import type { ListedIssue } from "../../main/trackers";
 import type { IconName } from "../design/Icon";
 import { ChangesPanel } from "../changes/ChangesPanel";
 import { ChatPanel } from "../chat/ChatPanel";
@@ -42,8 +41,6 @@ export interface Opened {
 
 /** What a view may ask of the window. */
 export interface ViewActions {
-  /** Opens New chat in the Chats view, from the issue. */
-  startChat(issue: ListedIssue, workflow: string | null): void;
   /** Opens New chat in the Chats view, starting from the branch. */
   startChatOn(branch: string): void;
   /** The Issues view as a list or a board, and the way to change it: the layout keeps it. */
@@ -55,8 +52,8 @@ export interface ViewActions {
 
 export const TOOLS: Record<ToolId, (opened: Opened, actions: ViewActions) => ReactNode> = {
   source: (_opened, { startChatOn }) => <SourcePanel onStartChat={startChatOn} />,
-  issues: (_opened, { startChat, issuesLayout, showIssues }) => (
-    <IssuesPanel layout={issuesLayout} onLayout={showIssues} onStartChat={startChat} />
+  issues: (_opened, { issuesLayout, showIssues }) => (
+    <IssuesPanel layout={issuesLayout} onLayout={showIssues} />
   ),
   memory: ({ memory }) => <MemoryView show={memory} />,
   workflows: ({ workflow }) => <WorkflowsPanel show={workflow} />,

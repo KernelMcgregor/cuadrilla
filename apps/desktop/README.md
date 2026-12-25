@@ -825,10 +825,14 @@ title and description, as text, and its labels, status, milestone and assignees.
 
 - **Status** is a menu of its source's statuses. Picking one writes it to the source, and moves
   the issue's card on the board.
-- **Start a chat for this issue** opens [New chat](#new-chat) with the issue attached. A bug (a
-  label `bug`, or `bug` after a prefix such as `type: `) starts on the **Debug** workflow when the folder has it; the program,
-  model and workflow can be changed there before you send. The chat is linked to the issue.
+- **Start a chat for this issue:** pick the workflow and the model, and **Start chat** starts a chat
+  with the issue as its first message, linked to it, and opens it. A bug (a label `bug`, or `bug`
+  after a prefix such as `type: `) starts on **Debug** when the folder has that workflow; anything
+  else on Auto. The model is the folder's until you pick another.
 - **Open chat** opens the chat last linked to it, when it has one.
+
+**New issue** writes one: pick the source when there are several, then give a title and, if you
+like, a description. The list then opens on it. On GitHub and Linear others see it at once.
 
 ### The board
 

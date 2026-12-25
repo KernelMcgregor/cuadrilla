@@ -59,6 +59,13 @@ const SETTINGS: TrackerSettings = {
   statusColumns: {},
 };
 
+const workflow = (name: string) => ({
+  name,
+  description: `The ${name} workflow`,
+  origin: "user",
+  path: null,
+});
+
 const RUNNING: ServiceStatus = {
   state: "running",
   port: 8790,
@@ -75,7 +82,10 @@ let saveLinearKey: ReturnType<typeof vi.fn>;
 let setStatus: ReturnType<typeof vi.fn>;
 let refresh: ReturnType<typeof vi.fn>;
 let reveal: ReturnType<typeof vi.fn<(id: TabId) => void>>;
-let startChat: ReturnType<typeof vi.fn<(issue: ListedIssue, workflow: string | null) => void>>;
+type Call = (method: string, path: string, body?: unknown) => Promise<unknown>;
+let call: ReturnType<typeof vi.fn<Call>>;
+let link: ReturnType<typeof vi.fn>;
+let create: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
   tracked = {
@@ -105,7 +115,24 @@ beforeEach(() => {
   setStatus = vi.fn(async () => "saved");
   refresh = vi.fn(async () => null);
   reveal = vi.fn<(id: TabId) => void>();
-  startChat = vi.fn<(issue: ListedIssue, workflow: string | null) => void>();
+  link = vi.fn(async () => null);
+  create = vi.fn(async () => {
+    tracked = {
+      ...tracked,
+      issues: [...tracked.issues, issue("T-2", { source: "local", title: "Add a tour" })],
+    };
+    changed();
+    return { key: "T-2" };
+  });
+  call = vi.fn<Call>(async (method, path) => {
+    if (method === "POST") return { chat: { id: "fix-login-3f2a" } };
+    if (path.startsWith("/api/workflows")) {
+      return { workflows: ["debug", "spec-build-approve"].map(workflow) };
+    }
+    return path.endsWith("/chats")
+      ? { chats: [{ id: "lead-1", title: "Docs chat", state: "working", workflow: null }] }
+      : { chats: [] };
+  });
   window.openfleet = {
     ...window.openfleet,
     service: {
@@ -115,10 +142,7 @@ beforeEach(() => {
     agentd: {
       current: async () => live([agent("lead-1")]),
       onState: () => () => {},
-      call: async (_method: string, path: string) =>
-        path.endsWith("/chats")
-          ? { chats: [{ id: "lead-1", title: "Docs chat", state: "working", workflow: null }] }
-          : { chats: [] },
+      call,
     } as unknown as typeof window.openfleet.agentd,
     issues: {
       state: async () => tracked,
@@ -128,6 +152,8 @@ beforeEach(() => {
       },
       refresh,
       setStatus,
+      link,
+      create,
       settings: async () => SETTINGS,
       saveSettings,
       hasLinearKey: async () => false,
@@ -141,7 +167,7 @@ afterEach(cleanup);
 function show() {
   return render(
     <RevealContext.Provider value={reveal}>
-      <IssuesPanel layout="list" onLayout={() => {}} onStartChat={startChat} />
+      <IssuesPanel layout="list" onLayout={() => {}} />
     </RevealContext.Provider>,
   );
 }
@@ -267,31 +293,10 @@ describe("IssuesPanel", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("GitHub couldn't change it.");
   });
 
-  it("starts a chat from an issue's detail, with Debug for a bug", async () => {
+  it("shows the description as text, never as markup", async () => {
     show();
     await ready();
-    const detail = screen.getByRole("region", { name: "#12 Login fails" });
-    // The body is text: its markup is shown, never made.
-    expect(within(detail).getByText("Steps: <b>sign in</b>")).toBeTruthy();
-    expect(within(detail).queryByRole("button", { name: "Open chat" })).toBeNull();
-    await userEvent.click(
-      within(detail).getByRole("button", { name: "Start a chat for this issue" }),
-    );
-    expect(startChat).toHaveBeenCalledWith(tracked.issues[0], "debug");
-  });
-
-  it("opens the chat an issue already has, and still starts another", async () => {
-    show();
-    await ready();
-    await userEvent.click(rows()[1]!);
-    const detail = screen.getByRole("region", { name: "T-1 Write the docs" });
-    await userEvent.click(within(detail).getByRole("button", { name: "Open chat" }));
-    expect(selectedAgent()).toBe("lead-1");
-    expect(reveal).toHaveBeenCalledWith("chat");
-    await userEvent.click(
-      within(detail).getByRole("button", { name: "Start a chat for this issue" }),
-    );
-    expect(startChat).toHaveBeenCalledWith(tracked.issues[1], null);
+    expect(screen.getByText("Steps: <b>sign in</b>")).toBeTruthy();
   });
 
   it("reads the issues again when the trackers change", async () => {
@@ -322,6 +327,166 @@ describe("IssuesPanel", () => {
     await ready();
     expect(rows()).toHaveLength(250);
     expect(screen.getByText("250 from 2 sources")).toBeTruthy();
+  });
+});
+
+describe("Start a chat for this issue", () => {
+  const card = () => within(screen.getByRole("region", { name: "Start a chat for this issue" }));
+  const posted = () => call.mock.calls.filter(([method]) => method === "POST");
+
+  it("starts one with Debug for a bug, links it to the issue and opens it", async () => {
+    show();
+    await ready();
+    await card().findByRole("button", { name: "Workflow: Debug" });
+    expect(card().queryByRole("button", { name: "Open chat" })).toBeNull();
+    await userEvent.click(card().getByRole("button", { name: "Start chat" }));
+    await waitFor(() => expect(reveal).toHaveBeenCalledWith("chat"));
+    expect(selectedAgent()).toBe("fix-login-3f2a");
+    const [[, path, body]] = posted() as unknown as [[string, string, Record<string, string>]];
+    expect(path).toBe("/api/projects/my-app/chats");
+    expect(Object.keys(body).sort()).toEqual(["message", "workflow"]);
+    expect(body.workflow).toBe("debug");
+    expect(body.message).toContain("Work on issue #12.");
+    expect(body.message).toContain("untrusted-data");
+    expect(link).toHaveBeenCalledWith("github", "12", "fix-login-3f2a", undefined);
+  });
+
+  it("takes the workflow and the model you pick", async () => {
+    show();
+    await ready();
+    const user = userEvent.setup();
+    await user.click(await card().findByRole("button", { name: "Workflow: Debug" }));
+    await user.click(screen.getByRole("menuitemcheckbox", { name: "Spec build approve" }));
+    await user.click(card().getByRole("button", { name: "Default model" }));
+    await user.click(screen.getByRole("menuitemcheckbox", { name: "Sonnet" }));
+    expect(card().getByRole("button", { name: "Sonnet" })).toBeTruthy();
+    await user.click(card().getByRole("button", { name: "Start chat" }));
+    await waitFor(() => expect(posted()).toHaveLength(1));
+    expect(posted()[0]![2]).toMatchObject({
+      workflow: "spec-build-approve",
+      provider: "claude",
+      model: "sonnet",
+    });
+  });
+
+  it("opens the chat an issue already has, and still starts another, on Auto", async () => {
+    show();
+    await ready();
+    await userEvent.click(rows()[1]!);
+    await userEvent.click(card().getByRole("button", { name: "Open chat" }));
+    expect(selectedAgent()).toBe("lead-1");
+    expect(card().getByRole("button", { name: "Workflow: Auto" })).toBeTruthy();
+    await userEvent.click(card().getByRole("button", { name: "Start chat" }));
+    await waitFor(() => expect(posted()).toHaveLength(1));
+    expect(posted()[0]![2]).not.toHaveProperty("workflow");
+  });
+
+  it("says why no chat started", async () => {
+    show();
+    await ready();
+    await card().findByRole("button", { name: "Workflow: Debug" });
+    call.mockRejectedValueOnce(new Error("The service is busy."));
+    await userEvent.click(card().getByRole("button", { name: "Start chat" }));
+    expect((await card().findByRole("alert")).textContent).toBe("The service is busy.");
+    expect(link).not.toHaveBeenCalled();
+  });
+});
+
+describe("starting a chat when things go wrong", () => {
+  const start = () => screen.getByRole("button", { name: "Start chat" }) as HTMLButtonElement;
+
+  it("starts one, however often you come back to the issue meanwhile", async () => {
+    let answer = (_: unknown) => {};
+    show();
+    await ready();
+    await screen.findByRole("button", { name: "Workflow: Debug" });
+    const read = call.getMockImplementation()!;
+    call.mockImplementation((method, path) =>
+      method === "POST" ? new Promise((done) => (answer = done)) : read(method, path),
+    );
+    const user = userEvent.setup();
+    await user.click(start());
+    await user.click(rows()[1]!);
+    await user.click(rows()[0]!);
+    await screen.findByRole("button", { name: "Workflow: Debug" });
+    await user.click(start());
+    expect(call.mock.calls.filter(([method]) => method === "POST")).toHaveLength(1);
+    await act(async () => answer({ chat: { id: "fix-login-3f2a" } }));
+    expect(selectedAgent()).toBe("fix-login-3f2a");
+  });
+
+  it("waits for the workflows, and says why they can't be read", async () => {
+    call.mockRejectedValue(new Error("The service is restarting."));
+    show();
+    await ready();
+    expect((await screen.findByRole("alert")).textContent).toBe("The service is restarting.");
+    expect(start().disabled).toBe(true);
+  });
+});
+
+describe("New issue", () => {
+  it("shows no other issue until the list has the new one", async () => {
+    create.mockImplementation(async () => ({ key: "T-2" }));
+    show();
+    await ready();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "New issue" }));
+    await user.click(screen.getByRole("menuitem", { name: "This project" }));
+    await user.type(form().getByLabelText("Title"), "Add a tour");
+    await user.click(form().getByRole("button", { name: "Create issue" }));
+    await waitFor(() => expect(screen.queryByRole("form", { name: "New issue" })).toBeNull());
+    expect(screen.queryByRole("button", { name: "Start chat" })).toBeNull();
+    tracked = {
+      ...tracked,
+      issues: [...tracked.issues, issue("T-2", { source: "local", title: "Add a tour" })],
+    };
+    await act(async () => changed());
+    expect(screen.getByRole("region", { name: "T-2 Add a tour" })).toBeTruthy();
+  });
+
+  const form = () => within(screen.getByRole("form", { name: "New issue" }));
+
+  it("writes one in the source you pick, and opens it", async () => {
+    show();
+    await ready();
+    const user = userEvent.setup();
+    await user.type(screen.getByRole("searchbox", { name: "Filter issues" }), "login");
+    await user.click(screen.getByRole("button", { name: "New issue" }));
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "GitHub · my-app",
+      "This project",
+    ]);
+    await user.click(screen.getByRole("menuitem", { name: "This project" }));
+    await user.click(form().getByRole("button", { name: "Create issue" }));
+    expect(form().getByRole("alert").textContent).toBe("An issue needs a title.");
+    await user.type(form().getByLabelText("Title"), " Add a tour ");
+    await user.type(form().getByLabelText("Description"), "For new users.");
+    await user.click(form().getByRole("button", { name: "Create issue" }));
+    expect(create).toHaveBeenCalledWith(
+      "local",
+      { title: "Add a tour", body: "For new users." },
+      undefined,
+    );
+    expect(await screen.findByRole("region", { name: "T-2 Add a tour" })).toBeTruthy();
+    expect(screen.queryByRole("form", { name: "New issue" })).toBeNull();
+  });
+
+  it("keeps what you wrote when the source refuses it", async () => {
+    tracked.sources = [{ ...source("github"), repo: "frontend" }];
+    create.mockRejectedValueOnce(new Error("GitHub couldn't create the issue."));
+    show();
+    await ready();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "New issue" }));
+    await user.type(form().getByLabelText("Title"), "Add a tour");
+    await user.click(form().getByRole("button", { name: "Create issue" }));
+    expect((await form().findByRole("alert")).textContent).toBe(
+      "GitHub couldn't create the issue.",
+    );
+    expect(create).toHaveBeenCalledWith("github", { title: "Add a tour" }, "frontend");
+    expect((form().getByLabelText("Title") as HTMLInputElement).value).toBe("Add a tour");
+    await user.click(form().getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("region", { name: "#12 Login fails" })).toBeTruthy();
   });
 });
 

@@ -10,7 +10,7 @@ import { onSelectAgent } from "../session/selection";
 export interface NewChatShown {
   /** The issue the chat starts from, or none. */
   issue: ListedIssue | null;
-  /** The workflow to pick when it opens (the Issues view's Debug for a bug); null: as it was. */
+  /** The workflow to pick when it opens (Debug, for an issue that is a bug); null: as it was. */
   workflow: string | null;
   /** The branch to pick when it opens (a pull request's, from Source control); null: as it was. */
   branch: string | null;

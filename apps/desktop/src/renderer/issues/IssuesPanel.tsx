@@ -8,7 +8,7 @@
 import { useEffect, useState } from "react";
 
 import { sourceId } from "../../main/issueRules";
-import type { ListedIssue, TrackersState } from "../../main/trackers";
+import type { TrackersState } from "../../main/trackers";
 import { problem } from "../chats/api";
 import { Button } from "../design/Button";
 import type { IssuesLayout } from "../layout/model";
@@ -27,9 +27,9 @@ import {
   matching,
   rowsOf,
   type Show,
-  workflowFor,
 } from "./issues";
 import { IssuesSide } from "./IssuesSide";
+import { NewIssue, NewIssueButton } from "./NewIssue";
 
 const NONE: TrackersState = {
   sources: [],
@@ -77,11 +77,9 @@ function useTracked(): { tracked: TrackersState | null; error: string | null } {
 export function IssuesPanel({
   layout,
   onLayout,
-  onStartChat,
 }: {
   layout: IssuesLayout;
   onLayout(layout: IssuesLayout): void;
-  onStartChat(issue: ListedIssue, workflow: string | null): void;
 }) {
   const { tracked, error } = useTracked();
   const { state } = useLiveState();
@@ -90,8 +88,13 @@ export function IssuesPanel({
   const [filter, setFilter] = useState("");
   const [picked, setPicked] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  /** The source (`sourceId`) a new issue is being written for. */
+  /** The issue just written, until the list has it. */
+  const [created, setCreated] = useState<string | null>(null);
+  const [writing, setWriting] = useState<string | null>(null);
   const { sources, issues, links, columns, moves, problems } = tracked ?? NONE;
-  const titles = useChatTitles(state?.projects[0]?.name, links);
+  const folder = state?.projects[0]?.name;
+  const titles = useChatTitles(folder, links);
 
   const rows = rowsOf(issues, links);
   const me = Object.fromEntries(sources.map((source) => [sourceId(source), source.me]));
@@ -100,8 +103,11 @@ export function IssuesPanel({
   const ticked = sources.filter((source) => !hidden.includes(sourceId(source)));
   const onBoard = rows.filter(({ issue }) => !hidden.includes(sourceId(issue)));
   const isPicked = ({ issue }: (typeof rows)[number]) => issueId(issue) === picked;
-  const chosen =
-    layout === "board" ? onBoard.find(isPicked) : (listed.find(isPicked) ?? listed[0]);
+  const awaited = created !== null && !rows.some(({ issue }) => issueId(issue) === created);
+  const first = layout === "board" || awaited ? undefined : listed[0];
+  const chosen = (layout === "board" ? onBoard : listed).find(isPicked) ?? first;
+  const target =
+    layout === "list" ? sources.find((source) => sourceId(source) === writing) : undefined;
   // A source that hasn't answered yet may still have some.
   const reading =
     tracked === null || ticked.some((source) => source.syncedAt === null && source.error === null);
@@ -114,7 +120,7 @@ export function IssuesPanel({
       <IssuesSide
         layout={layout}
         onLayout={onLayout}
-        folder={state?.projects[0]?.name}
+        folder={folder}
         sources={sources}
         problems={problems}
         loaded={tracked !== null}
@@ -134,6 +140,11 @@ export function IssuesPanel({
           <header className="issues-head">
             <h3>{headingOf(show)}</h3>
             {listed.length > 0 && <span>{countOf(listed.length, ticked.length)}</span>}
+            <NewIssueButton
+              sources={sources}
+              folder={folder}
+              onPick={(source) => setWriting(sourceId(source))}
+            />
           </header>
         )}
         {error !== null && (
@@ -148,7 +159,11 @@ export function IssuesPanel({
             rows={listed}
             titles={titles}
             chosen={chosen}
-            onPick={({ issue }) => setPicked(issueId(issue))}
+            onPick={({ issue }) => {
+              setPicked(issueId(issue));
+              setCreated(null);
+              setWriting(null);
+            }}
           />
         ) : unconnected ? (
           <Unconnected canConnect={problems.github === null} />
@@ -164,7 +179,22 @@ export function IssuesPanel({
           )
         )}
       </section>
-      {chosen !== undefined && (
+      {target !== undefined ? (
+        <NewIssue
+          source={target}
+          folder={folder}
+          onClose={() => setWriting(null)}
+          onCreated={(id) => {
+            setWriting(null);
+            setPicked(id);
+            setCreated(id);
+            // Wherever it was written, it shows.
+            setShow("open");
+            setFilter("");
+            setHidden((now) => now.filter((each) => each !== writing));
+          }}
+        />
+      ) : chosen !== undefined && (
         <IssueDetail
           key={issueId(chosen.issue)}
           row={chosen}
@@ -172,7 +202,6 @@ export function IssuesPanel({
             sources.find((source) => sourceId(source) === sourceId(chosen.issue))?.statuses ?? []
           }
           onClose={layout === "board" ? () => setPicked(null) : undefined}
-          onStartChat={() => onStartChat(chosen.issue, workflowFor(chosen.issue))}
         />
       )}
       {editing && <BoardColumns sources={sources} onClose={() => setEditing(false)} />}

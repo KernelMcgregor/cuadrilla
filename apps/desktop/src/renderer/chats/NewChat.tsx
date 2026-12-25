@@ -4,7 +4,7 @@
 // folder's default, else the one the lead picks) and, in a Git folder, the branch to start from.
 // Send starts a chat with the message (`POST /api/projects/<name>/chats`) and opens it. Below, the folder's open issues that
 // have no chat yet: picking one starts the chat from it, and links the two. An issue picked here
-// or in the Issues view may ask for a workflow (Debug for a bug), which is picked if the folder
+// may ask for a workflow (Debug for a bug), which is picked if the folder
 // has it.
 
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
@@ -16,7 +16,6 @@ import { Icon } from "../design/Icon";
 import { Menu, type MenuItem } from "../design/Menu";
 import { Dictation } from "../dictation/Dictation";
 import { issueId, workflowFor } from "../issues/issues";
-import { withIssue } from "../issues/task";
 import { useDraft } from "../layout/drafts";
 import { useReveal } from "../layout/reveal";
 import { label, withAttachments, type Attachment } from "../session/attachments";
@@ -24,20 +23,15 @@ import { FilePicker } from "../session/Composer";
 import { selectAgent } from "../session/selection";
 import { useLiveState } from "../tasks/useLiveState";
 import { summary } from "../workflows/library";
-import { asWorkflowList } from "../workflows/workflows";
-import { chatsPath, chatsChanged, problem } from "./api";
+import { problem } from "./api";
 import { folderDefaults, folderProgram, modelLabel, offered, programLabel } from "./models";
 import { type NewChatShown, openNewChat, useNewChat } from "./newChatStore";
+import { readWorkflows, startChat, type WorkflowChoice } from "./start";
 
 /** How many issue cards are offered. */
 export const CARDS = 3;
 /** The agents' own branches, which no chat starts from. */
 const AGENT_BRANCH = /^orch\//;
-
-interface Choice {
-  name: string;
-  description: string;
-}
 
 export function NewChat({
   folder,
@@ -61,7 +55,7 @@ export function NewChat({
   const [program, setProgram] = useDraft("new-chat:program", "");
   const [model, setModel] = useDraft("new-chat:model", "");
   const [effort, setEffort] = useDraft("new-chat:effort", "");
-  const [workflows, setWorkflows] = useState<Choice[]>([]);
+  const [workflows, setWorkflows] = useState<WorkflowChoice[]>([]);
   const [branches, setBranches] = useState<string[]>([]);
   const [issues, setIssues] = useState<ListedIssue[]>([]);
   const [picking, setPicking] = useState(false);
@@ -91,13 +85,10 @@ export function NewChat({
   useEffect(() => {
     if (name === undefined) return;
     let current = true;
-    const query = new URLSearchParams({ project: name }).toString();
-    window.openfleet.agentd
-      .call("GET", `/api/workflows?${query}`)
-      .then((raw) => {
+    readWorkflows(name)
+      .then((rows) => {
         if (!current) return;
-        const rows = asWorkflowList(raw)?.workflows ?? [];
-        setWorkflows(rows.map(({ name, description }) => ({ name, description })));
+        setWorkflows(rows);
         setWorkflow((chosen) => (rows.some((row) => row.name === chosen) ? chosen : ""));
       })
       .catch(() => current && setWorkflows([]));
@@ -182,25 +173,17 @@ export function NewChat({
     setBusy(true);
     setError(null);
     try {
-      const written = withAttachments(text, attachments);
-      const reply = (await window.openfleet.agentd.call("POST", chatsPath(name), {
-        message: issue === null ? written : withIssue(written, issue),
+      const id = await startChat(name, withAttachments(text, attachments), {
+        issue,
         ...(workflow !== "" && { workflow }),
         ...(branch !== null && branch !== base && { branch }),
         // A model or an effort is the shown program's, so that program goes with it.
         ...((picked !== "" || pickedModel !== "" || pickedEffort !== "") && { provider: runsOn }),
         ...(pickedModel !== "" && { model: pickedModel }),
         ...(pickedEffort !== "" && { effort: pickedEffort }),
-      })) as { chat?: { id?: unknown } } | null;
-      const id = reply?.chat?.id;
-      if (typeof id !== "string") throw new Error("The service started no chat.");
+      });
       setText("");
       setAttachments([]);
-      if (issue !== null) {
-        // The chat runs whether or not the link is kept: the link only tells the Issues view.
-        await window.openfleet.issues.link(issue.source, issue.key, id, issue.repo).catch(() => {});
-      }
-      chatsChanged();
       selectAgent(id);
       reveal("chat");
     } catch (failure) {

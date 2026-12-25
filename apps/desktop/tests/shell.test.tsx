@@ -9,7 +9,6 @@ import type { SyncStatus } from "../src/main/pullSync";
 import type { ServiceStatus } from "../src/main/service";
 import type { ListedIssue } from "../src/main/trackers";
 import { App } from "../src/renderer/App";
-import { closeNewChat } from "../src/renderer/chats/newChatStore";
 import { DEFAULT_LAYOUT, type Layout } from "../src/renderer/layout/model";
 import { selectAgent } from "../src/renderer/session/selection";
 import type { LiveState } from "../src/renderer/tasks/state";
@@ -193,7 +192,7 @@ describe("the window", () => {
     expect(screen.getByRole("main", { name: "Memory" })).toBe(memory);
   });
 
-  it("starts a chat from an issue of the Issues view in New chat, with the issue attached", async () => {
+  it("starts a chat from an issue of the Issues view, and opens it", async () => {
     current = live([]);
     const login: ListedIssue = {
       key: "12",
@@ -222,17 +221,16 @@ describe("the window", () => {
         moves: [],
       }),
       onChange: () => () => {},
+      link: async () => null,
     } as unknown as typeof window.openfleet.issues;
+    window.openfleet.agentd.call = vi.fn(async (method: string) =>
+      method === "POST" ? { chat: { id: "fix-login-3f2a" } } : {},
+    ) as unknown as typeof window.openfleet.agentd.call;
     await renderApp();
     await userEvent.click(view("Issues"));
-    await userEvent.click(await screen.findByRole("button", { name: /Login fails/ }));
-    await userEvent.click(screen.getByRole("button", { name: "Start a chat for this issue" }));
-    expect(view("Chats").getAttribute("aria-current")).toBe("page");
-    const main = screen.getByRole("main", { name: "New chat" });
-    expect(within(main).getByRole("list", { name: "Attachments" }).textContent).toContain(
-      "#12 Login fails",
-    );
-    act(() => closeNewChat());
+    await userEvent.click(await screen.findByRole("button", { name: "Start chat" }));
+    await waitFor(() => expect(view("Chats").getAttribute("aria-current")).toBe("page"));
+    expect(shownTab()).toBe("Chat");
   });
 
   it("opens Issues in the layout you used last", async () => {
