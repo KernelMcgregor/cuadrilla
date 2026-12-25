@@ -922,10 +922,14 @@ body {
   white-space: nowrap;
 }
 
+/* Drawn: Inter has no such character, and each system's own font has it in another size. */
 .chat-settings .caret {
-  font-size: var(--text-heading);
-  line-height: 1;
-  color: var(--text-faint);
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-left: 2px;
+  background: var(--text-faint);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 
 .chat-settings-panel {

@@ -170,9 +170,7 @@ export function ChatSettings({
       >
         <Icon name="settings" size="sm" />
         <span className="chat-settings-summary">{summary}</span>
-        <span className="caret" aria-hidden>
-          ▾
-        </span>
+        <span className="caret" aria-hidden />
       </Button>
       {open && (
         <div className="chat-settings-panel" role="dialog" aria-label="Chat settings" ref={panel}>
