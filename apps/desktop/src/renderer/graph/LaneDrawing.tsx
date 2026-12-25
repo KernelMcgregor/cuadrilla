@@ -13,19 +13,25 @@ const x = (column: number) => EDGE + column * STEP;
 /** How wide the lanes are, up to where the rows' text starts. */
 export const lanesWidth = (columns: number): number => Math.max(122, x(columns - 1) + 14);
 
+/** As large a corner as half a row allows. */
+const R = MIDDLE;
+
 function pathOf({ kind, from, to }: Line): string {
   const [a, b] = [x(from), x(to)];
+  const right = b > a;
+  if (a === b) {
+    const [top, bottom] = [kind === "out" ? MIDDLE : 0, kind === "in" ? MIDDLE : ROW_HEIGHT];
+    return `M${a} ${top}V${bottom}`;
+  }
+  // Lanes that shift aside to fill a gap.
+  if (kind === "through")
+    return `M${a} 0C${a} ${MIDDLE} ${b} ${MIDDLE} ${b} ${ROW_HEIGHT}`;
+  // Into the base's lane, as the design draws it: several at once stay apart. It ends under the node.
+  if (kind === "in" && to === 0) return `M${a} 0C${a} 16 ${b} 8 ${b} ${MIDDLE + 4}`;
+  // Else level with the node, with a round corner at the lane.
   if (kind === "in")
-    return a === b
-      ? `M${a} 0V${MIDDLE}`
-      : `M${a} -4C${a} 12 ${b} 4 ${b} ${MIDDLE}`;
-  if (kind === "out")
-    return a === b
-      ? `M${a} ${MIDDLE}V${ROW_HEIGHT}`
-      : `M${a} ${MIDDLE}C${a} 36 ${b} 28 ${b} ${ROW_HEIGHT + 4}`;
-  return a === b
-    ? `M${a} 0V${ROW_HEIGHT}`
-    : `M${a} 0C${a} ${MIDDLE} ${b} ${MIDDLE} ${b} ${ROW_HEIGHT}`;
+    return `M${a} 0A${R} ${R} 0 0 ${right ? 0 : 1} ${right ? a + R : a - R} ${MIDDLE}H${b}`;
+  return `M${a} ${MIDDLE}H${right ? b - R : b + R}A${R} ${R} 0 0 ${right ? 1 : 0} ${b} ${ROW_HEIGHT}`;
 }
 
 export function Lanes({ row, columns }: { row: Row; columns: number }) {
