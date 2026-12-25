@@ -252,13 +252,13 @@ chat, and is saved with the layout. The Shell works out the open chat once
 the servers that run for it (the live state's `servers`).
 
 Drag the line beside the sidebar, or focus it and press the left and right arrow keys, to resize
-it. The open view, the tab in front, the tabs you added, the sidebar's width and whether Issues is a list or a
+it. The tab in front, the tabs you added, the sidebar's width and whether Issues is a list or a
 board are saved per folder, 300 ms after a
 change, by the main process (`src/main/layouts.ts`): `<ORCH_HOME>/desktop/layouts/<digest>.json`,
 where the digest is the first 16 hex characters of the SHA-256 of the folder's path. The file is
 in the home, so a development run with a temporary home leaves your real layout alone. A missing
 or damaged file gives the default, and so does one from the older app, whose panels were moved by
-hand.
+hand. Whatever view was open last, a folder opens on [New chat](#new-chat).
 
 ## The command palette
 
@@ -409,8 +409,8 @@ a summary of the record, and the chat shows one line saying so.
 ## New chat
 
 **New chat** (`src/renderer/chats/NewChat.tsx`) fills the main area, as a chat app does: "What
-should we work on in my-app?" over a large composer. It opens from the button at the top of the
-sidebar, **New chat…** in the palette, File > New Chat, or ⌘N (Ctrl+N elsewhere). Send, or
+should we work on in my-app?" over a large composer. A folder opens on it; so do the button
+at the top of the sidebar, **New chat…** in the palette, File > New Chat, or ⌘N (Ctrl+N elsewhere). Send, or
 Enter (Shift+Enter starts a new line), starts a chat with your message
 (`POST /api/projects/<name>/chats`, [docs/usage.md](../../docs/usage.md)) and opens it. The
 chat is titled from the message's first line. Opening another chat leaves New chat, and what you
@@ -418,19 +418,24 @@ wrote stays until you send it.
 
 - **Attach** (+): **File…** attaches a file of the folder, by its path.
 - **Microphone:** dictates into the box ([Dictation](#dictation)).
-- **Program, model and effort** (`chats/models.ts`): what the chat's lead runs on. Each starts
-  as the folder's: its program, and the model and effort the folder sets for that program, else
-  yours, else the program's own (**Default**). Only programs installed and signed in are offered;
-  when the folder's is not one of them, the first that is. Picking another program clears the
-  model, which belongs to the program, and keeps the effort if the new program has it. Nothing is
-  sent unless you change it. A model or an effort goes with its program, as `provider`, `model`
-  and `effort`.
-- **Workflow:** **Auto** runs the folder's default, the workflow named in its
-  `.agents/config.yaml`, or the built-in `default` when it names none. The others are the
-  workflows the folder can run, each with its description; **Manage workflows…** opens the
-  Workflows view.
-- **Branch from** (in a Git folder): the local branch the chat's worktrees start from, the
-  project's base branch first. The agents' own `orch/` branches are not offered.
+- **Settings** (`chats/ChatSettings.tsx`): one button that says what the chat runs with, such as
+  "Opus 5.5 · High · Auto". It opens a small panel with a row for each; a row with more to choose
+  from opens its list in the same panel, and a long list scrolls there, never the page.
+  - **Model** (`chats/models.ts`): every model of the programs installed and signed in, under its
+    program. It starts as the folder's: its program (else the first that can run), and the model
+    the folder sets for it, else yours, else the program's own (**Default**, and the button names
+    the program). Two models of one name, an alias and the version it means, show once.
+  - **Effort:** **Low**, **Medium**, **High** and **Max**, those the program has; one with no
+    `max` has **Extra high** (`xhigh`) as its top. It starts as the folder's, else yours; with
+    neither, none is pressed. Another program keeps your effort if it has it.
+  - **Workflow:** **Auto** runs the folder's default, the workflow named in its
+    `.agents/config.yaml`, or the built-in `default` when it names none. The others are the
+    workflows the folder can run; **Manage workflows…** opens the Workflows view.
+  - **Branch** (in a Git folder): the local branch the chat's worktrees start from, the project's
+    base branch first. The agents' own `orch/` branches are not offered.
+
+  Nothing is sent unless you change it. A model or an effort goes with its program, as `provider`,
+  `model` and `effort`.
 - **Issue cards** under the composer: the three open issues changed last that no chat works on
   yet, from the folder's [issue sources](#issue-trackers). Pick one to start from it, with or
   without words of your own. Its title and body go into the message as untrusted data, and the
@@ -1364,7 +1369,7 @@ pnpm --filter @openfleet/desktop test:e2e   # build, then Playwright: the app ag
 
 The end-to-end test starts the app with a temporary `ORCH_HOME` on a free port, and keeps its
 window hidden and its GPU off (`OPENFLEET_E2E=1`). Another opens every view, changes the layout, restarts
-the app on the same home and checks the layout came back. A third starts it with neither variable
+the app on the same home and checks that it opens on New chat, with the rest of the layout back. A third starts it with neither variable
 set and checks that it refuses.
 
 `e2e/tasks.spec.ts` runs a task end to end. It puts a `claude` first on `PATH` that runs the

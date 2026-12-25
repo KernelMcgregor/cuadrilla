@@ -14,7 +14,7 @@ import { ChangesContext, totals, useReadChanges } from "../changes/changes";
 import { ChatHeader } from "../chats/ChatHeader";
 import { ChatList } from "../chats/ChatList";
 import { NewChat } from "../chats/NewChat";
-import { closeNewChat, openNewChat, useNewChat } from "../chats/newChatStore";
+import { closeNewChat, openNewChat, useNewChat, type NewChatShown } from "../chats/newChatStore";
 import {
   OpenChatContext,
   useChatRows,
@@ -69,6 +69,8 @@ const OWN_HEADING: readonly ToolId[] = ["source", "issues", "workflows"];
 
 export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactNode }) {
   const [layout, update] = useSavedLayout(folder.path);
+  // A folder opens on New chat, before anything shows.
+  useLayoutEffect(() => openNewChat(), []);
   const { state, running, starts } = useLiveState();
   const head = useHead(state);
   const previews = usePreviewTabs();
@@ -100,17 +102,19 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
   };
   useNewChatKey(() => newChat());
   useSettingsKey(() => setSettings((open) => open ?? SECTION_TITLES[0]));
-  // Back from the Terminal, to the tab or the view it was opened over.
-  const before = useRef<Layout | null>(null);
-  const choosing = useNewChat() !== null;
+  // Back from the Terminal, to the tab, the view or New chat, whichever it was opened over.
+  const before = useRef<{ layout: Layout; newChat: NewChatShown | null } | null>(null);
+  const choosing = useNewChat();
   useTerminalKey(() => {
     if (layout === null) return;
-    if (layout.view !== "chats" || layout.tab !== "terminal" || choosing) {
-      before.current = layout;
+    if (layout.view !== "chats" || layout.tab !== "terminal" || choosing !== null) {
+      before.current = { layout, newChat: choosing };
       return reveal("terminal");
     }
-    const { view, tab } = before.current ?? DEFAULT_LAYOUT;
+    const { view, tab } = before.current?.layout ?? DEFAULT_LAYOUT;
+    const back = before.current?.newChat ?? null;
     before.current = null;
+    if (back !== null) openNewChat(back.issue, back.workflow, back.branch);
     update((current) => ({ ...current, view, tab: tab === "terminal" ? "chat" : tab }));
   });
 

@@ -9,7 +9,7 @@ import { join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { chatList, freePort, launch, repo, stubPicker } from "./helpers";
+import { chatList, freePort, launch, repo, showTabs, stubPicker } from "./helpers";
 
 /** The projects the window's own live state has. */
 const projectsOf = (page: Page) =>
@@ -40,6 +40,7 @@ test("opens folders from the app alone, one window each", async () => {
     await expect(page.getByRole("button", { name: "New chat" })).toBeEnabled({ timeout: 60_000 });
     await expect.poll(() => projectsOf(page), { timeout: 60_000 }).toEqual(["notes"]);
     expect(existsSync(join(notes, ".git"))).toBe(false);
+    await showTabs(page);
     await expect(page.getByRole("tab", { name: "Chat" })).toBeVisible();
     await expect(page.getByRole("tab", { name: "Pull request" })).toHaveCount(0);
 

@@ -102,6 +102,30 @@ export function modelLabel(provider: ProviderView | undefined, value: string): s
   return provider?.models.find((model) => model.value === value)?.label ?? value;
 }
 
+/** The program's models to pick from, by name: `own`, what your settings give, first, or Default
+ *  when they give none. A name that stands for two (an alias and the version it means) shows once. */
+export function modelsOffered(
+  provider: ProviderView,
+  own: string,
+): { value: string; text: string }[] {
+  const all = [own, ...provider.models.map((model) => model.value)].map((value) => ({
+    value,
+    text: value === "" ? "Default" : modelName(provider, value),
+  }));
+  return all.filter(({ text }, at) => all.findIndex((each) => each.text === text) === at);
+}
+
+/** The efforts to pick from: low, medium, high and the program's top one, of those it has. */
+export function effortsOffered(provider: ProviderView | undefined): string[] {
+  const has = provider?.efforts ?? [];
+  const top = has.includes("max") ? "max" : "xhigh";
+  return ["low", "medium", "high", top].filter((effort) => has.includes(effort));
+}
+
+/** An effort as people read it: `xhigh` as "Extra high". */
+export const effortLabel = (effort: string): string =>
+  effort === "xhigh" ? "Extra high" : `${effort.charAt(0).toUpperCase()}${effort.slice(1)}`;
+
 /** What an agent runs on: "Claude Code · Opus 5.5"; only the model for one on the same
  *  program as `beside`. */
 export function runsOn(state: LiveState | null, agent: AgentView, beside?: AgentView): string {

@@ -116,6 +116,14 @@ export function repo(dir: string): string {
   return path;
 }
 
+/** Shows the open chat's tabs, or those of none, from the New chat a folder opens on: ⌃` opens the
+ *  Terminal's. */
+export async function showTabs(page: Page): Promise<void> {
+  await expect(page.getByRole("main", { name: "New chat" })).toBeVisible({ timeout: 60_000 });
+  await page.keyboard.press("Control+Backquote");
+  await expect(page.getByRole("tabpanel", { name: "Terminal" })).toBeVisible();
+}
+
 /** The sidebar's chats, once the service has the folder. */
 export async function chatList(page: Page): Promise<Locator> {
   const chats = page.getByRole("region", { name: "Chats", exact: true });

@@ -1,5 +1,5 @@
-// New chat, against the test suite's fake Claude CLI (services/agentd/tests/fakecli): ⌘N opens
-// the composer, a workflow and another branch are picked, and Send starts a chat that opens at
+// New chat, against the test suite's fake Claude CLI (services/agentd/tests/fakecli): the folder
+// opens on the composer, a workflow and another branch are picked, and Send starts a chat that opens at
 // once, lists in the sidebar and gets the lead's reply.
 
 import { execFileSync } from "node:child_process";
@@ -33,15 +33,22 @@ test("starts a chat from New chat with a workflow and a branch, and opens it", a
     const chats = page.getByRole("region", { name: "Chats", exact: true });
     await expect(chats.getByRole("button", { name: "New chat" })).toBeEnabled({ timeout: 15_000 });
 
-    await page.keyboard.press("ControlOrMeta+n");
     const main = page.getByRole("main", { name: "New chat" });
     const heading = main.getByRole("heading", { name: "What should we work on in my-app?" });
     await expect(heading).toBeVisible();
     const composer = main.getByRole("form", { name: "New chat" });
-    await composer.getByRole("button", { name: "Workflow: Auto" }).click();
-    await page.getByRole("menuitemcheckbox", { name: /^solo/ }).click();
-    await composer.getByRole("button", { name: "Branch from main" }).click({ timeout: 15_000 });
-    await page.getByRole("menuitemcheckbox", { name: "release" }).click();
+    await composer.getByRole("button", { name: /^Runs with: .*Auto$/ }).click();
+    const settings = page.getByRole("dialog", { name: "Chat settings" });
+    await settings.getByRole("button", { name: /^Workflow/ }).click();
+    // A long list scrolls in the panel; the page never does.
+    const overflow = await page
+      .locator(".new-chat-screen")
+      .evaluate((screen) => screen.scrollHeight - screen.clientHeight);
+    expect(overflow).toBeLessThanOrEqual(0);
+    await settings.getByRole("menuitemradio", { name: "Solo" }).click();
+    await settings.getByRole("button", { name: /^Branch/ }).click();
+    await settings.getByRole("menuitemradio", { name: "release" }).click({ timeout: 15_000 });
+    await expect(settings.getByRole("button", { name: /^Branch/ })).toContainText("from release");
     await composer.getByRole("textbox", { name: "Message" }).fill("build the login form");
     await composer.getByRole("button", { name: "Send" }).click();
 

@@ -1,7 +1,16 @@
 // @vitest-environment jsdom
 // New chat: the composer that starts a chat, its pickers, and the issue cards it starts from.
 
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  type BoundFunctions,
+  cleanup,
+  type queries,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -108,6 +117,21 @@ function setup(state: LiveState = live([])) {
 }
 
 const box = () => screen.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement;
+const settings = () => screen.getByRole("button", { name: /^Runs with: / });
+const summary = () => settings().getAttribute("aria-label");
+const panel = () => within(screen.getByRole("dialog", { name: "Chat settings" }));
+const rows = () =>
+  panel()
+    .getAllByRole("button", { name: /^(Model|Workflow|Branch)/ })
+    .map((row) => row.textContent);
+/** Opens a row's list, from the panel closed or open. */
+async function list(user: ReturnType<typeof userEvent.setup>, name: string) {
+  if (screen.queryByRole("dialog", { name: "Chat settings" }) === null) await user.click(settings());
+  await user.click(panel().getByRole("button", { name: new RegExp(`^${name}`) }));
+  return within(screen.getByRole("menu", { name }));
+}
+const options = (menu: BoundFunctions<typeof queries>) =>
+  menu.getAllByRole("menuitemradio").map((item) => item.textContent);
 const send = () => screen.getByRole("button", { name: "Send" }) as HTMLButtonElement;
 const posted = () => call.mock.calls.filter(([method]) => method === "POST");
 
@@ -133,8 +157,9 @@ describe("NewChat", () => {
     setup();
     expect(screen.getByRole("heading", { name: "What should we work on in my-app?" })).toBeTruthy();
     expect(document.activeElement).toBe(box());
-    expect(screen.getByRole("button", { name: "Workflow: Auto" })).toBeTruthy();
-    expect(await screen.findByRole("button", { name: "Branch from main" })).toBeTruthy();
+    await waitFor(() => expect(summary()).toBe("Runs with: claude · Auto"));
+    await userEvent.click(settings());
+    expect(rows()).toEqual(["ModelDefaultclaude", "WorkflowAuto", "Branchfrom main"]);
     expect(send().disabled).toBe(true);
   });
 
@@ -158,38 +183,66 @@ describe("NewChat", () => {
     await waitFor(() => expect(posted()).toEqual([["POST", CHATS, { message: "First\nsecond" }]]));
   });
 
-  it("picks a workflow from their descriptions, or manages them", async () => {
+  it("picks a workflow by its name alone, or manages them", async () => {
     const { user, manage } = setup();
-    await user.click(screen.getByRole("button", { name: "Workflow: Auto" }));
-    const menu = screen.getByRole("menu", { name: "Workflow" });
-    const items = [...menu.querySelectorAll("button")];
-    expect(items.map((item) => item.textContent)).toEqual([
-      "AutoThe folder's default, else the lead picks one",
-      "defaultThe default workflow",
-      "soloThe solo workflow",
-      "Manage workflows…",
-    ]);
-    expect(items[0].getAttribute("aria-checked")).toBe("true");
-    await user.click(within(menu).getByRole("menuitemcheckbox", { name: /^solo/ }));
+    await waitFor(() => expect(call).toHaveBeenCalled());
+    const menu = await list(user, "Workflow");
+    expect(options(menu)).toEqual(["Auto", "Default", "Solo"]);
+    expect(menu.getByRole("menuitemradio", { name: "Auto", checked: true })).toBe(
+      document.activeElement,
+    );
+    await user.click(menu.getByRole("menuitemradio", { name: "Solo" }));
+    // Back at the rows, on the one it came from.
+    expect(document.activeElement?.textContent).toBe("WorkflowSolo");
+    expect(summary()).toMatch(/ · Solo$/);
     await user.type(box(), "Fix it{Enter}");
     await waitFor(() =>
       expect(posted()).toEqual([["POST", CHATS, { message: "Fix it", workflow: "solo" }]]),
     );
 
-    await user.click(screen.getByRole("button", { name: "Workflow: solo" }));
-    await user.click(screen.getByRole("menuitem", { name: "Manage workflows…" }));
+    await user.click((await list(user, "Workflow")).getByRole("menuitem", { name: "Manage workflows…" }));
     expect(manage).toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("goes back a step with Escape or Back, then closes; so does a click elsewhere", async () => {
+    const { user } = setup();
+    await list(user, "Workflow");
+    await user.keyboard("{ArrowDown}");
+    expect(document.activeElement?.textContent).toBe("Default");
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("menu")).toBeNull();
+    await list(user, "Workflow");
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.queryByRole("menu")).toBeNull();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(settings());
+
+    await user.click(settings());
+    await user.click(box());
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("says in their list why the workflows could not be read", async () => {
+    call.mockImplementation(async () => {
+      throw new Error("The service did not answer.");
+    });
+    const { user } = setup();
+    await waitFor(() => expect(call).toHaveBeenCalled());
+    expect(screen.queryByRole("alert")).toBeNull();
+    const menu = await list(user, "Workflow");
+    expect(options(menu)).toEqual(["Auto"]);
+    expect(screen.getByRole("alert").textContent).toBe("The service did not answer.");
   });
 
   it("starts from another branch of the folder, not one of the agents'", async () => {
     const { user } = setup();
-    await user.click(await screen.findByRole("button", { name: "Branch from main" }));
-    const menu = screen.getByRole("menu", { name: "Branch" });
-    expect(within(menu).getAllByRole("menuitemcheckbox").map((item) => item.textContent)).toEqual([
-      "main",
-      "release",
-    ]);
-    await user.click(within(menu).getByRole("menuitemcheckbox", { name: "release" }));
+    await waitFor(() => expect(call).toHaveBeenCalled());
+    const menu = await list(user, "Branch");
+    expect(options(menu)).toEqual(["main", "release"]);
+    await user.click(menu.getByRole("menuitemradio", { name: "release" }));
+    expect(rows()).toContain("Branchfrom release");
     await user.type(box(), "Patch the release{Enter}");
     await waitFor(() =>
       expect(posted()).toEqual([
@@ -201,7 +254,9 @@ describe("NewChat", () => {
   it("starts from the branch it was opened on, a pull request's from Source control", async () => {
     openNewChat(null, null, "release");
     const { user } = setup();
-    expect(await screen.findByRole("button", { name: "Branch from release" })).toBeTruthy();
+    await waitFor(() => expect((settings() as HTMLButtonElement).disabled).toBe(false));
+    await user.click(settings());
+    await waitFor(() => expect(rows()).toContain("Branchfrom release"));
     await user.type(box(), "Review the release{Enter}");
     await waitFor(() =>
       expect(posted()).toEqual([
@@ -214,7 +269,8 @@ describe("NewChat", () => {
     const project = { name: "my-app", path: "~/src/my-app", base_branch: "main", agents: [] };
     setup(live([], { projects: [{ ...project, git: false }] }));
     await waitFor(() => expect(call).toHaveBeenCalled());
-    expect(screen.queryByRole("button", { name: /^Branch from/ })).toBeNull();
+    await userEvent.click(settings());
+    expect(rows()).toEqual(["ModelDefaultclaude", "WorkflowAuto"]);
   });
 
   it("attaches a file of the folder", async () => {
@@ -255,6 +311,7 @@ describe("NewChat", () => {
     };
     const { user } = setup();
     const cards = within(await screen.findByRole("region", { name: "Start from an issue" }));
+    expect(cards.getByRole("heading", { name: "Start from an issue" })).toBeTruthy();
     expect(cards.getAllByRole("button").map((card) => card.textContent)).toEqual([
       "#12 · featureTeam logos in the score row",
       "#7 · bugIssue 7",
@@ -324,15 +381,14 @@ describe("NewChat", () => {
     });
     openNewChat(issue("12"), "debug");
     const { user } = setup();
-    expect(await screen.findByRole("button", { name: "Workflow: debug" })).toBeTruthy();
+    await waitFor(() => expect(summary()).toMatch(/ · Debug$/));
     await user.click(send());
     await waitFor(() => expect(posted()).toHaveLength(1));
     expect(posted()[0][2]).toMatchObject({ workflow: "debug" });
 
     // Your own pick stays.
-    await user.click(screen.getByRole("button", { name: "Workflow: debug" }));
-    await user.click(screen.getByRole("menuitemcheckbox", { name: /^solo/ }));
-    expect(screen.getByRole("button", { name: "Workflow: solo" })).toBeTruthy();
+    await user.click((await list(user, "Workflow")).getByRole("menuitemradio", { name: "Solo" }));
+    expect(summary()).toMatch(/ · Solo$/);
   });
 
   it("stays on Auto when the folder has no such workflow", async () => {
@@ -342,7 +398,7 @@ describe("NewChat", () => {
     await user.click(send());
     await waitFor(() => expect(posted()).toHaveLength(1));
     expect(posted()[0][2]).not.toHaveProperty("workflow");
-    expect(screen.getByRole("button", { name: "Workflow: Auto" })).toBeTruthy();
+    expect(summary()).toMatch(/ · Auto$/);
   });
 
   it("keeps the message when the service refuses it, and says why", async () => {
@@ -386,14 +442,14 @@ describe("NewChat's program, model and effort", () => {
             { value: "opus", label: "Opus" },
             { value: "sonnet", label: "Sonnet" },
           ],
-          efforts: ["low", "medium", "high"],
+          efforts: ["low", "medium", "high", "xhigh", "max"],
         },
         {
           name: "codex",
           label: "Codex",
           usable: true,
           models: [{ value: "gpt-6", label: "GPT-6" }],
-          efforts: ["low", "high"],
+          efforts: ["low", "high", "xhigh"],
         },
         { name: "opencode", label: "OpenCode", usable: false, models: [], efforts: ["low"] },
       ],
@@ -406,53 +462,74 @@ describe("NewChat's program, model and effort", () => {
     state.projects[0].default_provider = "claude";
     return state;
   }
-  const items = (name: string) =>
-    within(screen.getByRole("menu", { name }))
-      .getAllByRole("menuitemcheckbox")
-      .map((item) => [item.textContent, item.getAttribute("aria-checked")]);
+  const efforts = () =>
+    within(panel().getByRole("group", { name: "Effort" }))
+      .getAllByRole("button")
+      .map((each) => [each.textContent, each.getAttribute("aria-pressed") === "true"]);
+  const effort = (name: string) => panel().getByRole("button", { name });
+  const ready = () => waitFor(() => expect(summary()).toMatch(/Sonnet/));
 
   it("shows the folder's, and sends none of them unless changed", async () => {
     const { user } = setup(programs());
-    await user.click(await screen.findByRole("button", { name: "Claude Code" }));
-    expect(items("Program")).toEqual([
-      ["Claude CodeThe folder's program", "true"],
-      ["Codex", "false"],
+    await waitFor(() => expect(summary()).toBe("Runs with: Sonnet · High · Auto"));
+    await user.click(settings());
+    expect(rows()[0]).toBe("ModelSonnetClaude Code");
+    expect(efforts()).toEqual([
+      ["Low", false],
+      ["Medium", false],
+      ["High", true],
+      ["Max", false],
     ]);
-    await user.click(screen.getByRole("button", { name: "Default model" }));
-    expect(items("Model")[0]).toEqual(["DefaultThe folder's: Sonnet", "true"]);
-    await user.click(screen.getByRole("button", { name: "Default effort" }));
-    expect(items("Effort")[0]).toEqual(["DefaultThe folder's: high", "true"]);
+    const menu = await list(user, "Model");
+    expect(options(menu)).toEqual(["Sonnet", "Opus", "Default", "GPT-6"]);
+    expect(menu.getByRole("menuitemradio", { checked: true }).textContent).toBe("Sonnet");
 
+    // Changed and changed back is not changed.
+    await user.click(menu.getByRole("menuitemradio", { name: "Opus" }));
+    await user.click((await list(user, "Model")).getByRole("menuitemradio", { name: "Sonnet" }));
+    await user.click(effort("Low"));
+    await user.click(effort("High"));
     await user.type(box(), "Fix it{Enter}");
     await waitFor(() => expect(posted()).toEqual([["POST", CHATS, { message: "Fix it" }]]));
   });
 
   it("starts the chat on another program, with its model and effort", async () => {
     const { user } = setup(programs());
-    await user.click(await screen.findByRole("button", { name: "Default effort" }));
-    await user.click(screen.getByRole("menuitemcheckbox", { name: "high" }));
-    await user.click(screen.getByRole("button", { name: "Claude Code" }));
-    await user.click(screen.getByRole("menuitemcheckbox", { name: "Codex" }));
-    // Codex has high too, so the effort stays; the models are Codex's own.
-    expect(screen.getByRole("button", { name: "Effort: high" })).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Default model" }));
-    expect(items("Model")).toEqual([
-      ["DefaultThe program's own", "true"],
-      ["GPT-6gpt-6", "false"],
-    ]);
-    await user.click(screen.getByRole("menuitemcheckbox", { name: /^GPT-6/ }));
+    await ready();
+    await user.click(settings());
+    await user.click(effort("Low"));
+    const codex = within((await list(user, "Model")).getByRole("group", { name: "Codex" }));
+    await user.click(codex.getByRole("menuitemradio", { name: "GPT-6" }));
+    // Codex has low too, so the effort stays; its top one is not called max.
+    expect(summary()).toBe("Runs with: GPT-6 · Low · Auto");
+    expect(efforts().map(([text]) => text)).toEqual(["Low", "High", "Extra high"]);
     await user.type(box(), "Fix it{Enter}");
     await waitFor(() =>
       expect(posted()).toEqual([
-        ["POST", CHATS, { message: "Fix it", provider: "codex", model: "gpt-6", effort: "high" }],
+        ["POST", CHATS, { message: "Fix it", provider: "codex", model: "gpt-6", effort: "low" }],
       ]),
+    );
+  });
+
+  it("names the program when its model is its own, and undoes an effort with none set", async () => {
+    const { user } = setup(programs());
+    await ready();
+    await user.click((await list(user, "Model")).getByRole("menuitemradio", { name: "Default" }));
+    expect(summary()).toBe("Runs with: Codex · Auto");
+    expect(rows()[0]).toBe("ModelDefaultCodex");
+    await user.click(effort("High"));
+    expect(summary()).toBe("Runs with: Codex · High · Auto");
+    await user.click(effort("High"));
+    await user.type(box(), "Fix it{Enter}");
+    await waitFor(() =>
+      expect(posted()).toEqual([["POST", CHATS, { message: "Fix it", provider: "codex" }]]),
     );
   });
 
   it("sends the program with a model chosen on the folder's", async () => {
     const { user } = setup(programs());
-    await user.click(await screen.findByRole("button", { name: "Default model" }));
-    await user.click(screen.getByRole("menuitemcheckbox", { name: /^Opus/ }));
+    await ready();
+    await user.click((await list(user, "Model")).getByRole("menuitemradio", { name: "Opus" }));
     await user.type(box(), "Fix it{Enter}");
     await waitFor(() =>
       expect(posted()).toEqual([
@@ -461,20 +538,36 @@ describe("NewChat's program, model and effort", () => {
     );
   });
 
+  it("shows a name once when an alias and its version share it", async () => {
+    const state = programs();
+    state.providers[0].models = [
+      { value: "sonnet", label: "Sonnet 5.5" },
+      { value: "claude-sonnet-5-5", label: "Sonnet 5.5" },
+    ];
+    const { user } = setup(state);
+    await ready();
+    const claude = (await list(user, "Model")).getByRole("group", { name: "Claude Code" });
+    expect(options(within(claude))).toEqual(["Sonnet 5.5"]);
+  });
+
   it("runs on the first program signed in when the folder's is not", async () => {
     const state = programs();
     state.projects[0].default_provider = "opencode";
     const { user } = setup(state);
-    await user.click(await screen.findByRole("button", { name: "Claude Code" }));
-    expect(items("Program").map(([text]) => text)).toEqual([
-      "Claude CodeThe folder's program",
+    await ready();
+    const menu = await list(user, "Model");
+    expect(menu.getAllByRole("group").map((each) => each.getAttribute("aria-label"))).toEqual([
+      "Claude Code",
       "Codex",
     ]);
   });
 
   it("offers no program before the service lists one", async () => {
-    setup(programs({ providers: [] }));
-    await screen.findByRole("button", { name: "Workflow: Auto" });
-    expect(screen.queryByRole("button", { name: "Default model" })).toBeNull();
+    const { user } = setup(programs({ providers: [] }));
+    await waitFor(() => expect((settings() as HTMLButtonElement).disabled).toBe(false));
+    expect(summary()).toBe("Runs with: Auto");
+    await user.click(settings());
+    expect(rows()).toEqual(["WorkflowAuto", "Branchfrom main"]);
+    expect(panel().queryByRole("group", { name: "Effort" })).toBeNull();
   });
 });
