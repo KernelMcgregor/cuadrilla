@@ -2,8 +2,8 @@
 // staged, then the rest, new files among them, each file with its folder and a letter for what
 // happened to it. A file staged and changed again since is in both. Stage, Unstage and Discard
 // show on a row with the pointer or the focus on it; Discard asks first. A click on a file opens
-// its diff (DiffView.tsx). Above them, the message
-// of the commit: ⌘Enter commits what is staged.
+// its diff (DiffView.tsx). Stash, in the heading, puts them all away (Stashes.tsx lists the stashes).
+// Above them, the message of the commit: ⌘Enter commits what is staged.
 
 import { type KeyboardEvent, useState } from "react";
 
@@ -14,7 +14,7 @@ import { Dialog } from "../design/Dialog";
 import { Icon } from "../design/Icon";
 import { useDraft } from "../layout/drafts";
 import { mac } from "../palette/keys";
-import type { Run, RunIn } from "./runs";
+import type { Doing, Run, RunIn } from "./runs";
 
 const LETTER: Record<ChangeKind, string> = {
   modified: "M",
@@ -35,6 +35,8 @@ const KIND: Record<ChangeKind, string> = {
   untracked: "Untracked",
   conflicted: "Conflict",
 };
+
+const CHANGING: readonly Doing[] = ["changes", "commit", "stash"];
 
 /** How many files a group shows; its heading's button takes them all. */
 const SHOWN = 500;
@@ -82,10 +84,20 @@ export function Changes({
     const action = side === "staged" ? "unstage" : "stage";
     const label = side === "staged" ? "Unstage" : "Stage";
     const icon = side === "staged" ? "remove" : "add";
+    // It takes both groups: in the heading of the changes, or of what is staged when that is all.
+    const stashes = side === "unstaged" || changes.every((change) => change.unstaged === null);
     return (
       <section className="source-list source-files" aria-label={title}>
         <header>
           <h3>{title}</h3>
+          {stashes && (
+            <IconButton
+              icon="stash"
+              label="Stash all changes"
+              disabled={busy !== null}
+              onClick={() => void onRun(repo ?? "", "stash", () => git.stash(repo))}
+            />
+          )}
           <IconButton
             icon={icon}
             label={`${label} all`}
@@ -145,7 +157,7 @@ export function Changes({
   return (
     <>
       {commits && changes.length > 0 && <Message repo={repo} busy={busy !== null} onRun={onRun} />}
-      {failed !== null && (failed.doing === "changes" || failed.doing === "commit") && (
+      {failed !== null && CHANGING.includes(failed.doing) && (
         <p className="source-error" role="alert">
           {failed.error}
         </p>

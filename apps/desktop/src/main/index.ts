@@ -92,7 +92,7 @@ import {
   type StartReviewResult,
 } from "./reviews";
 import { type ServiceStatus, ServiceSupervisor } from "./service";
-import { type BranchList, Branches, chatBranches } from "./branches";
+import { type BranchList, Branches, chatBranches, worktreeOf } from "./branches";
 import {
   SourceControl,
   type SourceState,
@@ -100,6 +100,7 @@ import {
   type SyncAction,
   type SyncResult,
 } from "./source";
+import { Stashes } from "./stashes";
 import { serviceSettings } from "./settings";
 import { useLoginShellPath } from "./shellPath";
 import {
@@ -613,6 +614,31 @@ async function main(): Promise<void> {
       return branches.remove(path, name, head, owned(event.sender));
     },
   );
+  // A chat's worktree in the Finder, by its branch: never a path from the page.
+  ipcMain.handle("git:showWorktree", async (event, branch: unknown, repo: unknown): Promise<SyncResult> => {
+    const path = await windowRepo(event.sender, repo);
+    if (path === null) return { ok: false, error: "This window has no such repository." };
+    if (!isText(branch)) return { ok: false, error: "git:showWorktree needs a branch" };
+    const worktree = await worktreeOf(runGit, path, branch);
+    if (worktree === null) return { ok: false, error: `${branch} has no worktree now.` };
+    shell.showItemInFolder(worktree);
+    return { ok: true };
+  });
+  // Its stashes; `git:source` lists them.
+  const stashes = new Stashes(source, runGit, runGitRemote);
+  ipcMain.handle("git:stash", async (event, repo: unknown): Promise<SyncResult> => {
+    const path = await windowRepo(event.sender, repo);
+    if (path === null) return { ok: false, error: "This window has no such repository." };
+    return stashes.push(path);
+  });
+  for (const action of ["apply", "drop"] as const) {
+    ipcMain.handle(`git:${action}Stash`, async (event, hash: unknown, repo: unknown): Promise<SyncResult> => {
+      const path = await windowRepo(event.sender, repo);
+      if (path === null) return { ok: false, error: "This window has no such repository." };
+      if (!isText(hash)) return { ok: false, error: `git:${action}Stash needs a stash` };
+      return stashes[action](path, hash);
+    });
+  }
   // Its open pull requests, from the host of its origin remote; a failure is part of the answer.
   // The host: the user's sign-in, or recorded responses in an end-to-end run.
   const forge = recordedForge(process.env) ?? cliForge;
