@@ -4,7 +4,8 @@ merged chat cost on average. Built on the recorded usage, like the cost report (
 cost as the CLIs report it, so a Codex turn has its tokens and no cost, never $0.00.
 
 A chat is a task of the ledger (core/ledger.py): the agent at the root of its project's tree with
-every agent under it. Agent time is the time of its turns; agents that work side by side each count.
+every agent under it. Agent time is the time of its turns; agents that work side by side each count,
+and a turn counts once it has ended, as its cost does.
 
 A chat counts as merged once the service did it or was told: its workflow's end merged it, or it
 was cleaned up after its pull request (`note_merged`). Cleaning up deletes the chat's workers, and
@@ -46,11 +47,10 @@ def note_merged(store: Store, lead: Agent) -> None:
     store.add_merge(lead.id, lead.project, _workflow(lead), sum(known) if known else None)
 
 
-def _seconds(turn: dict[str, Any], since: datetime, until: datetime) -> float:
-    """How long the turn ran within the period; one that still runs, until now."""
+def _seconds(turn: dict[str, Any], since: datetime) -> float:
+    """How long the turn ran within the period."""
     begun = max(_moment(turn["started_at"]), since)
-    ended = min(_moment(turn["ended_at"]) if turn["ended_at"] else until, until)
-    return max(0.0, (ended - begun).total_seconds())
+    return max(0.0, (_moment(turn["ended_at"]) - begun).total_seconds())
 
 
 def _moment(stored: str) -> datetime:
@@ -131,7 +131,7 @@ def usage(orch: Facade, since: str) -> dict[str, Any]:
         "until": today.isoformat(),
         "total": total,
         "agents": len({turn["agent_id"] for turn in turns}),
-        "seconds": round(sum(_seconds(turn, period, now) for turn in turns)),
+        "seconds": round(sum(_seconds(turn, period) for turn in turns)),
         "days": [(day + timedelta(days=n)).isoformat() for n in range((today - day).days + 1)],
         "series": series,
         "programs": sorted(programs, key=lambda name: (-programs[name], name)),

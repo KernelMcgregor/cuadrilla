@@ -1,9 +1,10 @@
-// The Usage view (ADR 0015): the spend of this week or this month, by day and by model, against
-// the weekly limit; and the spend of every chat and of every model. agentd's ledger
-// (`/api/ledger`) gives the week, its limit, the chats and the flags; its cost report
-// (`/api/cost`) the spend per day and model. Before the first turn, the same frame holds zeros and
-// an empty chart (docs/design/28). Plans that don't bill per token are shown at API
-// prices, as the programs report them.
+// The Usage view (ADR 0015), as docs/design/20 draws it: what this week or this month was spent on,
+// its chats, its agents' time and the workflow that costs least per merged chat; the days by program,
+// the costliest chats, and the limits. Then every chat, model and workflow, and the budgets. agentd
+// gives the period (`/api/usage`), the ledger (`/api/ledger`: the weekly limit, all chats, the flags)
+// and the spend by model (`/api/cost`). Before the first turn, the same frame holds zeros and an empty
+// chart (docs/design/28). Plans that don't bill per token are shown at API prices, as the programs
+// report them.
 
 import { type ReactNode, useCallback, useRef, useState } from "react";
 
@@ -12,28 +13,44 @@ import { List, ListRow } from "../design/List";
 import { Button } from "../design/Button";
 import { Empty } from "../design/Empty";
 import { allTokens, asLedger, money, tokenCount, type Ledger, type LedgerRow } from "../ledger/ledger";
+import { programLabel } from "../chats/models";
 import type { SectionTitle } from "../settings/SettingsDialog";
+import type { ProviderView } from "../tasks/state";
+import { useLiveState } from "../tasks/useLiveState";
+import { workflowTitle } from "../workflows/library";
+import { Budgets } from "./Budgets";
 import {
+  allTime,
   asReport,
-  costPath,
+  asUsage,
+  bars,
+  costless,
+  COST_PATH,
   dayLabel,
   nothingSpent,
   periodStart,
   rangeLabel,
-  stacks,
+  timeWords,
+  toCsv,
+  usagePath,
   weekDays,
+  type Budget,
   type Period,
   type Report,
+  type Usage,
+  type UsedWorkflow,
 } from "./usage";
 import { useRefresh } from "./useRefresh";
 
-type Shown = Period | "chats" | "models";
+type Shown = Period | "chats" | "models" | "workflows" | "budgets";
 
 const SHOWN: [Shown, string][] = [
   ["week", "This week"],
   ["month", "This month"],
   ["chats", "By chat"],
   ["models", "By model"],
+  ["workflows", "By workflow"],
+  ["budgets", "Budgets and alerts"],
 ];
 
 export function UsageView({
@@ -46,6 +63,9 @@ export function UsageView({
   const [shown, setShown] = useState<Shown>("week");
   const [ledger, setLedger] = useState<Ledger | null>(null);
   const [report, setReport] = useState<Report | null>(null);
+  const [usage, setUsage] = useState<Usage | null>(null);
+  const { state } = useLiveState();
+  const project = state?.projects[0]?.name ?? null;
   const [error, setError] = useState<string | null>(null);
   const latest = useRef(0);
 
@@ -56,11 +76,19 @@ export function UsageView({
       const next = asLedger(await window.openfleet.agentd.call("GET", "/api/ledger"));
       if (next === null || ticket !== latest.current) return;
       setLedger(next);
-      if (shown === "chats") return;
-      const since = shown === "models" ? null : periodStart(shown, next.week.start);
-      const report = asReport(await window.openfleet.agentd.call("GET", costPath(since)));
-      if (ticket !== latest.current) return;
-      setReport(report);
+      if (shown === "models") {
+        const next = asReport(await window.openfleet.agentd.call("GET", COST_PATH));
+        if (ticket !== latest.current) return;
+        setReport(next);
+      } else if (shown !== "chats") {
+        const since =
+          shown === "workflows"
+            ? allTime()
+            : periodStart(shown === "month" ? "month" : "week", next.week.start);
+        const used = asUsage(await window.openfleet.agentd.call("GET", usagePath(since)));
+        if (ticket !== latest.current) return;
+        setUsage(used);
+      }
       setError(null);
     } catch (failure) {
       if (ticket === latest.current) setError(problem(failure));
@@ -68,7 +96,9 @@ export function UsageView({
   }, [shown]);
   const { running } = useRefresh(read);
   /** There is nothing to show under an error. */
-  const unread = ledger === null || (report === null && shown !== "chats");
+  const unread =
+    ledger === null ||
+    (shown === "models" ? report === null : shown !== "chats" && usage === null);
   const start = (
     <Button variant="primary" disabled={!running} onClick={onStartChat}>
       Start a chat
@@ -86,7 +116,9 @@ export function UsageView({
               title={title}
               selected={id === shown}
               onClick={() => {
+                if (id === shown) return;
                 setReport(null);
+                setUsage(null);
                 setShown(id);
               }}
             />
@@ -114,28 +146,46 @@ export function UsageView({
           </Empty>
         ) : ledger === null ? (
           <p className="placeholder">Reading the spend…</p>
-        ) : nothingSpent(ledger) && (shown === "chats" || shown === "models") ? (
+        ) : shown === "budgets" ? (
+          usage === null ? (
+            <p className="placeholder">Reading the budgets…</p>
+          ) : (
+            <Budgets
+              budgets={usage.budgets}
+              project={project}
+              running={running}
+              onChanged={read}
+            />
+          )
+        ) : nothingSpent(ledger) && shown !== "week" && shown !== "month" ? (
           <Empty icon="usage" action={start}>
             {NOTHING}
           </Empty>
         ) : shown === "chats" ? (
           <Chats rows={ledger.tasks} />
-        ) : report === null ? (
+        ) : unread ? (
           <p className="placeholder">Reading the spend…</p>
         ) : shown === "models" ? (
-          <Models report={report} title="Every model, all recorded spend" />
+          report !== null && <Models report={report} />
+        ) : usage === null ? null : shown === "workflows" ? (
+          <Workflows rows={usage.workflows} />
         ) : nothingSpent(ledger) ? (
           <NoUsage
             period={shown}
-            days={shown === "week" ? weekDays(ledger.week.start) : report.days}
+            days={shown === "week" ? weekDays(ledger.week.start) : usage.days}
             action={start}
           />
         ) : (
           <PeriodUsage
             period={shown}
             ledger={ledger}
-            report={report}
+            usage={usage}
+            providers={state?.providers ?? []}
             onOpenLimits={() => onOpenSettings("Usage and limits")}
+            onOpenBudgets={() => {
+              setUsage(null);
+              setShown("budgets");
+            }}
           />
         )}
       </section>
@@ -210,155 +260,301 @@ function EmptyChart({
 function PeriodUsage({
   period,
   ledger,
-  report,
+  usage,
+  providers,
   onOpenLimits,
+  onOpenBudgets,
 }: {
   period: Period;
   ledger: Ledger;
-  report: Report;
+  usage: Usage;
+  providers: readonly ProviderView[];
   onOpenLimits(): void;
+  onOpenBudgets(): void;
 }) {
-  const { week, flags } = ledger;
-  const first = report.days[0];
-  const last = report.days.at(-1);
+  // A week shows whole, its days to come too.
+  const days = period === "week" ? weekDays(ledger.week.start) : usage.days;
+  const first = days[0];
+  const last = days.at(-1);
+  const named = (program: string) =>
+    programLabel(providers.find((each) => each.name === program), program);
+  const without = costless(usage).map(named);
+  const { cheapest } = usage;
   return (
     <>
-      <header className="usage-header">
+      <header className="usage-header" data-export>
         <h3>{headingOf(period)}</h3>
         {first !== undefined && last !== undefined && <p>{rangeLabel(first, last)}</p>}
+        <Button onClick={() => save(`usage-${usage.since}.csv`, toCsv(usage))}>Export CSV</Button>
       </header>
       <div className="usage-tiles">
         <Tile
           label="Spent"
-          value={money(report.total.cost_usd)}
-          note="plan usage at API prices"
-          unpriced={report.total.unpriced}
+          value={money(usage.total.cost_usd ?? 0)}
+          note={
+            without.length === 0
+              ? "plan usage at API prices"
+              : `at API prices, without ${without.join(" and ")}`
+          }
         />
-        <Tile label="Turns" value={String(report.total.turns ?? "?")} />
-        <Tile label="Tokens" value={tokenCount(allTokens(report.total.tokens))} />
+        <Tile label="Chats" value={String(usage.chats.length)} note={`${usage.merged} merged`} />
+        <Tile
+          label="Agent time"
+          value={timeWords(usage.seconds)}
+          note={`across ${usage.agents} ${usage.agents === 1 ? "agent" : "agents"}`}
+        />
+        <Tile
+          label="Cheapest per merged PR"
+          value={cheapest === null ? "—" : workflowTitle(cheapest.name)}
+          note={cheapest === null ? "none merged yet" : `${money(cheapest.per_merge_usd)} average`}
+        />
       </div>
       <div className="usage-panels">
-        <DayChart report={report} period={period} />
-        <section className="usage-card" aria-label="Limits">
-          <h4>Limits</h4>
-          {week.limit_usd === null ? (
-            <p className="usage-note">No weekly limit is set.</p>
-          ) : (
-            <div className="usage-meter">
-              <p>
-                <span>Weekly limit</span>
-                <span>
-                  {money(week.spent_usd)} of {money(week.limit_usd)} ({week.percent} %)
-                </span>
-              </p>
-              <progress
-                aria-label="Weekly limit used"
-                max={100}
-                value={Math.min(week.percent ?? 0, 100)}
-                data-over={(week.percent ?? 0) >= 100}
-              />
-            </div>
-          )}
-          <Button variant="link" onClick={onOpenLimits}>
-            {week.limit_usd === null ? "Set a limit" : "Change the limit"}
-          </Button>
-          {flags.length > 0 && (
-            <>
-              <h4>Needs a look</h4>
-              <ul className="usage-flags" aria-label="Flags">
-                {flags.map((flag) => (
-                  <li key={`${flag.kind}:${flag.agent_id}`}>{flag.text}</li>
-                ))}
-              </ul>
-            </>
-          )}
+        <section className="usage-card usage-chart" aria-label="By day">
+          <DayChart usage={usage} days={days} period={period} named={named} />
+          <TopChats usage={usage} />
         </section>
+        <Limits
+          ledger={ledger}
+          budgets={usage.budgets}
+          onOpenLimits={onOpenLimits}
+          onOpenBudgets={onOpenBudgets}
+        />
       </div>
-      <Models report={report} title="By model" />
     </>
   );
 }
 
-function Tile({
-  label,
-  value,
-  note,
-  unpriced = 0,
-}: {
-  label: string;
-  value: string;
-  note?: string;
-  unpriced?: number;
-}) {
+/** Saves a file from the page: the system asks where, or puts it in Downloads. */
+function save(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1_000);
+}
+
+function Tile({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
-    <section className="usage-tile" aria-label={label}>
+    <section className="usage-tile" role="group" aria-label={label}>
       <p>{label}</p>
       <strong>{value}</strong>
       {note !== undefined && <p className="usage-note">{note}</p>}
-      {unpriced > 0 && <p className="usage-note">{unpriced} turns without a reported cost</p>}
     </section>
   );
 }
 
-/** The spend of each day, stacked by model: the models that cost most, then Other. Each bar's
- *  title says what it holds; the By model table below holds the same figures as text. */
-function DayChart({ report, period }: { report: Report; period: Period }) {
-  const { names, days } = stacks(report);
-  const top = Math.max(0, ...days.map((each) => each.total));
+/** Each day's spend, stacked by program. Each bar's title says what it holds. */
+function DayChart({
+  usage,
+  days,
+  period,
+  named,
+}: {
+  usage: Usage;
+  days: readonly string[];
+  period: Period;
+  named(program: string): string;
+}) {
+  const { unit, bars: drawn } = bars(usage, days);
+  const top = Math.max(0, ...drawn.map((each) => each.total));
+  const words = (value: number) => (unit === "usd" ? money(value) : `${tokenCount(value)} tokens`);
   return (
-    <section className="usage-card usage-chart" aria-label="By day">
+    <>
       <header>
         <h4>By day</h4>
-        {names.length > 1 && (
+        {usage.programs.length > 0 && (
           <ul className="usage-legend" aria-label="Legend">
-            {names.map((name, at) => (
-              <li key={name}>
-                <span className="usage-swatch" data-series={at + 1} /> {name}
+            {usage.programs.map((program, at) => (
+              <li key={program}>
+                <span className="usage-swatch" data-program={Math.min(at + 1, PROGRAMS)} />
+                {named(program)}
               </li>
             ))}
+            {unit === "tokens" && <li className="usage-unit">in tokens</li>}
           </ul>
         )}
       </header>
       {top === 0 ? (
-        <EmptyChart days={report.days} period={period}>
+        <EmptyChart days={[...days]} period={period}>
           <p>No spend this {period}.</p>
         </EmptyChart>
       ) : (
         <ol className="usage-bars">
-          {days.map((each) => (
-            <li
-              key={each.day}
-              aria-label={`${dayLabel(each.day)}: ${money(each.total)}`}
-              title={[
-                `${dayLabel(each.day)}: ${money(each.total)}`,
-                ...names
-                  .map((name, at) => [name, each.values[at]] as const)
-                  .filter(([, value]) => value > 0)
-                  .map(([name, value]) => `${name} ${money(value)}`),
-              ].join("\n")}
-            >
-              <span className="usage-bar">
-                {each.values.map((value, at) =>
-                  value > 0 ? (
-                    <span
-                      key={names[at]}
-                      className="usage-segment"
-                      data-series={at + 1}
-                      style={{ height: `${(value / top) * 100}%` }}
-                    />
-                  ) : null,
-                )}
-              </span>
-              <span className="usage-day">{dayLabel(each.day)}</span>
-            </li>
-          ))}
+          {drawn.map((each, at) => {
+            const [weekday, number] = dayLabel(each.day).split(" ");
+            const said = `${dayLabel(each.day)}: ${words(each.total)}`;
+            return (
+              <li
+                key={each.day}
+                aria-label={said}
+                title={[
+                  said,
+                  ...usage.programs
+                    .map((program, n) => [program, each.values[n]] as const)
+                    .filter(([, value]) => value > 0)
+                    .map(([program, value]) => `${named(program)} ${words(value)}`),
+                ].join("\n")}
+              >
+                <span className="usage-bar">
+                  {each.values.map((value, n) =>
+                    value > 0 ? (
+                      <span
+                        key={usage.programs[n]}
+                        className="usage-segment"
+                        data-program={Math.min(n + 1, PROGRAMS)}
+                        style={{ height: `${(value / top) * 100}%` }}
+                      />
+                    ) : null,
+                  )}
+                </span>
+                {/* A month has no room for the name of every day. */}
+                <span className="usage-day">
+                  {period === "week" ? weekday : at % 5 === 0 ? number : ""}
+                </span>
+              </li>
+            );
+          })}
         </ol>
+      )}
+    </>
+  );
+}
+
+/** How many programs have a colour of their own; any after them share the last. */
+const PROGRAMS = 5;
+const TOP = 5;
+
+function TopChats({ usage }: { usage: Usage }) {
+  const top = usage.chats.slice(0, TOP);
+  if (top.length === 0) return null;
+  return (
+    <table className="usage-top">
+      <caption>Top chats</caption>
+      <tbody>
+        {top.map((chat) => (
+          <tr key={chat.id}>
+            <th scope="row">{chat.title}</th>
+            <td>{chat.workflow === null ? "" : workflowTitle(chat.workflow)}</td>
+            <td>{chat.cost_usd === null ? `${tokenCount(chat.tokens)} tokens` : money(chat.cost_usd)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+const PERIODS = { day: "today", month: "this month", total: "in all" } as const;
+
+/** The limits you set, how much of each is used, and what needs a look. No program reports its
+ *  plan's own limit. */
+function Limits({
+  ledger: { week, flags },
+  budgets,
+  onOpenLimits,
+  onOpenBudgets,
+}: {
+  ledger: Ledger;
+  budgets: readonly Budget[];
+  onOpenLimits(): void;
+  onOpenBudgets(): void;
+}) {
+  const alerts = [...new Set(budgets.map((budget) => budget.warn_at))].sort((a, b) => a - b);
+  return (
+    <section className="usage-card usage-limits" aria-label="Limits">
+      <h4>Limits</h4>
+      {week.limit_usd !== null && (
+        <Meter name="Weekly limit" used={week.percent ?? 0} near={80} said="resets Mon" />
+      )}
+      {budgets.map((budget) => (
+        <Meter
+          key={budget.project ?? ""}
+          name={`${budget.project ?? "All projects"} · budget`}
+          used={budget.percent ?? 0}
+          near={budget.warn_at}
+          said={`of ${money(budget.amount_usd)} ${PERIODS[budget.period]}`}
+        />
+      ))}
+      {week.limit_usd === null && budgets.length === 0 && <p className="usage-note">No limit is set.</p>}
+      <p className="usage-alerts">
+        {alerts.length > 0 && <>Alerts at {alerts.map((at) => `${at}%`).join(" and ")}. </>}
+        <Button variant="link" onClick={onOpenLimits}>
+          {week.limit_usd === null ? "Set a limit" : "Change the limit"}
+        </Button>{" "}
+        <Button variant="link" onClick={onOpenBudgets}>
+          {budgets.length === 0 ? "Set a budget" : "Budgets"}
+        </Button>
+      </p>
+      {flags.length > 0 && (
+        <>
+          <h4>Needs a look</h4>
+          <ul className="usage-flags" aria-label="Flags">
+            {flags.map((flag) => (
+              <li key={`${flag.kind}:${flag.agent_id}`}>{flag.text}</li>
+            ))}
+          </ul>
+        </>
       )}
     </section>
   );
 }
 
-function Models({ report, title }: { report: Report; title: string }) {
+function Meter({ name, used, near, said }: { name: string; used: number; near: number; said: string }) {
+  return (
+    <div className="usage-meter">
+      <p>
+        <span>{name}</span>
+        <span>
+          {used}% · {said}
+        </span>
+      </p>
+      <progress
+        aria-label={`${name} used`}
+        max={100}
+        value={Math.min(used, 100)}
+        data-state={used >= 100 ? "over" : used >= near ? "near" : undefined}
+      />
+    </div>
+  );
+}
+
+function Workflows({ rows }: { rows: readonly UsedWorkflow[] }) {
+  return (
+    <section className="usage-card" aria-label="Every workflow">
+      <h4>Every workflow, all recorded spend</h4>
+      {rows.length === 0 ? (
+        <p className="placeholder">No recorded spend yet.</p>
+      ) : (
+        <table className="usage-table" aria-label="Spend by workflow">
+          <thead>
+            <tr>
+              <th scope="col">Workflow</th>
+              <th scope="col">Chats</th>
+              <th scope="col">Merged</th>
+              <th scope="col">Per merged PR</th>
+              <th scope="col">Cost</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.name}>
+                <th scope="row">{workflowTitle(row.name)}</th>
+                <td>{row.chats}</td>
+                <td>{row.merged}</td>
+                <td>{row.per_merge_usd === null ? "—" : money(row.per_merge_usd)}</td>
+                <td>{money(row.cost_usd)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
+function Models({ report }: { report: Report }) {
+  const title = "Every model, all recorded spend";
   const rows = [...report.rows].sort((a, b) => (b.cost_usd ?? 0) - (a.cost_usd ?? 0));
   return (
     <section className="usage-card" aria-label={title}>

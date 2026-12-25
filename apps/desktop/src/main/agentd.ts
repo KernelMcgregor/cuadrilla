@@ -27,6 +27,8 @@ const ROUTES: [Method, RegExp][] = [
   ["GET", /^\/api\/state$/],
   ["GET", /^\/api\/ledger$/],
   ["POST", /^\/api\/ledger\/limit$/],
+  ["GET", /^\/api\/usage\?since=\d{4}-\d{2}-\d{2}$/],
+  ["POST", /^\/api\/budgets(\/remove)?$/],
   ["GET", /^\/api\/overnight$/],
   ["POST", /^\/api\/overnight(\/seen)?$/],
   ["GET", /^\/api\/cost\?by=model(&since=\d{4}-\d{2}-\d{2})?$/],
@@ -83,12 +85,12 @@ export function allowed(method: string, path: string): boolean {
  *  them agrees to spend usage credits. */
 const SWITCHES: readonly unknown[] = ["keep_awake", "desktop_notifications"];
 
-/** A route whose body names what it changes: the settings only of a folder, and of yours only
- *  the switches Settings shows. */
+/** A route whose body names what it changes: the settings and the budget only of a folder, and of
+ *  yours only the switches Settings shows. */
 export function allowedBody(method: string, path: string, body: unknown): boolean {
   if (method !== "POST") return true;
   if (path === "/api/settings/switch") return SWITCHES.includes((body as { key?: unknown } | null)?.key);
-  if (path !== "/api/settings") return true;
+  if (path !== "/api/settings" && !path.startsWith("/api/budgets")) return true;
   const project = (body as { project?: unknown } | null)?.project;
   return typeof project === "string" && project !== "";
 }

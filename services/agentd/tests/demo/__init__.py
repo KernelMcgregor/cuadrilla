@@ -76,6 +76,7 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
         {
             "archive_after_hours": 24 * 365,
             "desktop_notifications": False,
+            "weekly_limit_usd": 30,
             "lead": {"claude": {"model": "opus", "effort": "high"}},
         },
     )

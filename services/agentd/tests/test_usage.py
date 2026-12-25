@@ -83,8 +83,9 @@ def test_agent_time_counts_each_agent_and_only_the_period(o) -> None:
     turn(o, "add-dark-5e6f", None, ago=timedelta(minutes=5), running=True)
     turn(o, "add-dark-5e6f", 1.0, minutes=60, ago=timedelta(days=20))
     data = week(o)
-    assert data["agents"] == 3
-    assert data["seconds"] == pytest.approx(35 * 60, abs=5)
+    # The turn still running counts once it has ended, as its cost does.
+    assert data["agents"] == 2
+    assert data["seconds"] == 30 * 60
 
 
 def test_a_merged_chat_keeps_what_it_cost_when_its_workers_go(o) -> None:

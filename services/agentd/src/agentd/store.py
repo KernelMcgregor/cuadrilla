@@ -2187,13 +2187,12 @@ class Store:
         return (" WHERE " + " AND ".join(conditions) if conditions else ""), args
 
     def turn_times(self, since: str) -> list[dict]:
-        """The turns that ran at or after this UTC time: agent_id, started_at and ended_at (NULL:
-        it still runs)."""
+        """The turns that ended at or after this UTC time: agent_id, started_at and ended_at."""
         with self._read() as conn:
             rows = conn.execute(
                 "SELECT agent_id, started_at, ended_at FROM runs WHERE started_at IS NOT NULL"
-                " AND (ended_at >= ? OR (ended_at IS NULL AND status = ?))",
-                (since, RunStatus.RUNNING.value),
+                " AND ended_at >= ?",
+                (since,),
             ).fetchall()
         return [dict(row) for row in rows]
 

@@ -138,6 +138,9 @@
   --series-3: light-dark(#1baf7a, #199e70);
   --series-4: light-dark(#eda100, #c98500);
 
+  /* The second program of the Usage view's chart; the first has the accent. */
+  --program-2: light-dark(#a1a1aa, #71717a);
+
   /* Type: the text size is the root's font size, and the rest follow it. */
   --text-size: 13px;
   --font-ui: "Inter", system-ui, sans-serif;
@@ -186,6 +189,7 @@
   --radius-row: 8px;
   --radius-lg: 10px;
   --radius-dot: 1px;
+  --radius-swatch: 2px;
   --radius-check: 4px;
   --radius-avatar: 6px;
   --radius-composer: 14px;
