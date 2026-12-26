@@ -885,8 +885,10 @@ name, `user`, `plugin`, or `app` for an MCP server added in cuadrilla), its `fil
 | `warnings` | `same_name`: different skills with one name. `one_harness`: a skill only in one harness's folder, with the harnesses that don't read it (`missing`) |
 | `problems` | files that could not be read, and why |
 
-Arguments, variable and header values, and the path and login of a URL can hold secrets, so none
-of them is listed. The skill folders and who reads them:
+A server's arguments, its variable and header values, and the path and login of a URL can hold
+secrets, so none of them is listed. A hook's command is, cut when it is long and without tokens
+of well-known formats. A server that `~/.claude.json` keeps for one project counts as yours
+(`user`). The skill folders and who reads them:
 
 | folder | read by |
 |---|---|

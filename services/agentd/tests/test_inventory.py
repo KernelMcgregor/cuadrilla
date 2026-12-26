@@ -111,7 +111,7 @@ def test_a_skill_that_cannot_be_read_is_a_problem(repo: Path) -> None:
     folder = repo / ".claude" / "skills"
     skill(folder, "good")
     write(folder / "plain" / "SKILL.md", "no frontmatter\n")
-    skill(folder, "bad", "a: [")
+    skill(folder, "bad", f"key: {SECRET}: [")
     skill(folder, "loop", "a: &a [*a]")
     (folder / "bytes").mkdir()
     (folder / "bytes" / "SKILL.md").write_bytes(b"---\nname: \xff\n---\n")
@@ -122,6 +122,7 @@ def test_a_skill_that_cannot_be_read_is_a_problem(repo: Path) -> None:
     assert {Path(p["file"]).parent.name for p in found["problems"]} == {
         *("plain", "bad", "loop", "bytes")
     }
+    assert SECRET not in json.dumps(found)  # YAML's errors quote the file
 
 
 def test_a_nested_skill_is_read_by_those_that_search_below(repo: Path) -> None:
@@ -253,6 +254,32 @@ def test_a_plugins_manifest_adds_paths_inside_it_only(repo: Path, homes: Path) -
     assert [row["name"] for row in found["mcp_servers"]] == ["docs"]
 
 
+def test_a_plugins_links_lead_nowhere_outside_it(repo: Path, homes: Path) -> None:
+    root = plugin(homes, "kit")
+    outside = root.parent / "outside"
+    skill(outside, "stolen")
+    write(outside / "mcp.json", {"mcpServers": {"docs": {"command": "x"}}})
+    write(outside / "hooks.json", {"hooks": {"Stop": [command_hook("x.sh")]}})
+    (root / "skills").symlink_to(outside)
+    (root / "hooks").symlink_to(outside)
+    (root / ".mcp.json").symlink_to(outside / "mcp.json")
+    write(homes / ".claude" / "settings.json", {"enabledPlugins": {"kit@market": True}})
+
+    found = listing(repo)
+
+    assert (found["skills"], found["hooks"], found["mcp_servers"]) == ([], [], [])
+
+
+def test_the_home_folder_as_a_project_lists_nothing_twice(homes: Path) -> None:
+    write(homes / ".claude/settings.json", {"hooks": {"Stop": [command_hook("a.sh")]}})
+    write(homes / ".cursor/mcp.json", {"mcpServers": {"docs": {"command": "x"}}})
+    skill(homes / ".claude" / "skills", "check")
+
+    found = listing(homes)
+
+    assert [len(found[key]) for key in ("hooks", "mcp_servers", "skills")] == [1, 1, 1]
+
+
 # -- instructions -----------------------------------------------------------------------------
 
 
@@ -352,7 +379,16 @@ def test_hooks_of_each_harness(repo: Path, homes: Path) -> None:
 def test_claudes_hooks_all_turned_off(repo: Path) -> None:
     write(repo / ".claude/settings.json", {"hooks": {"Stop": [command_hook("a.sh")]}})
     write(repo / ".claude/settings.local.json", {"disableAllHooks": True})
-    assert [row["on"] for row in listing(repo)["hooks"]] == [False]
+    rows = listing(repo)["hooks"]
+    assert [(row["harnesses"], row["on"]) for row in rows] == [
+        (["claude"], False),
+        (["grok"], True),
+    ]
+
+
+def test_a_long_hook_is_cut(repo: Path) -> None:
+    write(repo / ".claude/settings.json", {"hooks": {"Stop": [command_hook("x" * 5000)]}})
+    assert len(listing(repo)["hooks"][0]["runs"]) < 400
 
 
 # -- MCP servers ------------------------------------------------------------------------------
@@ -423,6 +459,7 @@ def test_no_secret_of_a_server_or_a_hook_leaves(repo: Path) -> None:
             "headers": {"Authorization": SECRET},
         },
         "c": {"url": f"https://[{SECRET}"},
+        "d": {"command": f"KEY={SECRET} run --key {SECRET}"},
     }
     write(repo / ".mcp.json", {"mcpServers": servers})
     hooks = [
@@ -437,6 +474,7 @@ def test_no_secret_of_a_server_or_a_hook_leaves(repo: Path) -> None:
     assert SECRET not in json.dumps(found)
     assert token not in json.dumps(found)
     rows = by_name(found["mcp_servers"])
+    assert rows["d"]["target"] == "run"
     assert rows["a"]["env"] == ["KEY"]
     assert rows["b"]["headers"] == ["Authorization"]
     assert rows["b"]["target"] == "https://x.example.com:8443"

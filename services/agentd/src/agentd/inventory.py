@@ -8,7 +8,8 @@ the CLIs find on their own, with their looser rules: a skill needs no name.
 
 An MCP server's or a hook's values may be secrets, and the files are the user's own: of a
 server only its command or its URL's host, and the names of its variables and headers, are
-told; its arguments are left out. Texts lose the tokens of known formats (redact.py).
+told; its arguments are left out. A hook's command is told, as it is what the hook does: like
+every text, without the tokens of known formats (redact.py), and cut when it is long.
 
 A file that cannot be read is a problem, {file, reason}, and hides nothing else.
 """
@@ -29,6 +30,7 @@ from urllib.parse import urlsplit
 from . import harness_files as facts
 from . import providers, skills
 from .mcp import HTTP, STDIO
+from .providers.base import brief
 from .redact import redact
 
 Row = dict[str, Any]
@@ -84,6 +86,9 @@ class _Plugin:
     @property
     def source(self) -> Row:
         return {"kind": "plugin", "plugin": self.id}
+
+    def holds(self, path: Path) -> bool:
+        return path.resolve().is_relative_to(self.root.resolve())
 
 
 @dataclass
@@ -153,7 +158,8 @@ class _Reader:
         return sorted(set(readers), key=self.order.index)
 
     def problem(self, path: Path, why: object) -> None:
-        self.problems.setdefault(self.shown(path), str(redact(str(why))))
+        # The first line alone: a YAML error goes on with the text of the file.
+        self.problems.setdefault(self.shown(path), brief(str(why).partition("\n")[0]))
 
     def data(self, path: Path) -> Mapping[str, Any]:
         """A JSON (with comments) or TOML file; empty when there is none or it can't be read."""
@@ -231,9 +237,9 @@ class _Reader:
                     if readers and (row := self.skill(rows, path, place.source, readers)):
                         owners.setdefault(row["name"], set()).add(folder.owner)
         for plugin in plugins:
-            for root in [plugin.root / "skills", *self.inside(plugin, "skills")]:
+            for root in self.inside(plugin, "skills", "skills"):
                 for path in _skill_files(root):
-                    if len(path.relative_to(root).parts) <= 2:
+                    if len(path.relative_to(root).parts) <= 2 and plugin.holds(path):
                         self.skill(rows, path, plugin.source, facts.PLUGIN_READERS, plugin.name)
         return list(rows.values()), _warnings(rows.values(), owners)
 
@@ -269,14 +275,13 @@ class _Reader:
         }
         return rows[same]
 
-    def inside(self, plugin: _Plugin, key: str) -> list[Path]:
-        """The paths the plugin's manifest gives under `key`; none outside the plugin."""
+    def inside(self, plugin: _Plugin, key: str, default: str) -> list[Path]:
+        """The plugin's `default` path and those its manifest gives under `key`, once each; none
+        outside the plugin, by a link either."""
         given = plugin.manifest.get(key)
-        paths = [
-            plugin.root / each for each in _texts([given] if isinstance(given, str) else given)
-        ]
-        top = plugin.root.resolve()
-        return [path for path in paths if path.resolve().is_relative_to(top)]
+        named = _texts([given] if isinstance(given, str) else given)
+        paths = [plugin.root / each for each in (default, *named)]
+        return list({path.resolve(): path for path in paths if plugin.holds(path)}.values())
 
     # -- instructions --------------------------------------------------------------------------
 
@@ -340,24 +345,32 @@ class _Reader:
 
     def hooks(self, plugins: list[_Plugin]) -> list[Row]:
         rows: list[Row] = []
+        seen: set[Path] = set()
         for place, sources in [
             *((place, facts.HOOKS) for place in self.repos),
             (self.user, facts.USER_HOOKS),
         ]:
             for source in sources:
                 for path in self.files(place, source.path):
+                    if path in seen:  # the project is the home folder
+                        continue
+                    seen.add(path)
                     at = self.at(path, place.source, source.readers)
                     data = self.data(path)
-                    off = facts.CLAUDE in source.readers and self.hooks_off(place.root)
                     if source.readers == (facts.AGY,):  # a name over each set of events
                         for named in map(_mapping, data.values()):
                             rows += _handlers(named, at, named.get("enabled") is not False)
+                    elif facts.CLAUDE in source.readers and self.hooks_off(place.root):
+                        rows += _handlers(
+                            data.get("hooks"), at | {"harnesses": [facts.CLAUDE]}, False
+                        )
+                        if others := [each for each in at["harnesses"] if each != facts.CLAUDE]:
+                            rows += _handlers(data.get("hooks"), at | {"harnesses": others}, True)
                     else:
-                        rows += _handlers(data.get("hooks"), at, not off)
+                        rows += _handlers(data.get("hooks"), at, True)
         for plugin in plugins:
             on = not self.hooks_off(self.project)
-            files = [plugin.root / "hooks" / "hooks.json", *self.inside(plugin, "hooks")]
-            for path in dict.fromkeys(path.resolve() for path in files):
+            for path in self.inside(plugin, "hooks", "hooks/hooks.json"):
                 at = self.at(path, plugin.source, facts.PLUGIN_READERS)
                 rows += _handlers(self.data(path).get("hooks"), at, on)
             manifest = plugin.root / ".claude-plugin" / "plugin.json"
@@ -370,6 +383,7 @@ class _Reader:
 
     def mcp_servers(self, plugins: list[_Plugin]) -> list[Row]:
         rows: list[Row] = []
+        seen: set[Path] = set()
         state = self.data(self.path(self.user, facts.CLAUDE_STATE))
         here = [
             _mapping(_mapping(state.get("projects")).get(str(place.root))) for place in self.repos
@@ -383,11 +397,14 @@ class _Reader:
             }
             for source in facts.MCP:
                 for path in self.files(place, source.path):
+                    seen.add(path)
                     at = self.at(path, place.source, source.readers)
                     claudes = off | rejected if facts.CLAUDE in source.readers else set()
                     rows += _servers(_named(self.data(path)), at, claudes)
         for source in facts.USER_MCP:
             for path in self.files(self.user, source.path):
+                if path in seen:  # the project is the home folder
+                    continue
                 at = self.at(path, self.user.source, source.readers)
                 claudes = off if facts.CLAUDE in source.readers else set()
                 rows += _servers(_named(self.data(path)), at, claudes)
@@ -395,8 +412,7 @@ class _Reader:
         for own in here:
             rows += _servers(own.get("mcpServers"), at, off)
         for plugin in plugins:
-            files = [plugin.root / ".mcp.json", *self.inside(plugin, "mcpServers")]
-            for path in dict.fromkeys(path.resolve() for path in files):
+            for path in self.inside(plugin, "mcpServers", ".mcp.json"):
                 at = self.at(path, plugin.source, facts.PLUGIN_READERS)
                 data = self.data(path)
                 rows += _servers(data.get("mcpServers", data), at, off)
@@ -476,7 +492,7 @@ def _handlers(events: Any, at: Row, on: bool) -> list[Row]:
                         "event": str(event),
                         "matcher": matcher if isinstance(matcher, str) and matcher else None,
                         "type": kind if isinstance(kind, str) else "command",
-                        "runs": redact(runs),
+                        "runs": brief(runs),
                         "on": on,
                         **at,
                     }
@@ -515,7 +531,7 @@ def _servers(named: Any, at: Row, off: set[str]) -> list[Row]:
             server_row(
                 str(name),
                 STDIO if isinstance(command, str) else HTTP,
-                redact(command) if isinstance(command, str) else _origin(url or ""),
+                _program(command) if isinstance(command, str) else _origin(url or ""),
                 env=env,
                 headers=headers,
                 tools=None if listed is None else _texts(listed),
@@ -549,6 +565,13 @@ def server_row(
         "on": on,
         **at,
     }
+
+
+def _program(command: str) -> str:
+    """The program of a server's command: some hold the whole line, with its variables."""
+    if os.path.isabs(command) and _is_file(Path(command)):  # its path may hold spaces
+        return command
+    return next((word for word in command.split() if "=" not in word), "")
 
 
 def _origin(url: str) -> str:
