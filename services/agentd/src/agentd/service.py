@@ -55,6 +55,7 @@ from .core import (
     workflow_share,
 )
 from .core import archive as archiving
+from .core import automation as automation_ops
 from .core import code_view as code_views
 from .core import devservers as dev_server_ops
 from .core import ledger as ledgers
@@ -791,6 +792,11 @@ class Orchestrator:
     detect_servers = port_ops.detect_servers
     running_servers = port_ops.running_servers
     port_holder = port_ops.port_holder
+
+    # -- automation profiles: defaults, projects, chats (core/automation.py) --
+
+    automation_profile = automation_ops.automation_profile
+    set_automation_profile = automation_ops.set_automation_profile
 
     # -- plain reads (core/reads.py) --------------------------------------
 

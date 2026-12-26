@@ -1,0 +1,307 @@
+"""Automation profiles (automation.py, core/automation.py, web/automation_api.py): the presets,
+the levels, where each value comes from, and what a chat shows."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import pytest
+from starlette.testclient import TestClient
+
+from agentd import automation, record
+from agentd.automation import SkillDial
+from agentd.core import launcher
+from agentd.errors import OrchestratorError
+from agentd.service import Orchestrator
+from agentd.web.app import app
+
+pytestmark = pytest.mark.usefixtures("team_chats")
+ORIGIN = {"origin": "http://localhost"}
+
+
+@pytest.fixture(autouse=True)
+def no_runners(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(launcher, "launch", lambda store, run: None)
+    monkeypatch.setattr("agentd.store.Store.reconcile", lambda self: None)
+
+
+@pytest.fixture
+def chat(orch: Orchestrator, project: str) -> str:
+    return orch.start_chat(project, "Fix the login")["chat"]["id"]
+
+
+@pytest.fixture
+def client(orch: Orchestrator) -> TestClient:
+    return TestClient(app, base_url="http://localhost")
+
+
+def lines(orch: Orchestrator, chat: str) -> list[str]:
+    entries, _ = record.entries(orch.store, chat, None, 100)
+    return [entry.text for entry in entries if entry.text.startswith("Automation for this chat")]
+
+
+def dial(view: dict[str, Any], name: str) -> tuple[Any, str]:
+    found = view["dials"][name]
+    return found["value"], found["source"]
+
+
+def rows(orch: Orchestrator) -> int:
+    with orch.store.connection() as conn:
+        return conn.execute("SELECT COUNT(*) FROM automation_profiles").fetchone()[0]
+
+
+# -- presets and Custom -------------------------------------------------------------------
+
+
+def test_every_preset_sets_every_dial_to_a_value_it_may_have() -> None:
+    for name, dials in automation.PRESETS.items():
+        assert tuple(dials) == automation.DIALS, name
+        for each, value in dials.items():
+            assert automation.check_dial(each, value) == value
+            assert automation.words(each, value)
+
+
+def test_a_new_project_starts_on_review(orch: Orchestrator, project: str) -> None:
+    view = orch.automation_profile(project)
+    assert (view["level"], view["preset"], view["based_on"]) == ("project", "review", "review")
+    assert {name: each["value"] for name, each in view["dials"].items()} == automation.PRESETS[
+        "review"
+    ]
+    assert {each["source"] for each in view["dials"].values()} == {"preset"}
+    assert view["merge_branches"] == {"value": [], "source": "defaults"}
+    assert view["own"] == {"preset": None, "dials": {}, "merge_branches": None}
+    assert rows(orch) == 0
+
+
+def test_a_changed_dial_makes_it_custom_and_setting_it_back_undoes_that(
+    orch: Orchestrator, project: str
+) -> None:
+    orch.set_automation_profile(project, preset="hands-on")
+    view = orch.set_automation_profile(project, dials={"tries": 4})
+    assert (view["preset"], view["based_on"]) == ("custom", "hands-on")
+    assert dial(view, "tries") == (4, "project") and dial(view, "commit") == ("you", "preset")
+
+    view = orch.set_automation_profile(project, dials={"tries": 1})
+    assert view["preset"] == "hands-on" and dial(view, "tries") == (1, "preset")
+    assert view["own"]["dials"] == {}
+
+
+def test_picking_a_preset_takes_back_the_dials_changed_there(
+    orch: Orchestrator, project: str
+) -> None:
+    orch.set_automation_profile(project, dials={"tries": 4, "push": "commit"})
+    view = orch.set_automation_profile(project, preset="autopilot", dials={"commit": "you"})
+    assert view["own"]["dials"] == {"commit": "you"} and dial(view, "tries") == (5, "preset")
+    view = orch.set_automation_profile(project, dials={"commit": None})
+    assert view["preset"] == "autopilot"
+
+
+def test_the_branches_to_merge_into_make_no_profile_custom_and_outlive_a_preset(
+    orch: Orchestrator, project: str
+) -> None:
+    orch.set_automation_profile(project, preset="autopilot", merge_branches=["next", "next"])
+    view = orch.automation_profile(project)
+    assert view["preset"] == "autopilot"
+    assert view["merge_branches"] == {"value": ["next"], "source": "project"}
+    view = orch.set_automation_profile(project, preset="review")
+    assert view["merge_branches"]["value"] == ["next"]
+    view = orch.set_automation_profile(project, merge_branches=None)
+    assert view["merge_branches"]["value"] == []
+
+
+# -- the levels ---------------------------------------------------------------------------
+
+
+def test_each_level_goes_over_the_one_before(orch: Orchestrator, project: str, chat: str) -> None:
+    orch.set_automation_profile(dials={"tries": 7, "push": "commit"})
+    assert dial(orch.automation_profile(), "tries") == (7, "defaults")
+    orch.set_automation_profile(project, dials={"push": "pr"})
+    view = orch.set_automation_profile(project, chat, dials={"commit": "you"})
+    assert view["level"] == "chat" and view["preset"] == "custom"
+    assert dial(view, "tries") == (7, "defaults")
+    assert dial(view, "push") == ("pr", "project")
+    assert dial(view, "commit") == ("you", "chat")
+    assert dial(view, "merge") == ("never", "preset")
+    assert dial(orch.automation_profile(project), "commit") == ("step", "preset")
+
+    # A preset sets every dial anew, over the levels before it too.
+    view = orch.set_automation_profile(project, chat, preset="autopilot")
+    assert view["preset"] == "autopilot" and dial(view, "tries") == (5, "preset")
+
+
+def test_no_preset_follows_the_level_before_again(orch: Orchestrator, project: str) -> None:
+    orch.set_automation_profile(preset="autopilot")
+    orch.set_automation_profile(project, preset="hands-on", dials={"tries": 2})
+    assert orch.automation_profile(project)["based_on"] == "hands-on"
+    assert orch.set_automation_profile(project, preset=None)["preset"] == "autopilot"
+    assert rows(orch) == 1  # the defaults': a level with nothing chosen keeps no row
+
+
+# -- skills and overnight mode ----------------------------------------------------------------
+
+
+def test_a_skill_wins_over_the_owner_and_is_named(orch: Orchestrator, project: str) -> None:
+    orch.set_automation_profile(project, preset="hands-on")
+    skills = [
+        SkillDial("pull_request", "ready", "release"),
+        SkillDial("pull_request", "draft", "b"),
+    ]
+    profile = automation.resolve(orch.store, project, skills=skills)
+    assert profile.dials["pull_request"] == {
+        "value": "ready",
+        "source": "skill",
+        "skill": "release",
+    }
+    assert profile.preset == "hands-on"  # the owner's choice is what it was
+
+
+def test_a_skill_cannot_move_what_is_the_owners(orch: Orchestrator, project: str) -> None:
+    skills = [SkillDial(name, None, "x") for name in ("tries", "done_means", "merge_branches")]
+    before = automation.resolve(orch.store, project)
+    assert automation.resolve(orch.store, project, skills=skills) == before
+    merging = automation.resolve(orch.store, project, skills=[SkillDial("merge", "listed", "x")])
+    assert merging.value("merge") == "listed" and merging.merge_branches["value"] == []
+
+
+def test_overnight_mode_is_a_switch_over_the_profile(orch: Orchestrator, project: str) -> None:
+    orch.set_automation_profile(project, preset="hands-on")
+    before = orch.automation_profile(project)
+    orch.start_overnight((datetime.now(UTC) + timedelta(hours=8)).isoformat())
+    view = orch.automation_profile(project)
+    assert dial(view, "plan_first") == ("no", "overnight") and view["preset"] == "hands-on"
+    assert {**view["dials"], "plan_first": None} == {**before["dials"], "plan_first": None}
+    orch.stop_overnight()
+    assert orch.automation_profile(project) == before
+
+
+# -- the chat's line ------------------------------------------------------------------------
+
+
+def test_a_change_mid_chat_shows_as_a_line(orch: Orchestrator, project: str, chat: str) -> None:
+    orch.set_automation_profile(project, chat, preset="autopilot")
+    orch.set_automation_profile(project, chat, dials={"tries": 2, "done_means": ["owner"]})
+    orch.set_automation_profile(project, chat, preset=None)
+    start = "Automation for this chat, from the next step:"
+    assert lines(orch, chat) == [
+        f"{start} Autopilot.",
+        f"{start} Custom. Changed: done means: your OK; tries: 2.",
+        f"{start} Review.",
+    ]
+
+
+def test_what_changes_nothing_in_the_chat_shows_no_line(
+    orch: Orchestrator, project: str, chat: str
+) -> None:
+    orch.set_automation_profile(project, chat, preset="review")
+    orch.set_automation_profile(project, chat, dials={"tries": 3})
+    assert lines(orch, chat) == []
+
+
+# -- refusals, what cannot be read, and clean-up ----------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("changes", "why"),
+    [
+        ({"preset": "custom"}, "preset must be one of"),
+        ({"preset": ["review"]}, "preset must be one of"),
+        ({"dials": {"speed": 1}}, "unknown dial 'speed'"),
+        ({"dials": {"speed": None}}, "unknown dial 'speed'"),
+        ({"dials": {"commit": "never"}}, "commit must be one of: you, step"),
+        ({"dials": {"commit": ["you"]}}, "commit must be one of"),
+        ({"dials": {"tries": 0}}, "whole number"),
+        ({"dials": {"tries": True}}, "whole number"),
+        ({"dials": {"preview_autostart": 1}}, "true or false"),
+        ({"dials": {"done_means": []}}, "at least one of"),
+        ({"dials": {"done_means": ["tests", "luck"]}}, "at least one of"),
+        ({"merge_branches": ["release/*"]}, "branch names"),
+        ({"merge_branches": "next"}, "branch names"),
+    ],
+)
+def test_a_wrong_value_changes_nothing(
+    orch: Orchestrator, project: str, changes: dict[str, Any], why: str
+) -> None:
+    with pytest.raises(OrchestratorError, match=why):
+        orch.set_automation_profile(project, **changes)
+    assert rows(orch) == 0
+
+
+def test_a_chat_cannot_list_branches_and_must_be_the_projects(
+    orch: Orchestrator, project: str, chat: str
+) -> None:
+    with pytest.raises(OrchestratorError, match="not a chat's"):
+        orch.set_automation_profile(project, chat, merge_branches=["main"])
+    with pytest.raises(OrchestratorError, match="unknown chat"):
+        orch.automation_profile(project, "nobody-0000")
+    with pytest.raises(OrchestratorError, match="name the chat's project"):
+        orch.automation_profile(None, chat)
+    with pytest.raises(OrchestratorError):
+        orch.automation_profile("nowhere")
+
+
+def test_what_a_newer_version_wrote_counts_as_hands_on(orch: Orchestrator, project: str) -> None:
+    orch.set_automation_profile(preset="autopilot")
+    with orch.store.connection() as conn:
+        conn.execute(
+            "INSERT INTO automation_profiles VALUES (?, '', NULL, ?, ?, 't')",
+            (project, '{"permissions": "sandboxed", "mood": 1}', '["release/*"]'),
+        )
+    view = orch.automation_profile(project)
+    assert dial(view, "permissions") == ("edit", "project") and "mood" not in view["dials"]
+    assert view["merge_branches"]["value"] == []
+    with orch.store.connection() as conn:
+        conn.execute("UPDATE automation_profiles SET preset = 'wild' WHERE project = ?", (project,))
+    assert orch.automation_profile(project)["based_on"] == "hands-on"
+
+
+def test_a_profile_goes_with_its_chat_and_its_project(
+    orch: Orchestrator, project: str, chat: str
+) -> None:
+    orch.set_automation_profile(preset="hands-on")
+    orch.set_automation_profile(project, preset="autopilot")
+    orch.set_automation_profile(project, chat, preset="review")
+    orch.store.delete_agent(chat)
+    assert rows(orch) == 2
+    orch.store.delete_project(project)
+    assert rows(orch) == 1 and orch.automation_profile()["preset"] == "hands-on"
+
+
+# -- HTTP --------------------------------------------------------------------------------------
+
+
+def test_the_api_reads_and_changes_each_level(client: TestClient, project: str, chat: str) -> None:
+    def post(**body: Any) -> dict[str, Any]:
+        reply = client.post("/api/automation", json=body, headers=ORIGIN)
+        assert reply.status_code == 200, reply.text
+        return reply.json()
+
+    assert post(preset="hands-on")["level"] == "defaults"
+    assert post(project=project, dials={"tries": 2})["preset"] == "custom"
+    changed = post(project=project, chat=chat, preset="autopilot")
+    read = client.get(f"/api/automation?project={project}&chat={chat}").json()
+    assert read == changed and read["preset"] == "autopilot"
+    assert set(read["presets"]) == {"hands-on", "review", "autopilot"}
+    assert post(project=project, chat=chat, preset=None)["preset"] == "custom"
+    assert client.get("/api/automation").json()["preset"] == "hands-on"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {},
+        {"preset": "fast"},
+        {"dials": ["tries"]},
+        {"dial": {"tries": 2}},
+        {"project": 3, "preset": "review"},
+        {"project": "", "preset": "autopilot"},
+        {"project": "demo", "chat": "", "preset": "autopilot"},
+        {"project": "nowhere", "preset": "review"},
+    ],
+)
+def test_the_api_refuses_what_it_does_not_know(
+    client: TestClient, project: str, orch: Orchestrator, body: dict[str, Any]
+) -> None:
+    reply = client.post("/api/automation", json=body, headers=ORIGIN)
+    assert reply.status_code == 400 and reply.json()["error"]
+    assert rows(orch) == 0

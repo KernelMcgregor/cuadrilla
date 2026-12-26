@@ -580,6 +580,20 @@ CREATE TABLE IF NOT EXISTS workflow_picks (
     picked_at TEXT,
     claimed_at TEXT
 );
+-- Automation profiles (automation.py): what the owner chose at each level. project '', chat_id
+-- '': their defaults; chat_id '': the project's; else the chat's (its lead). preset: 'hands-on'
+-- | 'review' | 'autopilot' (NULL: the level before holds); dials: JSON {dial: value}, the ones
+-- changed here; merge_branches: JSON list (NULL: not set here). A table of its own, unknown to
+-- older code.
+CREATE TABLE IF NOT EXISTS automation_profiles (
+    project TEXT NOT NULL,
+    chat_id TEXT NOT NULL,
+    preset TEXT,
+    dials TEXT NOT NULL,
+    merge_branches TEXT,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (project, chat_id)
+);
 """
 
 ANYONE = object()  # withdraw_queued/replace_queued: whoever queued the run
@@ -1183,13 +1197,14 @@ class Store:
         return [from_row(Project, row) for row in rows]
 
     def delete_project(self, name: str) -> None:
-        """The registration with its settings, its budget and what is left of its chats'
-        record."""
+        """The registration with its settings, its budget, its automation profile and what is
+        left of its chats' record."""
         with self._conn() as conn:
             conn.execute("DELETE FROM chat_record WHERE project = ?", (name,))
             conn.execute("DELETE FROM corrections WHERE project = ?", (name,))
             conn.execute("DELETE FROM settings WHERE scope = ?", (name,))
             conn.execute("DELETE FROM budgets WHERE scope = ?", (name,))
+            conn.execute("DELETE FROM automation_profiles WHERE project = ?", (name,))
             conn.execute("DELETE FROM chat_merges WHERE project = ?", (name,))
             conn.execute("DELETE FROM projects WHERE name = ?", (name,))
 
@@ -1379,6 +1394,7 @@ class Store:
             conn.execute("DELETE FROM chat_record WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM corrections WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM chat_states WHERE chat_id = ?", (agent_id,))
+            conn.execute("DELETE FROM automation_profiles WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM chat_ports WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM chat_servers WHERE chat_id = ?", (agent_id,))
             conn.execute(

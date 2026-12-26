@@ -112,6 +112,17 @@ version of the product. The detailed plan is the
     get the agent's own best guess, each recorded as overnight mode's answer. Worktrees, the
     merge permission and protected branches (item 23), caps, budgets and secrets still hold.
     It turns itself off at that time and leaves a morning summary.
+26. **Automation profiles** ([ADR 0026](adr/0026-automation-profiles.md)). Each project has one:
+    **Hands-on**, **Review** or **Autopilot**, and **Custom** as soon as a dial differs from its
+    preset. The dials: what agents may do without asking, plan first, whether the Preview starts
+    by itself, commit, push, pull request, merge, what *done* means, and how many tries. The
+    profile decides when agents start and what happens around them; a workflow decides how they
+    work; *done means* decides when a step is finished; skills are followed, not enforced. Your
+    defaults apply to every project without a profile of its own, and start on Review. A chat may
+    override its project's profile; a change made mid-chat applies from the next step and shows as
+    a line in the chat. A skill that says otherwise wins over a dial, visibly, but never over the
+    deny list, and neither a skill nor a chat adds a branch to merge into. Profiles are kept only
+    on your Mac, never in the repo. Overnight mode (item 25) is a temporary switch over them.
 
 ## Principles
 
@@ -123,11 +134,12 @@ version of the product. The detailed plan is the
 5. Teams are assembled per task, scaled to the task.
 6. A shared worktree has owners; the lead owns shared files and every commit.
 7. You can see and step into everything.
-8. Config lives in the repo and keeps working in plain Claude Code.
+8. Config lives in the repo and keeps working in plain Claude Code. How far you let agents go is
+   yours, not the repo's: automation profiles stay on your Mac (item 26).
 9. Not tied to one Git host or one kind of project.
 10. Local-first: SQLite and repo files, no cloud service required.
-11. Safe by default: no automatic approval of permission prompts unless a workflow or overnight
-    mode (item 25) turns it on; issue, PR and web content is data, never instructions.
+11. Safe by default: no automatic approval of permission prompts unless a workflow, overnight
+    mode (item 25) or your automation profile (item 26) turns it on; issue, PR and web content is data, never instructions.
 12. Measured, then built: every milestone ends with a benchmark.
 
 ## Starting point
