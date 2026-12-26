@@ -19,9 +19,6 @@ export interface Screen {
   show: (page: Page, context: Context) => Promise<void>;
   /** Why the shot can't show the screen yet, if it can't: the app has nowhere to go. */
   missing?: string;
-  /** It opens a view over the window (a preview page) that a reload of the page leaves there
-   *  (#602), so it is shot after the scene's other screens. */
-  overlays?: true;
   /** It changes the project, so it is shot after the scene's screens that show it as it was. */
   changes?: true;
 }
@@ -210,7 +207,6 @@ export const SCREENS: Screen[] = [
         await expect(ask).toBeVisible({ timeout: 1_000 });
       }).toPass({ timeout: 20_000 });
     },
-    overlays: true,
   },
   {
     name: "08-tab-plan",

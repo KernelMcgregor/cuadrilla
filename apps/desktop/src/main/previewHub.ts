@@ -29,6 +29,12 @@ export class PreviewHub {
     return manager;
   }
 
+  /** Takes the folder's preview off its window until its Preview panel places it again: the
+   *  window's page reloaded, and the panel that placed it is gone (#602). */
+  hide(folder: string): void {
+    this.folders.get(folder)?.manager.hide();
+  }
+
   /** Closes the folder's tabs. */
   close(folder: string): void {
     const known = this.folders.get(folder);
