@@ -2,11 +2,18 @@
 // service in a temporary home, with nothing shown on the desktop, a fake Claude CLI and a repo.
 
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, createWriteStream, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 
-import { _electron as electron, expect, type ElectronApplication, type Locator, type Page } from "@playwright/test";
+import {
+  _electron as electron,
+  expect,
+  test,
+  type ElectronApplication,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 
 export function freePort(): Promise<number> {
   return new Promise((done, fail) => {
@@ -19,8 +26,8 @@ export function freePort(): Promise<number> {
   });
 }
 
-export function launch(home: string, port: number, env: Record<string, string> = {}) {
-  return electron.launch({
+export async function launch(home: string, port: number, env: Record<string, string> = {}) {
+  const app = await electron.launch({
     args: [resolve(__dirname, "..")],
     env: {
       ...process.env,
@@ -31,6 +38,21 @@ export function launch(home: string, port: number, env: Record<string, string> =
       ...env,
     },
   });
+  keepOutput(app);
+  return app;
+}
+
+/** Writes what the app and the service it starts print to the test's `app.log` (`app-2.log`
+ *  for its second launch, and so on), which CI uploads with the rest of test-results/ when a
+ *  test fails: Playwright keeps none of it. */
+function keepOutput(app: ElectronApplication): void {
+  let path = test.info().outputPath("app.log");
+  for (let n = 2; existsSync(path); n += 1) path = test.info().outputPath(`app-${n}.log`);
+  const log = createWriteStream(path);
+  const child = app.process();
+  child.stdout?.on("data", (chunk) => log.write(chunk));
+  child.stderr?.on("data", (chunk) => log.write(chunk));
+  child.once("exit", () => log.end());
 }
 
 /** Answers the system's folder picker, which a test can't click, with `path`. */

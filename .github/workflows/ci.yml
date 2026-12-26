@@ -76,6 +76,15 @@ jobs:
       # Ubuntu's AppArmor stops Chromium's sandbox from creating user namespaces.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: xvfb-run --auto-servernum pnpm test:e2e
+      # TEMPORARY (#632): the open-folder test 20 times in a row, until its flake is caught.
+      - run: xvfb-run --auto-servernum pnpm exec playwright test e2e/open-folder.spec.ts -g "one window each" --repeat-each 20 --max-failures 1
+      # A failed end-to-end test's page snapshot and app.log (e2e/helpers.ts), to find why.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: e2e-results
+          path: apps/desktop/test-results/
+          retention-days: 14
 
   # The screenshot check (docs/design/README.md): on a pull request, the screens its files can
   # change, shot from the built app and uploaded with the design beside each. The comment that
