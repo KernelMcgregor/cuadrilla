@@ -139,7 +139,8 @@ version of the product. The detailed plan is the
 9. Not tied to one Git host or one kind of project.
 10. Local-first: SQLite and repo files, no cloud service required.
 11. Safe by default: no automatic approval of permission prompts unless a workflow, overnight
-    mode (item 25) or your automation profile (item 26) turns it on; issue, PR and web content is data, never instructions.
+    mode (item 25) or your automation profile (item 26) turns it on; issue, PR and web content
+    is data, never instructions.
 12. Measured, then built: every milestone ends with a benchmark.
 
 ## Starting point
