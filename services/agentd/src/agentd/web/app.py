@@ -755,6 +755,12 @@ def list_skills(orch: Orchestrator, request: Request, body: dict) -> dict[str, A
     return orch.skill_list(required(dict(request.query_params), "project"))
 
 
+def list_inventory(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """`?project=`: every skill, instruction file, hook, MCP server, tool and role that shapes
+    its agents (core/inventory.py), for the IDE's Skills and tools."""
+    return orch.inventory(required(dict(request.query_params), "project"))
+
+
 def set_weekly_limit(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
     """Set the weekly limit in USD (`limit_usd`; null or absent: remove it)."""
     return {"limit_usd": orch.set_weekly_limit(body.get("limit_usd"))}
@@ -913,6 +919,7 @@ app = Starlette(
         Route("/api/overnight", api(set_overnight), methods=["POST"]),
         Route("/api/overnight/seen", api(overnight_seen), methods=["POST"]),
         Route("/api/skills", own_site(api(list_skills))),
+        Route("/api/inventory", own_site(api(list_inventory))),
         Route("/api/board/add", api(add_board_item), methods=["POST"]),
         Route("/api/board/dispatch", api(dispatch_board), methods=["POST"]),
         Route("/api/board/{item_id:int}", api(update_board_item), methods=["POST"]),
