@@ -285,13 +285,36 @@ describe("wiring", () => {
     expect(canConnect(branchy, "step:branch", "step:spec")?.refused).toMatch(/forward/);
     const wired = connect(branchy, "step:branch", "step:approve");
     expect(((wired.steps as Data[])[1].branch as Data).cases).toEqual([
-      { when: "checks_pass", go_to: "end" },
-      { when: "checks_pass", go_to: "approve" },
+      { when: "no_new_dependencies", go_to: "end" },
+      { when: "no_new_dependencies", go_to: "approve" },
     ]);
     const dropped = disconnect(wired, "case:branch:0");
     expect(((dropped.steps as Data[])[1].branch as Data).cases).toEqual([
-      { when: "checks_pass", go_to: "approve" },
+      { when: "no_new_dependencies", go_to: "approve" },
     ]);
+  });
+
+  // A chat refuses checks_pass and a command in a branch (steps.unsupported in agentd).
+  it("starts a case on the result of the nearest step before that gives one", () => {
+    const { data: branchy } = addStep(data(), "branch", "approve");
+    const cases = () => ((branchy.steps as Data[])[4].branch as Data).cases;
+    expect(cases()).toEqual([{ when: { step: "approve", result: "approved" }, go_to: "end" }]);
+    expect(branchy).not.toHaveProperty("team"); // a result is checked in no worktree
+    const inner = {
+      id: "try",
+      parallel: { steps: [{ id: "a", agent: {}, results: ["kept", "dropped"] }, { id: "b", agent: {} }] },
+    };
+    const fanned = addStep({ ...data(), steps: [inner] }, "branch", "try").data;
+    expect(((fanned.steps as Data[])[1].branch as Data).cases).toEqual([
+      { when: { step: "a", result: "kept" }, go_to: "end" },
+    ]);
+  });
+
+  it("starts a case on a rule, in one shared worktree unless the workflow says otherwise", () => {
+    const { data: ruled } = addStep(data(), "branch", "spec");
+    expect(ruled.team).toEqual({ worktrees: "shared" });
+    const own = { ...data(), team: { worktrees: "separate", max_workers: 2 } };
+    expect(addStep(own, "branch", "spec").data.team).toEqual(own.team);
   });
 
   it("deletes a loop with its edge", () => {
@@ -359,6 +382,16 @@ describe("edits", () => {
     expect(removeStep({ ...data(), steps: [{ id: "only", gate: {} }] }, "only").steps).toHaveLength(
       1,
     );
+  });
+
+  it("gives a branch left without cases one a chat can run", () => {
+    const route = { id: "route", branch: { cases: [{ when: "checks_pass", go_to: "approve" }] } };
+    const steps = (data().steps as Data[]).toSpliced(2, 0, route);
+    const removed = removeStep({ ...data(), steps }, "approve");
+    expect(((removed.steps as Data[])[2].branch as Data).cases).toEqual([
+      { when: "no_new_dependencies", go_to: "end" },
+    ]);
+    expect(removed.team).toEqual({ worktrees: "shared" });
   });
 
   it("renames a step and every reference to it", () => {

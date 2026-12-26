@@ -484,7 +484,41 @@ export function canConnect(data: Data, source: string, target: string): Wiring |
 }
 
 const DEFAULT_LOOP = { until: "checks_pass", max_rounds: 2 };
-const DEFAULT_CASE = "checks_pass";
+/** A new case's rule when no step before its branch gives results. A chat refuses a check or a
+ *  command in a branch (steps.unsupported in agentd), so it is a rule on the diff. */
+const DEFAULT_RULE = "no_new_dependencies";
+
+/** What a new case of the branch `id` holds on, one a chat can run: the first result of the
+ *  nearest step before it that gives results, else DEFAULT_RULE. */
+export function defaultCase(data: Data, id: string): unknown {
+  const steps = stepsOf(data);
+  for (let n = steps.findIndex((step) => step.id === id) - 1; n >= 0; n -= 1) {
+    const step = steps[n];
+    const inner =
+      isObject(step.parallel) && Array.isArray(step.parallel.steps) ? step.parallel.steps : [];
+    for (const each of [...inner].reverse()) {
+      const result = firstResult(each);
+      if (result !== null) return result;
+    }
+    const result = firstResult(step);
+    if (result !== null) return result;
+  }
+  return DEFAULT_RULE;
+}
+
+function firstResult(step: unknown): Data | null {
+  if (!isObject(step) || typeof step.id !== "string" || !Array.isArray(step.results)) return null;
+  const result = step.results.find((each) => typeof each === "string");
+  return result === undefined ? null : { step: step.id, result };
+}
+
+/** The data for a new case on `condition`: a rule is checked in the chat's one worktree, so a
+ *  workflow that says nothing of its worktrees gets `shared`. */
+function withCase(data: Data, condition: unknown): Data {
+  const team = isObject(data.team) ? data.team : {};
+  if (isObject(condition) || "worktrees" in team) return data;
+  return { ...data, team: { ...team, worktrees: "shared" } };
+}
 
 /** The data with the connection drawn; the data unchanged when it is refused. */
 export function connect(data: Data, source: string, target: string): Data {
@@ -492,7 +526,8 @@ export function connect(data: Data, source: string, target: string): Data {
   if (wiring === null || wiring.refused !== null) return data;
   const from = stepOf(source) as string;
   const to = stepOf(target) as string;
-  return updateStep(data, from, (step) => {
+  const when = wiring.kind === "case" ? defaultCase(data, from) : null;
+  const drawn = updateStep(data, from, (step) => {
     if (wiring.kind === "loop") {
       const current: Data = isObject(step.loop) ? step.loop : DEFAULT_LOOP;
       const { back_to: _old, ...loop } = current;
@@ -500,8 +535,9 @@ export function connect(data: Data, source: string, target: string): Data {
     }
     const branch = isObject(step.branch) ? step.branch : {};
     const cases = Array.isArray(branch.cases) ? branch.cases : [];
-    return { ...step, branch: { ...branch, cases: [...cases, { when: DEFAULT_CASE, go_to: to }] } };
+    return { ...step, branch: { ...branch, cases: [...cases, { when, go_to: to }] } };
   });
+  return wiring.kind === "case" ? withCase(drawn, when) : drawn;
 }
 
 /** The data without what a deletable edge stands for. */
@@ -567,7 +603,7 @@ function template(data: Data, kind: StepKind): Step {
       };
     }
     case "branch":
-      return { id, branch: { cases: [{ when: DEFAULT_CASE, go_to: END }] } };
+      return { id, branch: { cases: [] } }; // addStep gives it its case, which needs its place
   }
 }
 
@@ -582,8 +618,16 @@ export function addStep(
   const steps = Array.isArray(data.steps) ? [...data.steps] : [];
   const at = after ? steps.findIndex((each) => isObject(each) && each.id === after) : -1;
   steps.splice(at < 0 ? steps.length : at + 1, 0, step);
-  const next: Data = { ...data, steps };
+  let next: Data = { ...data, steps };
   if (!isObject(next.end)) next.end = { action: "pull_request" };
+  if (kind === "branch") {
+    const when = defaultCase(next, step.id);
+    const cased = updateStep(next, step.id, (each) => ({
+      ...each,
+      branch: { cases: [{ when, go_to: END }] },
+    }));
+    next = withCase(cased, when);
+  }
   return { data: next, id: step.id };
 }
 
@@ -624,7 +668,8 @@ export function removeStep(data: Data, id: string): Data {
   const steps = stepsOf(data);
   if (steps.length <= 1 || !steps.some((step) => step.id === id)) return data;
   const kept = (data.steps as unknown[]).filter((step) => !(isObject(step) && step.id === id));
-  return {
+  let emptied: unknown = null; // the case of a branch the removal left with none
+  const removed: Data = {
     ...data,
     steps: kept.map((step) => {
       if (!isObject(step)) return step;
@@ -637,7 +682,8 @@ export function removeStep(data: Data, id: string): Data {
         const branch = { ...next.branch };
         if (Array.isArray(branch.cases)) {
           const cases = branch.cases.filter((each) => !(isObject(each) && each.go_to === id));
-          branch.cases = cases.length > 0 ? cases : [{ when: DEFAULT_CASE, go_to: END }];
+          if (cases.length === 0) emptied = defaultCase({ steps: kept }, String(next.id));
+          branch.cases = cases.length > 0 ? cases : [{ when: emptied, go_to: END }];
         }
         if (branch.otherwise === id) delete branch.otherwise;
         next = { ...next, branch };
@@ -645,6 +691,7 @@ export function removeStep(data: Data, id: string): Data {
       return next;
     }),
   };
+  return emptied === null ? removed : withCase(removed, emptied);
 }
 
 /** The data with the step moved one place earlier (-1) or later (1). */

@@ -182,9 +182,15 @@ def test_the_listing_counts_a_projects_chats_and_shows_those_running(
 
 def test_check_converts_either_form(orch: Orchestrator) -> None:
     from_data = orch.workflow_check(data=VALID)
-    assert from_data == {"text": workflows.dump(VALID), "data": VALID, "error": None}
+    assert from_data == {
+        "text": workflows.dump(VALID),
+        "data": VALID,
+        "error": None,
+        "refused": None,
+    }
     text = "# mine\n" + workflows.dump(VALID)
-    assert orch.workflow_check(text=text) == {"text": text, "data": VALID, "error": None}
+    checked = orch.workflow_check(text=text)
+    assert checked == {"text": text, "data": VALID, "error": None, "refused": None}
     bad = orch.workflow_check(data=with_(gates={"plan": "yes"}))
     assert bad["error"]["field"] == "gates.plan"
     broken = orch.workflow_check(text="name: [\n")
@@ -193,6 +199,20 @@ def test_check_converts_either_form(orch: Orchestrator) -> None:
     assert "not valid YAML" in broken["error"]["message"]
     with pytest.raises(OrchestratorError):
         orch.workflow_check()
+
+
+def test_check_says_why_a_chat_would_not_start_and_still_lets_it_save(
+    orch: Orchestrator,
+) -> None:
+    build = {"id": "build", "agent": {"instructions": "Build it."}}
+    branch = {"id": "route", "branch": {"cases": [{"when": "checks_pass", "go_to": "end"}]}}
+    data = with_(steps=[build, branch], end={"action": "none"}, team={"worktrees": "shared"})
+    checked = orch.workflow_check(data=data)
+    assert checked["error"] is None
+    assert "checks_pass in a branch (step 'route')" in checked["refused"]
+    assert orch.workflow_save(None, "user", data=data)["name"] == "mine"
+    invalid = orch.workflow_check(data={**data, "gates": {"plan": "yes"}})
+    assert invalid["refused"] is None  # its mistake comes first
 
 
 def test_save_to_the_repo_or_the_user_folder(orch: Orchestrator, project: str) -> None:

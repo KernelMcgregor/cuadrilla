@@ -109,6 +109,8 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
   const [draft, setDraft] = useState<Draft | null>(null);
   const [view, setView] = useState<View>("visual");
   const [error, setError] = useState<FieldError | null>(null);
+  /** Why a chat cannot start on the draft as last checked; saving it is still fine. */
+  const [refused, setRefused] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [target, setTarget] = useState<Target>("user");
   const [busy, setBusy] = useState(false);
@@ -214,6 +216,7 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
     setDraft(now);
     setView(back !== null && parse(back.text).data === null ? "yaml" : "visual");
     setError(null);
+    setRefused(null);
     setFailure(null);
     forgetCopy();
     const own = row && (targets as string[]).includes(row.origin) ? (row.origin as Target) : null;
@@ -283,7 +286,7 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
     if (shown.current?.text !== text) return; // closed, edited or another one meanwhile
     const checked = asChecked(reply);
     const notes = asNotes(reply);
-    setError(checked.error);
+    setError(checked.error); // a refusal is among the notes
     const { data } = checked;
     if (data === null) return;
     setDraft((now) =>
@@ -329,7 +332,9 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
     const current = draft;
     pending.current = setTimeout(() => {
       void check(current).then((checked) => {
-        if (checked !== null && ticket === checking.current) setError(checked.error);
+        if (checked === null || ticket !== checking.current) return;
+        setError(checked.error);
+        setRefused(checked.refused);
       });
     }, CHECK_AFTER_MS);
     return () => {
@@ -371,6 +376,7 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
       const checked = await check(draft);
       if (checked === null) return;
       setError(checked.error);
+      setRefused(checked.refused);
       if (checked.error !== null || checked.data === null) return;
       const { original } = draft;
       const replace =
@@ -390,6 +396,7 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
         const seen = view;
         open(row, fresh?.targets ?? list.targets);
         setView(seen);
+        setRefused(checked.refused); // what was saved, as checked
         // The same one still: its canvas keeps the step you picked.
         setDraft((now) => now && { ...now, key: draft.key });
       } else if (row) {
@@ -467,13 +474,14 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
               Save
             </Button>
           </header>
-          {(failure !== null || (draft.notes ?? []).length > 0) && (
+          {(failure !== null || refused !== null || (draft.notes ?? []).length > 0) && (
             <div className="editor-said">
               {failure !== null && (
                 <p className="error" role="alert">
                   {failure}
                 </p>
               )}
+              {refused !== null && <p className="refused">A chat cannot start on it: {refused}</p>}
               <Notes notes={draft.notes ?? []} />
             </div>
           )}

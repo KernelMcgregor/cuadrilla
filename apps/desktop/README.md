@@ -1322,7 +1322,10 @@ leave the view, and the workflow's menu has **Discard changes**.
   the canvas's lower edge add an agent step, a gate or parallel steps after the picked step, and
   sub-agents or a loop to it, or with none picked to the last that can have them. A workflow
   without steps gets its first step and an end. Drawing from a step's right edge back to itself or
-  to an earlier step makes a loop (`loop.back_to`), and from a branch forward adds a case. Every
+  to an earlier step makes a loop (`loop.back_to`), and from a branch forward adds a case. A new
+  case, and the one a branch gets when it is added or loses its last, holds on a condition a chat
+  runs in a branch: the first result of the nearest step before it that gives results, else
+  `no_new_dependencies`, which also sets `team: {worktrees: shared}` when the team names none. Every
   other connection is refused as you draw, and a line over the buttons says why. Each edit is
   written into the file's text, so the YAML view shows it at once and the file's comments, order
   and flow style stay.
@@ -1339,7 +1342,9 @@ leave the view, and the workflow's menu has **Discard changes**.
 - **YAML:** the file's own text. YAML that doesn't parse stays in this view.
 - The service checks the workflow half a second after each edit and before a save, as it does when
   a chat starts it. The first mistake shows at its field, on the step it is in, and over the
-  buttons or the YAML when the inspector shows something else. **Save to** picks this repo's
+  buttons or the YAML when the inspector shows something else. A valid workflow a chat would
+  refuse to start (a `checks_pass` in a branch, say) says why under the header, and saves all the
+  same: the check judges it as in a Git repository. **Save to** picks this repo's
   `.agents/workflows/` or your `~/.agents/workflows/`; a workflow saves over its own file there,
   and a new one or a copy is refused when its name is taken. A built-in workflow is never
   written: saving it writes a copy, which then comes first in the lookup.
