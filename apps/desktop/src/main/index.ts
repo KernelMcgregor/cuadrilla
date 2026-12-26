@@ -981,6 +981,12 @@ async function main(): Promise<void> {
     // In full screen macOS hides the window's buttons, so the top bar needs no room for them.
     opened.on("enter-full-screen", () => tell(opened, "folder:fullScreen", true));
     opened.on("leave-full-screen", () => tell(opened, "folder:fullScreen", false));
+    // A reload starts the page on its default view, without the Preview panel that placed the
+    // folder's tab: the tab waits offstage until a panel places it again (#602).
+    opened.webContents.on("did-start-navigation", ({ isMainFrame, isSameDocument }) => {
+      const folder = windows.folderOf(opened);
+      if (isMainFrame && !isSameDocument && folder) previews.hide(folder.path);
+    });
     opened.on("closed", () => {
       // The folder's tabs go with its window, and so does the hidden window they wait in. With
       // the last window go all of them: a hidden window would keep the app from quitting.
