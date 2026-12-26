@@ -524,9 +524,11 @@ describe("UsageView", () => {
   });
 
   it("says when agentd can't be reached, and when the spend may be old", async () => {
-    call.mockRejectedValueOnce(new Error("agentd is not reachable"));
+    call.mockRejectedValueOnce(new Error("The service can't be reached."));
     view();
-    expect((await screen.findByRole("alert")).textContent).toMatch(/not reachable/);
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Usage couldn’t be loaded. The service can't be reached.",
+    );
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("region", { name: "By day" })).toBeTruthy();
     cleanup();

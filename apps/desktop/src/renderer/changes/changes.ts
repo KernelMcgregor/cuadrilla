@@ -255,7 +255,7 @@ export function useReadChanges(
       : Promise.resolve(null);
     try {
       const changes = asChangeList(await listed);
-      if (changes === null) throw new Error("agentd sent no changes");
+      if (changes === null) throw new Error("The service sent no changes");
       const branch = await commits;
       if (ticket === latest.current) setRead({ owner, changes, commits: branch, error: null });
     } catch (failure) {

@@ -289,11 +289,17 @@ describe("AgentdClient.call", () => {
     );
   });
 
-  it("names the status when the error has no message", async () => {
-    const { deps } = fakeDeps(() => new Response("nope", { status: 500 }));
-    await expect(new AgentdClient(deps, BASE).call("GET", "/api/state")).rejects.toThrow(
-      "agentd answered 500",
+  it("says a failure without a message in plain words, never its status", async () => {
+    const said = async (status: number, body: string) => {
+      const { deps } = fakeDeps(() => new Response(body, { status }));
+      return new AgentdClient(deps, BASE).call("GET", "/api/state").then(String, (e: Error) => e.message);
+    };
+    // A service from before the route answers as Starlette does (issue #664).
+    expect(await said(404, "Not Found")).toBe(
+      "The service is older than this app. Restart the service, then try again.",
     );
+    expect(await said(500, "Internal Server Error")).toBe("The service had an error. Try again.");
+    expect(await said(502, "{}")).toBe("The service had an error. Try again.");
   });
 
   it("refuses a route outside the allowlist without sending it", async () => {
@@ -345,7 +351,7 @@ describe("AgentdClient.call", () => {
       throw new TypeError("fetch failed");
     });
     await expect(new AgentdClient(deps, BASE).call("GET", "/api/state")).rejects.toThrow(
-      "agentd is not reachable",
+      "The service can't be reached.",
     );
   });
 });

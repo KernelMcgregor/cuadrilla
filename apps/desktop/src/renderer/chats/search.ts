@@ -64,7 +64,7 @@ export function asResults(raw: unknown): Found[] | null {
 export async function searchChats(project: string, query: string): Promise<Found[]> {
   const path = `${chatsPath(project)}/search?q=${encodeURIComponent(query)}`;
   const found = asResults(await window.openfleet.agentd.call("GET", path));
-  if (found === null) throw new Error("agentd sent no results");
+  if (found === null) throw new Error("The service sent no results");
   return found;
 }
 

@@ -252,7 +252,7 @@ export class TerminalManager {
     const chat = await this.chatEnvironment(agentId);
     const { argv, cwd } = await this.driver.takeOver(agentId);
     try {
-      if (argv.length === 0) throw new Error("agentd gave no command to run");
+      if (argv.length === 0) throw new Error("The service gave no command to run");
       this.checkDirectory(cwd);
       return this.start(agent, "takeover", argv[0], argv.slice(1), cwd, chat);
     } catch (error) {

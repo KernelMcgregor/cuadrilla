@@ -238,7 +238,7 @@ function Conversation({
       ]);
       if (ticket !== latest.current) return;
       if (!pushed.current.record) {
-        if (page === null) throw new Error("agentd sent no record");
+        if (page === null) throw new Error("The service sent no record");
         setRecord((shown) => mergePage(shown, page));
       }
       if (!pushed.current.checklists) setChecklists(lists ?? []);
@@ -255,7 +255,7 @@ function Conversation({
     try {
       const path = `${base}/record?before=${first}`;
       const page = asRecord(await window.openfleet.agentd.call("GET", path));
-      if (page === null) throw new Error("agentd sent no record");
+      if (page === null) throw new Error("The service sent no record");
       setRecord((shown) => (shown === null ? page : prependPage(shown, page)));
     } catch (failure) {
       setError(message(failure));
