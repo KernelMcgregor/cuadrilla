@@ -22,7 +22,7 @@ from .. import archon, roles, workflows
 from ..errors import OrchestratorError
 from ..loadout import grant_of
 from ..models import Project
-from . import steps, workflow_editor
+from . import workflow_editor
 
 NAME_LINE = re.compile(r"^name:.*$", re.MULTILINE)
 # The frontmatter of a subagent that becomes something else, or that only shows it.
@@ -96,25 +96,22 @@ def workflow_convert(orch: Facade, text: str) -> dict[str, Any]:
         data = workflows.parse(text)
         if not archon.is_archon(data):
             checked = workflow_editor.workflow_check(orch, text=text)
-            return {**checked, "notes": [] if checked["error"] else _refused(data)}
+            return {**checked, "notes": _refused(checked["refused"])}
         converted, notes = archon.convert(data, lambda name: None)
     except workflows.WorkflowError as exc:
         return {
             "text": text,
             "data": None,
             "error": {"field": "", "message": str(exc)},
+            "refused": None,
             "notes": [],
         }
     checked = workflow_editor.workflow_check(orch, data=converted)
-    if checked["error"] is None:
-        notes += _refused(converted)
-    return {**checked, "notes": notes}
+    return {**checked, "notes": notes + _refused(checked["refused"])}
 
 
-def _refused(data: dict[str, Any]) -> list[str]:
-    """Why a chat would refuse the checked workflow, as a note."""
-    workflow = workflows.from_data(data)
-    why = steps.unsupported(workflow) if workflow.stepped else None
+def _refused(why: str | None) -> list[str]:
+    """Why a chat would refuse the checked workflow (workflow_editor.refusal), as a note."""
     return [f"a chat cannot run it as it is: {why}"] if why else []
 
 
@@ -152,7 +149,7 @@ def _write(
     for path, content in writes.items():
         workflows.write_file(path, content)
     saved = workflows.save(folder, data, text, replace=replace)
-    notes += _refused(data)
+    notes += _refused(workflow_editor.refusal(data))
     return {"name": workflow.name, "files": [str(p) for p in (saved, *writes)], "notes": notes}
 
 

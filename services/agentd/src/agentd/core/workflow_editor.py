@@ -17,6 +17,7 @@ from .. import step_runs, task_workflow, workflows
 from ..errors import OrchestratorError
 from ..models import Agent, Project
 from ..store import Store
+from . import steps
 from .chats import leads
 
 TARGETS = ("repo", "user")  # the folders a workflow may be saved into
@@ -82,14 +83,24 @@ def workflow_schema(orch: Facade) -> dict[str, Any]:
 def workflow_check(
     orch: Facade, text: str | None = None, data: dict[str, Any] | None = None
 ) -> dict[str, Any]:
-    """The workflow given as `text` (YAML) or `data` (its fields), in both forms, and its first
-    mistake as {field, message}, or None. Text that is no YAML mapping has no data."""
+    """The workflow given as `text` (YAML) or `data` (its fields), in both forms, its first
+    mistake as {field, message}, or None, and `refused`: why a chat would not start on it, which
+    does not stop a save (steps.unsupported, as in a Git repository: the editor knows no
+    folder), or None. Text that is no YAML mapping has no data."""
     text, data = _forms(text, data)
     if data is None:
-        return {"text": text, "data": None, "error": {"field": "", "message": _parse_error(text)}}
+        error = {"field": "", "message": _parse_error(text)}
+        return {"text": text, "data": None, "error": error, "refused": None}
     mistake = workflows.check(data, _stem(data))
     error = None if mistake is None else {"field": mistake[0], "message": mistake[1]}
-    return {"text": text, "data": data, "error": error}
+    refused = None if error else refusal(data)
+    return {"text": text, "data": data, "error": error, "refused": refused}
+
+
+def refusal(data: dict[str, Any]) -> str | None:
+    """Why a chat would not start on the valid workflow, or None."""
+    workflow = workflows.from_data(data)
+    return steps.unsupported(workflow) if workflow.stepped else None
 
 
 def workflow_save(

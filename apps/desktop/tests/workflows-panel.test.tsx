@@ -367,6 +367,18 @@ describe("WorkflowsPanel", () => {
     expect(calls("/api/workflows/save")).toHaveLength(0);
   });
 
+  it("says why a chat would not start on a workflow, and still saves it", async () => {
+    const user = userEvent.setup();
+    const editor = await openFast(user);
+    const why = "the workflow 'fast' has a command or checks_pass in a branch (step 'route')";
+    checkReply = (body) => ({ text: String(body.text), data: FAST, error: null, refused: why });
+    await user.type(within(editor).getByLabelText("When to use it"), " Fast.");
+    await user.click(within(editor).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(calls("/api/workflows/save")).toHaveLength(1));
+    expect(await within(editor).findByText(`A chat cannot start on it: ${why}`)).toBeTruthy();
+    expect(within(editor).queryByRole("alert")).toBeNull();
+  });
+
   it("starts a new workflow and shows agentd's refusal of its save", async () => {
     const user = userEvent.setup();
     render(<WorkflowsPanel />);

@@ -47,6 +47,8 @@ export interface Checked {
   /** null for text that is no YAML mapping. */
   data: Record<string, unknown> | null;
   error: FieldError | null;
+  /** Why a chat cannot start on it (agentd's steps.unsupported); null: one can, or no steps. */
+  refused: string | null;
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -70,6 +72,7 @@ export function asChecked(raw: unknown): Checked {
     text: typeof body.text === "string" ? body.text : "",
     data: isObject(body.data) ? body.data : null,
     error: isObject(body.error) ? (body.error as unknown as FieldError) : null,
+    refused: typeof body.refused === "string" ? body.refused : null,
   };
 }
 
