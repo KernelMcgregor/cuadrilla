@@ -42,12 +42,18 @@ export async function launch(home: string, port: number, env: Record<string, str
   return app;
 }
 
+/** The logs named so far: a file is created only once its stream opens. */
+const logs = new Set<string>();
+
 /** Writes what the app and the service it starts print to the test's `app.log` (`app-2.log`
  *  for its second launch, and so on), which CI uploads with the rest of test-results/ when a
  *  test fails: Playwright keeps none of it. */
 function keepOutput(app: ElectronApplication): void {
   let path = test.info().outputPath("app.log");
-  for (let n = 2; existsSync(path); n += 1) path = test.info().outputPath(`app-${n}.log`);
+  for (let n = 2; logs.has(path) || existsSync(path); n += 1) {
+    path = test.info().outputPath(`app-${n}.log`);
+  }
+  logs.add(path);
   const log = createWriteStream(path);
   const child = app.process();
   child.stdout?.on("data", (chunk) => log.write(chunk));
