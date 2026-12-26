@@ -20,6 +20,10 @@ COPIED = (
     "Working on a copy of {folder}, which is not a Git repository; the folder changes when"
     " you apply the chat's changes to it."
 )
+UNREADABLE = (
+    "{folder} can't be read: the system refuses it. On macOS, allow it under Files and Folders in"
+    " System Settings > Privacy & Security."
+)
 NO_TREE = "The repository `{name}` could not be checked out for this chat: {why}"
 IN_REPOS = (
     "Working on the branch `{branch}` in a worktree of each repository of {folder}: {names}. Its"
@@ -51,6 +55,11 @@ def repositories(project: Project) -> list[dict[str, str | None]]:
 
 def project_repositories(orch: Facade, project: Project) -> list[dict[str, str | None]]:
     return repositories(project)
+
+
+def project_refused(orch: Facade, project: Project) -> bool:
+    """Whether the project's folder can't be read, so that its repositories aren't known."""
+    return git.refused(project.path)
 
 
 def context(agent: Agent, project: Project, trees: list[repo_trees.Tree] | None = None) -> str:
@@ -264,6 +273,8 @@ def _initialize(orch: Facade, project: Project) -> dict[str, Any]:
     if busy := sorted({run.agent_id for run in orch.store.active_runs()} & ids):
         raise OrchestratorError(f"{', '.join(busy)} has a queued or running turn: stop it first")
     folder = Path(project.path)
+    if git.refused(folder):
+        raise OrchestratorError(UNREADABLE.format(folder=folder))
     branches = {agent.id: f"orch/{agent.id}" for agent in owners}
     owned = {branches[a.id]: copies.of(project.name, a.id, a.cwd) for a in owners}
     left: list[copies.LeftOut] = []

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -7,12 +8,12 @@ import { describe, expect, it } from "vitest";
 import {
   ABOUT_CREDITS,
   bundleLayout,
-  digest,
   forgeBinDir,
   type RunSpec,
   setupService,
   uvEnv,
 } from "../src/main/bundle";
+import { setupDeps } from "../src/main/system";
 // @ts-expect-error: a plain .mjs script, without types
 import { FORGE_CLIS, forgeCliUrl, verifyForgeCli } from "../scripts/fetch-forge-clis.mjs";
 // @ts-expect-error: a plain .mjs script, without types
@@ -33,6 +34,8 @@ function fakeMachine(code: number | null = 0, output = "Installed 42 packages\n"
       files.set(path, text);
     },
     exists: async (path: string) => files.has(path),
+    digest: async (dir: string) =>
+      JSON.stringify([...files].filter(([path]) => path.startsWith(`${dir}/`)).sort()),
     run: async (spec: RunSpec) => {
       runs.push(spec);
       if (code === 0) files.set(LAYOUT.python, "");
@@ -78,7 +81,10 @@ describe("the first launch", () => {
     expect(machine.runs).toEqual([
       {
         command: `${RESOURCES}/bin/uv`,
-        args: ["sync", "--frozen", "--no-dev", "--no-editable", "--project", `${RESOURCES}/agentd`],
+        args: [
+          ...["sync", "--frozen", "--no-dev", "--no-editable", "--reinstall-package", "agentd"],
+          ...["--project", `${RESOURCES}/agentd`],
+        ],
         cwd: `${RESOURCES}/agentd`,
         env: {
           HOME: "/Users/dev",
@@ -93,7 +99,7 @@ describe("the first launch", () => {
     ]);
     expect(JSON.parse(machine.files.get(LAYOUT.stamp)!)).toEqual({
       version: "0.2.0",
-      lock: digest(LOCK),
+      source: await machine.deps.digest(LAYOUT.serviceDir),
     });
   });
 
@@ -112,7 +118,7 @@ describe("the first launch", () => {
     expect(env.UV_PROJECT_ENVIRONMENT).toBe(`${SUPPORT}/venv`);
   });
 
-  it("reuses the environment of the same version and lock", async () => {
+  it("reuses the environment of the same version and source", async () => {
     const machine = fakeMachine();
     await setupService(machine.deps, LAYOUT, "0.2.0", {});
     expect(await setupService(machine.deps, LAYOUT, "0.2.0", {})).toBe("reused");
@@ -128,6 +134,42 @@ describe("the first launch", () => {
     machine.files.set(join(LAYOUT.serviceDir, "uv.lock"), lock);
     expect(await setupService(machine.deps, LAYOUT, version, {})).toBe("installed");
     expect(machine.runs).toHaveLength(2);
+  });
+
+  // #663: a new build of one version kept running the service of the build before it.
+  it("syncs again for a new source of the same version and lock", async () => {
+    const machine = fakeMachine();
+    const file = join(LAYOUT.serviceDir, "src/agentd/git.py");
+    machine.files.set(file, "old");
+    await setupService(machine.deps, LAYOUT, "0.3.0", {});
+    machine.files.set(file, "new");
+    expect(await setupService(machine.deps, LAYOUT, "0.3.0", {})).toBe("installed");
+    expect(await setupService(machine.deps, LAYOUT, "0.3.0", {})).toBe("reused");
+  });
+
+  it("syncs again over a stamp from before it held the source", async () => {
+    const machine = fakeMachine();
+    machine.files.set(LAYOUT.stamp, JSON.stringify({ version: "0.3.0", lock: "0a1b" }));
+    machine.files.set(LAYOUT.python, "");
+    expect(await setupService(machine.deps, LAYOUT, "0.3.0", {})).toBe("installed");
+  });
+
+  it("tells sources apart by their files' content and paths", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "bundle-"));
+    try {
+      mkdirSync(join(dir, "src/agentd"), { recursive: true });
+      const file = join(dir, "src/agentd/git.py");
+      writeFileSync(file, "old");
+      const old = await setupDeps.digest(dir);
+      expect(await setupDeps.digest(dir)).toBe(old);
+      writeFileSync(file, "new");
+      const changed = await setupDeps.digest(dir);
+      expect(changed).not.toBe(old);
+      renameSync(file, join(dir, "src/agentd/moved.py"));
+      expect(await setupDeps.digest(dir)).not.toBe(changed);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("syncs again when the environment's Python is gone", async () => {

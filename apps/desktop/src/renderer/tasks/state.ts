@@ -63,6 +63,9 @@ export interface ProjectView {
   git?: boolean;
   /** Its repositories (ADR 0019); older agentd: none. */
   repos?: { name: string; path: string; branch: string | null }[];
+  /** The system refuses to let the service read the folder, so `git` and `repos` say nothing;
+   *  older agentd: none. */
+  refused?: boolean;
   /** The program its chats run on unless they name one; older agentd: none. */
   default_provider?: string;
   agents: AgentView[];

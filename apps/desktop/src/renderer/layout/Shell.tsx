@@ -48,8 +48,8 @@ import {
   SettingsDialog,
   type SectionTitle,
 } from "../settings/SettingsDialog";
-import { NoGitBanner, withoutGit } from "../source/NoGit";
-import { SourceWithoutGit } from "../source/SourcePanel";
+import { isRefused, NoGitBanner, withoutGit } from "../source/NoGit";
+import { SourceRefused, SourceWithoutGit } from "../source/SourcePanel";
 import type { LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { chatsWaiting, useTeam } from "../team/team";
@@ -525,7 +525,9 @@ function Tools({
     .map((id) => (
       <main key={id} className="main" aria-labelledby={`view-${id}`} hidden={id !== view}>
         <div className="view-body">
-          {id === "source" && noGit !== null ? (
+          {id === "source" && isRefused(state) ? (
+            <SourceRefused />
+          ) : id === "source" && noGit !== null ? (
             <SourceWithoutGit project={noGit.name} />
           ) : (
             TOOLS[id](opened, actions)

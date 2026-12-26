@@ -17,7 +17,7 @@ import { Branch } from "./Branch";
 import { Changes, type Picked } from "./Changes";
 import { ChatsAndPulls, Pulls } from "./ChatsAndPulls";
 import { DiffView, type Look } from "./DiffView";
-import { NoGit, withoutGit } from "./NoGit";
+import { NoGit, Refused, withoutGit } from "./NoGit";
 import { usePolled } from "./polled";
 import { RepoList, RepoSwitcher, UNREADABLE, useRepos } from "./Repos";
 import { Stashes } from "./Stashes";
@@ -53,6 +53,18 @@ export function SourceWithoutGit({ project }: { project: string }) {
       <Side>{null}</Side>
       <div className="source-main">
         <NoGit project={project} />
+      </div>
+    </div>
+  );
+}
+
+/** The view of a folder that can't be read: what it holds is not known. */
+export function SourceRefused() {
+  return (
+    <div className="source">
+      <Side>{null}</Side>
+      <div className="source-main">
+        <Refused />
       </div>
     </div>
   );

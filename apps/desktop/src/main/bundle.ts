@@ -1,10 +1,9 @@
 // The service inside the packaged app (#83): cuadrilla.app carries the agentd service's source
 // and a pinned uv in its Resources. On launch the bundled uv installs Python and the service's
 // environment into the app's support folder (~/Library/Application Support/cuadrilla), once
-// per version of the app; later launches reuse it. Files and processes are injected, so the
+// per build of the app: later launches reuse it while the bundled source is the same (#663). Files and processes are injected, so the
 // tests run without uv or the network.
 
-import { createHash } from "node:crypto";
 import { join } from "node:path";
 
 export interface BundleLayout {
@@ -19,7 +18,7 @@ export interface BundleLayout {
   cli: string;
   pythonDir: string;
   cacheDir: string;
-  /** What the environment was made from: the app's version and the lock's digest. */
+  /** What the environment was made from: the app's version and the source's digest. */
   stamp: string;
 }
 
@@ -66,17 +65,16 @@ export interface SetupDeps {
   readFile(path: string): Promise<string | null>;
   writeFile(path: string, text: string): Promise<void>;
   exists(path: string): Promise<boolean>;
+  /** A digest of every file under the folder, by path and content. */
+  digest(dir: string): Promise<string>;
   /** Run to the end: the exit code (null: killed or not started) and the output, both streams. */
   run(spec: RunSpec): Promise<{ code: number | null; output: string }>;
 }
 
 interface Stamp {
   version: string;
-  lock: string;
-}
-
-export function digest(text: string): string {
-  return createHash("sha256").update(text).digest("hex");
+  /** The bundled service's: two builds of one version differ in it. */
+  source: string;
 }
 
 /** The environment uv runs with: the app's own, without a virtual environment or uv settings
@@ -111,7 +109,7 @@ function lastLine(output: string): string {
   return lines.at(-1) ?? "no output";
 }
 
-/** Make the service's environment unless the one there was made from this version and lock.
+/** Make the service's environment unless the one there was made from this version and source.
  *  "reused" or "installed"; a failure is a thrown Error with a one-line reason, and leaves no
  *  stamp, so the next launch tries again. */
 export async function setupService(
@@ -120,9 +118,10 @@ export async function setupService(
   version: string,
   env: Record<string, string | undefined>,
 ): Promise<"reused" | "installed"> {
-  const lock = await deps.readFile(join(layout.serviceDir, "uv.lock"));
-  if (lock === null) throw new Error("the app has no service in it (uv.lock is missing)");
-  const wanted: Stamp = { version, lock: digest(lock) };
+  if (!(await deps.exists(join(layout.serviceDir, "uv.lock")))) {
+    throw new Error("the app has no service in it (uv.lock is missing)");
+  }
+  const wanted: Stamp = { version, source: await deps.digest(layout.serviceDir) };
   const text = await deps.readFile(layout.stamp);
   let found: Partial<Stamp> = {};
   try {
@@ -132,7 +131,7 @@ export async function setupService(
   }
   if (
     found.version === wanted.version &&
-    found.lock === wanted.lock &&
+    found.source === wanted.source &&
     (await deps.exists(layout.python))
   ) {
     return "reused";
@@ -140,8 +139,12 @@ export async function setupService(
   const result = await deps.run({
     command: layout.uv,
     // --frozen: exactly the bundled lock; --no-editable: the environment keeps no link into the
-    // bundle, which an update of the app replaces.
-    args: ["sync", "--frozen", "--no-dev", "--no-editable", "--project", layout.serviceDir],
+    // bundle, which an update of the app replaces. --reinstall-package: uv takes the service it
+    // installed before for the same one while its version is, whatever its source says now.
+    args: [
+      ...["sync", "--frozen", "--no-dev", "--no-editable", "--reinstall-package", "agentd"],
+      ...["--project", layout.serviceDir],
+    ],
     cwd: layout.serviceDir,
     env: uvEnv(layout, env),
     timeoutMs: SETUP_TIMEOUT_MS,
