@@ -87,8 +87,8 @@ async function reset(page: Page, demo: Demo): Promise<void> {
   await expect(ready).toBeVisible({ timeout: 60_000 });
 }
 
-/** The screens that leave something behind come last. */
-const turn = (screen: Screen): number => (screen.overlays ? 2 : screen.changes ? 1 : 0);
+/** The screens that change the project come last. */
+const turn = (screen: Screen): number => (screen.changes ? 1 : 0);
 
 /** The theme scored against the design: its images are light, except the one dark screen. */
 const scored = (screen: Screen): Theme => (screen.name.startsWith("24-") ? "dark" : "light");

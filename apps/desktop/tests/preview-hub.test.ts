@@ -69,6 +69,23 @@ describe("PreviewHub", () => {
     expect(new Set(ids).size).toBe(2);
   });
 
+  it("takes a folder's preview off its window when its page reloads, until the next place", () => {
+    const { hub: previews, shown, disposed } = hub();
+    previews.of("/src/a").open("/work/a", "http://localhost:3000");
+    previews.of("/src/b").open("/work/b", "http://localhost:4000");
+    previews.of("/src/a").place(AREA, null);
+    previews.of("/src/b").place(AREA, null);
+    previews.hide("/src/a");
+    expect(shown).toEqual({ "/src/a": [], "/src/b": ["http://localhost:4000/"] });
+    previews.of("/src/a").place(AREA, null);
+    expect(shown["/src/a"]).toEqual(["http://localhost:3000/"]);
+    // A folder with no tabs yet gets none for it.
+    previews.hide("/src/c");
+    expect(shown["/src/c"]).toBeUndefined();
+    previews.closeAll();
+    expect(disposed).not.toContain("/src/c");
+  });
+
   it("opens an agent's tab in its folder, and finds it by its id", async () => {
     const { hub: previews } = hub();
     const host = previews.agentHost(({ agent }) => (agent === LEAD.agent ? "/src/a" : "/src/b"));
