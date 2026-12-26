@@ -1,8 +1,8 @@
 // The service inside the packaged app (#83): cuadrilla.app carries the agentd service's source
 // and a pinned uv in its Resources. On launch the bundled uv installs Python and the service's
-// environment into the app's support folder (~/Library/Application Support/cuadrilla), once
-// per build of the app: later launches reuse it while the bundled source is the same (#663). Files and processes are injected, so the
-// tests run without uv or the network.
+// environment into the app's support folder (~/Library/Application Support/cuadrilla), once per
+// build of the app: later launches reuse it while the bundled source is the same (#663). Files
+// and processes are injected, so the tests run without uv or the network.
 
 import { join } from "node:path";
 
