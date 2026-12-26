@@ -9,12 +9,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/renderer/App";
 import { closeNewChat } from "../src/renderer/chats/newChatStore";
 import { DEFAULT_LAYOUT } from "../src/renderer/layout/model";
+import { selectAgent } from "../src/renderer/session/selection";
+import "./fixtures/resize";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
 import { noGit, noIssues } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
 import { noRelease } from "./fixtures/release";
+import { noForge } from "./fixtures/signIn";
 import { fakeTerminal } from "./fixtures/terminal";
 
 const CHATS = [
@@ -90,6 +93,7 @@ beforeEach(() => {
       onStatus: () => () => {},
     },
     release: noRelease(),
+    forge: noForge(),
     appearance: { load: async () => null, save: async () => {}, onChanged: () => () => {} },
     layout: { load: async () => DEFAULT_LAYOUT, save: async () => {} },
     agentd: {
@@ -131,7 +135,7 @@ async function open() {
   render(<App />);
   await screen.findByTestId("shell");
   await userEvent.keyboard("{Control>}k{/Control}");
-  await waitFor(() => expect(options()).toContain("Fix the loginDone"));
+  await waitFor(() => expect(options()).toContain("Fix the logindone"));
 }
 
 describe("New chat", () => {
@@ -203,16 +207,16 @@ describe("the keyboard in the palette", () => {
     await open();
     await userEvent.type(box(), "roll");
     expect(options()).toEqual([
-      "Number roll for scoresWorking",
+      "Number roll for scoresworking",
       "src/NumberRoll.ts",
       "src/NumberRoll.test.ts",
       "Rolling releasesdecision",
     ]);
-    expect(active()).toBe("Number roll for scoresWorking");
+    expect(active()).toBe("Number roll for scoresworking");
     await userEvent.keyboard("{ArrowDown}{ArrowDown}");
     expect(active()).toBe("src/NumberRoll.test.ts");
     await userEvent.keyboard("{ArrowDown}{ArrowDown}");
-    expect(active()).toBe("Number roll for scoresWorking");
+    expect(active()).toBe("Number roll for scoresworking");
     await userEvent.keyboard("{ArrowUp}");
     expect(active()).toBe("Rolling releasesdecision");
     // Typing starts again from the first.
@@ -239,7 +243,77 @@ describe("the keyboard in the palette", () => {
   });
 });
 
+describe("what a row says", () => {
+  it("how far a chat is, and who changed a file of the open one", async () => {
+    answers["/api/projects/my-app/chats/lead-1a2b/checklists"] = {
+      checklists: [
+        {
+          agent_id: "lead-1a2b",
+          total: 5,
+          done: 2,
+          steps: ["done", "done", "in_progress", "pending", "pending"].map((state, n) => ({
+            text: `Step ${n}`,
+            state,
+          })),
+        },
+      ],
+    };
+    answers["/api/agents/lead-1a2b/code/changes"] = {
+      base: "main",
+      files: [{ path: "src/NumberRoll.ts", status: "M", added: 48, removed: 6 }],
+    };
+    answers["/api/projects/my-app/chats/lead-1a2b/record"] = {
+      entries: [
+        {
+          id: 1,
+          agent_id: "lead-1a2b",
+          kind: "edit",
+          edits: [{ path: "src/NumberRoll.ts", added: 48, removed: 6 }],
+        },
+      ],
+      more: false,
+    };
+    window.openfleet.agentd.current = async () =>
+      live([agent("lead-1a2b", { status: "running" }), agent("lead-3c4d")]);
+    selectAgent("lead-1a2b");
+    await open();
+    const name = live([agent("lead-1a2b")]).projects[0].agents[0].name;
+    await userEvent.type(box(), "number");
+    await waitFor(() =>
+      expect(options()).toEqual([
+        "Number roll for scoresworking · 3 of 5 steps",
+        `src/NumberRoll.ts${name} +48 −6`,
+        "src/NumberRoll.test.ts",
+      ]),
+    );
+  });
+
+  it("only the state when the steps can't be read: they are extra", async () => {
+    answers["/api/projects/my-app/chats/lead-1a2b/checklists"] = new Error("no such chat");
+    await open();
+    await waitFor(() =>
+      expect(call).toHaveBeenCalledWith("GET", "/api/projects/my-app/chats/lead-1a2b/checklists"),
+    );
+    await userEvent.type(box(), "for scores");
+    expect(options()).toEqual(["Number roll for scoresworking"]);
+    expect(within(dialog()!).queryByText(/no such chat/)).toBeNull();
+  });
+
+  it("finds a memory by what it says", async () => {
+    await open();
+    await userEvent.type(box(), "from main");
+    expect(options()).toEqual(["Rolling releasesdecision"]);
+  });
+});
+
 describe("what Enter opens", () => {
+  it("New chat, at its workflows", async () => {
+    await open();
+    await userEvent.type(box(), ">with workflow{Enter}");
+    const list = await screen.findByRole("menu", { name: "Workflow" });
+    await waitFor(() => expect(list.contains(document.activeElement)).toBe(true));
+  });
+
   it("a chat, in the Chat tab", async () => {
     await open();
     await userEvent.type(box(), "login{Enter}");
@@ -271,11 +345,11 @@ describe("what Enter opens", () => {
     await open();
     await userEvent.type(box(), "debug{Enter}");
     const view = screen.getByRole("main", { name: "Workflows" });
-    expect(await within(view).findByRole("heading", { name: "debug" })).toBeTruthy();
+    expect(await within(view).findByRole("heading", { name: "Debug" })).toBeTruthy();
     await userEvent.keyboard("{Control>}k{/Control}");
-    await waitFor(() => expect(options()).toContain("Fix the loginDone"));
+    await waitFor(() => expect(options()).toContain("Fix the logindone"));
     await userEvent.type(box(), "the default workflow{Enter}");
-    expect(await within(view).findByRole("heading", { name: "default" })).toBeTruthy();
+    expect(await within(view).findByRole("heading", { name: "Default" })).toBeTruthy();
   });
 
   it("a memory, opened in the Memory view", async () => {
@@ -292,7 +366,8 @@ describe("commands", () => {
     await open();
     await userEvent.type(box(), ">");
     expect(options()).toEqual([
-      "New chat…",
+      "New chat…Ctrl+N",
+      "Start a chat with workflow…",
       "Go to Chats",
       "Go to Source control",
       "Go to Issues",
@@ -301,15 +376,22 @@ describe("commands", () => {
       "Go to Usage",
       "Show Chat",
       "Show Changes",
-      "Show Terminal",
-      // No chat is open: no Plan review.
+      "Show TerminalCtrl+`",
+      // No chat is open: no Plan.
       "Show Pull request",
-      "Settings: Appearance",
-      "Settings: Agents and models",
-      "Settings: Skills",
-      "Settings: Workflows",
-      "Settings: Usage and limits",
-      "Settings: Overnight mode",
+      "Settings: general",
+      "Settings: appearanceCtrl+,",
+      "Settings: agents and models",
+      "Settings: workflows",
+      "Settings: chats",
+      "Settings: Git and GitHub",
+      "Settings: notifications",
+      "Settings: keyboard",
+      "Settings: usage and limits",
+      "Settings: advanced",
+      "Settings: overnight mode",
+      "Settings: accent colourCtrl+,",
+      "Settings: skills",
     ]);
   });
 
@@ -349,16 +431,14 @@ describe("open beside", () => {
     await screen.findByRole("heading", { name: "Fix the login" });
 
     await userEvent.keyboard("{Control>}k{/Control}");
-    await waitFor(() => expect(options()).toContain("Fix the loginDone"));
+    await waitFor(() => expect(options()).toContain("Fix the logindone"));
     await userEvent.type(box(), "number scores{Control>}{Enter}{/Control}");
     const chat = beside("Number roll for scores")!;
-    expect(
-      await within(chat).findByRole("heading", { level: 3, name: "Number roll for scores" }),
-    ).toBeTruthy();
-    expect(within(screen.getByRole("tabpanel")).getByText("Fix the login")).toBeTruthy();
+    expect(await within(chat).findByRole("form", { name: "Composer" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Fix the login" })).toBeTruthy();
 
     await userEvent.keyboard("{Control>}k{/Control}");
-    await waitFor(() => expect(options()).toContain("Fix the loginDone"));
+    await waitFor(() => expect(options()).toContain("Fix the logindone"));
     await userEvent.type(box(), "readme{Control>}{Enter}{/Control}");
     expect(beside("Number roll for scores")).toBeNull();
     expect(within(beside("README.md")!).getByText("The text of README.md")).toBeTruthy();
@@ -375,10 +455,10 @@ describe("open beside", () => {
   it("shows a workflow or a memory", async () => {
     await open();
     await userEvent.type(box(), "debug{Control>}{Enter}{/Control}");
-    expect(await within(beside("debug")!).findByRole("heading", { level: 3 })).toBeTruthy();
-    expect(shownTab()).toBe("Chat");
+    expect(await within(beside("debug")!).findByRole("heading", { name: "Debug" })).toBeTruthy();
+    expect(screen.getByRole("main", { name: "New chat" })).toBeTruthy();
     await userEvent.keyboard("{Control>}k{/Control}");
-    await waitFor(() => expect(options()).toContain("Fix the loginDone"));
+    await waitFor(() => expect(options()).toContain("Fix the logindone"));
     await userEvent.type(box(), "rolling{Control>}{Enter}{/Control}");
     expect(
       await within(beside("Rolling releases")!).findByRole("region", { name: "Rolling releases" }),

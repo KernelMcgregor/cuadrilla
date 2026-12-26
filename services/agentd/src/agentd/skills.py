@@ -138,13 +138,13 @@ def write(project: Path, registry: Registry) -> Path:
 
 def body(path: Path) -> str:
     """The text of a SKILL.md after its frontmatter. Raises ValueError on one that has none."""
-    return _frontmatter(path.read_text(encoding="utf-8"))[1].strip()
+    return split(path.read_text(encoding="utf-8"))[1].strip()
 
 
 def frontmatter(path: Path, overlay: dict[str, Any] | None = None) -> dict[str, Any]:
     """The frontmatter of a SKILL.md, with `overlay` (a claude_overlay) merged over it.
     Raises ValueError on one that has none."""
-    return _frontmatter(path.read_text(encoding="utf-8"))[0] | (overlay or {})
+    return split(path.read_text(encoding="utf-8"))[0] | (overlay or {})
 
 
 def _dirs(root: Path) -> list[Path]:
@@ -213,7 +213,7 @@ def _add(
     overlay: dict[str, Any] | None = None,
 ) -> None:
     try:
-        meta, body = _frontmatter(path.read_text(encoding="utf-8"))
+        meta, body = split(path.read_text(encoding="utf-8"))
         name, description = _required(meta, path.parent.name)
     except ValueError as exc:
         registry.problems.append(Problem(file, str(exc)))
@@ -235,7 +235,7 @@ def _add(
     )
 
 
-def _frontmatter(text: str) -> tuple[dict, str]:
+def split(text: str) -> tuple[dict, str]:
     """The YAML frontmatter as a mapping, and the body after it."""
     lines = text.splitlines(keepends=True)
     if not lines or lines[0].strip() != "---":

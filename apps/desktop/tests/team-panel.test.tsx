@@ -4,6 +4,7 @@ import { act, cleanup, render, screen, waitFor, within } from "@testing-library/
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { allowed } from "../src/main/agentd";
 import type { ServiceStatus } from "../src/main/service";
 import { FOLLOW_MS } from "../src/renderer/chats/api";
 import type { TabId } from "../src/renderer/layout/model";
@@ -11,7 +12,16 @@ import { RevealContext } from "../src/renderer/layout/reveal";
 import { offerAttachment, takeOffered } from "../src/renderer/session/offered";
 import { selectAgent, selectedAgent } from "../src/renderer/session/selection";
 import type { LiveState } from "../src/renderer/tasks/state";
-import { chatIdOf, members, type TeamMessage } from "../src/renderer/team/team";
+import {
+  agentOfFile,
+  chatIdOf,
+  gathered,
+  looks,
+  members,
+  ownsLabel,
+  treeLines,
+  type TeamMessage,
+} from "../src/renderer/team/team";
 import { TeamPanel } from "../src/renderer/team/TeamPanel";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
@@ -19,6 +29,7 @@ import { noGit, noIssues } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
 import { noRelease } from "./fixtures/release";
+import { noForge } from "./fixtures/signIn";
 import { fakeTerminal } from "./fixtures/terminal";
 
 const RUNNING: ServiceStatus = {
@@ -79,6 +90,7 @@ const STATE = live([
 let call: ReturnType<typeof vi.fn>;
 let checklists: ReturnType<typeof list>[];
 let messages: Record<string, TeamMessage[]>;
+let record: object[];
 let pushState: (state: unknown) => void;
 let reveal: ReturnType<typeof vi.fn<(id: TabId) => void>>;
 
@@ -104,8 +116,12 @@ beforeEach(() => {
     [CORE]: [said(2, UI, CORE, "which event?", { mode: "blocking", delivered_at: null })],
   };
   reveal = vi.fn<(id: TabId) => void>();
+  record = [];
   call = vi.fn(async (method: string, path: string) => {
+    // The main process refuses what it doesn't list.
+    if (!allowed(method, path)) throw new Error(`not allowed: ${method} ${path}`);
     if (method === "POST") return {};
+    if (path === `/api/projects/my-app/chats/${LEAD}/record`) return { entries: record, more: false };
     if (path === `/api/projects/my-app/chats/${LEAD}/checklists`) {
       return { checklists: structuredClone(checklists) };
     }
@@ -116,6 +132,7 @@ beforeEach(() => {
   window.openfleet = {
     folder: fakeFolder(),
     release: noRelease(),
+    forge: noForge(),
     dictation: fakeDictation().api,
     issues: noIssues(),
     service: { status: async () => RUNNING, onStatus: () => () => {} },
@@ -173,6 +190,88 @@ describe("the chat's team", () => {
   });
 });
 
+describe("whose a file is", () => {
+  const shared = [
+    agent(LEAD, { cwd: "/work/chat", owned_paths: null }),
+    agent(CORE, { cwd: "/work/chat", owned_paths: ["src/api/**", "!src/api/gen/**", "db"] }),
+    agent(UI, { cwd: "/work/chat", owned_paths: ["src/api/views", "src/*.css"] }),
+    agent("far-7b7b", { cwd: "/work/far", owned_paths: ["docs"] }),
+  ];
+  it.each([
+    ["src/api/login.ts", CORE],
+    ["db/schema.sql", CORE],
+    ["dbx.ts", LEAD],
+    // Left out of core's; nobody else's.
+    ["src/api/gen/types.ts", LEAD],
+    // The closer of two.
+    ["src/api/views/list.ts", UI],
+    ["src/main.css", UI],
+    ["src/deep/main.css", LEAD],
+    // Owned by an agent, but in another worktree.
+    ["docs/usage.md", LEAD],
+  ])("%s", (path, id) => {
+    expect(agentOfFile(path, LEAD, shared)).toBe(id);
+  });
+
+  it("is the worktree's agent when the live state doesn't have it", () => {
+    expect(agentOfFile("db/schema.sql", "gone-0000", shared)).toBe("gone-0000");
+  });
+
+  it("is said in words", () => {
+    expect(ownsLabel(["src-ui/src/**", "!src-ui/src/model/**"], false)).toBe(
+      "src-ui/src/** except model/",
+    );
+    expect(ownsLabel(["src/api", "!docs/**"], false)).toBe("src/api except docs/");
+    expect(ownsLabel(null, true)).toBe("owns shared files");
+    expect(ownsLabel(null, false)).toBe("any file");
+    expect(ownsLabel(undefined, false)).toBeNull();
+  });
+});
+
+describe("the roster's looks", () => {
+  it("gives numbered workers their number's colour, and the others those left", () => {
+    const named = ["lead", "spec", "w1", "w2", "Approver"].map((name) => ({ id: name, name }));
+    expect(Object.fromEntries(looks(named, "lead"))).toEqual({
+      ...{ lead: 0, spec: 3, w1: 1, w2: 2, Approver: 5 },
+    });
+  });
+
+  it("gives the lead its own colour, and the workers theirs in turn", () => {
+    const team = [CORE, LEAD, UI].map((id) => ({ id }));
+    expect([...looks(team, LEAD)]).toEqual([
+      [LEAD, 0],
+      [CORE, 1],
+      [UI, 2],
+    ]);
+  });
+
+  it("gives a live agent the same colour with and without the archived ones", () => {
+    const agents = STATE.projects[0].agents;
+    const archived = list("docs-7a7a", "docs", "done");
+    // The Team tab has the archived agents, the Changes tab only the live ones.
+    const team = looks(members(LEAD, agents, [archived, ...checklists]), LEAD);
+    const changes = looks(members(LEAD, agents, []), LEAD);
+    expect([...changes]).toEqual([...team].slice(0, changes.size));
+  });
+
+  it("joins each agent to the one that started it, past the agents between", () => {
+    const lines = treeLines([0, 1, 2, 1].map((depth) => ({ depth })));
+    expect(lines).toEqual([
+      [],
+      [{ depth: 1, on: true }],
+      [
+        { depth: 1, on: true },
+        { depth: 2, on: false },
+      ],
+      [{ depth: 1, on: false }],
+    ]);
+  });
+
+  it("keeps apart the same words said twice to one agent", () => {
+    expect(gathered([said(1, LEAD, CORE, "go"), said(2, LEAD, CORE, "go")])).toHaveLength(2);
+  });
+});
+
 describe("TeamPanel", () => {
   it("keeps the messages and the workers of an archived lead below the chat's", async () => {
     const state = structuredClone(STATE);
@@ -180,8 +279,8 @@ describe("TeamPanel", () => {
     window.openfleet.agentd.current = async () => state;
     const log = await open();
     await within(log).findByText("which event?");
-    expect(card("core").textContent).toContain("archived");
-    expect(card("ui").textContent).not.toContain("archived");
+    expect(card("core").textContent).toContain("Archived");
+    expect(card("ui").textContent).not.toContain("Archived");
   });
 
   it("lists the chat's agents, each under the one that started it", async () => {
@@ -197,20 +296,63 @@ describe("TeamPanel", () => {
       ["docs", "1"],
     ]);
     // docs is in the checklists alone: the live state leaves archived agents out.
-    expect(card("docs").textContent).toContain("archived");
+    expect(card("docs").textContent).toContain("Archived");
   });
 
-  it("shows each agent's model, owned files and checklist", async () => {
+  it("shows each agent's model, steps, what it is at and what it owns", async () => {
     await open();
     const core = card("core");
-    await within(core).findByLabelText("core: 1 of 2 steps done");
-    expect(core.textContent).toContain("sonnet");
-    expect(core.textContent).toContain("Owns src/api/**, src/db.ts");
-    expect(core.querySelector("details")?.open).toBe(true);
-    expect(within(core).getByText("Run the tests").dataset.state).toBe("in_progress");
-    expect(card("lead").textContent).toContain("May edit any file");
-    expect(card("ui").textContent).toContain("Owns no files");
-    expect(card("ui").querySelector("details")?.open).toBe(false);
+    const bar = await within(core).findByLabelText("core: 1 of 2 steps done");
+    expect([bar.getAttribute("value"), bar.getAttribute("max")]).toEqual(["1", "2"]);
+    expect(core.querySelector(".member-model")?.textContent).toBe("Sonnet");
+    expect(core.textContent).toContain("1/2");
+    // Its current step, as the record has no open tool use.
+    expect(core.textContent).toContain("Run the tests · src/api/**, src/db.ts");
+    expect(card("lead").textContent).toContain("Done · owns shared files");
+    expect(card("ui").textContent).toContain("Done · owns no files");
+    // An agent without steps has no bar.
+    expect(within(card("lead")).queryByRole("progressbar")).toBeNull();
+  });
+
+  it("says what an agent is editing, from the chat's record", async () => {
+    record = [
+      { id: 1, kind: "edit", agent_id: CORE, ok: null, duration_ms: null, edits: [{ path: "src/db.ts" }] },
+    ];
+    await open();
+    expect(await within(card("core")).findByText("Editing db.ts")).toBeTruthy();
+  });
+
+  it("says whom a lead waits for, before its own step", async () => {
+    const state = structuredClone(STATE);
+    state.projects[0].agents[0].status = "running";
+    window.openfleet.agentd.current = async () => state;
+    checklists[0] = list(LEAD, "lead", "running", [["Wait for the worker", "in_progress"]]);
+    await open();
+    expect(await within(card("lead")).findByText("Waiting for core")).toBeTruthy();
+  });
+
+  it("shows a message sent to several agents once, and code as code", async () => {
+    messages[LEAD] = [
+      said(1, LEAD, CORE, "take the API"),
+      said(2, LEAD, UI, "take the API", { delivered_at: null }),
+      said(3, CORE, LEAD, "`LoginChanged` it is"),
+    ];
+    messages[CORE] = [];
+    const log = await open();
+    const rows = within(log).getAllByRole("listitem");
+    expect(rows.map((row) => row.getAttribute("aria-label"))).toEqual([
+      "lead to core, ui",
+      "core to lead",
+    ]);
+    expect(rows[0].textContent).toContain("not read yet");
+    expect(within(rows[1]).getByText("LoginChanged").tagName).toBe("CODE");
+  });
+
+  it("says so when there are no messages", async () => {
+    messages = {};
+    selectAgent(LEAD);
+    render(<TeamPanel />);
+    expect(await screen.findByText("The agents have not messaged each other yet.")).toBeTruthy();
   });
 
   it("shows every message between them in order, with the contracts marked", async () => {
@@ -233,6 +375,7 @@ describe("TeamPanel", () => {
     const local = new Date("2026-12-22T14:01:00Z").toLocaleTimeString([], {
       hour: "2-digit",
       minute: "2-digit",
+      hourCycle: "h23",
     });
     expect(rows[0].textContent).toContain(local);
   });
@@ -244,21 +387,37 @@ describe("TeamPanel", () => {
     expect(reveal).toHaveBeenCalledWith("chat");
   });
 
-  it("messages one agent, a worker first, and says where it went", async () => {
+  it("messages one agent, a worker first, and clears the box", async () => {
     await open();
-    const to = screen.getByRole("combobox", { name: "To" }) as HTMLSelectElement;
-    expect(to.value).toBe(CORE);
+    // The worker at work comes first.
+    const to = screen.getByRole("button", { name: /^To: core/ });
+    await userEvent.click(to);
     // An archived agent takes no message.
-    expect([...to.options].map((option) => option.textContent)).toEqual(["lead", "core", "ui"]);
-    await userEvent.selectOptions(to, "ui");
-    await userEvent.type(screen.getByRole("textbox", { name: "Message to ui" }), "use the tokens");
-    await userEvent.click(screen.getByRole("button", { name: "Send now" }));
+    const names = screen.getAllByRole("menuitemcheckbox").map((each) => each.textContent);
+    expect(names).toEqual(["lead", "core", "ui"]);
+    await userEvent.click(screen.getByRole("menuitemcheckbox", { name: "ui" }));
+    // Shift+Enter starts a line; Enter sends.
+    const box = screen.getByRole("textbox", { name: "Message to ui" });
+    await userEvent.type(box, "use the{Shift>}{Enter}{/Shift}tokens{Enter}");
     expect(call).toHaveBeenCalledWith("POST", `/api/agents/${UI}/messages`, {
-      message: "use the tokens",
+      message: "use the\ntokens",
     });
-    const sent = await screen.findByText(/Sent to ui\./);
-    await userEvent.click(within(sent).getByRole("button", { name: "Open its conversation" }));
-    expect(selectedAgent()).toBe(UI);
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "Message to ui" })).toHaveProperty("value", ""),
+    );
+    expect(screen.queryByText(/Sent to/)).toBeNull();
+  });
+
+  it("sends nothing when empty, and keeps the message when sending fails", async () => {
+    await open();
+    await userEvent.click(screen.getByRole("button", { name: "Send to core" }));
+    expect(call.mock.calls.some(([method]) => method === "POST")).toBe(false);
+    const box = screen.getByRole("textbox", { name: "Message to core" });
+    await userEvent.type(box, "stop");
+    call.mockRejectedValueOnce(new Error("core is archived"));
+    await userEvent.click(screen.getByRole("button", { name: "Send to core" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("core is archived");
+    expect(box).toHaveProperty("value", "stop");
   });
 
   it("leaves what the Preview offered to the Chat tab's composer", async () => {

@@ -1,5 +1,8 @@
 name: triage
 description: >-
+  Reads an issue and writes its labels, its size, the workflow to run and what to ask its
+  author; no changes.
+
   Triages an issue without changing anything: a Sonnet lead, with a Haiku explorer to find the
   code it touches, reads the issue, and writes the labels it should have, its size, the
   workflow to run it with and the questions to ask its author. You apply what you agree with.

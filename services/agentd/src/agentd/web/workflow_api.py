@@ -1,6 +1,7 @@
 """The IDE's workflow editor's JSON API (core/workflow_editor.py): the workflows with their text
 and fields, the JSON Schema, checking a workflow, saving one, reading one to import and copying one
-with its roles (core/workflow_share.py). `ROUTES` is mounted by app.py,
+with its roles (core/workflow_share.py); and the Roles page's: the roles, and saving one
+(core/role_editor.py). `ROUTES` is mounted by app.py,
 behind its LocalOnly middleware like every route; the writes take a JSON body, which the
 middleware already requires of every POST.
 
@@ -53,7 +54,7 @@ def schema(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[s
 
 @route("/api/workflows/check", post=True)
 def check(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
-    """`text` (YAML) or `data`: {text, data, error}."""
+    """`text` (YAML) or `data`: {text, data, error, refused}."""
     return orch.workflow_check(text=body.get("text"), data=body.get("data"))
 
 
@@ -83,3 +84,23 @@ def copy_workflow(orch: Orchestrator, request: Request, body: dict[str, Any]) ->
     return orch.workflow_copy(
         str(body.get("name") or ""), body.get("project") or None, body.get("to") or None
     )
+
+
+@route("/api/roles")
+def role_listing(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """`?project=`: the roles its agents can start with, and its repo as a place to save."""
+    return orch.role_list(request.query_params.get("project") or None)
+
+
+@route("/api/roles/save", post=True)
+def save_role(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """`project`, `to` (repo or user), `name`, `base` (the role it was opened or duplicated
+    from; none: a new one) and `fields`, all of role_editor.FIELDS."""
+    saved = orch.role_save(
+        body.get("project") or None,
+        str(body.get("to") or ""),
+        str(body.get("name") or ""),
+        body.get("fields"),
+        base=body.get("base") or None,
+    )
+    return {"role": saved}

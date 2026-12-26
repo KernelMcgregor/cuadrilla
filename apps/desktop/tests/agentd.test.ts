@@ -22,6 +22,8 @@ describe("allowed", () => {
     expect(allowed("POST", "/api/workflows/save")).toBe(true);
     expect(allowed("POST", "/api/workflows/convert")).toBe(true);
     expect(allowed("POST", "/api/workflows/copy")).toBe(true);
+    expect(allowed("GET", "/api/roles?project=my-app")).toBe(true);
+    expect(allowed("POST", "/api/roles/save")).toBe(true);
     expect(allowed("GET", "/api/memory")).toBe(true);
     expect(allowed("GET", "/api/memory?project=my-app&scope=private&q=a+b%26c&all=1")).toBe(true);
     for (const action of ["edit", "validate", "delete"]) {
@@ -33,6 +35,9 @@ describe("allowed", () => {
     expect(allowed("GET", "/api/agents/fix-login-3f2a/events")).toBe(true);
     expect(allowed("GET", "/api/agents/fix-login-3f2a/events?after=42")).toBe(true);
     expect(allowed("GET", "/api/agents/fix-login-3f2a/code/changes")).toBe(true);
+    expect(allowed("GET", "/api/agents/fix-login-3f2a/code/commits")).toBe(true);
+    expect(allowed("POST", "/api/agents/fix-login-3f2a/code/revert")).toBe(true);
+    expect(allowed("GET", "/api/agents/fix-login-3f2a/code/revert")).toBe(false);
     expect(allowed("GET", "/api/agents/fix-login-3f2a/code/tree")).toBe(true);
     expect(allowed("GET", "/api/agents/fix-login-3f2a/code/patch?path=src%2Flogin.ts")).toBe(true);
     expect(allowed("POST", "/api/decisions/12/answer")).toBe(true);
@@ -76,8 +81,12 @@ describe("allowed", () => {
     expect(allowed("POST", "/api/workflows")).toBe(false);
     expect(allowed("GET", "/api/workflows/save")).toBe(false);
     expect(allowed("POST", "/api/workflows/delete")).toBe(false);
+    expect(allowed("POST", "/api/roles")).toBe(false);
+    expect(allowed("POST", "/api/roles/delete")).toBe(false);
     expect(allowed("GET", "/api/workflows/schema?x=1")).toBe(false);
     expect(allowed("POST", "/api/memory")).toBe(false);
+    expect(allowed("POST", "/api/memory/add")).toBe(true);
+    expect(allowed("GET", "/api/memory/add")).toBe(false);
     expect(allowed("GET", "/api/memory/edit")).toBe(false);
     expect(allowed("POST", "/api/memory/edit?x=1")).toBe(false);
     expect(allowed("GET", "/api/memory?q=a#b")).toBe(false);
@@ -305,6 +314,29 @@ describe("AgentdClient.call", () => {
     }
     expect(sent).toEqual([]);
     await client.call("POST", "/api/settings", { project: "my-app", data: {} });
+    expect(sent).toHaveLength(1);
+  });
+
+  it("changes the budget of a folder only", async () => {
+    const { deps, sent } = fakeDeps(() => reply(200, {}));
+    const client = new AgentdClient(deps, BASE);
+    for (const path of ["/api/budgets", "/api/budgets/remove"]) {
+      await expect(client.call("POST", path, { amount_usd: 5 })).rejects.toThrow("not allowed");
+      await client.call("POST", path, { project: "my-app", amount_usd: 5 });
+    }
+    expect(sent).toHaveLength(2);
+    expect(allowed("GET", "/api/usage?since=2026-12-14")).toBe(true);
+    expect(allowed("GET", "/api/usage?since=2026-12-14&project=x")).toBe(false);
+  });
+
+  it("turns only the switches Settings shows, not the consent to spend credits", async () => {
+    const { deps, sent } = fakeDeps(() => reply(200, {}));
+    const client = new AgentdClient(deps, BASE);
+    for (const body of [{ key: "fable_usage_credits", on: true }, { key: "lead" }, {}, null]) {
+      await expect(client.call("POST", "/api/settings/switch", body)).rejects.toThrow("not allowed");
+    }
+    expect(sent).toEqual([]);
+    await client.call("POST", "/api/settings/switch", { key: "keep_awake", on: false });
     expect(sent).toHaveLength(1);
   });
 

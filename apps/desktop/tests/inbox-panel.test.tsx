@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -11,12 +11,13 @@ import {
   answerPath,
   finishedChats,
   openDecisions,
+  planFacts,
   questionsOf,
 } from "../src/renderer/inbox/inbox";
 import { InboxButton } from "../src/renderer/inbox/InboxButton";
 import { InboxPanel } from "../src/renderer/inbox/InboxPanel";
 import { RevealContext } from "../src/renderer/layout/reveal";
-import { selectedPlan } from "../src/renderer/plan/selection";
+import { selectedPlan, writingPlan } from "../src/renderer/plan/selection";
 import { selectedAgent } from "../src/renderer/session/selection";
 import type { DecisionView } from "../src/renderer/tasks/state";
 import { fakeDictation } from "./fixtures/dictation";
@@ -26,6 +27,7 @@ import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
 import { fakeTerminal } from "./fixtures/terminal";
 import { noRelease } from "./fixtures/release";
+import { noForge } from "./fixtures/signIn";
 
 const RUNNING: ServiceStatus = {
   state: "running",
@@ -103,6 +105,7 @@ beforeEach(() => {
   window.openfleet = {
     folder: fakeFolder(),
     release: noRelease(),
+    forge: noForge(),
     dictation: fakeDictation().api,
     issues: noIssues(),
     service: { status: async () => RUNNING, onStatus: () => () => {} },
@@ -124,6 +127,20 @@ beforeEach(() => {
 afterEach(cleanup);
 
 const card = (id: number) => screen.findByRole("listitem", { name: `Decision #${id}` });
+/** The question's row, with its form open. */
+async function answering(id: number) {
+  const row = await card(id);
+  await userEvent.click(within(row).getByRole("button", { name: "Answer" }));
+  return row;
+}
+
+const PLAN_TEXT = `# Plan: fix the login
+
+## Steps
+1. core: Find why the session is lost (10 min)
+2. core: Keep it across a reload (~1.5 h)
+3. both: Tests (5-10 min)
+`;
 
 describe("inbox helpers", () => {
   it("lists the open decisions, oldest first", () => {
@@ -155,47 +172,74 @@ describe("inbox helpers", () => {
   });
 });
 
-describe("InboxPanel", () => {
-  it("shows when a decision was asked in local time, not UTC", async () => {
-    const zone = process.env.TZ;
-    process.env.TZ = "Europe/Berlin"; // UTC+1 in December
-    try {
-      render(<InboxPanel />);
-      const local = new Date("2026-12-20T10:15:00Z").toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit",
-      });
-      expect(local).toMatch(/11:15/);
-      expect(within(await card(2)).getByText(`lead · my-app · ${local}`)).toBeTruthy();
-    } finally {
-      if (zone === undefined) delete process.env.TZ;
-      else process.env.TZ = zone;
-    }
+describe("planFacts", () => {
+  it("counts the steps, the workers named, and the time when every step has one", () => {
+    expect(planFacts(PLAN_TEXT)).toBe("3 steps, 1 worker, about 110 minutes.");
+    expect(planFacts(PLAN_TEXT.replace(" (10 min)", ""))).toBe("3 steps, 1 worker.");
+    expect(planFacts("1. Rename the file")).toBe("1 step.");
+    expect(planFacts("# Plan\n\nJust do it.")).toBeNull();
   });
+});
 
-  it("shows who asked, why, and what happens without an answer", async () => {
-    render(<InboxPanel />);
+describe("InboxPanel", () => {
+  it("says what waits and of which chat, and what happens without an answer in the form", async () => {
+    render(<InboxPanel chats={[{ ...FINISHED, id: "lead-1a2b", title: "Pick a store" }]} />);
 
     const question = await card(2);
-    expect(within(question).getByText("Question")).toBeTruthy();
-    expect(within(question).getByText(/^lead · my-app · /)).toBeTruthy();
+    expect(within(question).getByText("Pick a store: question for you")).toBeTruthy();
     expect(within(question).getByText("Which port?")).toBeTruthy();
-    expect(within(question).getByText("Recommended: 8790")).toBeTruthy();
-    const without = "Without an answer: lead waits for your answer.";
-    expect(within(question).getByText(without)).toBeTruthy();
-    const plan = await card(4);
-    expect(within(plan).getByText("Plan review")).toBeTruthy();
-    expect(within(plan).getByText(/stays in plan mode/)).toBeTruthy();
+    expect(within(await card(3)).getByText("Pick a store: 2 questions for you")).toBeTruthy();
+    expect(within(await card(4)).getByText("Pick a store: plan ready")).toBeTruthy();
     const memory = await card(5);
     expect(within(memory).getByText("Use Postgres")).toBeTruthy();
     expect(within(memory).getByText("The app's database is Postgres.")).toBeTruthy();
-    expect(within(memory).getByText(/Nothing is remembered/)).toBeTruthy();
+    expect(screen.getByText("4 need you")).toBeTruthy();
+
+    await answering(2);
+    expect(within(question).getByText("Recommended: 8790")).toBeTruthy();
+    const without = "Without an answer: lead waits for your answer.";
+    expect(within(question).getByText(without)).toBeTruthy();
+  });
+
+  it("names the agent when its chat is not known, and never the plan's path", async () => {
+    render(<InboxPanel />);
+    const plan = await card(4);
+    expect(within(plan).getByText("lead: plan ready")).toBeTruthy();
+    expect(plan.textContent).not.toContain(".agents/");
+  });
+
+  it("approves a plan in place, once it says what it holds", async () => {
+    call.mockImplementation(async (method: string) =>
+      method === "GET" ? { decision_id: 4, agent_id: "lead-1a2b", text: PLAN_TEXT } : {},
+    );
+    render(<InboxPanel />);
+    const plan = await card(4);
+    expect(await within(plan).findByText("3 steps, 1 worker, about 110 minutes.")).toBeTruthy();
+    await userEvent.click(within(plan).getByRole("button", { name: "Approve" }));
+    expect(call).toHaveBeenCalledWith("POST", "/api/decisions/4/answer", { answer: "Approve" });
+  });
+
+  it("opens the plan instead of dropping comments not sent", async () => {
+    const reveal = vi.fn();
+    render(
+      <RevealContext.Provider value={reveal}>
+        <InboxPanel />
+      </RevealContext.Provider>,
+    );
+    writingPlan(4, true);
+    try {
+      await userEvent.click(within(await card(4)).getByRole("button", { name: "Approve" }));
+    } finally {
+      writingPlan(4, false);
+    }
+    expect(reveal).toHaveBeenCalledWith("plan");
+    expect(call).not.toHaveBeenCalledWith("POST", expect.anything(), expect.anything());
   });
 
   it("answers a question with an option", async () => {
     const user = userEvent.setup();
     render(<InboxPanel />);
-    const question = await card(2);
+    const question = await answering(2);
 
     await user.click(within(question).getByRole("button", { name: "8791" }));
     const box = within(question).getByRole("textbox", { name: "Answer" });
@@ -203,18 +247,19 @@ describe("InboxPanel", () => {
     await user.click(within(question).getByRole("button", { name: "Send" }));
 
     expect(call).toHaveBeenCalledWith("POST", "/api/decisions/2/answer", { answer: "8791" });
-    expect(await within(question).findByText("Answered.")).toBeTruthy();
+    // Sent: the card can't be answered twice, until it leaves the list.
     expect(within(question).getByRole("button", { name: "Send" })).toHaveProperty("disabled", true);
+    expect(within(question).queryByText("Answered.")).toBeNull();
   });
 
   it("answers every question of a card at once, in your own words too", async () => {
     const user = userEvent.setup();
     render(<InboxPanel />);
-    const questions = await card(3);
+    const questions = await answering(3);
 
     await user.click(within(questions).getByRole("button", { name: "Send" }));
     expect(within(questions).getByText("Answer every question first.")).toBeTruthy();
-    expect(call).not.toHaveBeenCalled();
+    expect(call).not.toHaveBeenCalledWith("POST", expect.anything(), expect.anything());
     await user.click(within(questions).getByRole("button", { name: "Postgres" }));
     await user.type(within(questions).getByRole("textbox", { name: "Answer 2" }), "5432");
     await user.click(within(questions).getByRole("button", { name: "Send" }));
@@ -237,7 +282,7 @@ describe("InboxPanel", () => {
   it("keeps agentd's refusal on the card, and lets you answer again", async () => {
     const user = userEvent.setup();
     render(<InboxPanel />);
-    const question = await card(2);
+    const question = await answering(2);
     failNext = "decision #2 is already closed";
 
     await user.click(within(question).getByRole("button", { name: "8790" }));
@@ -250,7 +295,7 @@ describe("InboxPanel", () => {
     expect(send).toHaveProperty("disabled", false);
   });
 
-  it("opens a plan review in the Plan review tab", async () => {
+  it("opens a plan review in the Plan tab", async () => {
     const user = userEvent.setup();
     const reveal = vi.fn();
     render(
@@ -260,11 +305,11 @@ describe("InboxPanel", () => {
     );
     const plan = await card(4);
 
-    await user.click(within(plan).getByRole("button", { name: "Review plan" }));
+    await user.click(within(plan).getByRole("button", { name: "Open plan" }));
 
     expect(selectedPlan()).toBe(4);
     expect(reveal).toHaveBeenCalledWith("plan");
-    expect(call).not.toHaveBeenCalled();
+    expect(call).not.toHaveBeenCalledWith("POST", expect.anything(), expect.anything());
   });
 
   it("opens the chat at the question", async () => {
@@ -282,7 +327,7 @@ describe("InboxPanel", () => {
 
     expect(selectedAgent()).toBe("worker-3c4d");
     expect(reveal).toHaveBeenCalledWith("chat");
-    expect(call).not.toHaveBeenCalled();
+    expect(call).not.toHaveBeenCalledWith("POST", expect.anything(), expect.anything());
   });
 
   it("has no way to the chat of a removed agent", async () => {
@@ -290,7 +335,7 @@ describe("InboxPanel", () => {
     render(<InboxPanel />);
     const question = await card(2);
 
-    expect(within(question).getByText("removed")).toBeTruthy();
+    expect(within(question).getByText("Its agent was removed")).toBeTruthy();
     expect(within(question).queryByRole("button", { name: "Open chat" })).toBeNull();
   });
 
@@ -311,9 +356,9 @@ describe("InboxPanel", () => {
       "Finished",
     ]);
     const result = screen.getByRole("listitem", { name: "Chat Fix the login" });
-    expect(within(result).getByText("Finished")).toBeTruthy();
-    expect(within(result).getByText("2 agents finished")).toBeTruthy();
-    await user.click(within(result).getByRole("button", { name: "Open chat" }));
+    expect(within(result).getByText("Moved to In review.")).toBeTruthy();
+    expect(screen.getByText("1 needs you · 1 finished")).toBeTruthy();
+    await user.click(within(result).getByRole("button", { name: "Fix the login: agents finished" }));
 
     expect(selectedAgent()).toBe("fix-login-3f2a");
     expect(reveal).toHaveBeenCalledWith("chat");
@@ -356,6 +401,74 @@ describe("InboxButton", () => {
     const finished = screen.getByRole("list", { name: "Finished" });
     const cards = within(finished).getAllByRole("listitem");
     expect(cards.map((each) => each.getAttribute("aria-label"))).toEqual(["Chat Fix the login"]);
+  });
+
+  it("puts read results away until the chat moves on; decisions stay", async () => {
+    let at = "2026-12-20T10:00:00Z";
+    let stored: unknown = null;
+    window.openfleet.layout = {
+      load: async () => stored,
+      save: async (_key, value) => {
+        stored = value;
+      },
+    };
+    call.mockImplementation(async (method: string, path: string) =>
+      method === "GET" && path === "/api/projects/my-app/chats"
+        ? { chats: [{ ...FINISHED, last_activity: at }] }
+        : {},
+    );
+    const state = live([agent("lead-1a2b", { role: "lead" })], { decisions });
+    const { unmount } = render(<InboxButton state={state} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Inbox 5" }));
+    expect((await card(2)).dataset.unread).toBe("true");
+    await userEvent.click(screen.getByRole("button", { name: "Mark all read" }));
+    expect(screen.getByRole("button", { name: "Inbox 4" })).toBeTruthy();
+    expect((await card(2)).dataset.unread).toBeUndefined();
+    await vi.waitFor(() => expect(stored).not.toBeNull());
+    expect(screen.queryByRole("button", { name: "Mark all read" })).toBeNull();
+
+    // Kept for the next window, and the result is back once the chat worked again.
+    unmount();
+    const again = render(<InboxButton state={state} />);
+    expect(await screen.findByRole("button", { name: "Inbox 4" })).toBeTruthy();
+    again.unmount();
+    at = "2026-12-20T12:00:00Z";
+    render(<InboxButton state={state} />);
+    expect(await screen.findByRole("button", { name: "Inbox 5" })).toBeTruthy();
+  });
+
+  it("keeps a chat whose last turn failed until it is opened", async () => {
+    const onRead = vi.fn();
+    decisions = [];
+    const failed = { ...FINISHED, id: "a-9", title: "Sync", lead: { status: "failed" } };
+    render(<InboxPanel finished={[FINISHED, failed]} onRead={onRead} />);
+    expect(await screen.findByRole("button", { name: "Sync: the last turn failed" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Mark all read" }));
+    expect(Object.keys(onRead.mock.calls[0][0])).toEqual(["chat:fix-login-3f2a"]);
+  });
+
+  it("keeps a mark made before the stored ones were read, and those of another window", async () => {
+    let answer: (stored: unknown) => void = () => {};
+    let stored: unknown = { read: { "decision:3": CARD.created_at } };
+    window.openfleet.layout = {
+      load: vi
+        .fn(async (): Promise<unknown> => stored)
+        .mockImplementationOnce(() => new Promise((resolve) => (answer = resolve))),
+      save: async (_key, value) => {
+        stored = value;
+      },
+    };
+    const state = live([agent("lead-1a2b", { role: "lead" })], { decisions });
+    render(<InboxButton state={state} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Inbox 4" }));
+    await answering(2);
+    answer({ read: {} });
+    await vi.waitFor(() =>
+      expect(Object.keys((stored as { read: object }).read)).toEqual(["decision:3", "decision:2"]),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("listitem", { name: "Decision #2" }).dataset.unread).toBeUndefined(),
+    );
   });
 
   it("counts the decisions alone when the chats can't be read", async () => {

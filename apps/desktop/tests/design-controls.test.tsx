@@ -50,29 +50,28 @@ describe("Icon and IconButton", () => {
 });
 
 describe("Field", () => {
-  it("labels its input and describes it with the hint", () => {
+  it("labels its input, and describes it with nothing else", () => {
     render(
-      <Field label="Base branch" hint="Where the work merges">
+      <Field label="Base branch">
         <input />
       </Field>,
     );
     const input = screen.getByRole("textbox", { name: "Base branch" });
-    expect(document.getElementById(input.getAttribute("aria-describedby")!)?.textContent).toBe(
-      "Where the work merges",
-    );
+    expect(input.getAttribute("aria-describedby")).toBeNull();
     expect(input.getAttribute("aria-invalid")).toBeNull();
   });
 
-  it("says what is wrong instead of the hint", () => {
+  it("says what is wrong with its value", () => {
     render(
-      <Field label="Base branch" hint="Where the work merges" error="No such branch">
+      <Field label="Base branch" error="No such branch">
         <select />
       </Field>,
     );
     const select = screen.getByRole("combobox", { name: "Base branch" });
     expect(select.getAttribute("aria-invalid")).toBe("true");
-    expect(screen.getByRole("alert").textContent).toBe("No such branch");
-    expect(screen.queryByText("Where the work merges")).toBeNull();
+    const error = screen.getByRole("alert");
+    expect(error.textContent).toBe("No such branch");
+    expect(select.getAttribute("aria-describedby")).toBe(error.id);
   });
 });
 

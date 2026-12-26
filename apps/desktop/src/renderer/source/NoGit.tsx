@@ -1,19 +1,29 @@
-// Source control in a folder without Git: one screen that offers to initialize it, not an error.
+// A folder without Git: Source control offers to initialize it in place of its branches, and a
+// chat there says what its agents work on.
 // Initialize Git is agentd's (`POST /api/projects/<name>/init-git`, core/folders.py): it commits
 // the folder's files and makes each chat's copy a worktree on a branch of its own, and the live
 // state then says the project has Git, which shows the view.
 
-import { useState } from "react";
+import { useContext, useState } from "react";
 
+import { ChangesContext } from "../changes/changes";
+import { chatPath, problem } from "../chats/api";
+import type { OpenChat } from "../chats/open";
 import { Button } from "../design/Button";
-import type { LiveState } from "../tasks/state";
+import { Empty } from "../design/Empty";
+import { Icon } from "../design/Icon";
+import { childRepos, type LiveState } from "../tasks/state";
 import { gitChanged } from "./changed";
 
-/** A folder without Git has no branches and no pull requests (ADR 0015): its project, or null. */
+/** A folder without Git has no branches and no pull requests (ADR 0015): its project, or null.
+ *  One that holds repositories isn't one (ADR 0019). */
 export const withoutGit = (state: LiveState | null) =>
-  state?.projects.find((project) => project.git === false) ?? null;
+  state?.projects.find(
+    (project) => project.git === false && childRepos(project).length === 0,
+  ) ?? null;
 
-export function NoGit({ project }: { project: string | null }) {
+/** Makes the project's folder a repository; `error`: why the service did not. */
+function useInitialize(project: string | null) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -27,30 +37,105 @@ export function NoGit({ project }: { project: string | null }) {
         `/api/projects/${encodeURIComponent(project)}/init-git`,
       );
     } catch (failed) {
-      setError(failed instanceof Error ? failed.message : String(failed));
+      setError(problem(failed));
     } finally {
       setBusy(false);
       gitChanged();
     }
   };
+  return { busy, error, initialize: () => void initialize() };
+}
 
+/** Beside the sidebar, where the branches would be. */
+export function NoGit({ project }: { project: string | null }) {
+  const { busy, error, initialize } = useInitialize(project);
   return (
-    <div className="source-none">
-      <p>This folder has no Git, so it has no branches, commits or pull requests to show.</p>
-      <p className="placeholder">
-        Initialize Git makes it a repository and commits its files. Each chat's copy becomes a
-        worktree on a branch of its own.
-      </p>
-      <div className="source-actions">
+    <Empty
+      icon="source"
+      error={error}
+      action={
         <Button variant="primary" disabled={busy || project === null} onClick={initialize}>
           {busy ? "Initializing…" : "Initialize Git"}
         </Button>
-      </div>
-      {error !== null && (
-        <p className="source-said error" role="alert">
-          {error}
+      }
+    >
+      Branches, changes and pull requests show here once this folder has Git.
+    </Empty>
+  );
+}
+
+/** Over a chat's conversation in such a folder: what its agents work on, and the two ways on.
+ *  Applying asks first when it would overwrite what changed in the folder meanwhile. */
+export function NoGitBanner({ chat }: { chat: OpenChat }) {
+  const git = useInitialize(chat.project);
+  const changes = useContext(ChangesContext);
+  const [applying, setApplying] = useState(false);
+  const [asking, setAsking] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const apply = async (confirm: boolean) => {
+    setApplying(true);
+    setAsking(null);
+    setError(null);
+    try {
+      const reply = (await window.openfleet.agentd.call(
+        "POST",
+        `${chatPath(chat.project, chat.id)}/apply`,
+        { confirm },
+      )) as { confirm?: string; too_large?: string[] } | null;
+      if (reply?.confirm !== undefined) setAsking(reply.confirm);
+      const large = reply?.too_large ?? [];
+      if (large.length > 0) setError(`Too large to apply: ${large.join(", ")}.`);
+      await changes?.refresh();
+    } catch (failed) {
+      setError(problem(failed));
+    } finally {
+      setApplying(false);
+    }
+  };
+
+  const failed = error ?? git.error;
+  return (
+    <section className="no-git" aria-label="Folder without Git">
+      <Icon name="folder" size="sm" />
+      <div>
+        <p>
+          <strong>This folder isn't a Git repository.</strong> Agents work on a copy of it, and
+          cuadrilla snapshots files before each change, so you can review and undo. No branches or
+          pull requests.
         </p>
+        {failed !== null && asking === null && (
+          <p className="error" role="alert">
+            {failed}
+          </p>
+        )}
+        {asking !== null && (
+          <p className="no-git-ask" role="alert">
+            {asking}
+          </p>
+        )}
+      </div>
+      {asking !== null ? (
+        <>
+          <Button onClick={() => setAsking(null)}>Cancel</Button>
+          <Button variant="primary" disabled={applying} onClick={() => void apply(true)}>
+            Overwrite
+          </Button>
+        </>
+      ) : (
+        <>
+          <Button disabled={git.busy} onClick={git.initialize}>
+            {git.busy ? "Initializing…" : "Initialize Git"}
+          </Button>
+          <Button
+            variant="primary"
+            disabled={applying || (changes?.changes?.files.length ?? 0) === 0}
+            onClick={() => void apply(false)}
+          >
+            Apply to folder
+          </Button>
+        </>
       )}
-    </div>
+    </section>
   );
 }

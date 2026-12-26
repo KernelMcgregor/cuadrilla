@@ -1,4 +1,4 @@
-// Review requests, at the top of the Pull request panel: a project's open pull requests that wait
+// Review requests, at the foot of the Pull request tab: a project's open pull requests that wait
 // for the user's review (src/main/reviews.ts). Review with agents starts the read-only review
 // team on one and opens its session; a request that already has one opens it instead. Nothing
 // here posts to the host. Read when the project changes and on Refresh.
@@ -7,8 +7,47 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { ReviewRequestsResult } from "../../main/reviews";
 import { reviewName } from "../../main/task";
+import { ForgeProblem } from "../forge/SignIn";
 import { selectAgent } from "../session/selection";
-import type { ProjectView } from "../tasks/state";
+import { childRepos, type ProjectView } from "../tasks/state";
+
+type Request = Extract<ReviewRequestsResult, { ok: true }>["requests"][number];
+/** The requests, each with its repository when the folder holds them (ADR 0019). `failed`: the
+ *  repositories whose requests couldn't be read, and why. */
+type Requests =
+  | {
+      ok: true;
+      host: string;
+      requests: (Request & { repo?: string })[];
+      failed?: { repo: string; error: string }[];
+    }
+  | Extract<ReviewRequestsResult, { ok: false }>;
+
+/** Those of every repository the folder holds. One that can't be read hides none of the others. */
+async function requestsOf(project: ProjectView): Promise<Requests> {
+  const { git } = window.openfleet;
+  const repos = childRepos(project);
+  if (repos.length === 0) return git.reviewRequests(project.name);
+  const results = await Promise.all(
+    repos.map(async ({ name }) => ({
+      name,
+      result: await git
+        .reviewRequests(project.name, name)
+        .catch((failure: unknown) => ({ ok: false as const, error: message(failure) })),
+    })),
+  );
+  const read = results.flatMap(({ name, result }) => (result.ok ? [{ name, result }] : []));
+  return {
+    ok: true,
+    host: [...new Set(read.map(({ result }) => result.host))].join(" and "),
+    requests: read.flatMap(({ name, result }) =>
+      result.requests.map((request) => ({ ...request, repo: name })),
+    ),
+    failed: results.flatMap(({ name, result }) =>
+      result.ok ? [] : [{ repo: name, error: result.error }],
+    ),
+  };
+}
 
 const message = (failure: unknown) =>
   failure instanceof Error ? failure.message : String(failure);
@@ -23,14 +62,14 @@ export function ReviewRequests({
   archived: string[];
   /** The selected agent's project, the one shown first. */
   current: string | null;
-  /** Unfolded at first: no agent's pull request to show below. */
+  /** Unfolded, and there whatever it has: no chat's pull request shows over it. */
   open: boolean;
 }) {
   const [chosen, setChosen] = useState<string | null>(null);
-  const [result, setResult] = useState<ReviewRequestsResult | null>(null);
+  const [result, setResult] = useState<Requests | null>(null);
   const [reading, setReading] = useState(false);
-  const [starting, setStarting] = useState<number | null>(null);
-  const [notice, setNotice] = useState<{ error: boolean; text: string } | null>(null);
+  const [starting, setStarting] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const latest = useRef(0);
 
   const project =
@@ -39,58 +78,59 @@ export function ReviewRequests({
     projects[0] ??
     null;
   const name = project?.name ?? null;
+  const shown = useRef(project);
+  shown.current = project;
+  const repos = project?.repos?.map((repo) => repo.name).join("\n");
 
   const read = useCallback(async () => {
-    if (name === null) return;
+    if (name === null || shown.current === null) return;
     const ticket = ++latest.current;
     setReading(true);
     try {
-      const next = await window.openfleet.git.reviewRequests(name);
+      const next = await requestsOf(shown.current);
       if (ticket === latest.current) setResult(next);
     } catch (failure) {
       if (ticket === latest.current) setResult({ ok: false, error: message(failure) });
     } finally {
       if (ticket === latest.current) setReading(false);
     }
-  }, [name]);
+  }, [name, repos]);
 
   useEffect(() => {
     setResult(null);
-    setNotice(null);
+    setError(null);
     void read();
   }, [read]);
 
   if (project === null) return null;
 
   /** The request's review lead, when one was started and not archived. */
-  const reviewOf = (number: number) =>
+  const reviewOf = (number: number, repo?: string) =>
     project.agents.find(
-      (agent) => agent.name === reviewName(number) && !archived.includes(agent.id),
+      (agent) => agent.name === reviewName(number, repo) && !archived.includes(agent.id),
     ) ?? null;
 
-  const start = async (number: number) => {
-    setStarting(number);
-    setNotice(null);
+  const start = async (number: number, repo?: string) => {
+    setStarting(reviewName(number, repo));
+    setError(null);
     try {
-      const started = await window.openfleet.git.startReview(project.name, number);
-      if (started.ok) {
-        setNotice({ error: false, text: `Started ${started.agentId} on #${number}.` });
-        selectAgent(started.agentId);
-      } else {
-        setNotice({ error: true, text: started.error });
-      }
+      const started = await window.openfleet.git.startReview(project.name, number, repo);
+      if (started.ok) selectAgent(started.agentId);
+      else setError(started.error);
     } catch (failure) {
-      setNotice({ error: true, text: message(failure) });
+      setError(message(failure));
     } finally {
       setStarting(null);
     }
   };
 
   const requests = result?.ok ? result.requests : [];
+  // Under a chat's own pull request, only when some wait.
+  if (!open && requests.length === 0) return null;
   return (
     <details className="pr-requests" open={open} aria-busy={reading}>
       <summary>
-        Review requests{result?.ok ? ` (${requests.length})` : ""}
+        Review requests{result?.ok && result.host !== "" ? ` (${requests.length})` : ""}
       </summary>
       <div className="pr-bar">
         {projects.length > 1 && (
@@ -115,24 +155,36 @@ export function ReviewRequests({
           Refresh
         </button>
       </div>
-      {notice !== null && (
-        <p className={notice.error ? "error" : "sent"} role="status">
-          {notice.text}
+      {error !== null && (
+        <p className="error" role="alert">
+          {error}
         </p>
       )}
+      {result?.ok &&
+        result.failed?.map(({ repo, error }) => (
+          <ForgeProblem
+            key={repo}
+            className="error"
+            message={`${repo}: ${error}`}
+            onSignedIn={() => void read()}
+          />
+        ))}
       {result === null ? (
         <p className="placeholder">Reading the review requests…</p>
       ) : !result.ok ? (
-        <p className="error">{result.error}</p>
+        <ForgeProblem className="error" message={result.error} onSignedIn={() => void read()} />
       ) : requests.length === 0 ? (
-        <p className="placeholder">No pull requests on {result.host} wait for your review.</p>
+        // No host: none of the folder's repositories could be read, as said above.
+        result.host !== "" && <p className="placeholder">No pull requests on {result.host} wait for your review.</p>
       ) : (
         <ul className="pr-request-list">
           {requests.map((request) => {
-            const review = reviewOf(request.number);
+            const review = reviewOf(request.number, request.repo);
             return (
-              <li key={request.number}>
-                <span className="number">#{request.number}</span> {request.title}{" "}
+              <li key={`${request.repo ?? ""}#${request.number}`}>
+                <span className="number">
+                  {request.repo !== undefined && `${request.repo} `}#{request.number}
+                </span> {request.title}{" "}
                 <span className="pr-meta">
                   by {request.author}
                   {request.draft ? " · draft" : ""}
@@ -145,9 +197,9 @@ export function ReviewRequests({
                   <button
                     type="button"
                     disabled={starting !== null}
-                    onClick={() => void start(request.number)}
+                    onClick={() => void start(request.number, request.repo)}
                   >
-                    {starting === request.number ? "Starting…" : "Review with agents"}
+                    {starting === reviewName(request.number, request.repo) ? "Starting…" : "Review with agents"}
                   </button>
                 )}
               </li>

@@ -9,7 +9,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Protocol
 
-from .. import capabilities, config, copies, git, launch, notify, settings
+from .. import capabilities, config, copies, git, launch, notify, repo_trees, settings
 from ..models import MESSAGE, Agent, Project, RunStatus, Usage
 from ..store import Store
 from ..timeline import AgentRuns
@@ -250,7 +250,9 @@ def overview(
     with `archived` only the archived ones (with `archived_at` and `archived_how`).
     The default listing first runs the automatic archive check and the chats' idle rule
     (chats.auto_done) and the removal of finished
-    chats' worktrees (chats.clear_worktrees) when they are due, and overnight mode's tick (core/overnight.py)."""
+    chats' worktrees (chats.clear_worktrees) when they are due, and overnight mode's tick
+    (core/overnight.py). An agent with a workspace in a folder of several repositories has
+    `repos` too (repo_trees.py): [{name, branch, base, changed, added, removed}]."""
     orch.store.reconcile()
     if not archived:
         orch.tidy()
@@ -260,10 +262,19 @@ def overview(
         orch.board_sync()  # throttled, never raises
     marks = orch.store.archived(project)
     views = []
+    trees: dict[str, dict[str, list[repo_trees.Tree]]] = {}  # by project, each read once
     for agent in orch.store.list_agents(project):
         if (agent.id in marks) != archived:
             continue
         view = orch.view(agent, result_limit=400)
+        if agent.owns_copy and agent.project:
+            if agent.project not in trees:
+                trees[agent.project] = repo_trees.of_project(orch.store, agent.project)
+            view["repos"] = [
+                {"name": tree.name, "branch": tree.branch, "base": tree.base_ref}
+                | {"changed": tree.changed, "added": tree.added, "removed": tree.removed}
+                for tree in trees[agent.project].get(agent.id, [])
+            ]
         if archived:
             view["archived_at"] = marks[agent.id]["archived_at"]
             view["archived_how"] = marks[agent.id]["how"]
@@ -314,8 +325,17 @@ def changes(
     if not Path(agent.cwd).exists():
         return "workspace not created yet"
     if (copy := folders.copy_of(orch.store, agent)) is not None:
-        return copies.summary(copy, max_status)
+        parts = [copies.summary(copy, max_status)]
+        for tree in repo_trees.read(orch.store, agent):
+            try:
+                if not repo_trees.touched(tree):
+                    continue
+                found = git.summary(tree.path, tree.base_ref, max_commits, max_status)
+            except git.GitError as exc:
+                found = f"cannot be read: {exc}"
+            parts.append(f"{tree.name}, on {tree.branch}:\n{found}")
+        return "\n\n".join(parts)
     if not orch.project(agent.project).git:
-        return "no Git here"
+        return "not a Git repository"
     base = agent.base_ref or orch.project(agent.project).base_branch
     return git.summary(agent.cwd, base, max_commits, max_status)

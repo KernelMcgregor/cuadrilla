@@ -1,4 +1,4 @@
-// How the app looks for this user: theme, accent, density and text size. The main process
+// How the app looks for this user: theme, accent, density, text size and code font. The main process
 // keeps it in the service's home, as it does the layouts; here it is put on the root element for
 // the tokens (tokens.css) to use.
 
@@ -9,6 +9,8 @@ import { accentFor, GRAPHITE, parseHex, textOn } from "./accent";
 export const THEMES = ["light", "dark", "system"] as const;
 export const DENSITIES = ["compact", "comfortable", "roomy"] as const;
 export const TEXT_SIZES = [12, 13, 14, 15] as const;
+/** The first comes with the app; tokens.css names the fonts of the others. */
+export const CODE_FONTS = ["jetbrains", "system", "menlo", "courier"] as const;
 
 export interface Appearance {
   theme: (typeof THEMES)[number];
@@ -16,6 +18,7 @@ export interface Appearance {
   accent: string;
   density: (typeof DENSITIES)[number];
   textSize: (typeof TEXT_SIZES)[number];
+  codeFont: (typeof CODE_FONTS)[number];
 }
 
 export const DEFAULT_APPEARANCE: Appearance = {
@@ -23,6 +26,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   accent: GRAPHITE,
   density: "comfortable",
   textSize: 13,
+  codeFont: "jetbrains",
 };
 
 const DARK = "(prefers-color-scheme: dark)";
@@ -41,13 +45,15 @@ export function parseAppearance(stored: unknown): Appearance {
     accent: (typeof raw.accent === "string" && parseHex(raw.accent)) || DEFAULT_APPEARANCE.accent,
     density: oneOf(DENSITIES, raw.density, DEFAULT_APPEARANCE.density),
     textSize: oneOf(TEXT_SIZES, raw.textSize, DEFAULT_APPEARANCE.textSize),
+    codeFont: oneOf(CODE_FONTS, raw.codeFont, DEFAULT_APPEARANCE.codeFont),
   };
 }
 
-function apply({ theme, accent, density, textSize }: Appearance) {
+function apply({ theme, accent, density, textSize, codeFont }: Appearance) {
   const root = document.documentElement;
   root.dataset.theme = theme;
   root.dataset.density = density;
+  root.dataset.codeFont = codeFont;
   root.style.setProperty("--text-size", `${textSize}px`);
   for (const side of ["light", "dark"] as const) {
     const shown = accentFor(accent, side);

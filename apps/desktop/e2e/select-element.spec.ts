@@ -1,8 +1,8 @@
 // Selecting an element in the preview (#56): Chromium's inspect mode through the tab's
 // debugger, a click on the page, and the element it describes, mapped to its source by a
 // `data-source` attribute: written by hand, and by packages/source-tags in a React app's dev
-// server. Then the whole way: the element goes to the composer of the agent whose worktree the
-// tab shows, and is sent to it.
+// server. Then the whole way: what to change about it is written beside it and sent to the agent
+// whose worktree the tab shows.
 
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -252,22 +252,23 @@ test("sends the element selected to the agent whose worktree the tab shows", asy
     ] as const);
     await page.getByRole("tab", { name: "Preview", exact: true }).click();
     await loaded(app, origin);
-    const select = page.getByRole("button", { name: "Select an element" });
+    const select = page.getByRole("button", { name: "Pick an element" });
     await select.click();
     await expect(select).toHaveAttribute("aria-pressed", "true");
 
-    const chat = page.getByRole("tabpanel", { name: "Chat" });
-    const chip = chat.getByRole("list", { name: "Attachments" }).getByText(
-      "<button> src/Save.tsx:4:7",
-    );
+    // What to change is asked beside it, over a still of the page, and goes to the lead.
+    const ask = page.getByRole("dialog", { name: "Change this element" });
     await expect(async () => {
       await clickPage(app, origin, 100, 140);
-      await expect(chip).toBeVisible({ timeout: 1_000 });
+      await expect(ask).toBeVisible({ timeout: 1_000 });
     }).toPass({ timeout: 20_000 });
+    await expect(ask).toContainText("Save.tsx:4");
+    await ask.getByRole("textbox", { name: "What to change" }).fill("make this bigger");
+    await ask.getByRole("button", { name: "Send to lead" }).click();
+    await expect(ask).toBeHidden();
 
-    await chat.getByRole("textbox", { name: "Message to lead" }).fill("make this bigger");
-    await chat.getByRole("button", { name: "Send now" }).click();
-    const log = chat.getByRole("list", { name: "Conversation" });
+    await page.getByRole("tab", { name: "Chat", exact: true }).click();
+    const log = page.getByRole("tabpanel", { name: "Chat" }).getByRole("list", { name: "Conversation" });
     await expect(log.locator(".line.you").last()).toContainText(/Source: `?src\/Save\.tsx:4:7/, {
       timeout: 30_000,
     });

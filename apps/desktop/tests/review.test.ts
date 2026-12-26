@@ -80,6 +80,12 @@ describe("ownerOf", () => {
     expect(ownerOf("./docs/a.md", team)?.id).toBe(STYLES.id);
   });
 
+  it("reads globs, and what is kept from a member", () => {
+    const core = agent("core", { owned_paths: ["packages/core/src/**", "!packages/core/src/gen/**"] });
+    expect(ownerOf("packages/core/src/Ticker.ts", [core])?.id).toBe("core");
+    expect(ownerOf("packages/core/src/gen/a.ts", [core])).toBeNull();
+  });
+
   it("gives null for a file no member owns, or a path that only starts alike", () => {
     expect(ownerOf("README.md", team)).toBeNull();
     expect(ownerOf("srcs/a.ts", team)).toBeNull();

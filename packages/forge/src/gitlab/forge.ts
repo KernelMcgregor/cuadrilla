@@ -2,7 +2,7 @@
 // for review threads, and the jobs of a commit's latest pipeline for its checks.
 
 import { tokenFromCli } from "../auth.js";
-import { type Forge, ForgeUnsupportedError } from "../forge.js";
+import { type Forge, ForgeMergeError, ForgeUnsupportedError } from "../forge.js";
 import type { RateLimit } from "../rateLimit.js";
 import type {
   Check,
@@ -16,11 +16,12 @@ import type {
   PullRequest,
   PullRequestQuery,
   RepoRef,
+  ReviewDecision,
   ReviewThread,
   SubmittedReview,
   User,
 } from "../types.js";
-import { GitLabClient } from "./client.js";
+import { GitLabError, GitLabClient } from "./client.js";
 import * as map from "./map.js";
 
 export interface GitLabForgeOptions {
@@ -34,6 +35,7 @@ export interface GitLabForgeOptions {
 }
 
 const DEFAULT_LIMIT = 100;
+const APPROVALS_AT_ONCE = 6;
 
 const STATES = { open: "opened", closed: "closed", merged: "merged", all: "all" } as const;
 
@@ -168,6 +170,17 @@ export class GitLabForge implements Forge {
     return map.mergeRequest(raw, this.isBot);
   }
 
+  async mergePullRequest(repo: RepoRef, number: number, headSha: string): Promise<void> {
+    // The project's own way of merging is GitLab's default.
+    try {
+      await this.api.request("PUT", `${project(repo)}/merge_requests/${number}/merge`, {
+        body: { sha: headSha },
+      });
+    } catch (error) {
+      throw (error instanceof GitLabError ? ForgeMergeError.of(error.status) : null) ?? error;
+    }
+  }
+
   /** Adds reviewers; GitLab's update replaces the list, so the current reviewers are kept. */
   async requestReview(repo: RepoRef, number: number, logins: string[]): Promise<void> {
     const [mr, ids] = await Promise.all([this.rawMergeRequest(repo, number), this.userIds(logins)]);
@@ -218,6 +231,23 @@ export class GitLabForge implements Forge {
       await this.api.request("POST", `${path}/approve`, { body: { sha: review.commitSha } });
     }
     return { url: mr.web_url };
+  }
+
+  /** The approvals of each: a list of merge requests doesn't have them. */
+  async listReviewDecisions(repo: RepoRef, numbers: number[]): Promise<Map<number, ReviewDecision>> {
+    const decisions = new Map<number, ReviewDecision>();
+    for (let start = 0; start < numbers.length; start += APPROVALS_AT_ONCE) {
+      await Promise.all(
+        numbers.slice(start, start + APPROVALS_AT_ONCE).map(async (number) => {
+          const path = `${project(repo)}/merge_requests/${number}/approvals`;
+          const decision = map.reviewDecision(await this.api.request<map.RawApprovals>("GET", path));
+          if (decision !== null) {
+            decisions.set(number, decision);
+          }
+        }),
+      );
+    }
+    return decisions;
   }
 
   // -- review threads ---------------------------------------------------------------------------

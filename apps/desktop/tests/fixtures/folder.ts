@@ -19,5 +19,7 @@ export function fakeFolder(folder: Folder | null = MY_APP): OpenfleetApi["folder
     onPalette: () => () => {},
     onNewChat: () => () => {},
     onSettings: () => () => {},
+    isFullScreen: async () => false,
+    onFullScreen: () => () => {},
   };
 }

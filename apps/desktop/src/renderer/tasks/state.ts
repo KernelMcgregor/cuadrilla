@@ -39,18 +39,40 @@ export interface AgentView {
   children_running: number;
   queued_runs: number;
   context: ContextView | null;
+  /** The repositories of its own workspace, in a folder that holds several (ADR 0024). */
+  repos?: RepoView[];
+}
+
+/** A repository of a chat's workspace, as of the last edit or turn. */
+export interface RepoView {
+  name: string;
+  /** The chat's branch in it, and what that started from. */
+  branch: string;
+  base: string;
+  /** The chat changed it. */
+  changed: boolean;
+  added: number;
+  removed: number;
 }
 
 export interface ProjectView {
   name: string;
   path: string;
   base_branch: string;
-  /** False: the folder has no Git. */
+  /** False: the folder is no repository itself; `repos` says whether it holds some. */
   git?: boolean;
+  /** Its repositories (ADR 0019); older agentd: none. */
+  repos?: { name: string; path: string; branch: string | null }[];
   /** The program its chats run on unless they name one; older agentd: none. */
   default_provider?: string;
   agents: AgentView[];
 }
+
+/** The repositories a folder holds when it is none itself (ADR 0019). Not its own: one made in the
+ *  folder outside the app is among `repos` while `git` is still false, until Initialize Git takes
+ *  it over. */
+export const childRepos = (project: ProjectView | null | undefined) =>
+  project?.git === false ? (project.repos ?? []).filter((repo) => repo.path !== project.path) : [];
 
 export interface DecisionView {
   id: number;
@@ -70,7 +92,16 @@ export interface DecisionView {
   /** Every question, the first one included; several for a question card. */
   questions?: { question: string; options: string[]; recommendation: string | null }[];
   /** A memory card: the entry proposed. */
-  candidate?: { title?: string; body?: string; type?: string; topic?: string } | null;
+  candidate?: {
+    title?: string;
+    body?: string;
+    type?: string;
+    topic?: string;
+    /** From the owner's corrections (core/corrections.py). */
+    learned?: boolean;
+    /** The curator's run it is from (memories.propose_curated). */
+    run?: number;
+  } | null;
   agent_name?: string;
   /** `archived` (an answer restores it), `gone`, or null. */
   agent_state?: string | null;

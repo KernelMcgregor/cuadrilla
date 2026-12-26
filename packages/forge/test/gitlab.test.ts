@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { ForgeUnsupportedError, GitLabError, GitLabForge } from "../src/index.js";
 import type { RepoRef } from "../src/index.js";
-import { type FakeFetch, fakeFetch, loadRecordings } from "./fake-fetch.js";
+import { type FakeFetch, fakeFetch, loadRecordings, type Recording } from "./fake-fetch.js";
 
 const API = "https://gitlab.com/api/v4";
 const REPO: RepoRef = { owner: "my-group", name: "my-app" };
@@ -199,9 +199,33 @@ describe("GitLabForge merge requests", () => {
   it("adds reviewers to the ones already requested", async () => {
     await forge("merge-requests", "requestReview").requestReview(REPO, 7, ["dev-three"]);
   });
+
+  it("merges at the head seen, and says why it did not", async () => {
+    const sha = "3".repeat(40);
+    const merging = (answer: Partial<Recording>) => {
+      const path = "/projects/my-group%2Fmy-app/merge_requests/7/merge";
+      fake = fakeFetch(API, [{ method: "PUT", path, body: { sha }, ...answer }]);
+      return new GitLabForge({ token: "placeholder-token", fetch: fake.fetch }).mergePullRequest(REPO, 7, sha);
+    };
+    await merging({ response: { state: "merged" } });
+    await expect(merging({ status: 409 })).rejects.toMatchObject({ reason: "moved" });
+    await expect(merging({ status: 422 })).rejects.toMatchObject({ reason: "refused" });
+    await expect(merging({ status: 404 })).rejects.toBeInstanceOf(GitLabError);
+  });
 });
 
 describe("GitLabForge reviews", () => {
+  it("says where the reviews stand from the approvals", async () => {
+    const decisions = await forge("reviews", "listReviewDecisions").listReviewDecisions(REPO, [7, 8, 9]);
+    // GitLab calls one with no rule approved, though nobody approved it.
+    expect(decisions).toEqual(
+      new Map([
+        [7, "approved"],
+        [8, "review_required"],
+      ]),
+    );
+  });
+
   const HEAD = "5".repeat(40);
 
   it("posts each comment as a discussion at the reviewed version, then the body, then the approval", async () => {

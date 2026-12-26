@@ -12,6 +12,7 @@ import {
   type Check,
   type Forge,
   type ForgeKind,
+  ForgeMergeError,
   type PullRequest,
   type PullRequestState,
   type RepoRef,
@@ -29,8 +30,8 @@ import {
   type Remote,
   summariseChecks,
 } from "./forge";
-import { suggestionsOf } from "./suggestion";
-import { type TaskAgent, taskOf } from "./task";
+import { suggestedLines, suggestionsOf } from "./suggestion";
+import { reposOf, type TaskAgent, taskOf } from "./task";
 
 export interface PullFile extends DiffFile {
   /** Threads on the file but on no line of its diff: on the whole file, or outdated. */
@@ -48,6 +49,10 @@ export interface PullInfo {
   targetBranch: string;
   /** The commit its checks ran on. */
   headSha: string;
+  /** How many it has; null when the repository here doesn't have them. */
+  commits: number | null;
+  /** The issues its text says it closes: `#64`, or an identifier such as `OT-42`. */
+  closes: string[];
 }
 
 export interface PullView {
@@ -140,17 +145,10 @@ const NOT_THERE: { ok: false; error: string } = {
   error: "The comment is no longer on this pull request. Refresh and try again.",
 };
 
-/** The lines a thread's suggestion replaces, numbered from 1 in the head's file: GitHub's
- *  `startLine` to its line, or GitLab's range around its line. Null on removed lines. */
-export function suggestedLines(
-  position: NonNullable<ReviewThread["position"]>,
-  range?: { above: number; below: number },
-): { first: number; last: number } | null {
-  const line = position.newLine;
-  if (line === undefined) return null;
-  if (range !== undefined) return { first: line - range.above, last: line + range.below };
-  return { first: position.startLine ?? line, last: line };
-}
+const NOT_OPEN: { ok: false; error: string } = {
+  ok: false,
+  error: "This pull request is not open any more. Refresh to see it.",
+};
 
 /** The text with its lines `first` to `last` (from 1) replaced, in its own line endings; null
  *  when they aren't the head's lines there. A suggestion of nothing removes them. */
@@ -182,6 +180,16 @@ export function replaceLines(
 
 const HEAD_SHA = /^[0-9a-f]{7,64}$/;
 
+const CLOSES =
+  /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b:?\s+((?:#\d+|[A-Z][A-Z0-9]{0,9}-\d+)(?:\s*,\s*(?:#\d+|[A-Z][A-Z0-9]{0,9}-\d+))*)/gi;
+
+/** The issues a pull request's text closes when it merges, by the words GitHub, GitLab and Linear
+ *  read, each once. */
+export function closedBy(text: string): string[] {
+  const found = [...text.matchAll(CLOSES)].flatMap(([, named]) => named.split(/\s*,\s*/));
+  return [...new Set(found.map((name) => name.toUpperCase()))];
+}
+
 /** The newest pull request from the branch, open ones first, or null when it has none. */
 async function pullOf(forge: Forge, { repo }: Remote, branch: string): Promise<PullRequest | null> {
   const listed = await forge.listPullRequests(repo, {
@@ -209,6 +217,9 @@ export class PullViewReader {
         forge.listPlainComments(repo, pr.number).catch(() => null),
         forge.listChecks(repo, pr.headSha).catch(() => null),
       ]);
+      const commits = await this.deps
+        .run(["rev-list", "--count", `${pr.baseSha}..${pr.headSha}`], repoPath)
+        .then(Number, () => NaN);
       const placed = placeThreads(splitDiff(diff), threads ?? []);
       return {
         ok: true,
@@ -227,6 +238,8 @@ export class PullViewReader {
             sourceBranch: pr.sourceBranch,
             targetBranch: pr.targetBranch,
             headSha: pr.headSha,
+            commits: Number.isInteger(commits) ? commits : null,
+            closes: closedBy(`${pr.title}\n${pr.body}`),
           },
           ...placed,
           general: [...(plain ?? []), ...placed.general],
@@ -281,6 +294,19 @@ export class PullViewReader {
       const threads = pr === null ? [] : await forge.listReviewThreads(remote.repo, pr.number);
       if (pr === null || !threads.some((thread) => thread.id === threadId)) return NOT_THERE;
       await forge.resolveThread(remote.repo, pr.number, threadId);
+      return { ok: true };
+    });
+  }
+
+  /** Merges the branch's open pull request as the user, at the head they saw (`headSha`): a
+   *  newer push is refused, by us or by the host. */
+  async merge(repoPath: string, branch: string, headSha: string): Promise<PostResult> {
+    if (!HEAD_SHA.test(headSha)) return { ok: false, error: "Not a commit to merge." };
+    return this.withForge(repoPath, "merge the pull request on", async (forge, remote) => {
+      const pr = await pullOf(forge, remote, branch);
+      if (pr === null || pr.state !== "open") return NOT_OPEN;
+      if (pr.headSha !== headSha) throw new ForgeMergeError("moved");
+      await forge.mergePullRequest(remote.repo, pr.number, headSha);
       return { ok: true };
     });
   }
@@ -367,54 +393,79 @@ export class PullViewReader {
   }
 }
 
-/** The project and branch of the agent's task: the agent's own branch, else that of the
- *  nearest agent above it that has one (sub-agents share their lead's worktree). */
-export function taskBranch(
-  state: unknown,
-  agentId: string,
-): { project: string; branch: string } | null {
+/** A task's branch, and its repository's name in a folder that holds several. */
+export interface TaskBranch {
+  project: string;
+  branch: string;
+  repo?: string;
+}
+
+interface StateAgent extends TaskAgent {
+  name?: unknown;
+  cwd?: unknown;
+  status?: unknown;
+  queued_runs?: unknown;
+}
+
+/** The agent's task in the live state, with the project's agents. */
+function taskIn(state: unknown, agentId: string) {
   const projects = (state as { projects?: unknown } | null)?.projects;
   if (!Array.isArray(projects)) return null;
   for (const project of projects) {
     const { name, agents } = (project ?? {}) as { name?: unknown; agents?: unknown };
     if (typeof name !== "string" || !Array.isArray(agents)) continue;
     const listed = agents.filter(
-      (agent): agent is TaskAgent => typeof (agent as { id?: unknown } | null)?.id === "string",
+      (agent): agent is StateAgent => typeof (agent as { id?: unknown } | null)?.id === "string",
     );
     if (!listed.some((agent) => agent.id === agentId)) continue;
     const task = taskOf(listed, agentId);
-    return task === null ? null : { project: name, branch: task.branch };
+    return task === null ? null : { project: name, agents: listed, ...task };
   }
   return null;
 }
 
+/** The branch of the task in the repository `repo`; without a name, in the first it changed. */
+function branchIn(task: { lead: TaskAgent; branch: string }, repo?: string) {
+  const repos = reposOf(task.lead);
+  if (repos.length === 0) return repo === undefined ? { branch: task.branch } : null;
+  const found =
+    repo === undefined
+      ? repos.find((each) => each.changed)
+      : repos.find((each) => each.name === repo);
+  return found === undefined ? null : { branch: found.branch, repo: found.name };
+}
+
+/** The project and branch of the agent's task: the agent's own branch, else that of the
+ *  nearest agent above it that has one (sub-agents share their lead's worktree). In a folder of
+ *  several repositories, the one in `repo`. */
+export function taskBranch(state: unknown, agentId: string, repo?: string): TaskBranch | null {
+  const task = taskIn(state, agentId);
+  const found = task && branchIn(task, repo);
+  return task && found ? { project: task.project, ...found } : null;
+}
+
 /** The worktree of the agent's task, where Apply suggestion writes: that of the agent whose
- *  branch the task's is; and the names of the project's agents at work in it (a turn running
- *  or queued). Null without a task branch, or when the live state doesn't give its worktree. */
+ *  branch the task's is, or `repo`'s in its workspace; and the names of the project's agents at
+ *  work in it (a turn running or queued). Null without a task branch, or when the live state
+ *  doesn't give its worktree. */
 export function taskWorktree(
   state: unknown,
   agentId: string,
-): { project: string; branch: string; worktree: string; busy: string[] } | null {
-  const task = taskBranch(state, agentId);
-  if (task === null) return null;
-  const projects = (state as { projects: { name?: unknown; agents?: unknown }[] }).projects;
-  const project = projects.find((p) => p?.name === task.project);
-  const agents = (Array.isArray(project?.agents) ? project.agents : []) as {
-    name?: unknown;
-    branch?: unknown;
-    cwd?: unknown;
-    status?: unknown;
-    queued_runs?: unknown;
-  }[];
-  const owner = agents.find((agent) => agent?.branch === task.branch);
-  const worktree = owner?.cwd;
-  if (typeof worktree !== "string" || worktree === "") return null;
-  const busy = agents
+  repo?: string,
+): (TaskBranch & { worktree: string; busy: string[] }) | null {
+  const task = taskIn(state, agentId);
+  const found = task && branchIn(task, repo);
+  if (!task || !found) return null;
+  const owner =
+    "repo" in found ? task.lead : task.agents.find((agent) => agent.branch === found.branch);
+  const cwd = owner?.cwd;
+  if (typeof cwd !== "string" || cwd === "") return null;
+  const busy = task.agents
     .filter(
       (agent) =>
-        agent?.cwd === worktree &&
-        (agent.status === "running" || Number(agent.queued_runs ?? 0) > 0),
+        agent.cwd === cwd && (agent.status === "running" || Number(agent.queued_runs ?? 0) > 0),
     )
     .map((agent) => (typeof agent.name === "string" ? agent.name : "An agent"));
-  return { ...task, worktree, busy };
+  const worktree = "repo" in found && found.repo !== undefined ? join(cwd, found.repo) : cwd;
+  return { project: task.project, ...found, worktree, busy };
 }

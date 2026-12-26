@@ -1,6 +1,6 @@
 // Which agent the Chat tab opens the chat of. It outlives the panel, which unmounts while another
 // tab or view is shown. The chat list and the Team tab set it when a chat or an agent is
-// opened, and the Graph panel when an agent's badge is clicked.
+// opened, and the commit graph when a chat's branch is clicked.
 
 import { useSyncExternalStore } from "react";
 

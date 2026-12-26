@@ -74,6 +74,7 @@ def test_a_chats_run_shows_each_step_with_its_agent_time_cost_and_state(
     )
     assert run["chat"] == {"id": lead, "title": "Build the login page"}
     assert run["trial"] is False
+    assert run["end"] == "none"
     assert states(run) == [
         ("spec", "running", True),
         ("build", "pending", False),
@@ -102,6 +103,66 @@ def test_a_chats_run_shows_each_step_with_its_agent_time_cost_and_state(
     assert spec["ended_at"] is not None and spec["status"] == "done"
     assert build["agent"] == {"role": "lead", "program": "fake", "model": "haiku"}
     assert review["agent"]["role"] == "reviewer"
+
+
+def test_a_step_says_what_its_card_shows(orch: Orchestrator, project: str) -> None:
+    data: dict[str, Any] = {
+        "name": "cards",
+        "description": "A spec, a build with workers, a read-only check.",
+        "roles": {"lead": {"model": "opus"}, "checker": {"model": "haiku"}},
+        "team": {"worktrees": "shared"},
+        "steps": [
+            {"id": "spec", "agent": {"instructions": "Write."}, "output": "spec.md"},
+            {"id": "ok", "gate": {"show": "spec.md"}},
+            {
+                "id": "build",
+                "agent": {
+                    "instructions": "Build.",
+                    "model": "sonnet",
+                    "sub_agents": {"from": "roles_and_own", "roles": ["worker"]},
+                },
+            },
+            {
+                "id": "check",
+                "agent": {"role": "checker", "read_only": True},
+                "loop": {"back_to": "build", "until": "checks_pass", "max_rounds": 3},
+            },
+        ],
+        "end": {"action": "merge", "when": "checks_pass", "otherwise": "ask"},
+    }
+    lead = start(orch, project, data)
+    with orch.store.transaction() as conn:
+        conn.execute("UPDATE step_runs SET started_at = '2026-12-20T10:00:00+00:00'")
+    worker, _ = orch.spawn(project, "Help.", parent_id=lead)
+    run = orch.chat_run(project, lead)
+    assert run is not None
+    assert (run["end"], run["otherwise"], run["rounds"]) == ("merge", "ask", 3)
+    spec, gate, build, check = run["steps"]
+    assert (spec["role"], spec["model"], spec["output"]) == ("lead", "opus", "spec.md")
+    assert spec["agents"] == [worker.id]
+    assert (gate["shows"], spec["shows"]) == ("spec.md", None)
+    assert (gate["role"], gate["model"], gate["agents"]) == (None, None, [])
+    assert (build["model"], build["splits"], build["sub_roles"]) == ("sonnet", True, ["worker"])
+    assert spec["splits"] is False
+    assert (check["role"], check["model"], check["read_only"]) == ("checker", "haiku", True)
+
+
+def test_a_step_a_branch_jumped_over_is_pending(orch: Orchestrator, project: str) -> None:
+    lead = start(orch, project)
+    record = step_runs.latest(orch.store, lead)
+    assert record is not None
+    spec = step_runs.current(orch.store, record.id)
+    assert spec is not None and step_runs.finish(orch.store, spec)
+    assert step_runs.add_step(orch.store, record, spec, 2)
+
+    run = orch.chat_run(project, lead)
+    assert run is not None
+    assert states(run) == [
+        ("spec", "done", False),
+        ("build", "pending", False),
+        ("review", "running", True),
+    ]
+    assert run["steps"][1]["agents"] == []
 
 
 def test_a_step_the_run_went_back_before_is_pending_again(orch: Orchestrator, project: str) -> None:
@@ -160,3 +221,33 @@ def test_the_routes_give_a_chats_run_and_a_workflows_runs(orch: Orchestrator, pr
     assert reply.status_code == 200
     assert [run["chat"]["id"] for run in reply.json()["runs"]] == [lead]
     assert client.get(f"/api/projects/{project}/workflows/three/runs?limit=x").status_code == 400
+
+
+def test_a_gate_gives_the_file_it_shows(orch: Orchestrator, project: str) -> None:
+    gate = {"id": "approve", "gate": {"show": "spec.md", "ask": "Approve the spec?"}}
+    steps = [THREE["steps"][0], gate, THREE["steps"][1]]
+    lead = start(orch, project, {**THREE, "name": "gated", "steps": steps})
+    client = TestClient(app, base_url="http://localhost")
+    base = f"/api/projects/{project}/chats/{lead}/steps"
+    missing = client.get(f"{base}/approve/file")
+    assert missing.status_code == 400
+    assert "not in the chat's folder" in missing.json()["error"]
+
+    hand_over(orch, lead)
+    shown = client.get(f"{base}/approve/file").json()
+    assert shown == {"name": "spec.md", "text": "# The spec\n"}
+    # A step that is no gate shows none, and a link out of the chat's folder is not followed.
+    assert "is no gate" in client.get(f"{base}/spec/file").json()["error"]
+    folder = task_workflow.task_dir(orch.agent(lead))
+    (folder / "spec.md").unlink()
+    (folder / "spec.md").symlink_to(Path(orch.project(project).path) / "README.md")
+    assert client.get(f"{base}/approve/file").status_code == 400
+    # Nor is a path out of it, in a run whose stored workflow has one.
+    with orch.store.transaction() as conn:
+        conn.execute(
+            "UPDATE workflow_runs SET definition = replace(definition, 'spec.md', '../../../README.md')"
+        )
+    (Path(orch.agent(lead).cwd) / "README.md").write_text("not the chat's\n")
+    escaped = client.get(f"{base}/approve/file")
+    assert escaped.status_code == 400
+    assert "not in the chat's folder" in escaped.json()["error"]

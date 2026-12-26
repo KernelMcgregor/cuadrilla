@@ -18,6 +18,7 @@ import { fakeFolder, MY_APP } from "./fixtures/folder";
 import { noGit, noIssues } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
+import { noForge } from "./fixtures/signIn";
 import { fakeTerminal } from "./fixtures/terminal";
 
 const RUNNING: ServiceStatus = {
@@ -46,6 +47,7 @@ beforeEach(() => {
   window.openfleet = {
     dictation: fakeDictation().api,
     issues: noIssues(),
+    forge: noForge(),
     folder: fakeFolder(),
     service: {
       status: async () => RUNNING,
@@ -83,17 +85,73 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
+/** The window once the saved layout has loaded, past the New chat it opens on. */
 async function renderApp() {
   render(<App />);
-  // The shell appears once the saved layout has loaded.
-  return screen.findByTestId("shell");
+  const shell = await screen.findByTestId("shell");
+  act(closeNewChat);
+  return shell;
 }
 
 const tabs = () => screen.getAllByRole("tab").map((tab) => tab.textContent);
 const shownTab = () => screen.getByRole("tabpanel").getAttribute("aria-label");
-const view = (name: string) => screen.getByRole("button", { name });
+/** A button of the window: a view's in the left bar, whose name a button in the view may share. */
+const view = (name: string) => screen.getAllByRole("button", { name })[0];
 
 describe("the window", () => {
+  it("opens on New chat, whatever was open last, and keeps the rest of the layout", async () => {
+    stored = { ...DEFAULT_LAYOUT, view: "usage", tab: "terminal", sidebar: 333 };
+    current = live([agent("lead-1a2b", { role: "lead" })]);
+    selectAgent("lead-1a2b");
+    render(<App />);
+    expect(await screen.findByRole("main", { name: "New chat" })).toBeTruthy();
+    expect(view("Chats").getAttribute("aria-current")).toBe("page");
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Message" }));
+    expect(screen.getByRole("separator").getAttribute("aria-valuenow")).toBe("333");
+    act(closeNewChat);
+    expect(shownTab()).toBe("Terminal");
+  });
+
+  it("shows the Terminal with ⌃`, and goes back to where you were", async () => {
+    stored = { ...DEFAULT_LAYOUT, tab: "changes" };
+    await renderApp();
+    await userEvent.click(view("Usage"));
+    const press = () => fireEvent.keyDown(window, { key: "`", code: "Backquote", ctrlKey: true });
+    await screen.findByRole("heading", { name: "Usage", level: 2 });
+
+    press();
+    await screen.findByRole("tab", { name: "Terminal", selected: true });
+    press();
+    expect(await screen.findByRole("heading", { name: "Usage", level: 2 })).toBeTruthy();
+    expect(screen.queryByRole("tab", { name: "Terminal" })).toBeNull();
+  });
+
+  it("leaves New chat, a Terminal saved in front and a dialog well with ⌃`", async () => {
+    stored = { ...DEFAULT_LAYOUT, tab: "terminal" };
+    current = live([agent("lead-1a2b", { role: "lead" })]);
+    await renderApp();
+    const press = () => fireEvent.keyDown(window, { key: "`", code: "Backquote", ctrlKey: true });
+    const selected = (name: string) => screen.findByRole("tab", { name, selected: true });
+    await selected("Terminal");
+    press();
+    await selected("Chat");
+
+    await userEvent.click(await screen.findByRole("button", { name: "New chat" }));
+    await screen.findByRole("main", { name: "New chat" });
+    press();
+    await selected("Terminal");
+    press();
+    await screen.findByRole("main", { name: "New chat" });
+    press();
+    await selected("Terminal");
+
+    await userEvent.click(screen.getByRole("button", { name: "Settings" }));
+    await screen.findByRole("dialog", { name: "Settings" });
+    press();
+    expect(screen.getByRole("dialog", { name: "Settings" })).toBeTruthy();
+    await selected("Terminal");
+  });
+
   it("has the folder on top, the views on the left, the chats and the tabs", async () => {
     await renderApp();
     expect(window.openfleet.layout.load).toHaveBeenCalledWith(MY_APP.path);
@@ -155,7 +213,7 @@ describe("the window", () => {
     expect(screen.getByRole("main", { name: "Memory" })).toBe(memory);
   });
 
-  it("starts a chat from an issue of the Issues view in New chat, with the issue attached", async () => {
+  it("starts a chat from an issue of the Issues view, and opens it", async () => {
     current = live([]);
     const login: ListedIssue = {
       key: "12",
@@ -179,22 +237,37 @@ describe("the window", () => {
         sources: [],
         issues: [login],
         links: [],
-        problem: null,
+        problems: { github: null, linear: null },
         columns: [],
         moves: [],
       }),
       onChange: () => () => {},
+      link: async () => null,
     } as unknown as typeof window.openfleet.issues;
+    window.openfleet.agentd.call = vi.fn(async (method: string) =>
+      method === "POST" ? { chat: { id: "fix-login-3f2a" } } : {},
+    ) as unknown as typeof window.openfleet.agentd.call;
     await renderApp();
     await userEvent.click(view("Issues"));
-    await userEvent.click(await screen.findByRole("button", { name: /Login fails/ }));
-    await userEvent.click(screen.getByRole("button", { name: "Start a chat for this issue" }));
-    expect(view("Chats").getAttribute("aria-current")).toBe("page");
-    const main = screen.getByRole("main", { name: "New chat" });
-    expect(within(main).getByRole("list", { name: "Attachments" }).textContent).toContain(
-      "#12 Login fails",
+    await userEvent.click(await screen.findByRole("button", { name: "Start chat" }));
+    await waitFor(() => expect(view("Chats").getAttribute("aria-current")).toBe("page"));
+    expect(shownTab()).toBe("Chat");
+  });
+
+  it("opens Issues in the layout you used last", async () => {
+    await renderApp();
+    await userEvent.click(view("Issues"));
+    await userEvent.click(await screen.findByRole("button", { name: "Board" }));
+    await waitFor(() => expect(saved.at(-1)?.layout.issues).toBe("board"));
+    cleanup();
+
+    stored = saved.at(-1)!.layout;
+    await renderApp();
+    await userEvent.click(view("Issues"));
+    const main = screen.getByRole("main", { name: "Issues" });
+    expect(within(main).getByRole("button", { name: "Board" }).getAttribute("aria-pressed")).toBe(
+      "true",
     );
-    act(() => closeNewChat());
   });
 
   it("resizes the sidebar with the arrow keys on its splitter", async () => {
@@ -211,10 +284,8 @@ describe("the window", () => {
   it("applies the saved layout, and does not save it back unchanged", async () => {
     stored = { version: 2, view: "usage", tab: "terminal", sidebar: 333 };
     await renderApp();
-    expect(screen.getByRole("main", { name: "Usage" })).toBeTruthy();
     await act(() => new Promise((done) => setTimeout(done, 400)));
     expect(saved).toEqual([]);
-    await userEvent.click(view("Chats"));
     expect(shownTab()).toBe("Terminal");
     expect(screen.getByRole("separator").getAttribute("aria-valuenow")).toBe("333");
   });
@@ -229,19 +300,22 @@ describe("the window", () => {
         .getAllByRole("button")
         .map((button) => button.textContent),
     ).toEqual([
+      "General",
       "Appearance",
       "Agents and models",
-      "Skills",
       "Workflows",
+      "Chats",
+      "Git and GitHub",
+      "Notifications",
+      "Keyboard",
       "Usage and limits",
-      "Overnight mode",
+      "Advanced",
     ]);
-    expect(within(sections).getByText("Saved as you go.")).toBeTruthy();
-    const appearance = screen.getByRole("region", { name: "Appearance" });
-    expect(within(appearance).getByText("Yours, in every window")).toBeTruthy();
-    for (const name of ["Agents and models", "Skills", "Usage and limits"]) {
+    expect(within(sections).getByText("Saved as you go")).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Appearance" })).toBeTruthy();
+    for (const name of ["General", "Agents and models", "Chats", "Keyboard", "Advanced"]) {
       await userEvent.click(within(sections).getByRole("button", { name }));
-      expect(screen.getByRole("region", { name })).toBeTruthy();
+      expect(within(settings).getByRole("group", { name })).toBeTruthy();
     }
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -255,11 +329,11 @@ describe("the window", () => {
     };
     await renderApp();
     await userEvent.keyboard("{Control>},{/Control}");
-    expect(screen.getByRole("region", { name: "Appearance" })).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Appearance" })).toBeTruthy();
     // Again over Settings: it stays as it is.
-    await userEvent.click(screen.getByRole("button", { name: "Skills" }));
+    await userEvent.click(screen.getByRole("button", { name: "Keyboard" }));
     await userEvent.keyboard("{Control>},{/Control}");
-    expect(screen.getByRole("region", { name: "Skills" })).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Keyboard" })).toBeTruthy();
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();
     act(() => fromMenu());
@@ -333,6 +407,7 @@ describe("the top bar", () => {
     await renderApp();
     const button = await screen.findByRole("button", { name: "Inbox 2" });
     await userEvent.click(button);
+    await userEvent.click(await screen.findByRole("button", { name: "Answer" }));
     await userEvent.type(await screen.findByRole("textbox", { name: "Answer" }), "SQLite");
     await userEvent.click(button);
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -343,12 +418,48 @@ describe("the top bar", () => {
 
   it("goes from a plan in the Inbox to its tab, from any view", async () => {
     current = asked();
-    stored = { ...DEFAULT_LAYOUT, view: "usage" };
     await renderApp();
+    await userEvent.click(view("Usage"));
     await userEvent.click(await screen.findByRole("button", { name: "Inbox 2" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Review plan" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Open plan" }));
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(shownTab()).toBe("Plan review");
+    expect(shownTab()).toBe("Plan");
+  });
+});
+
+describe("the left bar", () => {
+  const count = (name: string) =>
+    view(name).querySelector<HTMLElement>("[data-count]")?.dataset.count;
+
+  it("counts the chats that wait on you, each once", async () => {
+    const question = { question: "Which?", options: [], recommendation: null };
+    current = live(
+      [
+        agent("lead-1a2b"),
+        agent("web-3c4d", { parent_id: "lead-1a2b" }),
+        agent("lead-5e6f"),
+        agent("lead-7a8b"),
+      ],
+      {
+        decisions: [
+          { id: 1, agent_id: "lead-1a2b", ...question },
+          { id: 2, agent_id: "web-3c4d", ...question },
+          { id: 3, agent_id: "lead-5e6f", ...question },
+        ],
+      },
+    );
+    await renderApp();
+    await waitFor(() => expect(count("Chats")).toBe("2"));
+    expect(view("Chats").getAttribute("aria-description")).toBe("2 chats wait on you");
+    expect(count("Issues")).toBeUndefined();
+  });
+
+  it("has no count while none does", async () => {
+    current = live([agent("lead-1a2b")]);
+    await renderApp();
+    await screen.findByTestId("programs");
+    expect(count("Chats")).toBeUndefined();
+    expect(view("Chats").hasAttribute("aria-description")).toBe(false);
   });
 });
 
@@ -371,6 +482,24 @@ describe("the status bar", () => {
     ]);
     await renderApp();
     expect((await screen.findByTestId("agents-working")).textContent).toBe("2 agents working");
+  });
+
+  it("names the programs that are ready, while the service runs", async () => {
+    const program = { models: [], efforts: [] };
+    current = live([], {
+      providers: [
+        { ...program, name: "claude", label: "Claude Code", usable: true },
+        { ...program, name: "codex", label: "Codex", usable: false },
+        { ...program, name: "opencode", label: "OpenCode" },
+      ],
+    });
+    await renderApp();
+    expect((await screen.findByTestId("programs")).textContent).toBe("Claude Code, OpenCode ready");
+    cleanup();
+    window.openfleet.service.status = async () => ({ ...RUNNING, state: "restarting" });
+    await renderApp();
+    await screen.findByText("Service restarting");
+    expect(screen.queryByTestId("programs")).toBeNull();
   });
 
   it("says when the host's rate limit delays the pull requests, and only then", async () => {
@@ -516,13 +645,86 @@ describe("the tabs that apply", () => {
     await renderApp();
     await waitFor(() => expect(tabs()).toEqual(["Chat", "Changes", "Terminal"]));
     await userEvent.click(view("Source control"));
-    expect(screen.getByText(/This folder has no Git/)).toBeTruthy();
+    expect(screen.getByText(/once this folder has Git/)).toBeTruthy();
     // One screen that offers to initialize it, not an error.
     await userEvent.click(screen.getByRole("button", { name: "Initialize Git" }));
     expect(window.openfleet.agentd.call).toHaveBeenCalledWith(
       "POST",
       "/api/projects/my-app/init-git",
     );
+  });
+
+  it("says over a chat what its agents work on without Git, and applies it once you agree", async () => {
+    const worker = agent("lead-0000", { role: "lead", branch: "", cwd: "/copies/lead-0000" });
+    current = live([worker]);
+    Object.assign((current as LiveState).projects[0], { base_branch: "", git: false });
+    window.openfleet.git.head = async () => null;
+    const file = { path: "a.py", status: "M", added: 1, removed: 0 };
+    const applied: unknown[] = [];
+    window.openfleet.agentd.call = vi.fn(async (_method, path, body) => {
+      if (path.endsWith("/code/changes")) return { files: [file] };
+      if (!path.endsWith("/apply")) return {};
+      applied.push(body);
+      return applied.length === 1 ? { confirm: "a.py changed in the folder too. Overwrite it?" } : {};
+    });
+    selectAgent("lead-0000");
+    await renderApp();
+    expect(await screen.findByText("not a Git repository")).toBeTruthy();
+    const banner = await screen.findByRole("region", { name: "Folder without Git" });
+    const apply = within(banner).getByRole("button", { name: "Apply to folder" });
+    await waitFor(() => expect(apply).toHaveProperty("disabled", false));
+
+    await userEvent.click(apply);
+    expect((await within(banner).findByRole("alert")).textContent).toMatch(/Overwrite it\?$/);
+    await userEvent.click(within(banner).getByRole("button", { name: "Overwrite" }));
+    await waitFor(() => expect(applied).toEqual([{ confirm: false }, { confirm: true }]));
+    expect(within(banner).queryByRole("alert")).toBeNull();
+
+    // It is the conversation's: another tab has its own.
+    await userEvent.click(screen.getByRole("tab", { name: "Terminal" }));
+    expect(screen.queryByRole("region", { name: "Folder without Git" })).toBeNull();
+  });
+
+  it("offers Initialize Git for a repository made in the folder outside the app", async () => {
+    current = live([]);
+    Object.assign((current as LiveState).projects[0], {
+      base_branch: "",
+      git: false,
+      repos: [{ name: "my-app", path: "~/src/my-app", branch: "main" }],
+    });
+    await renderApp();
+    await userEvent.click(view("Source control"));
+    // The service then takes the repository over as it is.
+    expect(await screen.findByRole("button", { name: "Initialize Git" })).toBeTruthy();
+  });
+
+  it("shows Source control, not Initialize Git, in a folder that holds repositories", async () => {
+    window.openfleet.git.head = async () => ({ branch: null, toPush: null, remote: true });
+    const across = (changed: boolean) => {
+      const repo = { name: "frontend", branch: "orch/lead-0000", base: "main", added: 1, removed: 0 };
+      const next = live([agent("lead-0000", { branch: "", repos: [{ ...repo, changed }] })]);
+      Object.assign(next.projects[0], {
+        base_branch: "",
+        git: false,
+        repos: [{ name: "frontend", path: "~/src/my-app/frontend", branch: "main" }],
+      });
+      return next;
+    };
+    current = across(false);
+    const listeners = new Set<(state: unknown) => void>();
+    window.openfleet.agentd.onState = (listener) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    };
+    selectAgent("lead-0000");
+    await renderApp();
+    // No pull request before the chat changed one.
+    await waitFor(() => expect(tabs()).toEqual(["Chat", "Changes", "Terminal"]));
+    expect(screen.queryByTestId("branch")).toBeNull();
+    act(() => listeners.forEach((listener) => listener(across(true))));
+    await waitFor(() => expect(tabs()).toEqual(["Chat", "Changes", "Terminal", "Pull request"]));
+    await userEvent.click(view("Source control"));
+    expect(screen.queryByText(/once this folder has Git/)).toBeNull();
   });
 
   it("has no Pull request in a repository without a remote, until it gets one or you add it", async () => {
@@ -562,16 +764,16 @@ describe("the tabs that apply", () => {
     );
     selectAgent("lead-1a2b");
     await renderApp();
-    expect(await screen.findByRole("tab", { name: "Plan review" })).toBeTruthy();
+    expect(await screen.findByRole("tab", { name: "Plan" })).toBeTruthy();
     act(() => selectAgent("lead-5e6f"));
-    expect(tabs()).toContain("Plan review");
+    expect(tabs()).toContain("Plan");
 
     cleanup();
     current = live([agent("lead-0000")]);
     selectAgent("lead-0000");
     await renderApp();
     await act(() => new Promise((done) => setTimeout(done, 50)));
-    expect(tabs()).not.toContain("Plan review");
+    expect(tabs()).not.toContain("Plan");
   });
 
   it("adds a tab that doesn't show with +, and keeps it", async () => {
@@ -580,7 +782,7 @@ describe("the tabs that apply", () => {
     await renderApp();
     await userEvent.click(screen.getByRole("button", { name: "Add a tab" }));
     const items = screen.getAllByRole("menuitem").map((item) => item.textContent);
-    expect(items).toEqual(["Team", "Preview", "Plan review"]);
+    expect(items).toEqual(["Team", "Preview", "Plan"]);
     await userEvent.click(screen.getByRole("menuitem", { name: "Preview" }));
     expect(tabs()).toEqual(["Chat", "Changes", "Terminal", "Preview", "Pull request"]);
     expect(shownTab()).toBe("Preview");

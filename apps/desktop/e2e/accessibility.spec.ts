@@ -103,14 +103,18 @@ test("every screen passes axe in both themes and shows the focus", async () => {
     await page.getByRole("button", { name: "New chat" }).click({ timeout: 15_000 });
     await expect(page.getByRole("form", { name: "New chat" })).toBeVisible();
     await check("New chat");
+    await page.getByRole("button", { name: /^Runs with: / }).click();
+    await expect(page.getByRole("dialog", { name: "Chat settings" })).toBeVisible();
+    await checkScreen(app, page, "New chat's settings", problems); // no walk: Tab leaves it
+    await page.keyboard.press("Escape");
 
     await startChat(page, "PLAN fix the login redirect");
-    await page.getByRole("tab", { name: "Plan review" }).click({ timeout: 30_000 });
-    await expect(panel("Plan review").getByRole("heading", { level: 2 })).toHaveText(
+    await page.getByRole("tab", { name: "Plan", exact: true }).click({ timeout: 30_000 });
+    await expect(panel("Plan").getByRole("heading", { level: 2 })).toHaveText(
       "Plan: fix the login",
       { timeout: 60_000 },
     );
-    await check("Plan review");
+    await check("Plan");
 
     await page.getByRole("button", { name: /^Inbox/ }).click();
     const inbox = page.getByRole("dialog", { name: "Inbox" });
@@ -120,7 +124,7 @@ test("every screen passes axe in both themes and shows the focus", async () => {
     await page.keyboard.press("Escape");
     await expect(inbox).toBeHidden();
 
-    await panel("Plan review").getByRole("button", { name: "Approve", exact: true }).click();
+    await page.getByRole("button", { name: "Approve plan" }).click();
     await tab("Chat");
     const chat = panel("Chat");
     const log = chat.getByRole("list", { name: "Conversation" });
@@ -133,7 +137,7 @@ test("every screen passes axe in both themes and shows the focus", async () => {
       .getByRole("textbox", { name: /^Message to/ })
       .fill(`CALL spawn_agent ${JSON.stringify(spawn)}`);
     await chat.getByRole("button", { name: "Send now" }).click();
-    await expect(log.locator(".line.edit")).toContainText("edited login.ts", { timeout: 60_000 });
+    await expect(log.locator(".line.edit")).toContainText("src/login.ts", { timeout: 60_000 });
     await expect(log.locator(".line.commands")).toBeVisible({ timeout: 30_000 });
     await check("Chat");
 
@@ -144,7 +148,7 @@ test("every screen passes axe in both themes and shows the focus", async () => {
       sidebar.getByRole("list", { name: "In review" }).getByRole("listitem").first(),
     ).toBeVisible({ timeout: 60_000 });
     const actions = sidebar.getByRole("button", { name: /^Actions for/ }).first();
-    const rename = page.getByRole("menuitem", { name: "Rename…" });
+    const rename = page.getByRole("menuitem", { name: "Rename" });
     const openMenu = async () => {
       if (!(await rename.isVisible())) await actions.click({ timeout: 5_000 });
       await expect(rename).toBeVisible({ timeout: 5_000 });
@@ -158,12 +162,13 @@ test("every screen passes axe in both themes and shows the focus", async () => {
     await expect(page.getByRole("dialog")).toBeVisible();
     await check("Rename a chat");
     await page.keyboard.press("Escape");
+    await sidebar.getByRole("button", { name: /^Archive/ }).click();
     await sidebar.getByRole("searchbox", { name: "Search chats" }).fill("login");
     await expect(sidebar.getByRole("list", { name: "Search results" })).toBeVisible({
       timeout: 15_000,
     });
     await check("Search chats");
-    await sidebar.getByRole("searchbox", { name: "Search chats" }).fill("");
+    await sidebar.getByRole("button", { name: /^Archive/ }).click();
 
     await tab(/^Team/);
     await expect(panel("Team")).toBeVisible();
@@ -222,16 +227,26 @@ test("every screen passes axe in both themes and shows the focus", async () => {
     await expect(panel("notes.md")).toBeVisible();
     await check("File");
 
-    await view("Source control");
+    writeFileSync(join(path, "draft.txt"), "one\ntwo\n");
+    const source = await view("Source control");
+    const draft = source.getByRole("button", { name: "draft.txt", exact: true });
+    await expect(draft).toBeVisible({ timeout: 30_000 });
     await check("Source control");
+    const commit = source.getByRole("list", { name: "Commits" }).getByRole("listitem").first();
+    await commit.getByRole("button").first().click();
+    await expect(commit.getByRole("list", { name: "Files changed" })).toBeVisible();
+    await check("Source control's commit");
+    await draft.click();
+    await expect(source.locator(".counts")).toHaveText("+2 −0", { timeout: 15_000 });
+    await check("Source control's diff");
 
     const issues = await view("Issues");
-    await issues.getByRole("button", { name: /Fix the login.*T-1/ }).click({ timeout: 30_000 });
+    await issues.getByRole("button", { name: /T-1.*Fix the login/ }).click({ timeout: 30_000 });
     await expect(issues.getByRole("region", { name: "T-1 Fix the login" })).toBeVisible();
     await check("Issues");
     await issues.getByRole("button", { name: "Board", exact: true }).click();
     await check("Board");
-    await issues.getByRole("button", { name: "Columns and statuses…" }).click();
+    await issues.getByRole("button", { name: "Columns and statuses" }).click();
     await expect(page.getByRole("dialog", { name: "Columns and statuses" })).toBeVisible();
     await check("Columns and statuses");
     await page.keyboard.press("Escape");
@@ -241,12 +256,26 @@ test("every screen passes axe in both themes and shows the focus", async () => {
     await check("Memory");
 
     const workflows = await view("Workflows");
-    await workflows.getByRole("button", { name: /default/ }).first().click({ timeout: 15_000 });
+    const standard = workflows.getByRole("button", { name: "Default", exact: true });
+    await expect(standard).toBeVisible({ timeout: 15_000 });
     await check("Workflows");
-    await workflows.getByRole("button", { name: "Visual", exact: true }).click();
-    await workflows.getByRole("button", { name: "+ Agent", exact: true }).click();
-    await expect(workflows.getByRole("complementary", { name: "Inspector" })).toBeVisible();
-    await check("Workflows: Visual");
+    await workflows.getByRole("button", { name: "Roles", exact: true }).click();
+    await expect(workflows.getByRole("form", { name: "lead" })).toBeVisible();
+    await check("Roles");
+    await workflows.getByRole("button", { name: "Workflows", exact: true }).click();
+    await standard.click();
+    await check("Workflow editor");
+    await workflows.getByLabel("Workflow canvas").getByText("Build", { exact: true }).click();
+    await workflows.getByRole("button", { name: "Sub-agents", exact: true }).click();
+    await workflows.getByText("Instructions and more").click();
+    await expect(workflows.getByLabel("Step name")).toBeVisible();
+    await check("Workflow editor: a step");
+    await workflows.getByRole("button", { name: "YAML", exact: true }).click();
+    await check("Workflow editor: YAML");
+    await workflows.getByRole("button", { name: "Try on an issue" }).click();
+    await expect(page.getByRole("dialog", { name: "Try on an issue" })).toBeVisible();
+    await check("Try on an issue");
+    await page.keyboard.press("Escape");
 
     await view("Usage");
     await check("Usage");
@@ -254,11 +283,16 @@ test("every screen passes axe in both themes and shows the focus", async () => {
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     const settings = page.getByRole("dialog", { name: "Settings" });
     for (const section of [
+      "General",
       "Appearance",
       "Agents and models",
-      "Skills",
       "Workflows",
+      "Chats",
+      "Git and GitHub",
+      "Notifications",
+      "Keyboard",
       "Usage and limits",
+      "Advanced",
     ]) {
       await settings.getByRole("button", { name: new RegExp(`^${section}`) }).click();
       await check(`Settings: ${section}`);

@@ -46,6 +46,7 @@ from . import (
     preview,
     providers,
     record,
+    repo_trees,
     roles,
     settings,
     skill_routing,
@@ -138,13 +139,16 @@ def wait_for_turn(store: Store, run: Run) -> str | None:
         time.sleep(POLL_SECONDS)
 
 
-def prepare_workspace(agent: Agent, project: Project | None) -> list[str]:
-    """Create the agent's worktree on first use; return extra dirs it must be able to write."""
+def prepare_workspace(
+    agent: Agent, project: Project | None, trees: list[repo_trees.Tree] | None = None
+) -> list[str]:
+    """Create the agent's worktree on first use; return extra dirs it must be able to write.
+    `trees`: the repositories of its workspace, in a folder that holds several."""
     cwd = Path(agent.cwd)
     if project is not None and not project.git:
         if not cwd.exists():
             raise RuntimeError(f"workspace {cwd} does not exist (is its owner agent done yet?)")
-        return []
+        return repo_trees.git_dirs(trees or [])
     if not cwd.exists():
         if not agent.owns_worktree or project is None:
             raise RuntimeError(f"workspace {cwd} does not exist (is its owner agent done yet?)")
@@ -261,6 +265,7 @@ def system_prompt(
     role: roles.Role,
     *,
     bot_coauthor: bool,
+    trees: list[repo_trees.Tree] | None = None,
     workflow: str = "",
     team: str = "",
     memory: str = "",
@@ -275,7 +280,7 @@ def system_prompt(
         f"Working directory: {agent.cwd}",
     ]
     if project and not project.git:
-        context.append(folders.context(agent, project))
+        context.append(folders.context(agent, project, trees))
     if agent.branch:
         context.append(
             f"You work on branch `{agent.branch}` in your own git worktree, "
@@ -436,11 +441,9 @@ def execute(
         store.finish_run(run.id, RunStatus.FAILED, error=SIZE_UNKNOWN)
         return
     if project and agent.owns_copy and not Path(agent.cwd).exists():
-        note = folders.COPIED.format(folder=project.path)
-        if left_out := copies.described(folders.make_copy(store, agent, project)):
-            note += f" Left out: {left_out}."
-        store.add_event(run.id, agent.id, "info", note)
-        record.note(store, run, note)
+        for note in folders.make_copy(store, agent, project):
+            store.add_event(run.id, agent.id, "info", note)
+            record.note(store, run, note)
     elif (
         project
         and agent.owns_worktree
@@ -449,7 +452,8 @@ def execute(
     ):
         note = "the repository had no commits: created an empty initial commit to branch from"
         store.add_event(run.id, agent.id, "info", note)
-    writable = prepare_workspace(agent, project)
+    trees = folders.repo_worktrees(store, agent, project) if project else []
+    writable = prepare_workspace(agent, project, trees)
     if handover := steps.handover_dir(store, agent):
         writable.append(handover)
     if task_roles(store, agent, project):
@@ -494,6 +498,7 @@ def execute(
             agent,
             project,
             role,
+            trees=trees,
             bot_coauthor=settings.bot_coauthor(store),
             workflow=workflow_brief(store, agent, role),
             team=bus.team_prompt(store, agent),
@@ -550,7 +555,12 @@ def execute(
     taking = copies.Turn(
         copy, agent.id, run.id, lambda text: store.add_event(run.id, agent.id, "info", text)
     )
-    files = None if compact else edits.Files(agent.cwd, copy, taking.start)
+    files = (
+        None
+        if compact
+        else edits.Files(agent.cwd, copy, taking.start, [tree.path for tree in trees])
+    )
+    in_repos = repo_trees.Turn(store, trees, agent.id)
     commands: set[str] = set()  # the calls that run one, by id: any of them may change files
 
     def handle(event: Event) -> None:
@@ -593,6 +603,7 @@ def execute(
                 call = event.call or tool_of(event.text)
                 complete_call(call, files, called)
                 record.tool(store, run, call)
+                in_repos.saw(call)
                 if copy and wrote(call, commands):
                     taking.changed(edited_files(call))
         if event.kind == TOOL_DONE:
@@ -707,6 +718,7 @@ def execute(
             reader.join(timeout=2)
             if not reader.is_alive():
                 child.stdout.close()
+            in_repos.end()
 
     result = combine_results(results)
     if agent.session_id and not (acted or compact) and (code or (result and result.is_error)):

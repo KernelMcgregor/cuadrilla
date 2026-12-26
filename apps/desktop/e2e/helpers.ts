@@ -2,11 +2,18 @@
 // service in a temporary home, with nothing shown on the desktop, a fake Claude CLI and a repo.
 
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, createWriteStream, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 
-import { _electron as electron, expect, type ElectronApplication, type Locator, type Page } from "@playwright/test";
+import {
+  _electron as electron,
+  expect,
+  test,
+  type ElectronApplication,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 
 export function freePort(): Promise<number> {
   return new Promise((done, fail) => {
@@ -19,8 +26,8 @@ export function freePort(): Promise<number> {
   });
 }
 
-export function launch(home: string, port: number, env: Record<string, string> = {}) {
-  return electron.launch({
+export async function launch(home: string, port: number, env: Record<string, string> = {}) {
+  const app = await electron.launch({
     args: [resolve(__dirname, "..")],
     env: {
       ...process.env,
@@ -31,6 +38,29 @@ export function launch(home: string, port: number, env: Record<string, string> =
       ...env,
     },
   });
+  keepOutput(app);
+  return app;
+}
+
+/** The logs named so far: a file is created only once its stream opens. */
+const logs = new Set<string>();
+
+/** Writes what the app and the service it starts print to the test's `app.log` (`app-2.log`
+ *  for its second launch, and so on), which CI uploads with the rest of test-results/ when a
+ *  test fails: Playwright keeps none of it. */
+function keepOutput(app: ElectronApplication): void {
+  let path = test.info().outputPath("app.log");
+  for (let n = 2; logs.has(path) || existsSync(path); n += 1) {
+    path = test.info().outputPath(`app-${n}.log`);
+  }
+  logs.add(path);
+  const log = createWriteStream(path);
+  log.on("error", () => {}); // a log that can't be written fails no test
+  const child = app.process();
+  child.stdout?.on("data", (chunk) => log.write(chunk));
+  child.stderr?.on("data", (chunk) => log.write(chunk));
+  // `close` comes once the pipes have drained, so the last lines are kept.
+  child.once("close", () => log.end());
 }
 
 /** Answers the system's folder picker, which a test can't click, with `path`. */
@@ -43,7 +73,7 @@ export function stubPicker(app: ElectronApplication, path: string): Promise<void
 /** Opens `path` from the welcome screen, once the service runs: the page then shows it. */
 export async function openFolder(app: ElectronApplication, page: Page, path: string) {
   await stubPicker(app, path);
-  await page.getByRole("button", { name: "Open Folder…" }).click();
+  await page.getByRole("button", { name: "Open folder…" }).click();
   await expect(page.getByTestId("shell")).toBeVisible({ timeout: 60_000 });
 }
 
@@ -114,6 +144,14 @@ export function repo(dir: string): string {
   git("add", ".agents");
   git("commit", "-q", "-m", "start");
   return path;
+}
+
+/** Shows the open chat's tabs, or those of none, from the New chat a folder opens on: ⌃` opens the
+ *  Terminal's. */
+export async function showTabs(page: Page): Promise<void> {
+  await expect(page.getByRole("main", { name: "New chat" })).toBeVisible({ timeout: 60_000 });
+  await page.keyboard.press("Control+Backquote");
+  await expect(page.getByRole("tabpanel", { name: "Terminal" })).toBeVisible();
 }
 
 /** The sidebar's chats, once the service has the folder. */

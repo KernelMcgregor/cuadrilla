@@ -4,40 +4,61 @@
 // things in their view or tab, or in one pane beside the main area; what it opened is not saved.
 // The Chats view's tabs are the open chat's: the Shell works it out and gives it to them.
 
-import { useContext, useEffect, useState, type ReactNode } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 
 import type { Folder } from "../../main/folders";
 import type { GitHead } from "../../main/git";
 import type { PreviewTab } from "../../main/previews";
-import type { ListedIssue } from "../../main/trackers";
 import { ChangesContext, totals, useReadChanges } from "../changes/changes";
+import { ChatHeader } from "../chats/ChatHeader";
 import { ChatList } from "../chats/ChatList";
 import { NewChat } from "../chats/NewChat";
-import { closeNewChat, openNewChat, useNewChat } from "../chats/newChatStore";
-import { OpenChatContext, useSelectedChat, type OpenChat } from "../chats/open";
+import {
+  closeNewChat,
+  openNewChat,
+  openWorkflowPick,
+  useNewChat,
+  type NewChatShown,
+} from "../chats/newChatStore";
+import {
+  OpenChatContext,
+  useChatRows,
+  useOpenChat,
+  useSelectedChat,
+  type OpenChat,
+} from "../chats/open";
 import { IconButton } from "../design/Button";
 import { Counts } from "../design/Counts";
 import { Menu } from "../design/Menu";
 import { Tab, Tabs } from "../design/Tabs";
 import { Beside, targetTitle } from "../palette/Beside";
 import { FileView } from "../palette/FileView";
-import { isNewChatKey, isPaletteKey, isSettingsKey } from "../palette/keys";
+import { isNewChatKey, isSettingsKey, isTerminalKey, shortcut, TERMINAL_KEYS } from "../palette/keys";
 import { Palette } from "../palette/Palette";
 import type { Item, Target } from "../palette/search";
+import { usePalette } from "../palette/usePalette";
 import { chatPlan } from "../plan/selection";
 import { previewShown } from "../preview/shown";
 import { usePreviewTabs } from "../preview/usePreviewTabs";
 import { selectAgent, useSelectedAgent } from "../session/selection";
-import { SECTION_TITLES, SettingsDialog, type SectionTitle } from "../settings/SettingsDialog";
-import { NoGit, withoutGit } from "../source/NoGit";
+import {
+  FIRST_SECTION,
+  SETTINGS_FOUND,
+  SettingsDialog,
+  type SectionTitle,
+} from "../settings/SettingsDialog";
+import { NoGitBanner, withoutGit } from "../source/NoGit";
+import { SourceWithoutGit } from "../source/SourcePanel";
 import type { LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
-import { useTeam } from "../team/team";
+import { chatsWaiting, useTeam } from "../team/team";
 import { DraftsContext } from "./drafts";
 import {
   addTab,
+  DEFAULT_LAYOUT,
   resize,
+  showIssues,
   showTab,
   showView,
   TAB_IDS,
@@ -45,7 +66,7 @@ import {
   type Layout,
   type TabId,
 } from "./model";
-import { RevealContext } from "./reveal";
+import { OpenWorkflowContext, RevealContext } from "./reveal";
 import { Splitter } from "./Splitter";
 import { TopBar } from "./TopBar";
 import { useHead } from "./useHead";
@@ -57,6 +78,8 @@ const KEPT: readonly ToolId[] = ["issues", "memory", "workflows", "usage"];
 
 export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactNode }) {
   const [layout, update] = useSavedLayout(folder.path);
+  // A folder opens on New chat, before anything shows.
+  useLayoutEffect(() => openNewChat(), []);
   const { state, running, starts } = useLiveState();
   const head = useHead(state);
   const previews = usePreviewTabs();
@@ -81,16 +104,28 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
   const tabs = TAB_IDS.filter(
     (id) => applies.includes(id) || (id !== "file" && layout?.added.includes(id)),
   );
-  const newChat = (
-    issue: ListedIssue | null = null,
-    workflow: string | null = null,
-    branch: string | null = null,
-  ) => {
-    openNewChat(issue, workflow, branch);
+  const waiting = state === null ? 0 : chatsWaiting(state).size;
+  const newChat = (branch: string | null = null, repo: string | null = null) => {
+    openNewChat(null, null, branch, repo);
     update((current) => showView(current, "chats"));
   };
   useNewChatKey(() => newChat());
-  useSettingsKey(() => setSettings((open) => open ?? SECTION_TITLES[0]));
+  useSettingsKey(() => setSettings((open) => open ?? FIRST_SECTION));
+  // Back from the Terminal, to the tab, the view or New chat, whichever it was opened over.
+  const before = useRef<{ layout: Layout; newChat: NewChatShown | null } | null>(null);
+  const choosing = useNewChat();
+  useTerminalKey(() => {
+    if (layout === null) return;
+    if (layout.view !== "chats" || layout.tab !== "terminal" || choosing !== null) {
+      before.current = { layout, newChat: choosing };
+      return reveal("terminal");
+    }
+    const { view, tab } = before.current?.layout ?? DEFAULT_LAYOUT;
+    const back = before.current?.newChat ?? null;
+    before.current = null;
+    if (back !== null) openNewChat(back.issue, back.workflow, back.branch);
+    update((current) => ({ ...current, view, tab: tab === "terminal" ? "chat" : tab }));
+  });
 
   function openTarget(target: Target) {
     switch (target.kind) {
@@ -109,23 +144,50 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
     }
   }
 
-  const command = (title: string, icon: Item["icon"], run: () => void): Item => ({
+  const openWorkflow = (name: string) => {
+    const project = state?.projects[0]?.name;
+    if (project !== undefined) openTarget({ kind: "workflow", project, name });
+  };
+
+  const command = (title: string, icon: Item["icon"], run: () => void, keys?: string): Item => ({
     key: `command:${title}`,
     group: "Commands",
     icon,
     title,
+    keys,
     action: { kind: "command", run },
   });
   const commands = (): Item[] => [
-    ...(running && state !== null ? [command("New chat…", "add", () => newChat())] : []),
+    ...(running && state !== null
+      ? [
+          command("New chat…", "add", () => newChat(), shortcut("N")),
+          command("Start a chat with workflow…", "workflows", () => {
+            openWorkflowPick();
+            update((current) => showView(current, "chats"));
+          }),
+        ]
+      : []),
     ...VIEW_IDS.map((id) =>
       command(`Go to ${VIEWS[id].title}`, VIEWS[id].icon, () =>
         update((current) => showView(current, id)),
       ),
     ),
-    ...tabs.map((id) => command(`Show ${tabTitle(id, file)}`, "command", () => reveal(id))),
-    ...SECTION_TITLES.map((title) =>
-      command(`Settings: ${title}`, "settings", () => setSettings(title)),
+    ...tabs.map((id) =>
+      command(
+        `Show ${tabTitle(id, file)}`,
+        "command",
+        () => reveal(id),
+        id === "terminal" ? TERMINAL_KEYS() : undefined,
+      ),
+    ),
+    ...SETTINGS_FOUND.map(([name, section]) =>
+      command(
+        // Git keeps its capital: it is a name.
+        `Settings: ${name.startsWith("Git") ? name : name.charAt(0).toLowerCase() + name.slice(1)}`,
+        "settings",
+        () => setSettings(section),
+        section === FIRST_SECTION ? shortcut(",") : undefined,
+      ),
     ),
     ...(beside === null
       ? []
@@ -135,6 +197,7 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
   return (
     <DraftsContext.Provider value={drafts}>
       <RevealContext.Provider value={reveal}>
+        <OpenWorkflowContext.Provider value={openWorkflow}>
         <OpenChatContext.Provider value={chat}>
           <div className="app">
             <TopBar
@@ -153,6 +216,8 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
                       key={id}
                       icon={VIEWS[id].icon}
                       label={VIEWS[id].title}
+                      count={id === "chats" ? waiting : 0}
+                      counted={waiting === 1 ? "chat waits on you" : "chats wait on you"}
                       aria-current={id === layout.view ? "page" : undefined}
                       onClick={() => update((current) => showView(current, id))}
                     />
@@ -161,7 +226,7 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
                     className="leftbar-end"
                     icon="settings"
                     label="Settings"
-                    onClick={() => setSettings(SECTION_TITLES[0])}
+                    onClick={() => setSettings(FIRST_SECTION)}
                   />
                 </nav>
                 {layout.view === "chats" && (
@@ -172,6 +237,8 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
                       tabs={tabs}
                       file={file}
                       agents={agents}
+                      state={state}
+                      noGit={withoutGit(state) !== null}
                       onCloseFile={() => setFile(null)}
                       onManageWorkflows={() => update((current) => showView(current, "workflows"))}
                       onTab={reveal}
@@ -185,8 +252,10 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
                   state={state}
                   opened={opened}
                   actions={{
-                    startChat: newChat,
-                    startChatOn: (branch) => newChat(null, null, branch),
+                    startChatOn: newChat,
+                    startChat: () => newChat(),
+                    issuesLayout: layout.issues,
+                    showIssues: (issues) => update((current) => showIssues(current, issues)),
                     openSettings: setSettings,
                   }}
                 />
@@ -216,6 +285,8 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
               <Palette
                 project={state?.projects[0]?.name ?? null}
                 commands={commands()}
+                agents={state?.projects[0]?.agents}
+                open={chat === null ? null : { id: chat.id, changes: changes.changes }}
                 onClose={() => setPalette(false)}
                 onOpen={({ action }, aside) => {
                   // Closed first, so that a dialog it opens gives the focus back to what had it.
@@ -228,6 +299,7 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
             )}
           </div>
         </OpenChatContext.Provider>
+        </OpenWorkflowContext.Provider>
       </RevealContext.Provider>
     </DraftsContext.Provider>
   );
@@ -272,28 +344,21 @@ function useSettingsKey(open: () => void) {
   });
 }
 
-/** Whether the palette is open: ⌘K opens and closes it, whether the page hears it or the menu
- *  does. Not over a dialog, which may hold something half written. */
-function usePalette(): [boolean, (open: boolean) => void] {
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    const toggle = () => {
-      if (open) setOpen(false);
-      else if (document.querySelector('[aria-modal="true"]') === null) setOpen(true);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || !isPaletteKey(event)) return;
+/** ⌃` shows the Terminal tab, or goes back from it. Heard before the terminal in front, which
+ *  would send it to its shell. Not over a dialog. */
+function useTerminalKey(toggle: () => void) {
+  // In step with what shows: a key pressed as the layout arrives finds it.
+  useLayoutEffect(() => {
+    const fromKey = (event: KeyboardEvent) => {
+      if (!isTerminalKey(event)) return;
+      if (document.querySelector('[aria-modal="true"]') !== null) return;
       event.preventDefault();
-      toggle();
+      event.stopPropagation();
+      if (!event.repeat) toggle();
     };
-    window.addEventListener("keydown", onKeyDown);
-    const stopMenu = window.openfleet.folder.onPalette(toggle);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      stopMenu();
-    };
-  }, [open]);
-  return [open, setOpen];
+    window.addEventListener("keydown", fromKey, true);
+    return () => window.removeEventListener("keydown", fromKey, true);
+  });
 }
 
 const tabTitle = (id: TabId, file: string | null) =>
@@ -301,7 +366,8 @@ const tabTitle = (id: TabId, file: string | null) =>
 
 /** The open chat's tabs that have something to show (ADR 0015): Chat, Changes and Terminal always,
  *  Team with more than one agent, Preview while it has a server or a page, Plan when its workflow
- *  plans or a plan of it waits or was answered, Pull request in a repository with a remote. */
+ *  plans or a plan of it waits or was answered, Pull request in a repository with a remote: in a
+ *  folder that only holds some, once the chat changed one. */
 export function tabsThatApply(
   chat: OpenChat | null,
   state: LiveState | null,
@@ -314,7 +380,9 @@ export function tabsThatApply(
     team: agents > 1,
     preview: previewShown(chat, previews),
     plan: chat !== null && (chat.plans || chatPlan(chat, state?.decisions ?? []) !== null),
-    pr: head?.remote === true,
+    pr:
+      head?.remote === true &&
+      (state?.projects[0]?.git !== false || (chat?.repos.some((repo) => repo.changed) ?? false)),
     file: file !== null,
   };
   return TAB_IDS.filter((id) => applies[id] ?? true);
@@ -327,6 +395,8 @@ function Chats({
   tabs,
   file,
   agents,
+  state,
+  noGit,
   onCloseFile,
   onManageWorkflows,
   onTab,
@@ -341,6 +411,9 @@ function Chats({
   file: string | null;
   /** How many the open chat has. */
   agents: number;
+  state: LiveState | null;
+  /** The folder has no Git. */
+  noGit: boolean;
   onCloseFile(): void;
   onManageWorkflows(): void;
   onTab(tab: TabId): void;
@@ -352,7 +425,15 @@ function Chats({
   const active = tabs.includes(layout.tab) ? layout.tab : tabs[0];
   const hidden = (Object.keys(TABS) as (keyof typeof TABS)[]).filter((id) => !tabs.includes(id));
   const newChat = useNewChat() !== null;
-  const changed = totals(useContext(ChangesContext)?.changes ?? null);
+  // An archived chat has left the live state: its row is found by the agent picked.
+  const picked = useSelectedAgent();
+  const chat = useOpenChat();
+  const chatId = chat?.id ?? picked;
+  const row = useChatRows().find((each) => each.id === chatId);
+  const project = state?.projects[0]?.name;
+  const changes = useContext(ChangesContext)?.changes ?? null;
+  const changed = totals(changes);
+  const inRepos = changes?.repos.length ?? 0;
 
   return (
     <>
@@ -366,7 +447,10 @@ function Chats({
         </main>
       ) : (
         <main className="main">
-          <Tabs label="Chat tabs">
+          {row !== undefined && project !== undefined && (
+            <ChatHeader key={row.id} chat={row} project={project} state={state} />
+          )}
+          <Tabs label="Chat tabs" className="chat-tabs">
             {tabs.map((id) => (
               <Tab
                 key={id}
@@ -380,6 +464,7 @@ function Chats({
                 {id === "changes" && changed !== null && (
                   <>
                     {" "}
+                    {inRepos > 1 && <span className="count">{inRepos} repos · </span>}
                     <Counts {...changed} />
                   </>
                 )}
@@ -400,6 +485,7 @@ function Chats({
               />
             )}
           </Tabs>
+          {noGit && active === "chat" && chat !== null && <NoGitBanner key={chat.id} chat={chat} />}
           <div
             className="tabpanel"
             role="tabpanel"
@@ -438,10 +524,9 @@ function Tools({
     .filter((id) => id === view || kept.includes(id))
     .map((id) => (
       <main key={id} className="main" aria-labelledby={`view-${id}`} hidden={id !== view}>
-        <h2 id={`view-${id}`}>{VIEWS[id].title}</h2>
         <div className="view-body">
           {id === "source" && noGit !== null ? (
-            <NoGit project={noGit.name} />
+            <SourceWithoutGit project={noGit.name} />
           ) : (
             TOOLS[id](opened, actions)
           )}

@@ -145,6 +145,18 @@ describe("reviewTaskOf", () => {
     expect(reviewTaskOf(state, "issue-12-9c0d")).toBeNull();
     expect(reviewTaskOf(state, "missing")).toBeNull();
   });
+
+  it("finds whose pull request it is in a folder of several repositories", () => {
+    const repos = [{ name: "front-end", branch: "orch/r", base: "a".repeat(40), changed: false }];
+    const lead = (name: string) => ({ id: "r", name, role: "lead", branch: "", repos });
+    const state = (name: string) => ({ projects: [{ name: "my-app", agents: [lead(name)] }] });
+    expect(reviewTaskOf(state("review-front-end-8"), "r")).toEqual({
+      ...{ project: "my-app", leadId: "r", branch: "orch/r", number: 8, repo: "front-end" },
+    });
+    // A lead that only sounds like one.
+    expect(reviewTaskOf(state("review-login-8"), "r")).toBeNull();
+    expect(reviewTaskOf(state("review-8"), "r")).toBeNull();
+  });
 });
 
 describe("readDraft", () => {

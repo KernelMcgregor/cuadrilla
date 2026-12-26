@@ -1,0 +1,459 @@
+// The screens of docs/design/, how a shot reaches each one in the demo project, and the
+// renderer folders each one draws on, so CI shoots only the screens a pull request changes.
+
+import { expect, type ElectronApplication, type Locator, type Page } from "@playwright/test";
+
+/** Which window a screen is shot in: the demo's OpenTicker at the moment of most screens
+ *  (`main`), the same project later, when Number roll has opened its pull request (`later`),
+ *  the same with nothing learned, spent or tracked (`empty`), the folder without Git
+ *  (`no-git`), the folder of two repos (`two-repos`), or no folder at all (`welcome`). */
+export type Scene = "main" | "later" | "empty" | "no-git" | "two-repos" | "welcome";
+
+export interface Screen {
+  /** The design image's name without `.png`, as in docs/design/. */
+  name: string;
+  scene: Scene;
+  /** Renderer folders under src/renderer/ the screen draws on, besides those of every screen. */
+  uses: string[];
+  /** Brings the screen up, from the scene's window as it opened. */
+  show: (page: Page, context: Context) => Promise<void>;
+  /** Why the shot can't show the screen yet, if it can't: the app has nowhere to go. */
+  missing?: string;
+  /** It changes the project, so it is shot after the scene's screens that show it as it was. */
+  changes?: true;
+}
+
+/** What a scene's shots have besides the window: the app, for the preview's own page. */
+export interface Context {
+  app: ElectronApplication;
+}
+
+/** Renderer files every screen draws on: a change here changes every screen. */
+export const SHARED = ["App.tsx", "main.tsx", "index.html", "styles.css", "env.d.ts", "public", "design", "layout"];
+
+const views = (page: Page) => page.getByRole("navigation", { name: "Views" });
+const chats = (page: Page) => page.getByRole("region", { name: "Chats", exact: true });
+
+async function view(page: Page, title: string): Promise<void> {
+  await views(page).getByRole("button", { name: title }).click();
+  // The Workflows library has a heading of its own with the view's name.
+  await expect(page.getByRole("heading", { name: title, level: 2 }).first()).toBeVisible();
+}
+
+async function chat(page: Page, title: string): Promise<void> {
+  await views(page).getByRole("button", { name: "Chats" }).click();
+  await chats(page).getByRole("listitem").filter({ hasText: title }).getByRole("button").first().click();
+  await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+}
+
+async function tab(page: Page, chatTitle: string, title: RegExp): Promise<void> {
+  await chat(page, chatTitle);
+  const wanted = page.getByRole("tab", { name: title });
+  if ((await wanted.count()) === 0) {
+    // A tab the chat doesn't show by itself, as the design shows it: added from the + menu.
+    await page.getByRole("button", { name: "Add a tab" }).click();
+    await page.getByRole("menuitem", { name: title }).click();
+  }
+  await wanted.click();
+  await expect(wanted).toHaveAttribute("aria-selected", "true");
+}
+
+/** Number roll's Terminal tab with `pnpm dev` in it, once the service has found its server. */
+async function devServer(page: Page): Promise<Locator> {
+  await tab(page, NUMBER_ROLL, /^Terminal$/);
+  const terminal = page.locator(".xterm").first();
+  const open = page.getByRole("button", { name: "Open a terminal" });
+  await expect(terminal.or(open)).toBeVisible();
+  if (await open.isVisible()) {
+    await open.click();
+    await expect(terminal).toContainText("(chat/number-roll) $");
+    await terminal.click();
+    await page.keyboard.type("pnpm dev");
+    await page.keyboard.press("Enter");
+    await expect(terminal).toContainText("hmr update /src/Ticker.ts");
+  }
+  // The service looks for servers every few seconds.
+  await expect(page.getByRole("article", { name: /^Port \d+$/ })).toBeVisible({ timeout: 30_000 });
+  return terminal;
+}
+
+const NUMBER_ROLL = "Number roll for scores";
+
+/** The chat with every tab of the design, those that don't apply to the demo's chat too. */
+async function everyTab(page: Page, chatTitle: string): Promise<void> {
+  await tab(page, chatTitle, /^Preview$/);
+  await tab(page, chatTitle, /^Plan$/);
+  await tab(page, chatTitle, /^Chat$/);
+}
+
+const conversation = (page: Page) => page.getByRole("list", { name: "Conversation" });
+
+/** The conversation from its start, as the design shows it; it opens at its end. */
+async function fromTheTop(page: Page): Promise<void> {
+  await expect(conversation(page).getByRole("listitem").first()).toBeVisible();
+  await page.mouse.move(700, 20); // off it: its scrollbar shows under the pointer
+  await conversation(page).evaluate((log) => log.scrollTo({ top: 0 }));
+}
+
+/** Number roll's chat as screen 1 has it, which is also under Settings, the palette and the Inbox. */
+async function busyChat(page: Page): Promise<void> {
+  await everyTab(page, NUMBER_ROLL);
+  await page.getByRole("button", { name: "Changed lines of events.rs" }).click();
+  await fromTheTop(page);
+}
+
+export const SCREENS: Screen[] = [
+  {
+    name: "01-chat-busy",
+    scene: "main",
+    uses: ["chat", "chats"],
+    show: async (page) => {
+      await busyChat(page);
+    },
+  },
+  {
+    name: "02-chat-new",
+    scene: "main",
+    uses: ["chats"],
+    // Screen 25 replaced its menus: here, the workflows in the settings button's panel.
+    show: async (page) => {
+      await newChat(page);
+      await page.getByRole("dialog", { name: "Chat settings" }).getByRole("button", { name: /^Workflow/ }).click();
+      await page.mouse.move(0, 0);
+    },
+  },
+  {
+    name: "03-chat-one-agent",
+    scene: "main",
+    uses: ["chat", "chats"],
+    show: async (page) => {
+      await everyTab(page, NUMBER_ROLL);
+      await page
+        .getByRole("complementary", { name: "Progress" })
+        .getByRole("button", { name: "renderer" })
+        .click();
+      await fromTheTop(page);
+    },
+  },
+  {
+    name: "04-tab-team",
+    scene: "main",
+    uses: ["team", "chats"],
+    show: (page) => tab(page, NUMBER_ROLL, /^Team/),
+  },
+  {
+    name: "05-tab-changes",
+    scene: "main",
+    uses: ["changes", "chats"],
+    show: async (page) => {
+      await tab(page, NUMBER_ROLL, /^Changes/);
+      await page.getByRole("button", { name: /NumberRoll\.ts/ }).first().click();
+      await page.getByRole("button", { name: "Comment on line 12" }).click();
+      await page
+        .getByRole("textbox", { name: "Your comment on line 12" })
+        .fill("Make the price roll 9 wide; we show cents.");
+      // Neither the pointer nor the focus is on the design's window.
+      await page.getByRole("textbox", { name: "Your comment on line 12" }).blur();
+      await page.mouse.move(0, 0);
+    },
+  },
+  {
+    name: "06-tab-terminal",
+    scene: "main",
+    uses: ["terminal", "chats"],
+    show: async (page) => {
+      const terminal = await devServer(page);
+      const pills = page.getByRole("tablist", { name: "Terminals" }).locator("..");
+      const another = pills.getByRole("button", { name: "+ New terminal" });
+      await another.click();
+      await expect(pills.getByRole("tab")).toHaveCount(2);
+      await another.click();
+      await expect(pills.getByRole("tab")).toHaveCount(3);
+      await expect(terminal).toContainText("(chat/number-roll) $");
+      await terminal.click();
+      await page.keyboard.type("python");
+      await page.keyboard.press("Enter");
+      await expect(pills.getByRole("tab", { name: "python" })).toBeVisible();
+      await pills.getByRole("tab", { name: "pnpm dev" }).click();
+      await expect(terminal).toContainText("hmr update /src/Ticker.ts");
+      await page.mouse.move(700, 700);
+    },
+  },
+  {
+    name: "07-tab-preview",
+    scene: "main",
+    uses: ["preview", "chats"],
+    show: async (page, { app }) => {
+      await devServer(page);
+      await tab(page, NUMBER_ROLL, /^Preview$/);
+      await page.getByRole("button", { name: /^Open localhost:/ }).click();
+      const picker = page.getByRole("button", { name: "Pick an element" });
+      const ask = page.getByRole("dialog", { name: "Change this element" });
+      await expect(picker).toBeEnabled();
+      await picker.click();
+      // Clicked, as a mouse would, until the inspector is on and takes it.
+      await expect(async () => {
+        await app.evaluate(async ({ webContents }) => {
+          const site = webContents.getAllWebContents().find((c) => /^http:\/\/localhost:/.test(c.getURL()));
+          if (!site) return;
+          const at = (await site.executeJavaScript(
+            "(({ x, y }) => ({ x: Math.round(x + 20), y: Math.round(y + 10) }))" +
+              "(document.querySelector('.value').getBoundingClientRect())",
+          )) as { x: number; y: number };
+          site.sendInputEvent({ type: "mouseMove", ...at });
+          site.sendInputEvent({ type: "mouseDown", ...at, button: "left", clickCount: 1 });
+          site.sendInputEvent({ type: "mouseUp", ...at, button: "left", clickCount: 1 });
+        });
+        await expect(ask).toBeVisible({ timeout: 1_000 });
+      }).toPass({ timeout: 20_000 });
+    },
+  },
+  {
+    name: "08-tab-plan",
+    scene: "main",
+    uses: ["plan", "chats"],
+    show: async (page) => {
+      await tab(page, "Interruption queue", /^Plan/);
+      const step = page.getByRole("list", { name: "Plan lines" }).getByRole("listitem").filter({ hasText: "Queue flagged" });
+      await step.hover();
+      await step.getByRole("button", { name: "Comment on step 2" }).click();
+      await page.getByRole("textbox", { name: /^Comment on step 2/ }).fill("One banner is right, but keep the last 20 in a drawer.");
+      await page.mouse.move(700, 800);
+    },
+  },
+  {
+    name: "09-tab-pull-request",
+    scene: "later",
+    uses: ["pr", "chats"],
+    show: (page) => tab(page, NUMBER_ROLL, /^Pull request/),
+  },
+  {
+    name: "10-folder-without-git",
+    scene: "no-git",
+    uses: ["chat", "chats"],
+    show: (page) => tab(page, "Retrain with December data", /^Chat$/),
+  },
+  {
+    name: "11-workflow-run",
+    scene: "main",
+    uses: ["chat", "workflows", "chats"],
+    show: async (page) => {
+      await everyTab(page, "Fix ESPN adapter");
+      await expect(page.getByRole("region", { name: "Run of Spec, build, approve" })).toBeVisible();
+    },
+  },
+  {
+    name: "12-workflows-library",
+    scene: "main",
+    uses: ["workflows"],
+    show: async (page) => {
+      await view(page, "Workflows");
+      // The design has the pointer on this card.
+      await page.getByRole("article", { name: "spec-build-approve" }).hover();
+    },
+  },
+  {
+    name: "13-workflow-editor",
+    scene: "main",
+    uses: ["workflows"],
+    show: async (page) => {
+      await view(page, "Workflows");
+      await page
+        .getByRole("region", { name: "Workflow library" })
+        .getByRole("article", { name: "spec-build-approve" })
+        .getByRole("button", { name: "Spec, build, approve", exact: true })
+        .click();
+      const canvas = page.getByRole("region", { name: "Workflow editor" }).getByLabel("Workflow canvas");
+      await canvas.getByText("Builder", { exact: true }).click();
+      await page.mouse.move(700, 700);
+    },
+  },
+  {
+    name: "14-workflow-roles",
+    scene: "main",
+    uses: ["workflows"],
+    show: async (page) => {
+      await view(page, "Workflows");
+      await page.getByRole("button", { name: "Roles", exact: true }).click();
+      await page.getByRole("list", { name: "Roles" }).getByRole("button", { name: /^frontend/ }).click();
+      await expect(page.getByRole("form", { name: "frontend" })).toBeVisible();
+      await page.mouse.move(0, 0);
+    },
+  },
+  {
+    name: "15-chat-in-review",
+    scene: "main",
+    uses: ["chat", "chats"],
+    show: async (page) => {
+      await everyTab(page, "Team logos in the score row");
+      await chats(page)
+        .getByRole("button", { name: /^(In review )?Team logos in the score row/ })
+        .first()
+        .click({ button: "right", position: { x: 180, y: 36 } });
+    },
+  },
+  {
+    name: "16-view-source-control",
+    scene: "main",
+    uses: ["source", "graph"],
+    show: async (page) => {
+      await view(page, "Source control");
+      await expect(page.getByRole("list", { name: "Commits" })).toContainText("Release 0.2.0");
+    },
+  },
+  {
+    name: "17-view-issues",
+    scene: "main",
+    uses: ["issues"],
+    show: async (page) => {
+      await view(page, "Issues");
+      await page.getByRole("group", { name: "Layout" }).getByRole("button", { name: "List" }).click();
+    },
+  },
+  {
+    name: "18-view-board",
+    scene: "main",
+    uses: ["issues"],
+    show: async (page) => {
+      await view(page, "Issues");
+      await page.getByRole("group", { name: "Layout" }).getByRole("button", { name: "Board" }).click();
+      // #70 is moved while the board looks on, with the chat of the design's renderer on it.
+      await expect(page.getByRole("button", { name: /#70/ })).toBeVisible();
+      await page.evaluate(async () => {
+        await window.openfleet.issues.link("github", "70", "number-roll");
+        await window.openfleet.issues.setStatus("github", "70", "In progress");
+      });
+      await expect(page.getByText("moved just now")).toBeVisible();
+      await page.getByRole("button", { name: "Columns and statuses" }).click();
+      await page.mouse.move(640, 700);
+    },
+    changes: true,
+  },
+  {
+    name: "19-view-memory",
+    scene: "main",
+    uses: ["memory"],
+    show: (page) => view(page, "Memory"),
+  },
+  {
+    name: "20-view-usage",
+    scene: "main",
+    uses: ["usage", "ledger"],
+    show: (page) => view(page, "Usage"),
+  },
+  {
+    name: "21-app-welcome",
+    scene: "welcome",
+    uses: ["welcome"],
+    show: async (page) => {
+      await expect(page.getByRole("button", { name: "Open folder…" })).toBeVisible();
+    },
+  },
+  {
+    name: "22-app-settings",
+    scene: "main",
+    uses: ["settings", "chat", "chats"],
+    show: async (page) => {
+      await busyChat(page);
+      await views(page).getByRole("button", { name: "Settings" }).click();
+      const dialog = page.getByRole("dialog", { name: "Settings" });
+      await dialog.getByRole("button", { name: "Appearance" }).click();
+      await page.mouse.move(0, 0);
+    },
+  },
+  {
+    name: "23-app-command-palette",
+    scene: "main",
+    uses: ["palette", "chat", "chats"],
+    show: async (page) => {
+      await busyChat(page);
+      await page.keyboard.press("Meta+k");
+      await page
+        .getByRole("dialog", { name: "Command palette" })
+        .getByRole("combobox")
+        .fill("roll");
+    },
+  },
+  {
+    name: "24-app-dark-inbox",
+    scene: "main",
+    uses: ["inbox", "chat", "chats"],
+    show: async (page) => {
+      await busyChat(page);
+      await page.getByRole("button", { name: /^Inbox/ }).click();
+      await expect(page.getByRole("dialog", { name: "Inbox" })).toBeVisible();
+    },
+  },
+];
+
+/** New chat, where the window opens, with a message written and the composer's settings open. */
+async function newChat(page: Page): Promise<void> {
+  const form = page.getByRole("form", { name: "New chat" });
+  await form
+    .getByRole("textbox", { name: "Message" })
+    .fill("Prices flash white for a frame when the socket reconnects");
+  await form.getByRole("button", { name: /^Runs with: Opus/ }).click();
+  await page.mouse.move(0, 0);
+}
+
+SCREENS.push(
+  {
+    name: "25-new-chat-settings",
+    scene: "main",
+    uses: ["chats"],
+    show: newChat,
+  },
+  {
+    name: "26-empty-memory",
+    scene: "empty",
+    uses: ["memory"],
+    show: (page) => view(page, "Memory"),
+  },
+  {
+    name: "27-empty-issues",
+    scene: "empty",
+    uses: ["issues"],
+    show: (page) => view(page, "Issues"),
+  },
+  {
+    name: "28-empty-usage",
+    scene: "empty",
+    uses: ["usage", "ledger"],
+    show: (page) => view(page, "Usage"),
+  },
+  {
+    name: "29-source-two-repos",
+    scene: "two-repos",
+    uses: ["source", "graph"],
+    show: async (page) => {
+      await view(page, "Source control");
+      const staged = page.getByRole("region", { name: "Staged" });
+      await staged.getByRole("button", { name: "client.ts src/api", exact: true }).click();
+      await expect(page.locator(".diff-editor")).toContainText("credentials");
+      // Off the diff: its scrollbars show under the pointer.
+      await page.mouse.move(700, 20);
+      await staged.getByRole("button", { name: "client.ts src/api", exact: true }).blur();
+    },
+  },
+  {
+    name: "30-chat-two-repos",
+    scene: "two-repos",
+    uses: ["chat", "chats"],
+    show: async (page) => {
+      await tab(page, "Sign in with passkeys", /^Chat$/);
+      await page.getByRole("button", { name: "Changed lines of routes.rs" }).click();
+      await fromTheTop(page);
+    },
+  },
+);
+
+/** The screens a change to these files (paths from the repo's root) can alter: every screen
+ *  for a shared renderer file, none for a change outside the renderer. */
+export function changedScreens(files: string[]): Screen[] {
+  const renderer = "apps/desktop/src/renderer/";
+  const folders = files
+    .filter((file) => file.startsWith(renderer))
+    .map((file) => file.slice(renderer.length).split("/")[0]);
+  if (folders.some((folder) => SHARED.includes(folder))) return SCREENS;
+  return SCREENS.filter((screen) => screen.uses.some((use) => folders.includes(use)));
+}

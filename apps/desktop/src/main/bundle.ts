@@ -37,6 +37,18 @@ export function bundleLayout(resources: string, support: string): BundleLayout {
   };
 }
 
+/** The bundled gh and glab (scripts/fetch-forge-clis.mjs), a folder of their own so that the
+ *  PATH which falls back on them (shellPath.ts) doesn't also carry the bundled uv. */
+export function forgeBinDir(resources: string): string {
+  return join(resources, "forge", "bin");
+}
+
+/** The About panel's credits: the programs the app bundles, under their own licences (NOTICE). */
+export const ABOUT_CREDITS =
+  "Includes the GitHub CLI (gh) and the GitLab CLI (glab), each under the MIT License. " +
+  "Their licence texts are in the app's Resources/forge/licenses. " +
+  "A gh or glab you installed yourself is used instead.";
+
 export interface RunSpec {
   command: string;
   args: string[];

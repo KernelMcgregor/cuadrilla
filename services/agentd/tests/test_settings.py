@@ -485,3 +485,18 @@ def test_the_settings_dialog_has_a_per_role_tab(orch: Orchestrator) -> None:
     assert state["role_models_key"] == settings.ROLE_MODELS
     assert state["advisor_providers"] == [settings.ADVISOR_PROVIDER]
     assert "add('roles', roleModelsBox(" in script  # its behaviour: test_dashboard_providers.py
+
+
+def test_one_switch_changes_and_the_other_settings_stay(orch: Orchestrator, project: str) -> None:
+    orch.update_settings({"worker": {"fake": {"effort": "low"}}, "weekly_limit_usd": 40})
+    client = TestClient(app, base_url="http://localhost")
+    origin = {"origin": "http://localhost"}
+    url = "/api/settings/switch"
+    reply = client.post(url, json={"key": "keep_awake", "on": False}, headers=origin)
+    assert reply.json() == {"key": "keep_awake", "on": False}
+    assert orch.settings() == {
+        "worker": {"fake": {"effort": "low"}}, "weekly_limit_usd": 40, "keep_awake": False,
+    }  # fmt: skip
+    for body in ({"key": "worker", "on": True}, {"key": "keep_awake"}, {"on": True}):
+        assert client.post(url, json=body, headers=origin).status_code == 400
+    assert orch.settings()["keep_awake"] is False

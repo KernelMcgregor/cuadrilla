@@ -107,7 +107,7 @@ only if nothing outside the docs changed. Each part links to the reference furth
 ### 1. Start a file
 
 In the desktop app, the Workflows view's **New workflow** starts one with only a lead, and
-**Duplicate** copies one, a built-in one included. Edit it on the canvas, in the form or as YAML,
+**Duplicate** copies one, a built-in one included. Edit it on the canvas or as YAML,
 and **Save to** this repo or your own folder
 ([the Workflows panel](../apps/desktop/README.md#the-workflows-panel)).
 
@@ -686,6 +686,24 @@ a local one, and an end that opens a pull request leaves the chat In review
 with its branch. In a folder without Git both leave it In review with its changes for you to
 apply. The chat says why.
 
+#### Several repositories
+
+In a [folder with several repositories](concepts.md#folders-with-several-repositories) a workflow
+runs as in one, on every repository the chat changed:
+
+- **Rules on the diff** read the changes of all of them and to the folder's other files, against the
+  branch the chat started from in each. A path has its repository's directory in front:
+  `allowed_paths: ["backend/", "frontend/src/"]`. `max_changed_lines` counts them together.
+- **`checks_pass`** runs each changed repository's own `checks`, in its worktree. One that names none
+  takes the `checks` of the folder's own `.agents/config.yaml`, which run at the top. A `command` runs
+  at the top too.
+- **`pull_request`** opens one in each, and skips one without a remote or without a commit.
+- **`merge`** asks each repository's own `allow_merge` and `protected_branches`. Git cannot merge
+  several at once, so everything that can refuse (permission, protection, conflicts, the rules) is
+  looked at in all of them before the first is merged. If one still fails after that, the chat waits
+  on you and says which are merged, and trying the end again goes on with the rest.
+- **The folder's other files** are never merged: the chat says how many it changed, for you to apply.
+
 ### The project's part
 
 A workflow never names a repository's branch or tools. The project does, in the
@@ -876,18 +894,25 @@ When it starts, so that no run stops half-way:
 - an end with rules, or one that opens a pull request, without `team: {worktrees: shared}`: it
   delivers the chat's one worktree.
 
+In a [folder with several repositories](concepts.md#folders-with-several-repositories) nothing is
+refused for want of Git: see [Several repositories](#several-repositories).
+
 #### Watching a run
 
-In the app, a chat that runs a workflow with steps shows them in a strip over the conversation,
-the current one marked, with where the run is (`2 of 4`) or how it ended. The Progress panel lists
-the same steps with each one's state (done, running, waiting on you, stopped, to come), above the
-agents' cards. A step the run went back before, after a loop's round or a gate's Send back, is
-"to come" again.
+In the app, a chat that runs a workflow with steps shows its run over the conversation while it
+works or waits on you: a card per step with its agent, its state and the file it hands over, the
+agents it started, the checklist of the one at work, and what the end will do. **Edit workflow** in
+the chat's header opens the editor. A chat on `default`, or in several repositories, has its steps
+in a row in the Progress panel instead, the current one marked, then the end's. A gate shows
+while it waits on you; once passed, it is part of the step before it. A step the run went back
+before, after a loop's round or a gate's Send back, is to come again. The plan you approved at a gate
+stays in the conversation, under the reply before it, with its text one click away.
 
-The Workflows view lists, under the editor, the project's runs of the open workflow, newest first.
+The Workflows view's editor lists, beside the canvas with no step picked, the project's runs of the
+open workflow, newest first.
 Each run shows its chat, its status, when it started, how long it took and what it cost. It also
-has a row for every step it ran: a step run again (a loop's next round, a Send back, a Retry of a
-parallel block) gets a row per round, and the steps of a parallel block show under it. A row shows
+has an entry for every step it ran: a step run again (a loop's next round, a Send back, a Retry of a
+parallel block) gets one per round, and the steps of a parallel block show under it. Each shows
 the agent (role, program and model), the time, the cost and the result.
 
 A step's cost is what its team's turns cost, from its start to the next step's: the chat's lead
@@ -896,8 +921,12 @@ run's cost adds up its steps', without counting those of a block twice. The mode
 step is the one the workflow or the chat set; one that only its role file sets is not shown.
 
 The service gives the same as JSON: `GET /api/projects/<project>/chats/<chat>/steps` for a chat's
-latest run (`{run}`, `null` without one), and `GET /api/projects/<project>/workflows/<name>/runs`
-for a workflow's runs (`{runs}`, the latest 20, or `?limit=` up to 100).
+latest run (`{run}`, `null` without one), the same path with `/<step>/file` for the file a gate
+shows (`{name, text}`), and `GET /api/projects/<project>/workflows/<name>/runs` for a workflow's
+runs (`{runs}`, the latest 20, or `?limit=` up to 100). Each of a run's `steps` has what its card
+says (`role`, `model`, `output`, `shows` for a gate's file, `read_only`, `splits`, `sub_roles`, and
+the `agents` started during it), and the run has its `end`, `otherwise` and the most `rounds` a
+loop of it runs.
 
 #### Trying a workflow on an issue
 
@@ -1015,7 +1044,8 @@ You write documentation for the people who use the product. ...
 ```
 
 - **Where they are.** Save a role in the repository's `.agents/roles/`, so that the team gets it
-  with the code, or in your `~/.agents/roles/` for every repository. The lookup is the repo
+  with the code, or in your `~/.agents/roles/` for every repository; the desktop app's
+  [Roles page](../apps/desktop/README.md#the-roles-page) does it for you. The lookup is the repo
   (`.agents/roles/`, the older `.orch/roles/`, then its Claude Code subagents in
   `.claude/agents/`), then you, then the project's reviewed vendored agents, then the built-in
   roles. Every key, and the whole order: [configuration.md](configuration.md#roles).
@@ -1053,7 +1083,7 @@ other sections are optional.
 | Field | What it sets |
 | --- | --- |
 | `name` | The workflow's name: lowercase letters, digits and dashes, the same as the file name. |
-| `description` | When to use it, shown in listings and New chat's menu, and to the lead of a chat on [Auto](#auto) when it picks. |
+| `description` | When to use it, shown in listings, and to the lead of a chat on [Auto](#auto) when it picks. The desktop app's cards and New chat's menu show its first paragraph. |
 | `roles.<role>` | One entry per role, keyed by role name. `lead` is required in a file without `steps`. Each role may set `model`, `effort` (`low`, `medium`, `high`, `xhigh`, `max`), `advisor` (a model), `tools` and `skills` (lists of names). |
 | `steps`, `end` | What runs, in order, and how it finishes ([Workflows with steps](#workflows-with-steps)). A file without them is one step: its lead and team. |
 | `team.max_subagents` | The most sub-agents the lead may run at once, 1 to 32. |
@@ -1339,13 +1369,13 @@ workflow with steps one step a line and then its end. `-p` looks in the project'
 [usage.md](usage.md#workflows).
 
 The desktop app lists workflows as cards with their steps, how many chats used each and which
-run one now, and duplicates and imports them. It edits a workflow in three views: a canvas of
-the steps with a palette and an inspector, a form generated from the JSON Schema, and the YAML.
+run one now, and duplicates and imports them. It edits a workflow on a canvas of its steps with an
+inspector, or as YAML.
 It saves them to the repo's or your `.agents/workflows/`, and a built-in one is saved as a copy
 ([the Workflows panel](../apps/desktop/README.md#the-workflows-panel)). The canvas and the YAML
 stay in step, and an edit on the canvas keeps the file's comments. The canvas refuses wiring the
 format can't hold: a loop goes back, to its own step or an earlier one, and a branch goes
-forward. The form leaves `steps` and the end's conditions to the other two views.
+forward.
 
 ## Copying and importing
 
@@ -1361,8 +1391,8 @@ is one of yours or a built-in one; without `--to` it goes to your own `~/.agents
 - **a Claude Code subagent** (`.md`), saved as a role in `.agents/roles/`. Its `tools` are read
   as those of a [subagent in the project](configuration.md#claude-code-subagents) are.
 
-In the desktop app, the Workflows library's **Copy to…** and **Import YAML** do the same for
-workflows ([the Workflows panel](../apps/desktop/README.md#the-workflows-panel)).
+In the desktop app, a workflow card's menu copies between the repo and your folder, and
+**Import YAML** imports a workflow ([the Workflows panel](../apps/desktop/README.md#the-workflows-panel)).
 
 Both commands print the files they wrote and what did not carry over or needs a look. The workflow is
 checked first, and nothing is written when it is not valid.

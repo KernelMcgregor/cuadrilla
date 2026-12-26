@@ -1,6 +1,7 @@
 import {
   type Forge,
   ForgeAuthError,
+  ForgeMergeError,
   ForgeRateLimitError,
   type ReviewThread,
 } from "@openfleet/forge";
@@ -20,6 +21,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { gitlabBots, type PullDeps } from "../src/main/forge";
 import { splitDiff } from "../src/main/diff";
 import {
+  closedBy,
   logTail,
   placeThreads,
   PullViewReader,
@@ -372,6 +374,62 @@ describe("PullViewReader's replies", () => {
   });
 });
 
+describe("closedBy", () => {
+  it("finds the issues a text closes, by the hosts' words and Linear's", () => {
+    expect(closedBy("Closes #64, OT-42.\nfixes: #7 and resolved ot-9")).toEqual([
+      "#64",
+      "OT-42",
+      "#7",
+      "OT-9",
+    ]);
+    expect(closedBy("Closes #64. Closes #64")).toEqual(["#64"]);
+    expect(closedBy("See #12, UTF-8 and disclose #3")).toEqual([]);
+  });
+});
+
+describe("PullViewReader's merge", () => {
+  const SEEN = "a".repeat(40);
+  const pr = { number: 7, state: "open", fromFork: false, sourceBranch: "feat/a", headSha: SEEN };
+  const merging = (pulls: unknown[], merge = vi.fn(async () => {})) => {
+    const forge = { listPullRequests: async () => pulls, mergePullRequest: merge };
+    const reader = new PullViewReader({
+      run: async () => "git@github.com:my-org/my-app.git",
+      forge: async () => forge as unknown as Forge,
+      now: () => 0,
+    });
+    return { merge, run: (sha = SEEN) => reader.merge("/r", "feat/a", sha) };
+  };
+
+  it("merges the branch's open pull request at the head you saw", async () => {
+    const { merge, run } = merging([pr]);
+    expect(await run()).toEqual({ ok: true });
+    expect(merge).toHaveBeenCalledWith({ owner: "my-org", name: "my-app" }, 7, SEEN);
+  });
+
+  it("refuses commits you have not seen, and one that is closed or a fork's", async () => {
+    const moved = merging([{ ...pr, headSha: "b".repeat(40) }]);
+    expect(await moved.run()).toMatchObject({ ok: false, error: expect.stringMatching(/haven't seen/) });
+    const closed = merging([{ ...pr, state: "closed" }]);
+    expect(await closed.run()).toMatchObject({ ok: false, error: expect.stringMatching(/not open/) });
+    const fork = merging([{ ...pr, fromFork: true }]);
+    expect((await fork.run()).ok).toBe(false);
+    expect((await merging([pr]).run("--force")).ok).toBe(false);
+    for (const { merge } of [moved, closed, fork]) expect(merge).not.toHaveBeenCalled();
+  });
+
+  it("passes on why the host refused, and none of its own words", async () => {
+    const refused = vi.fn().mockRejectedValue(new ForgeMergeError("refused"));
+    expect(await merging([pr], refused).run()).toMatchObject({
+      error: expect.stringMatching(/^The host refused the merge/),
+    });
+    const broken = vi.fn().mockRejectedValue(new Error("500 token=secret"));
+    expect(await merging([pr], broken).run()).toEqual({
+      ok: false,
+      error: "Couldn't merge the pull request on github.com.",
+    });
+  });
+});
+
 describe("PullViewReader's Apply suggestion", () => {
   const HEAD = "a1b2c3d4e5f6";
   const HEAD_TEXT = "one\ntwo\nthree\nfour\n";
@@ -602,6 +660,25 @@ describe("taskWorktree", () => {
     busy.projects[0].agents[1].status = "running";
     Object.assign(busy.projects[0].agents[0], { queued_runs: 1 });
     expect(taskWorktree(busy, "lead-1")?.busy).toEqual(["lead", "worker"]);
+  });
+
+  it("gives a repository of the workspace, named or the first the chat changed", () => {
+    const repo = (name: string, changed: boolean) => ({ name, changed, branch: "orch/chat", base: "main" });
+    const repos = [repo("backend", false), repo("frontend", true)];
+    const chat = { id: "chat", name: "lead", role: "lead", branch: "", cwd: "/w/chat", repos };
+    const worker = { id: "w", name: "web", parent_id: "chat", branch: null, cwd: "/w/chat", status: "running" };
+    const several = { projects: [{ name: "my-app", agents: [chat, worker] }] };
+    const front = { project: "my-app", branch: "orch/chat", repo: "frontend" };
+    expect(taskBranch(several, "w")).toEqual(front);
+    expect(taskBranch(several, "chat", "backend")).toEqual({ ...front, repo: "backend" });
+    expect(taskBranch(several, "chat", "../other")).toBeNull();
+    expect(taskWorktree(several, "chat")).toEqual({
+      ...front,
+      worktree: "/w/chat/frontend",
+      busy: ["web"],
+    });
+    // A repository named in a folder that is one.
+    expect(taskBranch(state(), "lead-1", "frontend")).toBeNull();
   });
 
   it("gives null without a task branch or its worktree", () => {

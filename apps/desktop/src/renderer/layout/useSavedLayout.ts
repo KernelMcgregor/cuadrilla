@@ -1,9 +1,10 @@
 // The repo's layout: loaded from the main process once, then saved there 300 ms after the last
-// change (and at once when the window closes).
+// change (and at once when the window closes). Whatever view was open last, it opens on Chats,
+// where New chat waits.
 
 import { useEffect, useRef, useState } from "react";
 
-import { parseLayout, type Layout } from "./model";
+import { parseLayout, showView, type Layout } from "./model";
 
 const SAVE_DELAY_MS = 300;
 
@@ -22,7 +23,7 @@ export function useSavedLayout(
       .catch(() => null)
       .then((stored) => {
         if (!live) return;
-        const loaded = parseLayout(stored);
+        const loaded = showView(parseLayout(stored), "chats");
         lastSaved.current = JSON.stringify(loaded);
         setLayout(loaded);
       });

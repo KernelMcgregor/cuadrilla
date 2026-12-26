@@ -153,9 +153,11 @@ class ElectronView implements PreviewView {
     });
     const contents = this.view.webContents;
     viewEvents.set(contents.id, events);
-    contents.on("console-message", ({ level, message, sourceId, lineNumber }) =>
-      events.console({ level, message, source: sourceId, line: lineNumber }),
-    );
+    contents.on("console-message", ({ level, message, sourceId, lineNumber }) => {
+      // Electron's own, to whoever builds this app: the page didn't log it.
+      if (/^(?:%c)?Electron Security Warning/.test(message)) return;
+      events.console({ level, message, source: sourceId, line: lineNumber });
+    });
     contents.setWindowOpenHandler(({ url }) => {
       events.open(url);
       return { action: "deny" };

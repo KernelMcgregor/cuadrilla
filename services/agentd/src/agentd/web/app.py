@@ -178,6 +178,8 @@ def state(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
             {
                 **asdict(project),
                 "git": project.git,
+                # Its repositories, found on the disk: {name, path, branch} (ADR 0019).
+                "repos": orch.project_repositories(project),
                 "agents": [a for a in agents if a["project"] == project.name],
             }
             for project in orch.projects()
@@ -432,6 +434,7 @@ def spawn_agent(orch: Orchestrator, request: Request, body: dict) -> dict[str, A
         worktree=worktree,
         share_with=optional(body, "share_with"),
         base=optional(body, "base"),
+        repo=optional(body, "repo"),
         after=optional(body, "after"),
         capabilities=body.get("capabilities") or None,
         workflow=optional(body, "workflow"),
@@ -508,6 +511,11 @@ def set_agent_capabilities(orch: Orchestrator, request: Request, body: dict) -> 
 
 def save_settings(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
     return orch.update_settings(body.get("data") or {}, optional(body, "project"))
+
+
+def set_switch(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """Turn one global switch (`key`) on or off (`on`)."""
+    return orch.set_switch(body.get("key"), body.get("on"))
 
 
 def stop_agent(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
@@ -702,6 +710,33 @@ def get_ledger(orch: Orchestrator, request: Request, body: dict) -> dict[str, An
     return orch.ledger()
 
 
+def get_usage(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """`?since=YYYY-MM-DD`: what the period was spent on, for the desktop app's Usage view
+    (core/usage.py). Read-only."""
+    return orch.usage(required(dict(request.query_params), "since"))
+
+
+def set_budget(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """Create or change the budget of `project` (absent: the global one): `amount_usd`,
+    `period`, `warn_at` (percent) and `hard_stop`; one left out stays as it is."""
+    amount, warn_at, hard_stop = body.get("amount_usd"), body.get("warn_at"), body.get("hard_stop")
+    if amount is not None and (isinstance(amount, bool) or not isinstance(amount, int | float)):
+        raise OrchestratorError("'amount_usd' must be a number")
+    if warn_at is not None and (isinstance(warn_at, bool) or not isinstance(warn_at, int)):
+        raise OrchestratorError("'warn_at' must be a whole number")
+    if hard_stop is not None and not isinstance(hard_stop, bool):
+        raise OrchestratorError("'hard_stop' must be true or false")
+    return orch.set_budget(
+        amount, optional(body, "project"), optional(body, "period"), warn_at, hard_stop
+    )
+
+
+def remove_budget(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """Remove the budget of `project` (absent: the global one)."""
+    orch.remove_budget(optional(body, "project"))
+    return {"removed": True}
+
+
 def own_site(endpoint: Any) -> Any:
     """Refuse a read that another site's page makes (code_api.foreign), for the reads of the
     owner's files."""
@@ -838,6 +873,7 @@ app = Starlette(
         Route("/api/projects/{name}/archive", api(archive_safe), methods=["POST"]),
         Route("/api/orchestrator", api(message_orchestrator), methods=["POST"]),
         Route("/api/settings", api(save_settings), methods=["POST"]),
+        Route("/api/settings/switch", api(set_switch), methods=["POST"]),
         Route("/api/capabilities", api(list_capabilities)),
         Route("/api/capabilities", api(set_capability), methods=["POST"]),
         Route("/api/agents", api(spawn_agent), methods=["POST"]),
@@ -870,6 +906,9 @@ app = Starlette(
         Route("/api/cost", api(cost)),
         Route("/api/ledger", api(get_ledger)),
         Route("/api/ledger/limit", api(set_weekly_limit), methods=["POST"]),
+        Route("/api/usage", own_site(api(get_usage))),
+        Route("/api/budgets", api(set_budget), methods=["POST"]),
+        Route("/api/budgets/remove", api(remove_budget), methods=["POST"]),
         Route("/api/overnight", api(get_overnight)),
         Route("/api/overnight", api(set_overnight), methods=["POST"]),
         Route("/api/overnight/seen", api(overnight_seen), methods=["POST"]),

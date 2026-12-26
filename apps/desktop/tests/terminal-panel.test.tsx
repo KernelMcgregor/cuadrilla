@@ -19,6 +19,7 @@ import { inChat } from "./fixtures/openChat";
 import { fakePreview, type FakePreview } from "./fixtures/preview";
 import { fakeTerminal, terminalInfo } from "./fixtures/terminal";
 import { noRelease } from "./fixtures/release";
+import { noForge } from "./fixtures/signIn";
 
 // xterm.js needs a canvas and real layout: a stand-in records what it is given.
 const xterm = vi.hoisted(() => ({
@@ -103,6 +104,7 @@ function bridge(fake: ReturnType<typeof fakeTerminal>, state: unknown = CHATS) {
   window.openfleet = {
     folder: fakeFolder(),
     release: noRelease(),
+    forge: noForge(),
     dictation: fakeDictation().api,
     issues: noIssues(),
     service: { status: async () => RUNNING, onStatus: () => () => {} },
@@ -134,36 +136,56 @@ describe("TerminalPanel", () => {
     render(inChat(<TerminalPanel />));
     expect(
       await screen.findByText(
-        "No terminal open in this chat. Its shells start in /work/my-app/.orch/worktrees/fix-login-3f2a.",
+        "Opens in the worktree: /work/my-app/.orch/worktrees/fix-login-3f2a",
       ),
     ).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Open a terminal" }));
     expect(terminal.api.open).toHaveBeenCalledWith("fix-login-3f2a");
   });
 
+  it("opens another terminal beside the first, and says why it could not", async () => {
+    const fake = fakeTerminal([terminalInfo("t-1", { title: "pnpm dev", busy: true })]);
+    bridge(fake);
+    selectTerminal("t-1");
+    render(inChat(<TerminalPanel />));
+    const first = await screen.findByRole("tab", { name: /pnpm dev/ });
+    expect(within(first).getByLabelText("Running")).toBeTruthy();
+
+    await userEvent.click(screen.getByRole("button", { name: "+ New terminal" }));
+    expect(fake.api.open).toHaveBeenCalledWith("fix-login-3f2a", true);
+    act(() =>
+      fake.pushList([terminalInfo("t-1", { title: "pnpm dev", busy: true }), terminalInfo("t-new")]),
+    );
+    expect(screen.getByRole("tab", { name: "zsh" }).getAttribute("aria-selected")).toBe("true");
+
+    fake.api.open.mockRejectedValueOnce(new Error("no agent fix-login-3f2a"));
+    await userEvent.click(screen.getByRole("button", { name: "+ New terminal" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("no agent fix-login-3f2a");
+  });
+
   it("asks for a chat while none is open", async () => {
     bridge(fakeTerminal([terminalInfo("t-1")]), live([]));
     render(inChat(<TerminalPanel />));
-    expect(await screen.findByText("Open a chat to use its terminal.")).toBeTruthy();
+    expect(await screen.findByText("A chat's terminals show here.")).toBeTruthy();
   });
 
   it("shows the open chat's terminals only", async () => {
     bridge(
       fakeTerminal([
         terminalInfo("t-1"),
-        terminalInfo("t-2", { agentId: "w-3f2a", title: "tests" }),
-        terminalInfo("t-3", { agentId: "dark-mode-7e8f", title: "dark mode" }),
+        terminalInfo("t-2", { agentId: "w-3f2a", agentName: "tests" }),
+        terminalInfo("t-3", { agentId: "dark-mode-7e8f", agentName: "dark mode" }),
       ]),
     );
     selectTerminal("t-3");
     render(inChat(<TerminalPanel />));
     await screen.findByRole("tablist", { name: "Terminals" });
     expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
-      "fix login",
-      "tests",
+      "zsh",
+      "zsh 2 tests",
     ]);
     // The other chat's terminal was selected: the chat's last one shows instead.
-    expect(screen.getByRole("tab", { name: "tests" }).getAttribute("aria-selected")).toBe(
+    expect(screen.getByRole("tab", { name: "zsh 2 tests" }).getAttribute("aria-selected")).toBe(
       "true",
     );
   });
@@ -184,18 +206,27 @@ describe("TerminalPanel", () => {
     const reveal = vi.fn();
     render(<RevealContext.Provider value={reveal}>{inChat(<TerminalPanel />)}</RevealContext.Provider>);
 
-    const servers = await screen.findByRole("region", { name: "Servers" });
-    expect(within(servers).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-      "node on http://localhost:20000Open in browserShow in Preview",
+    const servers = await screen.findByRole("list", { name: "Servers" });
+    expect(within(servers).getAllByRole("article").map((card) => card.textContent)).toEqual([
+      "Port 20000 is open" +
+        "tests's dev server for this chat's worktree.Open in browserShow in a Preview tab",
     ]);
     await userEvent.click(within(servers).getByRole("button", { name: "Open in browser" }));
     expect(preview.calls.at(-1)).toEqual({ name: "external", args: ["http://localhost:20000"] });
-    await userEvent.click(within(servers).getByRole("button", { name: "Show in Preview" }));
+    await userEvent.click(within(servers).getByRole("button", { name: "Show in a Preview tab" }));
     expect(preview.calls.at(-1)).toEqual({
       name: "open",
       args: ["/work/my-app/.orch/worktrees/fix-login-3f2a", "http://localhost:20000"],
     });
     await waitFor(() => expect(reveal).toHaveBeenCalledWith("preview"));
+
+    // Closed, its card stays closed, also when the tab is shown again.
+    await userEvent.click(within(servers).getByRole("button", { name: "Close this card" }));
+    expect(screen.queryByRole("list", { name: "Servers" })).toBeNull();
+    cleanup();
+    render(inChat(<TerminalPanel />));
+    await screen.findByRole("button", { name: "Open a terminal" });
+    expect(screen.queryByRole("list", { name: "Servers" })).toBeNull();
   });
 
   it("shows the selected terminal's output so far, then what comes, and sends keys", async () => {
@@ -208,7 +239,7 @@ describe("TerminalPanel", () => {
     render(inChat(<TerminalPanel />));
 
     await screen.findByRole("tablist", { name: "Terminals" });
-    expect(screen.getByRole("tab", { name: "fix login" }).getAttribute("aria-selected")).toBe(
+    expect(screen.getByRole("tab", { name: "zsh" }).getAttribute("aria-selected")).toBe(
       "true",
     );
     await waitFor(() => expect(xterm.instances[0].written).toEqual(["earlier output\r\n"]));
@@ -252,7 +283,7 @@ describe("TerminalPanel", () => {
 
     root.style.fontSize = "15px";
     act(() => changeAppearance({ textSize: 15 }));
-    expect(xterm.instances[0].options.fontSize).toBe(15);
+    expect(xterm.instances[0].options.fontSize).toBe(14.4);
     expect(xterm.instances[0].disposed).toBe(false);
     act(() => changeAppearance(DEFAULT_APPEARANCE));
     root.style.fontSize = "";
@@ -268,7 +299,7 @@ describe("TerminalPanel", () => {
     expect(xterm.instances[0].disposed).toBe(true);
     await waitFor(() => expect(terminal.api.attach).toHaveBeenLastCalledWith("t-2"));
 
-    await userEvent.click(screen.getByRole("button", { name: "Close the terminal of fix login" }));
+    await userEvent.click(screen.getByRole("button", { name: "Close zsh" }));
     expect(terminal.api.close).toHaveBeenCalledWith("t-1");
   });
 
@@ -302,7 +333,7 @@ describe("TerminalPanel", () => {
     bridge(fakeTerminal([terminalInfo("t-1", { exited: true, exitCode: 0 })]));
     render(inChat(<TerminalPanel />));
     const tab = await screen.findByRole("tab");
-    expect(tab.textContent).toBe("fix login (exited)");
+    expect(tab.textContent).toBe("zsh (exited)");
   });
 });
 
@@ -312,7 +343,8 @@ describe("Take-over in the Terminal panel", () => {
     selectTerminal("t-1");
     render(inChat(<TerminalPanel />));
 
-    await userEvent.click(await screen.findByRole("button", { name: "Take over" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Terminal actions" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Take over fix login" }));
 
     expect(terminal.api.takeOver).toHaveBeenCalledWith("fix-login-3f2a");
     act(() =>
@@ -330,7 +362,7 @@ describe("Take-over in the Terminal panel", () => {
     selectTerminal("t-9");
     render(inChat(<TerminalPanel />));
 
-    expect(screen.queryByRole("button", { name: "Take over" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Terminal actions" })).toBeNull();
     await userEvent.click(await screen.findByRole("button", { name: "Hand back" }));
     expect(terminal.api.handBack).toHaveBeenCalledWith("t-9");
   });
@@ -352,7 +384,8 @@ describe("Take-over in the Terminal panel", () => {
     selectTerminal("t-1");
     render(inChat(<TerminalPanel />));
 
-    await userEvent.click(await screen.findByRole("button", { name: "Take over" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Terminal actions" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Take over fix login" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
       "cannot take over: a turn is running",
     );

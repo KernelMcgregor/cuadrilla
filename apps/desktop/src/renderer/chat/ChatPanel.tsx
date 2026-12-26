@@ -1,56 +1,68 @@
 // The Chat tab (ADR 0013, ADR 0015): the conversation of the chat the agent picked in the sidebar
-// is in, from the chat's record, with the Progress panel beside it. Showing picks everyone or
-// one agent; picking a worker in the sidebar opens its chat showing it. The composer sends
-// follow-ups to the lead, and Stop stops the chat's agents at work. A chat with one agent has that
-// agent's actions in its header; an agent outside any chat shows as its card, with its actions.
+// is in, from the chat's record. While its agents work, the Progress panel is beside it; picking an
+// agent there, in the Team tab or in the bar this opens (Showing) shows that agent's conversation
+// alone. In review, a bar over it says so. The composer sends follow-ups to the lead. The chat's
+// header is over the tabs (chats/ChatHeader.tsx); an agent outside any chat shows as its card,
+// with its actions.
 //
 // agentd pushes the record and the checklists (`/api/live?chat=`): the latest page, then what is
 // new or changed. Until the first push, and with an older agentd that has none, they are read
-// with each live state. The workflow's steps are read with each live state and each push.
+// with each live state. A chat on a workflow of its own shows that run over the conversation, in
+// place of the panel (RunStrip). The workflow's steps are read with each live state and each push.
 
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { ChangesContext, repoOf, totals } from "../changes/changes";
 import { openChange } from "../changes/selection";
 import { chatPath, problem as message, readChats, useChatChanges } from "../chats/api";
-import { stateOf, teamOf } from "../chats/list";
+import { ChatHeader } from "../chats/ChatHeader";
+import { tested, type ChatRepo, type ListedChat } from "../chats/list";
+import { runsOn } from "../chats/models";
+import { NoChat } from "../chats/NoChat";
+import { pullsOf, useBranchPulls } from "../chats/pulls";
 import { Announce, PAUSE_MS } from "../design/Announce";
-import { Badge } from "../design/Badge";
 import { Button } from "../design/Button";
 import type { TabId } from "../layout/model";
 import { useReveal } from "../layout/reveal";
 import { Composer } from "../session/Composer";
+import { LeadModel } from "../session/LeadModel";
 import { onSelectAgent, selectAgent, selectedAgent } from "../session/selection";
 import type { AgentView, LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
-import { AgentMarks, useAgentActions } from "../team/AgentActions";
 import { MemberCard } from "../team/MemberCard";
-import { chatIdOf, members } from "../team/team";
-import { asChatRun, type WorkflowRun } from "../workflows/runs";
-import { LineItem } from "./Lines";
-import { Progress } from "./Progress";
-import { StepStrip } from "./StepStrip";
+import { chatIdOf, looks, members, shownName } from "../team/team";
+import { asChatRun, showsRun, type RunRow, type WorkflowRun } from "../workflows/runs";
+import { FileChip, LineItem, LiveLine, PlanCard, type Who } from "./Lines";
+import {
+  AgentPanel,
+  Progress,
+  StepsDone,
+  type Changed,
+  type RepoCard,
+  type Worker,
+} from "./Progress";
 import {
   agentsOf,
   asChecklists,
   asRecord,
   chatOf,
+  doingText,
+  filesOf,
   lines,
   liveLines,
   mergeEntries,
   mergePage,
-  PICKING,
   prependPage,
-  type ChatSummary,
+  talksOf,
+  testsPass,
+  waitsFor,
   type Checklist,
+  type Doing,
   type Page,
 } from "./record";
+import { Finished, LookAt, ReviewBar } from "./Review";
+import { RunStrip } from "./RunStrip";
+import { Showing } from "./Showing";
 
 /** The chat of the agent picked in the sidebar, or of `agent` when one is given (a chat opened
  *  beside). */
@@ -59,9 +71,7 @@ export function ChatPanel({ agent }: { agent?: string }) {
   const [picked, setAgentId] = useState(selectedAgent);
   const agentId = agent ?? picked;
   useEffect(() => onSelectAgent(setAgentId), []);
-  if (agentId === null) {
-    return <p className="placeholder">Open a chat from the list.</p>;
-  }
+  if (agentId === null) return <NoChat />;
   // An archived chat's agents may not be in the live state; the window has one project.
   const project =
     agentsOf(state).find((agent) => agent.id === agentId)?.project ??
@@ -76,6 +86,7 @@ export function ChatPanel({ agent }: { agent?: string }) {
       state={state}
       running={running}
       starts={starts}
+      beside={agent !== undefined}
     />
   );
 }
@@ -87,18 +98,21 @@ function FindChat({
   state,
   running,
   starts,
+  beside,
 }: {
   agentId: string;
   project: string;
   state: LiveState | null;
   running: boolean;
   starts: number;
+  /** Opened beside the main area, without the tabs' header over it. */
+  beside: boolean;
 }) {
-  const [chats, setChats] = useState<ChatSummary[] | null>(null);
+  const [chats, setChats] = useState<ListedChat[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const agents = agentsOf(state);
   const changes = useChatChanges();
-  const chat = chats === null ? null : chatOf(agentId, agents, chats);
+  const chat = chats === null ? null : (chatOf(agentId, agents, chats) as ListedChat | null);
 
   // Read again with each live state: a new chat, or this one's state.
   useEffect(() => {
@@ -145,6 +159,7 @@ function FindChat({
       state={state}
       running={running}
       starts={starts}
+      beside={beside}
     />
   );
 }
@@ -177,30 +192,6 @@ function Outside({
   );
 }
 
-/** The chat's header with the actions of its only agent, and what they open under it. */
-function WithActions({
-  agent,
-  state,
-  header,
-}: {
-  agent: AgentView;
-  state: LiveState | null;
-  header(actions: ReactNode): ReactNode;
-}) {
-  const { menu, below } = useAgentActions(agent, state);
-  return (
-    <>
-      {header(
-        <>
-          <AgentMarks agent={agent} />
-          {menu}
-        </>,
-      )}
-      {below}
-    </>
-  );
-}
-
 function Conversation({
   chat,
   project,
@@ -209,29 +200,27 @@ function Conversation({
   state,
   running,
   starts,
+  beside,
 }: {
-  chat: ChatSummary;
+  chat: ListedChat;
   project: string;
   showingFirst: string | null;
   agents: AgentView[];
   state: LiveState | null;
   running: boolean;
   starts: number;
+  beside: boolean;
 }) {
   const [record, setRecord] = useState<Page | null>(null);
   const [checklists, setChecklists] = useState<Checklist[]>([]);
   const [run, setRun] = useState<WorkflowRun | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [showing, setShowing] = useState<string | null>(showingFirst);
-  const [stopping, setStopping] = useState(false);
-  // Kept apart from `error`, which the next good read clears.
-  const [unstopped, setUnstopped] = useState<string | null>(null);
+  const [picked, setShowing] = useState<string | null>(showingFirst);
   const latest = useRef(0);
   // What agentd pushes, which a read must not replace: its answer may be older.
   const pushed = useRef({ record: false, checklists: false });
   const reveal = useReveal();
   const base = chatPath(project, chat.id);
-  const { label, tone } = stateOf(chat);
 
   const read = useCallback(async () => {
     // Only the last read counts: an earlier one may answer after it.
@@ -302,50 +291,105 @@ function Conversation({
 
   const byId = new Map(agents.map((agent) => [agent.id, agent]));
   const team = checklists.length > 0 ? checklists.map((each) => each.agent_id) : [chat.id];
-  // With more agents, each has its actions on its card in the Team tab.
-  const alone = team.length === 1 && teamOf(chat.id, agents).length === 1;
-  const only = alone ? byId.get(chat.id) : undefined;
+  // An agent that is not among them (not read yet, or gone since) would leave an empty conversation
+  // with no way out of it.
+  const showing = picked !== null && team.includes(picked) ? picked : null;
   const working = team.filter((id) => byId.get(id)?.status === "running");
-  const busy = working.length > 0;
 
   const names = new Map<string, string>([["user", "you"]]);
-  for (const agent of agents) names.set(agent.id, agent.name);
-  for (const each of checklists) names.set(each.agent_id, each.name);
-  const nameOf = (id: string) => names.get(id) ?? id;
-  const leadName = nameOf(chat.id);
+  for (const agent of agents) names.set(agent.id, shownName(agent.name));
+  for (const each of checklists) names.set(each.agent_id, shownName(each.name));
+  const workersOnly = team.filter((id) => id !== chat.id);
+  const colours = looks(members(chat.id, agents, checklists), chat.id);
+  const who: Who = {
+    name: (id) => names.get(id) ?? id,
+    look: (id) => colours.get(id) ?? 0,
+  };
 
   const entries = record?.entries ?? [];
-  const shown = lines(entries, showing);
-  const newestEdit = shown.findLast((line) => line.type === "edit")?.key;
-  const live = liveLines(entries, checklists, working).filter(
-    (each) => showing === null || each.agentId === showing,
-  );
+  const live = liveLines(entries, checklists, working);
+  const waits = waitsFor(chat.id, live);
+  // The lead that waits for its workers does nothing worth a line of its own.
+  const doing = live.filter((each) => each.agentId !== chat.id || waits.length === 0);
+  const seen = doing.filter((each) => showing === null || each.agentId === showing);
+  const shown = lines(entries, {
+    showing,
+    lead: chat.id,
+    open: new Set(seen.flatMap(({ entryId }) => (entryId === null ? [] : [entryId]))),
+  });
+  const inPlace = new Set(shown.flatMap((line) => (line.type === "live" ? [line.agentId] : [])));
 
+  const lead = byId.get(chat.id);
+  const workers: Worker[] = team.map((id) => {
+    const agent = byId.get(id);
+    const checklist = checklists.find((each) => each.agent_id === id) ?? null;
+    const own = entries.filter((entry) => entry.agent_id === id);
+    return {
+      id,
+      status: agent?.status ?? checklist?.status ?? "done",
+      runsOn: agent ? runsOn(state, agent, lead) : "",
+      checklist,
+      doing: live.find((each) => each.agentId === id) ?? null,
+      waits: id === chat.id ? waits : [],
+      since: own[0]?.ts ?? null,
+      last: own.at(-1)?.ts ?? null,
+    };
+  });
+  const one = showing === null ? undefined : workers.find((each) => each.id === showing);
+  const oneAgent = one && byId.get(one.id);
+
+  // The Shell reads the open chat's changes; a chat beside may be another.
+  const opened = useContext(ChangesContext);
+  const total = opened?.owner && team.includes(opened.owner) ? totals(opened.changes) : null;
+  const changed: Changed | null =
+    total && opened?.changes
+      ? { files: opened.changes.total ?? opened.changes.files.length, ...total }
+      : null;
+  const reviewing = chat.state === "in_review" && !chat.archived;
+  const inRepos = chat.repos ?? [];
+  const named = inRepos.map((repo) => repo.name);
+  const pulls = pullsOf(
+    chat,
+    useBranchPulls(reviewing && (chat.branch || named.length > 0) ? project : null, chat.id, named),
+  );
+  // A file may be in a repository the chat did not change when its list was read.
+  const places = lead?.repos ?? inRepos;
+  const read_ = opened?.owner === chat.id ? (opened.changes?.repos ?? []) : [];
+  const cards = inRepos.map((repo): RepoCard => {
+    const now = read_.find((each) => each.name === repo.name) ?? repo;
+    const { name, branch } = repo;
+    return { name, branch, added: now.added, removed: now.removed, standing: standingOf(repo, live, who) };
+  });
+  const planned = approvedPlan(run);
+  const replies = shown.filter(
+    (line) => line.type === "reply" && line.entry.agent_id === chat.id,
+  );
+  const lastReply = replies.at(-1);
+  // Under the reply that brought the plan; a lead that wrote none before it: under its first.
+  const planAfter =
+    replies.findLast(
+      (line) =>
+        line.type === "reply" &&
+        Date.parse(line.entry.ts) <= Date.parse(planned?.ended_at ?? ""),
+    ) ?? replies[0];
+
+  // Any other file a gate shows, under the last reply before it opened.
+  const handed = (run?.steps ?? []).flatMap((step) => {
+    const row = run?.rows.findLast((each) => each.step === step.id && each.block === null);
+    if (step.shows == null || row === undefined || row.step === planned?.step) return [];
+    const under = shown.findLast(
+      (line) => line.type === "reply" && Date.parse(line.entry.ts) <= Date.parse(row.started_at),
+    );
+    return [{ step: step.id, name: step.shows, under }];
+  });
+
+  const box = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLOListElement>(null);
   const pinned = useRef(true);
-  const size = `${shown.length}:${entries.at(-1)?.id ?? 0}`;
+  const size = `${showing}:${shown.length}:${entries.at(-1)?.id ?? 0}`;
   useLayoutEffect(() => {
     if (log.current && pinned.current) log.current.scrollTop = log.current.scrollHeight;
   }, [size]);
-
-  async function stop() {
-    setStopping(true);
-    setUnstopped(null);
-    // The workers first: a stopped worker could wake its lead. One that won't stop doesn't keep
-    // the others going.
-    const lead = working.includes(chat.id) ? [chat.id] : [];
-    const failures: string[] = [];
-    for (const id of working.filter((each) => each !== chat.id).concat(lead)) {
-      try {
-        await window.openfleet.agentd.call("POST", `/api/agents/${encodeURIComponent(id)}/stop`, {});
-      } catch (failure) {
-        failures.push(`${nameOf(id)}: ${message(failure)}`);
-      }
-    }
-    setUnstopped(failures.length > 0 ? failures.join("; ") : null);
-    setStopping(false);
-    void read();
-  }
 
   /** The tabs follow the agent picked in the sidebar, which a chat opened beside may not
    *  have. */
@@ -359,113 +403,216 @@ function Conversation({
     show("changes");
   }
 
-  const header = (actions: ReactNode) => (
-    <header>
-      <h3>{chat.title}</h3>
-      <Badge tone={tone}>{label}</Badge>
-      {run === null && chat.workflow === null && <Badge>{PICKING}</Badge>}
-      <label className="showing">
-        Showing
-        <select
-          value={showing ?? ""}
-          onChange={(event) => setShowing(event.target.value || null)}
-        >
-          <option value="">Everyone</option>
-          {team.map((id) => (
-            <option key={id} value={id}>
-              {nameOf(id)}
-            </option>
-          ))}
-        </select>
-      </label>
-      {actions}
-    </header>
-  );
+  function showOnly(id: string | null) {
+    pinned.current = true;
+    setShowing(id);
+  }
+
+  // While something is under way: the workflow, or an agent's steps. A chat of one agent without
+  // either has nothing to follow but its conversation.
+  const following =
+    (chat.state === "working" || chat.state === "waiting") &&
+    !chat.archived &&
+    (team.length > 1 ||
+      chat.workflow === null ||
+      run !== null ||
+      checklists.some(({ total }) => total > 0));
+  // A workflow of the chat's own shows its run over the conversation, in place of the panel.
+  const strip = following && showsRun(chat) && run !== null && run.steps.length > 0 ? run : null;
 
   return (
-    <div className="chat" data-stale={!running}>
-      <div className="conversation-column">
-        {!running && <p className="stale">The service is not running; this may be out of date.</p>}
-        {only === undefined ? (
-          header(null)
-        ) : (
-          <WithActions key={only.id} agent={only} state={state} header={header} />
-        )}
-        {run && run.steps.length > 0 && <StepStrip run={run} />}
-        {error !== null && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
-        {record === null ? (
-          error === null && <p className="placeholder">Reading the conversation…</p>
-        ) : (
-          <ol
-            className="conversation"
-            aria-label="Conversation"
-            ref={log}
-            onScroll={(event) => {
-              const box = event.currentTarget;
-              pinned.current = box.scrollHeight - box.scrollTop - box.clientHeight < 140;
-            }}
-          >
-            {record.more && (
-              <li className="earlier">
-                <Button variant="link" onClick={() => void earlier()}>
-                  Show earlier
-                </Button>
-              </li>
-            )}
-            {shown.length === 0 && <li className="placeholder">Nothing yet.</li>}
-            {shown.map((line) => (
-              <LineItem
-                key={line.key}
-                line={line}
-                nameOf={nameOf}
-                fresh={line.key === newestEdit}
-                onTeam={team.length > 1 ? () => show("team") : undefined}
-                onChanges={byId.has(chat.id) ? showChange : undefined}
-              />
-            ))}
-          </ol>
-        )}
-        <Announce
-          label="What agents are doing"
-          text={live
-            .map(({ agentId, doing }) => `${nameOf(agentId)} ${doing ?? "is working"}`)
-            .join(". ")}
-          pause={PAUSE_MS}
+    <div className="chat conversation-view" data-stale={!running}>
+      {beside && <ChatHeader chat={chat} project={project} state={state} titled={false} />}
+      {!running && <p className="stale">The service is not running; this may be out of date.</p>}
+      <StepsDone checklists={checklists} />
+      <Announce
+        label="What agents are doing"
+        text={seen.map((each) => `${who.name(each.agentId)}: ${doingText(each)}`).join(". ")}
+        pause={PAUSE_MS}
+      />
+      {one && (
+        <Showing
+          shown={one.id}
+          workers={workers}
+          who={who}
+          about={oneAgent ? { agent: oneAgent, runsOn: runsOn(state, oneAgent) } : null}
+          onShow={showOnly}
         />
-        <div className="live">
-          {live.map(({ agentId, doing }) => (
-            <span key={agentId}>
-              <strong>{nameOf(agentId)}</strong> {doing ?? "is working"}
-            </span>
-          ))}
-        </div>
-        <div className="follow-up">
-          {unstopped !== null && (
-            <p className="error" role="alert">
-              {unstopped}
-            </p>
-          )}
-          {busy && (
-            <Button onClick={() => void stop()} disabled={stopping}>
-              {stopping ? "Stopping…" : "Stop"}
-            </Button>
-          )}
-        </div>
-        <Composer
-          agentId={chat.id}
-          agentName={leadName}
-          takesFor={team}
-          onSent={() => {
-            pinned.current = true;
-            void read();
+      )}
+      {reviewing && (
+        <ReviewBar
+          chat={chat}
+          project={project}
+          pulls={pulls}
+          onAsk={() => {
+            showOnly(null);
+            box.current?.focus();
           }}
         />
+      )}
+      {strip !== null && one === undefined && (
+        <RunStrip
+          run={strip}
+          lead={chat.id}
+          workers={workers}
+          agents={agents}
+          who={who}
+          changed={changed}
+          tests={testsPass(entries)}
+          state={state}
+          onShow={showOnly}
+        />
+      )}
+      <div className="columns" data-run={strip !== null && one === undefined}>
+        <div className="conversation-column">
+          {error !== null && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+          {record === null ? (
+            error === null && <p className="placeholder">Reading the conversation…</p>
+          ) : (
+            <ol
+              className="conversation"
+              aria-label="Conversation"
+              data-one={one !== undefined}
+              ref={log}
+              onScroll={(event) => {
+                const list = event.currentTarget;
+                pinned.current = list.scrollHeight - list.scrollTop - list.clientHeight < 140;
+              }}
+            >
+              {record.more && (
+                <li className="earlier">
+                  <Button variant="link" onClick={() => void earlier()}>
+                    Show earlier
+                  </Button>
+                </li>
+              )}
+              {shown.length === 0 && seen.length === 0 && (
+                <li className="placeholder">Nothing yet.</li>
+              )}
+              {shown.map((line) => (
+                <LineItem
+                  key={line.key}
+                  line={line}
+                  who={who}
+                  live={live}
+                  unfolded={one !== undefined}
+                  repos={places}
+                  onTeam={team.length > 1 ? () => show("team") : undefined}
+                  onChanges={byId.has(chat.id) ? showChange : undefined}
+                >
+                  {planned && line === planAfter && (
+                    <PlanCard
+                      steps={checklists.find((each) => each.agent_id === chat.id)?.total ?? 0}
+                      workers={workersOnly.length}
+                      approved={planned.note === null ? "approved by you" : planned.note}
+                      read={() => readPlan(base, planned.step)}
+                    />
+                  )}
+                  {handed
+                    .filter(({ under }) => under === line)
+                    .map(({ step, name }) => (
+                      <FileChip key={step} name={name} read={() => readPlan(base, step)} />
+                    ))}
+                  {reviewing && line === lastReply && (
+                    <LookAt
+                      tabs={[
+                        ...(pulls.length > 0 ? (["pr"] as const) : []),
+                        ...(changed !== null ? (["changes"] as const) : []),
+                        ...(state?.servers.some((server) => server.chat === chat.id)
+                          ? (["preview"] as const)
+                          : []),
+                      ]}
+                      onShow={show}
+                    />
+                  )}
+                </LineItem>
+              ))}
+              {seen
+                .filter(({ agentId }) => !inPlace.has(agentId))
+                .map((each) => (
+                  <LiveLine key={each.agentId} doing={each} who={who} repos={places} />
+                ))}
+              {reviewing && showing === null && shown.length > 0 && (
+                <Finished chat={chat} who={who} changed={changed} />
+              )}
+            </ol>
+          )}
+          {(one === undefined || one.id === chat.id) && (
+            <Composer
+              agentId={chat.id}
+              agentName={who.name(chat.id)}
+              placeholder={
+                reviewing ? "Ask for a change, or say what you checked…" : "Reply to the lead…"
+              }
+              takesFor={team}
+              box={box}
+              runsOn={lead && <LeadModel agent={lead} state={state} />}
+              onSent={() => {
+                pinned.current = true;
+                void read();
+              }}
+            />
+          )}
+        </div>
+        {one ? (
+          <AgentPanel
+            worker={one}
+            lead={chat.id}
+            who={who}
+            files={filesOf(entries, one.id)}
+            owned={oneAgent?.owned_paths ?? null}
+            talks={talksOf(entries, one.id)}
+            more={record?.more ?? false}
+          />
+        ) : (
+          following &&
+          strip === null && (
+            <Progress
+              chat={chat}
+              workers={workers}
+              who={who}
+              run={run}
+              repos={cards}
+              changed={changed}
+              onShow={showOnly}
+            />
+          )
+        )}
       </div>
-      <Progress chat={chat} checklists={checklists} agents={byId} run={run} />
     </div>
   );
+}
+
+/** How a repository the chat changed stands: who edits it now, else what its tests say. */
+function standingOf(repo: ChatRepo, live: readonly Doing[], who: Who): RepoCard["standing"] {
+  const editing = live.filter(({ where }) => where !== null && repoOf(where, [repo]) !== null);
+  if (editing.length > 0) {
+    const names = editing.map((each) => who.name(each.agentId)).join(" and ");
+    return { text: `${names} ${editing.length === 1 ? "is" : "are"} editing`, tone: "busy" };
+  }
+  if (repo.merged) return { text: "merged", tone: "good" };
+  const text = tested([repo]);
+  return text === null ? null : { text, tone: text === "tests pass" ? "good" : "bad" };
+}
+
+/** The plan gate of the run that was passed: the first gate about a plan. */
+function approvedPlan(run: WorkflowRun | null): RunRow | null {
+  const gates = new Set(run?.steps.filter((step) => step.kind === "gate").map((step) => step.id));
+  return (
+    run?.rows.findLast(
+      ({ step, outcome }) => gates.has(step) && /plan/i.test(step) && outcome === "approved",
+    ) ?? null
+  );
+}
+
+/** The text of the file a gate showed. */
+async function readPlan(chat: string, step: string): Promise<string> {
+  const path = `${chat}/steps/${encodeURIComponent(step)}/file`;
+  const read = (await window.openfleet.agentd.call("GET", path)) as { text?: unknown } | null;
+  if (typeof read?.text !== "string") throw new Error("The service sent no file.");
+  return read.text;
 }

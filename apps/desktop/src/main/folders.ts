@@ -4,12 +4,25 @@
 
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { basename, isAbsolute, join } from "node:path";
+import { basename, isAbsolute, join, sep } from "node:path";
 
 export interface Folder {
   /** The repository's top directory; without Git, the folder. */
   path: string;
   name: string;
+}
+
+/** A folder opened before, as the welcome screen lists it. */
+export interface RecentFolder extends Folder {
+  /** When it was opened last, in milliseconds; null when an earlier version saved it. */
+  openedAt: number | null;
+}
+
+export interface ShownFolder extends RecentFolder {
+  /** Its path as it is shown: `~/src/my-app` for one in the user's home. */
+  shown: string;
+  /** Its chats with an agent at work now. */
+  working: number;
 }
 
 export type OpenOutcome =
@@ -116,6 +129,21 @@ export class FolderOpener {
 
 const MAX_RECENT = 10;
 
+interface StoredFolder {
+  path: string;
+  at: number | null;
+}
+
+/** An entry of the file: a path and when it was opened, or the path alone, as an earlier
+ *  version saved it. */
+function asStored(entry: unknown): StoredFolder[] {
+  const { path, at } = (
+    typeof entry === "object" && entry !== null ? entry : { path: entry }
+  ) as Record<string, unknown>;
+  if (typeof path !== "string" || !isAbsolute(path)) return [];
+  return [{ path, at: typeof at === "number" && Number.isFinite(at) ? at : null }];
+}
+
 /** The folders opened last, the latest first: <home>/desktop/recent-folders.json. In the home,
  *  as the layouts are, so a run with a temporary home leaves your real list alone. */
 export class RecentFolders {
@@ -129,35 +157,35 @@ export class RecentFolders {
     this.file = join(this.dir, "recent-folders.json");
   }
 
-  async list(): Promise<Folder[]> {
-    return (await this.paths()).map(folderAt);
+  async list(): Promise<RecentFolder[]> {
+    return (await this.stored()).map(({ path, at }) => ({ ...folderAt(path), openedAt: at }));
   }
 
-  add(path: string): Promise<void> {
-    return this.change((paths) => [path, ...paths.filter((each) => each !== path)]);
+  add(path: string, at = Date.now()): Promise<void> {
+    return this.change((all) => [{ path, at }, ...all.filter((each) => each.path !== path)]);
   }
 
   remove(path: string): Promise<void> {
-    return this.change((paths) => paths.filter((each) => each !== path));
+    return this.change((all) => all.filter((each) => each.path !== path));
   }
 
-  private async paths(): Promise<string[]> {
+  private async stored(): Promise<StoredFolder[]> {
     try {
       const stored: unknown = JSON.parse(await readFile(this.file, "utf8"));
       if (!Array.isArray(stored)) return [];
-      return stored.filter((path) => typeof path === "string" && isAbsolute(path));
+      return stored.flatMap(asStored);
     } catch {
       return []; // none yet, or damaged: the next change writes a new one
     }
   }
 
-  private change(edit: (paths: string[]) => string[]): Promise<void> {
+  private change(edit: (all: StoredFolder[]) => StoredFolder[]): Promise<void> {
     const write = async () => {
-      const paths = edit(await this.paths()).slice(0, MAX_RECENT);
+      const kept = edit(await this.stored()).slice(0, MAX_RECENT);
       await mkdir(this.dir, { recursive: true });
       const temporary = `${this.file}.${randomUUID()}.tmp`;
       try {
-        await writeFile(temporary, JSON.stringify(paths));
+        await writeFile(temporary, JSON.stringify(kept));
         await rename(temporary, this.file);
       } catch (error) {
         await rm(temporary, { force: true });
@@ -228,6 +256,46 @@ const projectsOf = (state: unknown): StateProject[] => {
   const projects = (state as { projects?: unknown } | null)?.projects;
   return Array.isArray(projects) ? projects.filter((each) => each !== null) : [];
 };
+
+/** The recent folders with what the live state knows of them: the project's name, and how many
+ *  of its chats have an agent at work. */
+export function shownFolders(
+  recent: readonly RecentFolder[],
+  state: unknown,
+  home: string,
+): ShownFolder[] {
+  const projects = projectsOf(state);
+  return recent.map((folder) => {
+    const project = projects.find(({ path }) => path === folder.path);
+    return {
+      ...folder,
+      name: typeof project?.name === "string" ? project.name : folder.name,
+      shown: folder.path.startsWith(`${home}${sep}`)
+        ? `~${folder.path.slice(home.length)}`
+        : folder.path,
+      working: workingChats(project?.agents),
+    };
+  });
+}
+
+/** A chat is its lead, an agent no other here started, and the agents below it. */
+function workingChats(agents: unknown): number {
+  const all = (Array.isArray(agents) ? agents : []) as {
+    id?: unknown;
+    parent_id?: unknown;
+    status?: unknown;
+  }[];
+  const parents = new Map(all.map(({ id, parent_id }) => [id, parent_id]));
+  const lead = (id: unknown): unknown => {
+    const seen = new Set<unknown>();
+    while (!seen.has(id) && parents.has(parents.get(id))) {
+      seen.add(id);
+      id = parents.get(id);
+    }
+    return id;
+  };
+  return new Set(all.filter(({ status }) => status === "running").map(({ id }) => lead(id))).size;
+}
 
 /** The live state (the body of `/api/state`) for the window of the folder at `path`: its
  *  project alone, with that project's decisions and those of no project, and its settings

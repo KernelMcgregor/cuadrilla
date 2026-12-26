@@ -699,7 +699,7 @@ def test_parallel_steps_without_git_start_from_and_join_the_chats_copy(
     api, web = agents(orch, lead)
     assert api.owns_copy and web.owns_copy and api.base_ref == web.base_ref == lead
     text = brief(orch, web.id)
-    assert "each in a copy of the folder of its own" in text and "no Git" in text
+    assert "each in a copy of the folder of its own" in text and "not a Git repository" in text
 
     (copied(orch, api) / "api.py").write_text("x\n")
     (copied(orch, web) / "web.py").write_text("x\n")
@@ -979,6 +979,22 @@ def test_a_chat_refuses_what_it_could_not_finish(
 ) -> None:
     with pytest.raises(OrchestratorError, match=why):
         start(orch, project, data)
+
+
+@pytest.mark.parametrize(
+    "case",
+    [{"step": "review", "result": "approved"}, "no_new_dependencies"],
+    ids=["a result", "a rule"],
+)
+def test_a_chat_starts_on_the_case_the_editor_gives_a_branch(
+    orch: Orchestrator, project: str, case: Any
+) -> None:
+    # What graph.ts's defaultCase gives a new case: the step before's first result, else a rule.
+    review = agent("review", results=["approved", "changes_needed"])
+    branch = {"id": "route", "branch": {"cases": [{"when": case, "go_to": "end"}]}}
+    data = flow("routed", BUILD, review, branch, agent("docs"), team=SHARED)
+    assert orch.workflow_check(data=data)["refused"] is None
+    assert run_of(orch, start(orch, project, data)) is not None
 
 
 def test_a_condition_without_wait_first_is_a_mistake() -> None:

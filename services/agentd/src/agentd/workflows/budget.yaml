@@ -1,5 +1,7 @@
 name: budget
 description: >-
+  The steps of Default on cheaper models, for when the weekly limit is tight.
+
   The steps of default on cheaper models: a lead that plans with Opus and works with Sonnet
   (opusplan), with an Opus advisor, plans and you approve; Sonnet workers without an advisor
   build it, with Haiku for mapping code, running tests and updating the knowledge base; a Sonnet

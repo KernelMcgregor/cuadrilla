@@ -57,13 +57,13 @@ test("goes from a folder to a pull request, and works without Git", async () => 
     });
 
     await test.step("review its plan", async () => {
-      await page.getByRole("tab", { name: "Plan review" }).click({ timeout: 15_000 });
-      const review = page.getByRole("tabpanel", { name: "Plan review" });
+      await page.getByRole("tab", { name: "Plan", exact: true }).click({ timeout: 15_000 });
+      const review = page.getByRole("tabpanel", { name: "Plan", exact: true });
       await expect(review.getByRole("heading", { level: 2 })).toHaveText("Plan: fix the login", {
         timeout: 60_000,
       });
-      await review.getByRole("button", { name: "Approve", exact: true }).click();
-      await expect(review.getByText("Sent: Approve.")).toBeVisible({ timeout: 60_000 });
+      await page.getByRole("button", { name: "Approve plan" }).click();
+      await expect(review.getByText("Closed", { exact: true })).toBeVisible({ timeout: 60_000 });
     });
 
     const chat = page.getByRole("tabpanel", { name: "Chat" });
@@ -80,14 +80,15 @@ test("goes from a folder to a pull request, and works without Git", async () => 
         .getByRole("textbox", { name: /^Message to/ })
         .fill(`CALL spawn_agent ${JSON.stringify(spawn)}`);
       await chat.getByRole("button", { name: "Send now" }).click();
-      await expect(log.locator(".line.edit")).toContainText("edited login.ts", { timeout: 60_000 });
+      await expect(log.locator(".line.edit")).toContainText("src/login.ts", { timeout: 60_000 });
       await expect(page.getByRole("tab", { name: "Team 2" })).toBeVisible();
     });
 
     await test.step("see its changes", async () => {
-      await log.getByRole("button", { name: "Show in Changes" }).click();
+      await log.getByRole("button", { name: "src/login.ts" }).click();
       const changes = page.getByRole("tabpanel", { name: "Changes" });
-      await expect(changes.getByText(/^1 file changed against main/)).toBeVisible({
+      // With the branch's commits, which come from a route of their own.
+      await expect(changes.getByText(/^1 file · \d+ commits? · not pushed$/)).toBeVisible({
         timeout: 15_000,
       });
       const diff = changes.getByRole("table", { name: "Changes to src/login.ts" });
@@ -106,7 +107,7 @@ test("goes from a folder to a pull request, and works without Git", async () => 
       await page.getByRole("tab", { name: "Pull request", exact: true }).click();
       const pull = page.getByRole("tabpanel", { name: "Pull request" });
       await expect(pull.getByText("feat: dark theme")).toBeVisible({ timeout: 30_000 });
-      await expect(pull.getByRole("button", { name: /^Send all unresolved/ })).toBeEnabled();
+      await expect(pull.getByRole("button", { name: "Ask for changes" })).toBeEnabled();
     });
 
     await test.step("work in a folder without Git", async () => {
@@ -130,10 +131,10 @@ test("goes from a folder to a pull request, and works without Git", async () => 
 
       await changes.getByRole("button", { name: "Undo changes" }).click();
       await expect(changes.getByText("No changes against the folder.")).toBeVisible();
-      await changes.getByRole("button", { name: "Put it back" }).click();
+      await changes.getByRole("button", { name: "Put todo.md back" }).click();
       await expect(diff).toContainText("+buy bread");
       await changes.getByRole("button", { name: "Apply to folder" }).click();
-      await expect(changes.getByText("Applied 1 file to notes.")).toBeVisible();
+      await expect(changes.getByText("No changes against the folder.")).toBeVisible();
       expect(readFileSync(join(notes, "todo.md"), "utf8")).toBe("buy milk\nbuy bread\n");
     });
   } finally {

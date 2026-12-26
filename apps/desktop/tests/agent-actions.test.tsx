@@ -16,6 +16,7 @@ import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
 import { fakeTerminal } from "./fixtures/terminal";
 import { noRelease } from "./fixtures/release";
+import { noForge } from "./fixtures/signIn";
 
 const RUNNING: ServiceStatus = {
   state: "running",
@@ -30,18 +31,22 @@ let pushState: (state: unknown) => void;
 let reveal: ReturnType<typeof vi.fn<(id: TabId) => void>>;
 let terminal: ReturnType<typeof fakeTerminal>;
 let call: ReturnType<typeof vi.fn>;
+/** What a POST to a path answers. By path, since the Team tab's reads use the same `call`. */
+let answers: Record<string, (body: unknown) => unknown>;
 
 beforeEach(() => {
   reveal = vi.fn<(id: TabId) => void>();
   terminal = fakeTerminal();
-  call = vi.fn(async (method: string, path: string) => {
-    if (method === "POST") return {};
+  answers = {};
+  call = vi.fn(async (method: string, path: string, body?: unknown) => {
+    if (method === "POST") return answers[path]?.(body) ?? {};
     if (path.endsWith("/checklists")) return { checklists: [DOCS] };
     return { messages: [] };
   });
   window.openfleet = {
     folder: fakeFolder(),
     release: noRelease(),
+    forge: noForge(),
     dictation: fakeDictation().api,
     issues: noIssues(),
     service: {
@@ -115,18 +120,15 @@ describe("an agent's actions on its card in the Team tab", () => {
   it("shows its status, context, and whether it waits on you or is taken over", async () => {
     await showTeam();
     const lead = card("fix-login");
-    expect(within(lead).getByText("running")).toBeTruthy();
-    expect(within(lead).getByText("ctx 24% · 48k of 200k")).toBeTruthy();
-    expect(within(lead).queryByText("Waiting on you")).toBeNull();
-    expect(within(lead).queryByText("Taken over")).toBeNull();
-    expect(within(card("tests")).getByText("Waiting on you")).toBeTruthy();
-    expect(within(card("tests")).getByText("Taken over")).toBeTruthy();
+    expect(within(lead).getByText("Working")).toBeTruthy();
+    expect(within(lead).getByTitle("ctx 24% · 48k of 200k").textContent).toBe("Opus");
+    expect(within(card("tests")).getByText("Waiting on you · Taken over")).toBeTruthy();
   });
 
-  it("shows a finished agent whose agents still work as idle", async () => {
+  it("says that a finished agent whose agents still work waits for them", async () => {
     await showTeam();
     act(() => pushState(live([agent("lead-1a2b", { name: "fix-login", children_running: 1 })])));
-    expect(within(card("fix-login")).getByText("idle")).toBeTruthy();
+    expect(within(card("fix-login")).getByText("Waiting for its agents")).toBeTruthy();
   });
 
   it("has none for an archived agent", async () => {
@@ -170,7 +172,8 @@ describe("an agent's actions on its card in the Team tab", () => {
 
   it("asks before archiving an agent with unmerged work", async () => {
     await showTeam();
-    call.mockResolvedValueOnce({ confirm: "2 commits not merged" });
+    answers["/api/agents/w-3f2a/archive"] = (body) =>
+      (body as { confirm?: boolean }).confirm ? {} : { confirm: "2 commits not merged" };
     const user = userEvent.setup();
     await choose("tests", "Archive");
     expect(call).toHaveBeenCalledWith("POST", "/api/agents/w-3f2a/archive", {});
@@ -225,7 +228,9 @@ describe("an agent's actions on its card in the Team tab", () => {
 
   it("shows agentd's error on the card", async () => {
     await showTeam();
-    call.mockRejectedValueOnce(new Error("nothing to compact"));
+    answers["/api/agents/lead-1a2b/compact"] = () => {
+      throw new Error("nothing to compact");
+    };
     await choose("fix-login", "Compact");
     expect((await within(card("fix-login")).findByRole("alert")).textContent).toBe(
       "nothing to compact",

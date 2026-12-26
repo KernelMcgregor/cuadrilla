@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import loadout, messages, overnight, roles, step_runs, step_team, workflows
+from . import loadout, messages, overnight, repo_trees, roles, step_runs, step_team, workflows
 from .models import Agent
 from .store import Store
 
@@ -251,9 +251,15 @@ def commits_refused(store: Store, agent: Agent) -> bool:
 
 
 def has_git(store: Store, agent: Agent) -> bool:
-    """Whether the agent's project is a Git repository."""
+    """Whether the agent's work is committed: its project is a Git repository, or its workspace
+    has worktrees of the repositories in the project's folder."""
     project = store.get_project(agent.project) if agent.project else None
-    return project is None or project.git
+    return project is None or project.git or has_repos(store, agent)
+
+
+def has_repos(store: Store, agent: Agent) -> bool:
+    """Whether the agent works in a workspace of several repositories (repo_trees.py)."""
+    return bool(repo_trees.read(store, agent))
 
 
 def task_worktrees(store: Store, lead: Agent) -> list[Agent]:
@@ -348,8 +354,8 @@ def brief(store: Store, agent: Agent) -> str:
     else:
         pr = "open it when the work is checked, without asking"
     commits = (
-        "none, this folder has no Git: leave the task's work in your copy of it, and the user"
-        " applies it to the folder"
+        "none, this folder is not a Git repository: leave the task's work in your copy of it,"
+        " and the user applies it to the folder"
         if not with_git
         else lead_commits(store, agent, workflow)
         if finish.commits == LEAD_COMMITS
@@ -370,7 +376,7 @@ def brief(store: Store, agent: Agent) -> str:
         f"## Workflow `{workflow.name}`\n"
         f"- Questions before planning: {questions}.\n"
         f"- Plan: {plan}.\n"
-        f"- Team: {team_line(workflow, with_git)}.\n"
+        f"- Team: {team_line(workflow, with_git, has_repos(store, agent))}.\n"
         f"- Commits: {commits}.\n"
         f"- Pull request: {pr}.\n"
         f"- Knowledge base: {curator}."
@@ -422,7 +428,7 @@ def step_brief(
     ]
     sub = step_team.current(store, lead.id)
     commits = (
-        "none, this folder has no Git: leave the work in your copy of it"
+        "none, this folder is not a Git repository: leave the work in your copy of it"
         if not with_git
         else lead_commits(store, lead, workflow)
         if Finish.of(workflow.finish).commits == LEAD_COMMITS
@@ -431,7 +437,7 @@ def step_brief(
     lines += [
         f"- Questions: {questions}.",
         *_starts_lines(sub),
-        f"- Team: {step_team_line(workflow, sub, with_git)}.",
+        f"- Team: {step_team_line(workflow, sub, with_git, has_repos(store, lead))}.",
         f"- Commits: {commits}.",
         "- Pull request and merging into the base branch: none in this step; the workflow's end"
         " does what it says.",
@@ -471,12 +477,18 @@ def parallel_brief(
     block = run.steps[step.position]
     beside = [f"`{s['id']}`" for s in block["parallel"]["steps"] if s["id"] != step.step]
     first = block["parallel"].get("wait") == "first"
-    if has_git(store, agent):
+    if has_repos(store, agent):
+        where, merged = "a workspace", "branches are merged in each repository"
+        commits = (
+            "commit your work on your branch in each repository you changed before you end; leave"
+            " nothing there uncommitted."
+        )
+    elif has_git(store, agent):
         where, merged = "a worktree", "branches are merged"
         commits = "commit your work on your branch before you end; leave nothing uncommitted."
     else:
         where, merged = "a copy of the folder", "copies are joined"
-        commits = "none, there is no Git: what your copy changed is your work."
+        commits = "none, this folder is not a Git repository: what your copy changed is your work."
     taken = (
         "The first step whose work passes is taken, and the others stop."
         if first
@@ -654,7 +666,14 @@ def _parallel_team_lines(store: Store, agent: Agent) -> list[str]:
     limit = sub.max_at_once if sub.max_at_once is not None else team.get("max_subagents")
     count = f"at most {limit} sub-agents at once" if limit is not None else "no limit on sub-agents"
     separate = (sub.worktrees or team.get("worktrees")) == SEPARATE
-    if separate and not has_git(store, agent):
+    if separate and has_repos(store, agent):
+        where = (
+            "each gets a workspace of its own, with a branch in each repository from the last"
+            " commit of yours, so commit first; a reviewer or tester checks one with"
+            " share_worktree_with. Merge the branches you keep into your worktrees before you end:"
+            " only yours join the chat's work"
+        )
+    elif separate and not has_git(store, agent):
         where = (
             "each gets a copy of your copy of the folder; a reviewer or tester checks one with"
             " share_worktree_with. Bring the changes you keep into your copy before you end: only"
@@ -677,11 +696,14 @@ def _parallel_team_lines(store: Store, agent: Agent) -> list[str]:
 
 
 def step_team_line(
-    workflow: workflows.Workflow, sub: step_team.SubAgents | None, with_git: bool
+    workflow: workflows.Workflow,
+    sub: step_team.SubAgents | None,
+    with_git: bool,
+    repos: bool = False,
 ) -> str:
     """team_line for a step's lead: with what its `sub_agents` say in place of `team`."""
     if sub is None:
-        return team_line(workflow, with_git)
+        return team_line(workflow, with_git, repos)
     team = dict(workflow.team)
     if sub.max_at_once is not None:
         team["max_subagents"] = sub.max_at_once
@@ -690,9 +712,15 @@ def step_team_line(
     line = team_line(
         replace(workflow, team=team),
         with_git,
+        repos,
         hard_slices=HARD_WORKER in sub.roles or not team.get("hard_slice_worker", True),
     )
-    if with_git and sub.worktrees == SEPARATE and workflow.team.get("worktrees") == SHARED:
+    if (
+        with_git
+        and not repos
+        and sub.worktrees == SEPARATE
+        and workflow.team.get("worktrees") == SHARED
+    ):
         line += (
             ". Each starts from the last commit of the task's worktree, so commit there first;"
             " before there is one, the first worker's becomes it. Merge the branches you keep into"
@@ -701,9 +729,15 @@ def step_team_line(
     return line
 
 
-def team_line(workflow: workflows.Workflow, with_git: bool = True, hard_slices: bool = True) -> str:
+def team_line(
+    workflow: workflows.Workflow,
+    with_git: bool = True,
+    repos: bool = False,
+    hard_slices: bool = True,
+) -> str:
     """The lead's brief on its `team` limits (check_team enforces them) and worktrees
-    (shared_worktree applies them). `hard_slices`: whether to say who takes a hard slice."""
+    (shared_worktree applies them). `repos`: in a workspace of several repositories (has_repos).
+    `hard_slices`: whether to say who takes a hard slice."""
     limit = workflow.team.get("max_subagents")
     count = f"at most {limit} sub-agents at once" if limit is not None else "no limit on sub-agents"
     if workflow.team.get("hard_slice_worker", True):
@@ -712,7 +746,19 @@ def team_line(workflow: workflows.Workflow, with_git: bool = True, hard_slices: 
     else:
         worker = workflow.roles.get(BASE_ROLE, {}).get("model") or "the worker's model"
         slices = f"no hard-slice worker: every worker runs {worker}"
-    if not with_git and workflow.team.get("worktrees") == SHARED:
+    if repos and workflow.team.get("worktrees") == SHARED:
+        worktrees = (
+            "workers share your workspace, so give them slices whose files do not overlap, such as"
+            " one repository each"
+        )
+    elif repos:
+        worktrees = (
+            "each worker gets a workspace of its own, with a branch in each repository from the"
+            " last commit of yours, so commit first; a reviewer or tester checks one with"
+            " share_worktree_with. Merge the branches you keep into your worktrees: only yours are"
+            " the task's"
+        )
+    elif not with_git and workflow.team.get("worktrees") == SHARED:
         worktrees = (
             "workers share your copy of the folder, so give them slices whose files do not overlap"
         )

@@ -107,6 +107,41 @@ test("refuses an address that isn't http or https", async () => {
   }
 });
 
+test("a reload of the window's page takes the preview off the window", async () => {
+  const home = mkdtempSync(join(tmpdir(), "desktop-e2e-"));
+  const worktree = mkdtempSync(join(tmpdir(), "worktree-"));
+  const web = await serve(await freePort());
+  const address = web.address();
+  const origin = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`;
+  const app = await launch(home, await freePort());
+  try {
+    const page = await app.firstWindow();
+    await openFolder(app, page, repo(home));
+    await page.evaluate(([worktree, url]) => window.openfleet.preview.open(worktree, url), [
+      worktree,
+      `${origin}/`,
+    ] as const);
+    await page.evaluate(() =>
+      window.openfleet.preview.place({ x: 352, y: 149, width: 640, height: 480 }, null),
+    );
+    // The views on the app's window, which loads the app's page; the offstage window loads none.
+    const previews = () =>
+      app.evaluate(({ BrowserWindow }) => {
+        const window = BrowserWindow.getAllWindows().find((each) => each.webContents.getURL());
+        return window?.contentView.children.length ?? -1;
+      });
+    await expect.poll(previews).toBe(1);
+    await page.reload();
+    await expect(page.getByTestId("shell")).toBeVisible({ timeout: 60_000 });
+    await expect.poll(previews).toBe(0);
+  } finally {
+    await app.close();
+    web.close();
+    rmSync(home, { recursive: true, force: true });
+    rmSync(worktree, { recursive: true, force: true });
+  }
+});
+
 test("the drawer shows a page's console.log and its fetch", async () => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "desktop-e2e-")));
   const home = join(dir, "home");
@@ -158,7 +193,7 @@ test("the drawer shows a page's console.log and its fetch", async () => {
     ] as const);
     await page.getByRole("tab", { name: "Preview", exact: true }).click();
 
-    await page.getByRole("tab", { name: /^Console/ }).click();
+    await page.getByRole("button", { name: /^Console/ }).click();
     const console = page.getByRole("tabpanel", { name: "Console" });
     await expect(console.getByText("hello from my-app")).toBeVisible({ timeout: 30_000 });
 

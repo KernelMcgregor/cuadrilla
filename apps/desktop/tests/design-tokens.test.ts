@@ -7,6 +7,7 @@ import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { contrast, CONTRAST } from "../src/renderer/design/accent";
+import { LANE_COLOURS } from "../src/renderer/graph/lanes";
 import { tokens } from "./fixtures/tokens";
 
 const RENDERER = join(__dirname, "../src/renderer");
@@ -62,7 +63,7 @@ describe("the design tokens", () => {
     const used = files
       .filter((file) => /\.(css|tsx?)$/.test(file))
       .flatMap((file) => [...read(file).matchAll(/var\((--[\w-]+)\)/g)].map(([, name]) => name));
-    const unknown = new Set(used.filter((name) => !(name in tokens.light) && name !== "--swatch"));
+    const unknown = new Set(used.filter((name) => !(name in tokens.light) && !["--swatch", "--lane"].includes(name)));
     expect([...unknown]).toEqual([]);
   });
 
@@ -87,12 +88,29 @@ describe("the design tokens", () => {
 });
 
 describe("text and meaning colours", () => {
-  const READ = ["--text", "--text-muted", "--working", "--waiting", "--review", "--failed"];
+  const READ = ["--text", "--text-muted", "--text-faint", "--working", "--waiting", "--review", "--failed"];
   const MORE = ["--passed", "--merged"];
 
   it.each(["light", "dark"] as const)("read on the %s surfaces", (theme) => {
     for (const name of [...READ, ...MORE]) {
       for (const surface of ["--surface", "--surface-side", "--surface-hover", "--surface-selected"]) {
+        expect(contrast(tokens[theme][name], tokens[theme][surface]), `${name} on ${surface}`)
+          .toBeGreaterThanOrEqual(CONTRAST);
+      }
+    }
+    for (let lane = 0; lane <= LANE_COLOURS; lane++) {
+      for (const surface of ["--surface", "--surface-hover"]) {
+        expect(contrast(tokens[theme][`--lane-${lane}`], tokens[theme][surface]), `lane ${lane} on ${surface}`)
+          .toBeGreaterThanOrEqual(CONTRAST);
+      }
+    }
+    expect(contrast(tokens[theme]["--linear"], tokens[theme]["--surface"])).toBeGreaterThanOrEqual(CONTRAST);
+    for (const chip of ["--track", "--diff-del"]) {
+      const name = chip === "--track" ? "--text" : "--failed";
+      expect(contrast(tokens[theme][name], tokens[theme][chip])).toBeGreaterThanOrEqual(CONTRAST);
+    }
+    for (const surface of ["--surface-bar", "--surface-waiting"]) {
+      for (const name of ["--text", "--text-muted", "--text-faint", "--waiting"]) {
         expect(contrast(tokens[theme][name], tokens[theme][surface]), `${name} on ${surface}`)
           .toBeGreaterThanOrEqual(CONTRAST);
       }

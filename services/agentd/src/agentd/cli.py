@@ -617,7 +617,7 @@ def project_add(
         project = o.add_project(path, name, provider)
     except (OrchestratorError, KeyError) as exc:
         raise fail(exc) from None
-    base = f"base branch: {project.base_branch}" if project.git else "no Git"
+    base = f"base branch: {project.base_branch}" if project.git else "not a Git repository"
     typer.echo(
         f"added {project.name}  {project.path}  ({base}, provider: {project.default_provider})"
     )
@@ -1311,7 +1311,8 @@ ScopeOption = Annotated[
 ]
 NeedScope = Annotated[str, typer.Option("--scope", "-s", help="user|project|learned|private")]
 TypeOption = Annotated[
-    str | None, typer.Option("--type", "-t", help="preference|feedback|decision|fact")
+    str | None,
+    typer.Option("--type", "-t", help="preference|feedback|decision|fact|convention|gotcha|map"),
 ]
 AllOption = Annotated[bool, typer.Option("--all", "-a", help="Superseded and expired entries too.")]
 

@@ -1,6 +1,6 @@
 // A full plan review, against the test suite's fake Claude CLI (services/agentd/tests/fakecli):
 // a task's lead plans first (the default workflow's plan gate), its plan waits
-// in the Inbox, and the Plan review tab sends it back with an inline comment. The lead plans
+// in the Inbox, and the Plan tab sends it back with an inline comment. The lead plans
 // again (the comment holds the fake's PLAN word), the earlier version is one click away, and
 // Approve starts the lead on the plan.
 
@@ -35,40 +35,42 @@ test("reviews a plan: an inline comment, keep planning, a second version, approv
     await chatList(page);
     await startTask(page, "PLAN fix the login redirect");
 
-    // The plan waits in the Inbox, saying who asks and what happens meanwhile.
+    // The plan waits in the Inbox.
     await page.getByRole("button", { name: "Inbox 1" }).click({ timeout: 60_000 });
     const inbox = page.getByRole("dialog", { name: "Inbox" });
-    const asked = inbox.getByRole("listitem").filter({ hasText: "Plan review" });
+    const asked = inbox.getByRole("listitem").filter({ hasText: "plan ready" });
     await expect(asked).toBeVisible({ timeout: 60_000 });
-    await expect(asked).toContainText("stays in plan mode");
-    await asked.getByRole("button", { name: "Review plan" }).click();
+    await asked.getByRole("button", { name: "Open plan" }).click();
 
-    const review = page.getByRole("tabpanel", { name: "Plan review" });
+    const review = page.getByRole("tabpanel", { name: "Plan" });
     await expect(review.getByRole("heading", { level: 2 })).toHaveText("Plan: fix the login");
     const line = review.getByRole("listitem").filter({ hasText: "Sessions stay as they are." });
     await line.hover();
-    await line.getByRole("button", { name: /^Comment on line/ }).click();
+    await line.getByRole("button", { name: /^Comment on/ }).click();
     await review
       .getByRole("textbox", { name: /Sessions stay as they are/ })
       .fill("PLAN again, and name what changes for the cookies.");
-    await review.getByRole("button", { name: "Done" }).click();
-    await review.getByRole("button", { name: "Keep planning" }).click();
-    await expect(review.getByText("Sent: Keep planning.")).toBeVisible();
+    await review.getByRole("button", { name: "Add to my answer" }).click();
+    await page.getByRole("button", { name: "Ask for changes" }).click();
+    await expect(review.getByText("Closed", { exact: true })).toBeVisible();
 
     // The comment reached the lead, which planned again: a newer plan replaces this review.
     await review.getByRole("button", { name: "Open the newer plan" }).click({ timeout: 60_000 });
-    await expect(review.getByRole("button", { name: "Plan 2 (under review)" })).toBeVisible({
-      timeout: 15_000,
-    });
-    await review.getByRole("button", { name: "Plan 1" }).click();
-    await expect(review.getByText("An earlier version, read only.")).toBeVisible();
-    await review.getByRole("button", { name: "Plan 2 (under review)" }).click();
-    await review.getByRole("button", { name: "Approve", exact: true }).click();
-    await expect(review.getByText("Sent: Approve.")).toBeVisible();
+    const version = async (name: string) => {
+      await review.getByRole("button", { name: "Plan actions" }).click({ timeout: 15_000 });
+      await review.getByRole("menuitemcheckbox", { name }).click();
+    };
+    const approve = page.getByRole("button", { name: "Approve plan" });
+    await expect(approve).toBeVisible({ timeout: 15_000 });
+    await version("Plan 1");
+    await expect(approve).toHaveCount(0);
+    await version("Plan 2 (under review)");
+    await approve.click();
+    await expect(review.getByText("Closed", { exact: true })).toBeVisible();
     // No plan waits in the Inbox any more. Its count may not be 0: the chat waits there once
     // the lead's turn on the plan has ended (In review).
     await page.getByRole("button", { name: /^Inbox/ }).click();
-    await expect(inbox.getByRole("listitem").filter({ hasText: "Plan review" })).toHaveCount(0, {
+    await expect(inbox.getByRole("listitem").filter({ hasText: "plan ready" })).toHaveCount(0, {
       timeout: 30_000,
     });
     await page.keyboard.press("Escape");

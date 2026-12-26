@@ -217,7 +217,8 @@ leaves the memory written and the session without the import.
 Nothing is saved to memory without your answer, and workers never write it.
 
 - **Candidates.** A worker lists what should outlast its task in its result's `memory`: for
-  each, a title, the text to remember, a type (`preference`, `feedback`, `decision`, `fact`)
+  each, a title, the text to remember, a type (`preference`, `feedback`, `decision`, `fact`,
+  `convention`, `gotcha`, `map`)
   and your exact words as `source`. Its lead reads them. A lead, or the headless orchestrator,
   also proposes from your corrections (the preference it infers from "make all the fonts like
   this", with your words quoted) and from "remember ..." requests.
@@ -453,7 +454,8 @@ app started the service.
 
 - **Which issue:** the one the chat is linked to, such as the one it was started from with
   Start a chat in the Issues view; or the one the lead names, `12` for GitHub, `ENG-12` for Linear or `T-12` for
-  a local issue.
+  a local issue. In a folder with several repositories a GitHub issue is named with its own,
+  `frontend#12`; a bare `12` is refused there unless the chat works on that number.
 - **Whether it may:** you decide per source. Local issues are allowed from the start; GitHub and
   Linear are not until you allow them, since others see the change. A refusal tells the lead why.
 - **What it may write:** one of the source's statuses. An unknown one is refused with the list.

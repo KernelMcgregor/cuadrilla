@@ -42,7 +42,7 @@ Electron's main process supervises the service (`src/main/service.ts`):
 | --- | --- | --- |
 | `ORCH_HOME` | `~/.orchestrator` (packaged app only) | The service's home, passed to a service the app starts |
 | `OPENFLEET_SERVICE_PORT` | `8787` (packaged app only) | The service's port on 127.0.0.1 |
-| `OPENFLEET_GITLAB_BOTS` | none | GitLab usernames, comma-separated, whose comments are a bot's ([Pull request panel](#the-pull-request-panel)) |
+| `OPENFLEET_GITLAB_BOTS` | none | GitLab usernames, comma-separated, whose comments are a bot's ([Pull request panel](#the-pull-request-tab)) |
 | `LINEAR_API_KEY` | none | A Linear personal API key, used when the app keeps none ([Issue trackers](#issue-trackers)) |
 | `OPENFLEET_UPDATE_CHECK` | on (packaged app only) | `off`: no check for a newer release at launch ([Updates](#updates)) |
 
@@ -59,9 +59,10 @@ refuses a POST whose `Origin` isn't its own address.
   an agent's `stop`, `compact`, `archive`, `model` and a merged task's `cleanup`, its session
   (`GET /api/agents/<id>/events`), a message to it (`messages` and `inbox`), its changed files,
   file list and one file's patch (`code/changes`, `code/tree`, `code/patch`),
-  the ledger's, the cost report by model (`GET /api/cost`), the memory's (`GET /api/memory`, `POST /api/memory/edit`, `validate` and `delete`), `GET /api/skills`,
+  the ledger's, the cost report by model (`GET /api/cost`), the memory's (`GET /api/memory`, `POST /api/memory/add`, `edit`, `validate` and `delete`), `GET /api/skills`,
   and the workflow editor's (`GET /api/workflows` and `/api/workflows/schema`,
-  `POST /api/workflows/check` and `save`). It refuses any other route.
+  `POST /api/workflows/check` and `save`) and the Roles page's (`GET /api/roles`,
+  `POST /api/roles/save`). It refuses any other route.
 - While the service runs, the main process reads its live state (`GET /api/live`). It sends
   each window its folder's part of a new state, and keeps the last one for a window that opens
   later.
@@ -77,8 +78,10 @@ refuses a POST whose `Origin` isn't its own address.
 ## Opening a folder
 
 A window is a folder ([ADR 0013](../../docs/adr/0013-folder-window-chat-task.md)). The app
-starts on a welcome screen with **Open Folder…**, **Clone repository…**, **New project** and the
-ten folders opened last;
+starts on a welcome screen with **Open folder…**, **Clone repository…**, **New project** and the
+ten folders opened last, each with its path and how many of its chats are at work, or when it was
+opened. Its foot says how the service is and which programs were found, and ⌘K finds the same
+commands. **File › New Window** (Cmd+Shift+N, or Ctrl+Shift+N) opens another one, and
 **File › Open Folder…** (Cmd+O, or Ctrl+O) does the same from any window
 (`src/main/folders.ts`):
 
@@ -140,17 +143,25 @@ build ([#68](https://github.com/KernelMcgregor/cuadrilla/issues/68)).
 
 `pnpm package`, from the repository's root, builds `cuadrilla.app` and
 `cuadrilla-<version>-<arch>.dmg` in `apps/desktop/dist/` for this Mac's architecture
-(`electron-builder.yml`). It needs network access the first time, for Electron and uv, and opens
-nothing. The build is not signed
+(`electron-builder.yml`). It needs network access the first time, for Electron, uv, gh and
+glab, and opens nothing. The build is not signed
 ([#68](https://github.com/KernelMcgregor/cuadrilla/issues/68)): the first open is right-click ›
 **Open**.
 
 1. `scripts/fetch-uv.mjs` downloads the pinned uv release for the architecture into `build/uv/`
    and refuses an archive whose SHA-256 is not the pinned one.
-2. `electron-vite build`, as for the end-to-end tests.
-3. electron-builder makes the app. Its `Resources/` holds `agentd/` (the service's
-   `pyproject.toml`, `uv.lock`, `src/`, `README.md` and `LICENSE`) and `bin/uv`. node-pty is
-   unpacked from the archive, and `scripts/after-pack.mjs` makes its `spawn-helper` executable.
+2. `scripts/fetch-forge-clis.mjs` does the same for the pinned GitHub CLI (`gh`) and GitLab CLI
+   (`glab`), into `build/forge/bin/`, with their licences in `build/forge/licenses/`.
+3. `electron-vite build`, as for the end-to-end tests.
+4. electron-builder makes the app. Its `Resources/` holds `agentd/` (the service's
+   `pyproject.toml`, `uv.lock`, `src/`, `README.md` and `LICENSE`), `bin/uv` and `forge/`
+   (`bin/gh`, `bin/glab`, `licenses/`). node-pty is unpacked from the archive, and
+   `scripts/after-pack.mjs` makes its `spawn-helper` executable.
+
+**gh and glab** (`src/main/shellPath.ts`). The packaged app puts `Resources/forge/bin` last on
+its PATH, after the login shell's folders and Homebrew's, so a `gh` or `glab` you installed
+yourself is used, and the bundled one only when there is none. The service, the agents and the
+terminals the app starts get the same PATH. The About panel names both, with their licence.
 
 **The first launch** (`src/main/bundle.ts`). Before it starts a service, the packaged app runs
 the bundled `uv sync --frozen --no-dev --no-editable` on `Resources/agentd`. uv's environment,
@@ -181,7 +192,7 @@ wait for it. Remove the command with `sudo rm /usr/local/bin/cuadrilla`.
 The window has fixed parts ([ADR 0013](../../docs/adr/0013-folder-window-chat-task.md),
 [ADR 0015](../../docs/adr/0015-reviewed-design.md)), in `src/renderer/layout/`:
 
-- **Top bar:** the folder, its branch, the commits to push, the field that opens the
+- **Top bar:** the project, its branch, the commits to push, the field that opens the
   [command palette](#the-command-palette), the switch of
   [overnight mode](../../docs/overnight.md) (`src/renderer/overnight/`), and the
   [Inbox](#the-inbox). The overnight switch says until when it is on; under it, a time
@@ -189,15 +200,17 @@ The window has fixed parts ([ADR 0013](../../docs/adr/0013-folder-window-chat-ta
   mode shows no switch. The
   main process reads the branch (`readHead` in `src/main/git.ts`) when an agent's branch or
   status changes, when the window comes to the front, and every 30 seconds. "To push" counts
-  against the branch's upstream; a branch without one shows no number.
+  against the branch's upstream; a branch without one shows no number. In a narrow window the
+  search field shrinks first, then the branch is cut short. On macOS the window's buttons sit at
+  the bar's left, except in full screen, where macOS hides them (`layout/platform.ts`).
 - **Left bar:** the views (Chats, Source control, Issues, Memory, Workflows, Usage), and
-  Settings at the bottom.
+  Settings at the bottom. The number on Chats is how many chats wait on you.
 - **Sidebar and tabs**, in Chats: the [chats](#the-chat-list), then the open
-  chat's tabs: Chat, Team, Changes, Terminal, Preview, Plan review and Pull request. Each shows that chat
+  chat's header and its tabs: Chat, Team, Changes, Terminal, Preview, Plan and Pull request. Each shows that chat
   and nothing of another ([the chat's tabs](#the-chats-tabs)). A file opened from the command
   palette has a tab of its own until you close it.
-- **Status bar:** the service (its address on hover), how many agents are working, notices, and
-  the version.
+- **Status bar:** the service (its address on hover), how many agents are working, the
+  programs that can run a chat, notices, and the version.
 
 The other views fill the main area with the panel that was built for them: Source control its
 own ([Source control](#source-control)), and Issues, Memory, Workflows and [Usage](#the-usage-view)
@@ -208,6 +221,20 @@ A message you have not sent and an answer half written in the Inbox stay while y
 elsewhere (`layout/drafts.ts`), until the window closes. Issues, Memory, Workflows and Usage stay
 as you left them.
 
+### The chat's header
+
+Over the tabs (`src/renderer/chats/ChatHeader.tsx`): the chat's title and branch, what its lead runs
+on, and how many workers it has, that it waits on you, or that it finished. **Auto (picking)** shows there and in
+Progress while the lead of a chat on Auto has yet to pick its workflow
+([workflows.md](../../docs/workflows.md#auto)).
+
+- **Stop**, while an agent of the chat works, stops them, the workers before the lead.
+- **Mark done**, once the chat is in review.
+- In a folder with several repositories, a chip for each one the chat changed, with its branch there
+  ("backend · chat/passkeys"); past three, one that says how many.
+- A chat with a single agent has [its actions](#an-agents-actions) here, how full its conversation
+  is, and **Taken over** while you drive it. With more agents, they are in the Team tab.
+
 ### The chat's tabs
 
 A tab shows only when it has something to show (`tabsThatApply` in `src/renderer/layout/Shell.tsx`):
@@ -217,7 +244,7 @@ A tab shows only when it has something to show (`tabsThatApply` in `src/renderer
 | Chat, Changes, Terminal | Always |
 | Team | The open chat has more than one agent |
 | Preview | A server runs on the chat's ports, one of its worktrees has a `.claude/launch.json`, or a page of its worktrees is open |
-| Plan review | The chat's workflow plans (it has a plan gate), or a plan of its agents waits for you or was just answered |
+| Plan | The chat's workflow plans (it has a plan gate), or a plan of its agents waits for you or was just answered |
 | Pull request | The folder is a Git repository with a remote (`readHead` in `src/main/git.ts`) |
 
 **`+`** at the end of the tabs adds any tab that doesn't show. A tab you added stays, in every
@@ -227,19 +254,21 @@ chat, and is saved with the layout. The Shell works out the open chat once
 the servers that run for it (the live state's `servers`).
 
 Drag the line beside the sidebar, or focus it and press the left and right arrow keys, to resize
-it. The open view, the tab in front, the tabs you added and the sidebar's width are saved per folder, 300 ms after a
+it. The tab in front, the tabs you added, the sidebar's width and whether Issues is a list or a
+board are saved per folder, 300 ms after a
 change, by the main process (`src/main/layouts.ts`): `<ORCH_HOME>/desktop/layouts/<digest>.json`,
 where the digest is the first 16 hex characters of the SHA-256 of the folder's path. The file is
 in the home, so a development run with a temporary home leaves your real layout alone. A missing
 or damaged file gives the default, and so does one from the older app, whose panels were moved by
-hand.
+hand. Whatever view was open last, a folder opens on [New chat](#new-chat).
 
 ## The command palette
 
 ⌘K (Ctrl+K outside macOS), the field in the top bar, or Go > Command Palette… opens one box over
 the folder's chats, files, commands, workflows and memory (`src/renderer/palette/`). Type words in
 any order; results are grouped by kind, the best match of each first. A leading `>` keeps only the
-commands: a new task, the views, the tabs and the sections of Settings.
+commands: a new chat, one with a workflow you pick, the views, the tabs and the sections of
+Settings, with the shortcut of those that have one. It looks as `docs/design/23` draws it.
 
 | Key | Does |
 | --- | --- |
@@ -249,11 +278,12 @@ commands: a new task, the views, the tabs and the sections of Settings.
 | Esc, ⌘K | Close |
 
 - **Chats, workflows and memory** are read from the service when the box opens. One that can't be
-  read says why under the results, and the others still work. Archived chats are not listed.
+  read says why under the results, and the others still work. Archived chats are not listed. A chat at
+  work says how far it is; a memory is found by what it says too.
 - **Files** come from the main process (`src/main/files.ts`): in a repository what Git tracks and
   what is new, without what it ignores; in a folder without Git everything but hidden folders,
   `node_modules` and `__pycache__`. It searches 50,000 files at most, and says so when there are
-  more.
+  more. One the open chat changed says who edited it, and how many lines.
 - **A file opens to read**, as it is in the folder, not in a chat's worktree. Text up to 1 MB is
   shown; a path or a link that leads out of the folder is refused.
 
@@ -267,7 +297,8 @@ The colours, fonts, type sizes, spacing, radii and icons live in one folder,
 
 - `tokens.css` sets every value, light and dark side by side (`light-dark()`). Colours are named
   for their use (`--surface-side`, `--text-muted`) or their meaning (`--working`, `--waiting`,
-  `--review`, `--failed`), and the meanings stay the same whatever the accent.
+  `--review`, `--failed`), and the meanings stay the same whatever the accent. Text is Inter and
+  code JetBrains Mono; both ship with the app.
 - `controls.css` and the components beside it are the controls: `Button`, `IconButton`, `Field`,
   `Segmented`, `Badge`, `Dot`, `List`, `Tabs`, `Menu`, `Dialog` and `Icon`. A plain `<button>`,
   `<input>`, `<select>` or `<textarea>` already has the control's look.
@@ -290,31 +321,56 @@ Every screen works by keyboard and with VoiceOver, in both themes and with any a
   test, look for a tab in its panel or on the page, not inside the `tablist`.
 - **Focus** always shows a ring. A field without a border shows it on the box around it. Tab
   follows the screen, and a dialog keeps it inside.
-- **The branch graph's drawing** is left to the pointer; the rows beside it hold the same commits
-  in words.
+- **The commit graph's lanes** are hidden from a screen reader; the rows beside them hold the same
+  commits in words.
+
+### Errors only
+
+The app never says that something worked: the control or the view changes, and that is the answer
+(Send to agent becomes Send again, a posted review is marked Posted). There are no toasts, no
+success messages and no lines that explain a field or a button. A failure shows in one line where
+it happened, with `role="alert"`, beside the action that fixes it. `role="status"` is only for
+progress. `tests/no-ai-tells.test.ts` fails when one comes back.
+
+### Empty pages
+
+A page with nothing in it keeps its layout and shows `design/Empty.tsx` where its content would be:
+the view's icon on two rings, one line and one primary button, as `docs/design/` 26 and 27 draw it. Usage (28) keeps its figures
+and its chart's frame instead.
+The line says what will show there, never how to use the app, and the button does the first thing
+that fills the page. What stops the button from working shows under it. The tabs beside the chats
+share `chats/NoChat.tsx` while no chat is open.
 
 ### Settings
 
 Settings (`src/renderer/settings/`) opens from the gear at the foot of the left bar, with ⌘,
 (Ctrl+, elsewhere) or **Settings…** in the app menu (the File menu elsewhere), or a "Settings:"
-command of the palette. Its sections are on the left; each says whose settings it holds, yours
-in every window or the folder's, and everything is saved as you go.
+command of the palette. Its sections are on the left; everything is saved as you go, as
+`docs/design/22` draws it.
 
+- **General:** overnight mode, the same switch as the top bar's (`POST /api/overnight`; what it
+  skips and what still holds: [docs/overnight.md](../../docs/overnight.md)), and whether the
+  computer stays awake while an agent works.
 - **Appearance:** [below](#appearance).
-- **Agents and models:** the folder's program, model and effort ([New chat](#new-chat)).
-- **Skills:** the [Skills panel](#the-skills-panel).
-- **Workflows:** what a workflow is, and **Open Workflows**, which closes Settings and shows the
-  Workflows view.
+- **Agents and models:** the folder's program, model and effort ([New chat](#new-chat)), and
+  its skills ([the Skills panel](#the-skills-panel)).
+- **Workflows:** **Open Workflows**, which closes Settings and shows the Workflows view.
+- **Chats:** when a chat in review moves to Done and when idle agents are archived, for this folder.
+- **Git and GitHub:** whether agents may change the status of the folder's GitHub issues.
+- **Notifications:** the desktop notifications.
+- **Keyboard:** the shortcuts.
 - **Usage and limits:** the weekly limit in USD, with this week's spend against it
   (`POST /api/ledger/limit`). An empty field or **Remove** takes the limit away; anything but a
   positive number is refused before it is sent.
-- **Overnight mode:** the same switch as the top bar's, with what it skips and what still
-  holds (`POST /api/overnight`; [docs/overnight.md](../../docs/overnight.md)).
+- **Advanced:** the size at which an agent's conversation is compacted, for this folder.
+
+Keep awake and the notifications are yours, for every folder. The page can turn only those two
+(`POST /api/settings/switch`, `allowedBody` in `src/main/agentd.ts`).
 
 ### Appearance
 
 **Appearance**, in Settings, has the theme (light, dark or the system's),
-accent, density (compact, comfortable, roomy) and text size (12 to 15). The accent is graphite, or
+accent, density (compact, comfortable, roomy), text size (12 to 15) and code font. The accent is graphite, or
 any colour: nine swatches, a hue slider or a hex value. A colour that would not read on the theme
 is shown darker or lighter, with the same hue (`design/accent.ts`). So is one that looks like a
 meaning colour, such as the green of Working: the meaning colours never move.
@@ -332,24 +388,26 @@ shows them, and is read again with each live state, after each change made here 
 window comes to the front. A row has:
 
 - a dot in its state's colour (hollow for Done), the title, and when the chat last changed;
-- one line of what is happening: who works and how many steps of their checklists are done ("core
-  working · 3 of 5 steps"), the question or plan that waits on you, or how the chat got to In
-  review or Done.
+- one line of what is happening: the worker at work and the step it is on ("core working · 3 of 5
+  steps"), or with several at work the steps all of them have done; that a question or a plan waits
+  on you; the open pull request of a chat in review; or how the chat got to Done. In a folder with
+  several repositories it says where: "web editing · frontend", "backend · tests pass", "both repos ·
+  PR #8, #31", "backend · merged".
 
-A click opens the chat in the [Chat tab](#the-chat-tab). The `⋯` button of a row, or a right-click
-on it, has what applies to the chat:
+A click opens the chat in the [Chat tab](#the-chat-tab). A right-click on a row, or its `⋯` button,
+has what applies to the chat:
 
 - **Mark done** (⌘D for the open chat): while its agents work, you pick between stopping them
   and letting them finish first. A chat that waits for your answer needs the answer first.
 - **Back to working:** for a chat in review or done.
-- **Snooze for a week**, **Snooze until…** a day, and **End snooze**.
-- **Rename…**
+- **Snooze for a week**, and **End snooze**.
+- **Rename**
 - **Archive:** hides the chat and keeps everything. It asks first when work is not merged.
-- **Delete…:** says what goes (the record, the worktrees and local branches) and asks first.
+- **Delete chat…:** says what goes (the record, the worktrees and local branches) and asks first.
   Nothing on a remote is touched.
 
-At the foot, **Snoozed** and **Archive** open the chats that are out of the list, with how many
-they are. An archived chat can be restored, renamed or deleted; it still opens in the Chat tab.
+At the foot, **Snoozed** and **Archive** show the chats that are out of the list in its place, with
+how many they are. A second click brings the list back. An archived chat can be restored, renamed or deleted; it still opens in the Chat tab.
 
 **Outside chats**, under the chats, lists the agents that are in none, when there are some: the
 project's own lead, or an agent started on its own from the command line. Each row says its status,
@@ -359,14 +417,14 @@ the agent's card in the Chat tab, with those of the agents below it and
 
 ### History
 
-The field at the top, **Search chats**, finds any chat of the folder by its title or its record,
+**Archive** has a search over it, which finds any chat of the folder by its title or its record,
 archived and snoozed ones too, whatever program ran it
 ([ADR 0014](../../docs/adr/0014-any-agent-one-history.md)). The service keeps every chat's record
 itself (`GET /api/projects/<name>/chats/search?q=`, [docs/usage.md](../../docs/usage.md)), so a
 chat stays searchable after its program's own session files are gone. While the field holds text
 the results take the list's place, the last active first: each with its dot, its title, "Archived"
 when it is, and a line around the words in its newest entry that holds them, with how many
-entries do. Escape clears the field.
+entries do. Escape clears the field, then closes the archive.
 
 A click opens the chat in the Chat tab, archived or not, and the composer continues it. A message
 brings an archived chat back to the list. When its program still has the session, the turn
@@ -376,28 +434,33 @@ a summary of the record, and the chat shows one line saying so.
 ## New chat
 
 **New chat** (`src/renderer/chats/NewChat.tsx`) fills the main area, as a chat app does: "What
-should we work on in my-app?" over a large composer. It opens from the button at the top of the
-sidebar, **New chat…** in the palette, File > New Chat, or ⌘N (Ctrl+N elsewhere). Send, or
-Enter (Shift+Enter starts a new line), starts a chat with your message
+should we work on in my-app?" over a large composer. A folder opens on it. The button at the top of
+the sidebar, **New chat…** in the palette, File > New Chat and ⌘N (Ctrl+N elsewhere) open it too.
+Send, or Enter (Shift+Enter starts a new line), starts a chat with your message
 (`POST /api/projects/<name>/chats`, [docs/usage.md](../../docs/usage.md)) and opens it. The
 chat is titled from the message's first line. Opening another chat leaves New chat, and what you
 wrote stays until you send it.
 
 - **Attach** (+): **File…** attaches a file of the folder, by its path.
 - **Microphone:** dictates into the box ([Dictation](#dictation)).
-- **Program, model and effort** (`chats/models.ts`): what the chat's lead runs on. Each starts
-  as the folder's: its program, and the model and effort the folder sets for that program, else
-  yours, else the program's own (**Default**). Only programs installed and signed in are offered;
-  when the folder's is not one of them, the first that is. Picking another program clears the
-  model, which belongs to the program, and keeps the effort if the new program has it. Nothing is
-  sent unless you change it. A model or an effort goes with its program, as `provider`, `model`
-  and `effort`.
-- **Workflow:** **Auto** runs the folder's default, the workflow named in its
-  `.agents/config.yaml`, or the built-in `default` when it names none. The others are the
-  workflows the folder can run, each with its description; **Manage workflows…** opens the
-  Workflows view.
-- **Branch from** (in a Git folder): the local branch the chat's worktrees start from, the
-  project's base branch first. The agents' own `orch/` branches are not offered.
+- **Settings** (`chats/ChatSettings.tsx`): one button that says what the chat runs with, such as
+  "Opus 5.5 · High · Auto". It opens a small panel with a row for each; a row with more to choose
+  from opens its list in the same panel, and a long list scrolls there, never the page.
+  - **Model** (`chats/models.ts`): every model of the programs installed and signed in, under its
+    program. It starts as the folder's: its program (else the first that can run), and the model
+    the folder sets for it, else yours, else the program's own (**Default**, and the button names
+    the program). Two models of one name, an alias and the version it means, show once.
+  - **Effort:** **Low**, **Medium**, **High** and **Max**, those the program has; one with no
+    `max` has **Extra high** (`xhigh`) as its top. It starts as the folder's, else yours; with
+    neither, none is pressed. Another program keeps your effort if it has it.
+  - **Workflow:** **Auto** runs the folder's default, the workflow named in its
+    `.agents/config.yaml`, or the built-in `default` when it names none. The others are the
+    workflows the folder can run; **Manage workflows…** opens the Workflows view.
+  - **Branch** (in a Git folder): the local branch the chat's worktrees start from, the project's
+    base branch first. The agents' own `orch/` branches are not offered.
+
+  Nothing is sent unless you change it. A model or an effort goes with its program, as `provider`,
+  `model` and `effort`.
 - **Issue cards** under the composer: the three open issues changed last that no chat works on
   yet, from the folder's [issue sources](#issue-trackers). Pick one to start from it, with or
   without words of your own. Its title and body go into the message as untrusted data, and the
@@ -410,8 +473,8 @@ defaults: the program its chats run on (the project's default provider,
 project's `lead` settings for it,
 `POST /api/settings`; the folder's other settings are kept). **Default** takes yours. Only
 programs installed and signed in are offered. A window has only its own folder's settings
-(`main/folders.ts`), and the app writes only a folder's settings, never yours
-(`main/agentd.ts`).
+(`main/folders.ts`), and the app writes only a folder's settings, and of
+yours only two switches ([Settings](#settings), `main/agentd.ts`).
 
 ## The Chat tab
 
@@ -420,53 +483,67 @@ whose lead it is, or the one of the lead above it. The service pushes the chat's
 and its agents' checklists to it as they change (`GET /api/live?chat=<id>`,
 [docs/usage.md](../../docs/usage.md)), whatever program ran each agent.
 
-- **The conversation:** your messages on the right; the agents' replies on the left, with their
-  name.
-- **Edit cards:** "core edited `events.ts` +22 −3", open to show the changed lines while it is
-  the newest edit, folded to one line once a newer one comes. A file with no lines to show (a
-  binary file, a large one) says so. **Show in Changes** opens the file in the
-  [Changes tab](#the-changes-tab).
-- **Folded commands:** "core ran 3 commands", with the commands and passed or failed. A batch
-  that failed opens by itself, with each command's output and exit code.
-- **Quiet lines** for the messages between agents ("lead and core · 2 messages"), with **Show in
-  Team** to read them in the [Team tab](#the-team-tab), and for other tool uses ("core used Read, Grep"), folded until you open them. Notifications, notes and failed
-  turns are lines of their own.
-- **The live line** under the conversation: what each working agent does right now, its command
-  or edit that has not ended, else the step of its checklist in progress.
-- **Showing:** Everyone, or one agent's own conversation: its turns and the messages it sent and
-  got. Picking a worker in the sidebar opens its chat showing it.
-- **Auto (picking)**, in the header and in Progress, while the lead of a chat on Auto has yet to
-  pick its workflow ([workflows.md](../../docs/workflows.md#auto)).
-- **Progress**, on the right: the chat's workflow, then a card per agent with its model, a
-  progress bar, its status and its checklist. Done steps are struck through; a finished
-  agent's card folds.
-- **Stop**, while an agent of the chat works, stops them, the workers before the lead.
-- **One agent:** the header of a chat with a single agent has [its actions](#an-agents-actions),
-  how full its conversation is, and **Taken over** while you drive it. With more agents, they are
-  in the Team tab.
+- **The conversation:** your messages on the right; the agents' replies on the left, each with its
+  name, its colour and the time, and their Markdown drawn (`design/Markdown.tsx`).
+- **The plan** you approved, under the reply before it: its steps, the workers, and **Open** for its
+  text (`GET /api/projects/<name>/chats/<id>/steps/<step>/file`).
+- **Edit cards:** "core edited `src/events.ts` +22 −3", folded. The card opens to the changed
+  lines, from the first change on. A file with no lines to show (a binary file, a large one) says
+  so. The path opens the file in the [Changes tab](#the-changes-tab). In a folder with several
+  repositories it starts with the file's own: "backend · src/routes.rs".
+- **Folded commands:** "Ran 3 commands", with the commands, the tests that passed, and passed or
+  failed. A batch that failed opens by itself, with each command's output and exit code.
+- **Quiet lines** for the messages between workers ("core and renderer talked · 2 messages"), with
+  **Team** to read them in the [Team tab](#the-team-tab), and for other tool uses ("core used Read,
+  Grep"), folded until you open them. What the lead and a worker tell each other is in that worker's
+  conversation and in the Team tab. Notifications, notes and failed turns are lines of their own.
+- **Live lines:** what each working agent does right now, its command or edit that has not ended,
+  else the step of its checklist in progress. A lead that waits for its workers has none.
+- **The run**, over the conversation while a chat on a workflow other than `default` works or waits
+  on you: a card per step ([workflows.md](../../docs/workflows.md#watching-a-run)). It takes the
+  Progress panel's place, except in a folder of several repositories.
+- **Progress**, on the right while the chat works or waits on you: the workflow's steps with the
+  current one marked, how long the run took so far and what it changed, then a card per agent with
+  its model, a progress bar, what it does and its checklist. A finished agent's card has no
+  checklist. A chat of one agent with no steps to follow has no panel. In a folder with several
+  repositories, a card for each one the chat changed is above the agents': its branch, the lines
+  changed, and who is editing it or how its last tests ended. The lead's card shows there only while
+  it does something itself.
+- **One agent's conversation:** click its name in Progress or in the Team tab. It holds the agent's
+  turns, its brief from the lead and the messages it sent and got, with its edits unfolded. The
+  **Showing** bar over it goes to another agent, or back to **Everyone**. Beside it are its card, the
+  files it changed, the paths it owns and whom it talked with. The composer is the lead's, so a
+  worker's conversation has none: message a worker in the Team tab.
+- **In review:** a bar says how the agents ended and the pull request that is open, with **Ask for
+  changes** (to the composer) and **Mark done**. Under the lead's last reply, **Open pull request**,
+  **Show changes** and **Open preview** go to the tabs that have something of it.
 
 The latest 200 entries show; **Show earlier** reads the ones before. The record is read again
-with each live state and, while an agent of the chat works, every 2.5 seconds. It stays at the
-bottom while you have not scrolled up.
+with each live state, and pushed while an agent of the chat works. It stays at the bottom while you
+have not scrolled up.
 
-The composer under the conversation sends the chat's lead a message:
+The composer under the conversation sends the chat's lead a message. **Send now**, or Enter
+(Shift+Enter starts a new line), is a turn of its own (`POST /api/agents/<id>/messages`), after the
+one that runs. That turn also reads the queued messages. A refused message stays in the box, with
+the reason.
 
-- **Queue:** into its inbox (`POST /api/agents/<id>/inbox`), from `user`, for its next turn. It
-  starts none, and shows in the conversation at once.
-- **Send now** (or ⌘↩, Ctrl+Enter): a turn of its own (`POST /api/agents/<id>/messages`), after
-  the one that runs. That turn also reads the queued messages.
+Beside it are the microphone ([Dictation](#dictation)) and what the lead runs on: its menu sets the
+model of the lead's next turns.
 
-Enter alone starts a new line. A refused message stays in the box, with the reason.
-
-**Attach** adds to the message, as chips you can remove before it goes:
+**+** has what goes with the message, and another way to send it. What it attaches shows as chips
+you can remove:
 
 - **File…:** a file of the agent's worktree (as git lists it), by its path; the agent reads it
   in its own worktree.
 - **Terminal selection:** the text last selected in one of the agent's terminals. The Terminal
   panel keeps a terminal's selection after you switch to the Chat tab.
 - **Change hunk…:** one hunk of a file the agent changed against its base branch.
-- **An element of the preview,** which the Preview panel's **Select** adds
-  ([Selecting an element](#selecting-an-element)).
+- **Queue for its next turn**, once there is something to send: into the lead's inbox
+  (`POST /api/agents/<id>/inbox`), from `user`. It starts no turn, and shows in the conversation at
+  once.
+
+The Preview panel's **Select** adds an element of the preview
+([Selecting an element](#selecting-an-element)).
 
 The attachments are written into the message after your text, the selection and the hunk as
 fenced blocks, so a queued message and one sent now carry them alike. Attachments alone can be
@@ -477,29 +554,30 @@ sent.
 The Team tab (`src/renderer/team/`) shows when the open chat has more than one agent, with how
 many. It is that chat's team only; no screen shows the messages of every chat at once.
 
-- **Agents**, on the left, each under the one that started it: its model, its status, how full its
-  conversation is (or "compacted"), the files it owns and its checklist, folded once it has
-  finished. An agent shows as idle when its own turn ended well but its agents still work.
-  **Waiting on you** marks one with a question open for you, **Taken over** one you drive. A click
-  on a name opens that agent's own conversation in the Chat tab. Archived agents are listed too,
-  marked so.
+- **Agents**, on the left, a card each, under the one that started it: its square, in a colour the
+  Changes tab gives it too, its model (after its program, when that is not the lead's), how many of
+  its steps are done, and one line with what it is at and the files it owns. That is its open tool
+  use ("Editing Ticker.ts"), whom it waits for, its current step, or how it ended; **Waiting on you**
+  marks one with a question open for you, **Taken over** one you drive, **Archived** one you
+  archived. The model's tooltip says how full its conversation is. A click on a card opens that
+  agent's own conversation in the Chat tab.
 - **Messages**, on the right: every message between the chat's agents, oldest first
-  (`GET /api/teams/<lead>/messages`, [docs/usage.md](../../docs/usage.md)), and what you queued for
-  one. A message that fixes an interface others rely on is marked **contract**, one that wakes its
-  reader **blocking**, and one its reader has not had yet "not read yet". One taken back is not
-  shown.
-- **To** picks one agent for the composer, a worker at first. It works as in the Chat tab: Queue
-  or Send now. A message sent now starts a turn, so it is in that agent's conversation, not in this
-  list; the line above the composer opens it.
+  (`GET /api/teams/<lead>/messages`, [docs/usage.md](../../docs/usage.md)). The same words sent to
+  several agents show once. A message that fixes an interface others rely on is marked
+  **contract**, one that wakes its reader **blocking**, and one its reader has not had yet "not
+  read yet". One taken back is not shown.
+- **To** picks one agent for the box under them, at first a worker that is at work. Enter sends,
+  Shift+Enter starts a new line. The message starts a turn, so it is in that agent's
+  conversation, not in this list.
 
 The messages are read again when an agent's status changes and, while one works, every 2.5
 seconds.
 
 ### An agent's actions
 
-The `⋯` menu of an agent (`src/renderer/team/AgentActions.tsx`) is on its card in the Team tab, in
-the Chat tab's header for a chat with one agent, and on the card of an agent
-[outside any chat](#the-chat-list). An archived agent has none.
+The `⋯` menu of an agent (`src/renderer/team/AgentActions.tsx`) shows on its card in the Team tab
+when the pointer or the focus is there. It is also in the chat's header for a chat with one agent,
+and on the card of an agent [outside any chat](#the-chat-list). An archived agent has none.
 
 - **Stop** its turn, or **Compact** its conversation.
 - **Archive** it. With unmerged work, you confirm first.
@@ -511,20 +589,21 @@ the Chat tab's header for a chat with one agent, and on the card of an agent
 The Changes tab (`src/renderer/changes/`) shows what the open chat changed, committed or not,
 against its base branch. The tab says how many lines were added and removed.
 
-- **On the left**, the changed files by folder, with their lines added and removed. Added and
-  deleted files, submodules, and binary or large files are marked, and in a chat with workers,
-  the agent whose worktree the file is in. **By agent** lists each agent's files instead, every
-  worktree of the chat at once; **By commit** (with Git) lists them under the commits of the
-  branch that changed them (a file under each commit that touched it), then the files not
-  committed yet. A file picked there still shows its whole change against the base.
-- **On the right**, the diff of the file you pick, with the line numbers before and after.
-  **Show in Changes** on an edit card in the Chat tab picks its file.
+- **On the left**, the changed files by folder, with their lines added and removed. Deleted files,
+  submodules, and binary or large files are marked, and in a chat with workers, each file has the
+  square of its agent: the one whose worktree it is in or, where several share a worktree, the one
+  whose owned paths cover it (the worktree's own agent when none do). **By agent** lists each
+  agent's files instead, every worktree of the chat at once; **By commit** (with Git) lists them
+  under the commits of the branch that changed them (a file under each commit that touched it),
+  then the files not committed yet. A file picked there still shows its whole change against the
+  base.
+- **On the right**, the diff of the file you pick. Each line has one number: after the change, or
+  before it for a removed line. **Show in Changes** on an edit card in the Chat tab picks its file.
 - **Changes of** picks the agent, in a chat whose workers have a worktree each.
-- **Unified** and **Split** show the diff in one column, or the file before the change beside
-  it after, each removed line next to the line added in its place.
-- **Ask for a change** sends the agent whose worktree the file is in what you want changed in
-  it. A line's number opens a comment on that line, sent to the same agent with the lines of
-  the diff up to it. Both are ordinary messages (`POST /api/agents/<id>/messages`): an agent
+- **Split ▾** shows the diff in one column (**Unified**), or the file before the change beside it
+  after (**Split**), each removed line next to the line added in its place.
+- **Ask for a change** sends the file's agent what you want changed in it. A line's number
+  opens a comment on that line, sent to the same agent with the lines of the diff up to it. Both are ordinary messages (`POST /api/agents/<id>/messages`): an agent
   that is working reads them after its turn.
 - **Under the list**, how many files and commits the branch has, and whether it is pushed:
   "pushed", "2 not pushed" (commits its remote branch lacks) or "not pushed" (no remote branch).
@@ -532,7 +611,7 @@ against its base branch. The tab says how many lines were added and removed.
 
 - **Revert file** puts the picked file back as the base branch has it, in the agent's worktree,
   as a change not yet committed (`POST /api/agents/<id>/code/revert`). What the file held is
-  kept first: **Put it back** undoes the revert.
+  kept first: **Put `<file>` back** undoes the revert.
 
 A chat has no changes to show until one of its agents needs a branch. The changes come from the
 service's code view (`GET /api/agents/<id>/code/changes` and `code/patch`), of the agent whose
@@ -542,10 +621,16 @@ the chat starts or stops and, while one works and the tab shows, every 2.5 secon
 In a folder without Git the chat works on a copy, and the tab compares it with the folder as it
 was copied, or last applied to:
 
-- **Undo changes** puts one file of the copy back. A snapshot is taken first: **Put it back**
-  undoes the undo.
+- **Undo changes** puts one file of the copy back. A snapshot is taken first: **Put `<file>`
+  back** undoes the undo.
 - **Apply to folder** writes the changes to the folder. If a file changed there since, it names
   the file and writes nothing until you pick **Overwrite**.
+
+In a folder with several repositories
+([ADR 0024](../../docs/adr/0024-chats-across-repositories.md)) the tab has both. A file is named with
+its repository, "frontend · src/app.ts", and is reverted there; the folder's other files are undone
+and applied. **By commit** has the commits of every repository, and "pushed" means that each branch
+is.
 
 ## Dictation
 
@@ -595,26 +680,32 @@ To check it by hand, in a development run with a temporary home:
 ## The Terminal panel
 
 The Terminal tab is yours, not the agents': it shows the open chat's terminals only. With none
-open, **Open a terminal** starts a shell in the chat's worktree. **Open terminal** in an agent's
+open, **Open a terminal** starts a shell in the chat's worktree, and **+ New terminal** another
+one beside it. `` ⌃` `` shows the tab from anywhere and goes back. **Open terminal** in an agent's
 `⋯` menu opens a shell in its working directory (its worktree, or the checkout it shares), opens
-its chat and shows the Terminal tab. Each agent has one shell; opening it again shows the same
-one. The shell doesn't affect the agent: its turns go on as before.
+its chat and shows the Terminal tab. Opening it again shows the agent's newest shell. A shell
+doesn't affect the agent: its turns go on as before.
 
 - **The chat's ports:** a shell gets the chat's ports in its environment (`PORT`, `ORCH_PORTS`).
-  Above the terminals, each server that runs on them has **Open in browser** and **Show in
-  Preview**. The browser opens only this machine's pages (`localPage` in `src/main/previews.ts`).
+  Each server that runs on them has a card over the terminal, with **Open in browser** and **Show
+  in a Preview tab**; closed, it stays closed while that server runs. The browser opens
+  only this machine's pages (`localPage` in `src/main/previews.ts`).
 
 - **The shell** is your `$SHELL` (else `zsh` on macOS, `bash` elsewhere), with the app's
   environment, so `cuadrilla` in it uses the app's home.
-- **Tabs:** one per open terminal. A dot marks a terminal that asked for your attention with an
-  OSC 9 or OSC 777 notification (its text is the tab's tooltip) until you show it. A tab whose
+- **Names:** each terminal is named by the program in its foreground (`pnpm dev`), with a green dot
+  while one runs, else by its shell. A shell in another worktree of the chat also names its agent.
+  The main process asks `ps` shortly after output, and only when a command was entered or the
+  program changed. The name stops at the first option or address, which can hold a password.
+- **Tabs:** one per open terminal. An amber dot marks a terminal that asked for your attention with
+  an OSC 9 or OSC 777 notification (its text is the tab's tooltip) until you show it. A tab whose
   shell ended says "exited"; `×` closes a terminal and ends its shell.
 - **Reloads:** the shells run in the main process (`src/main/terminals.ts`, with node-pty), which
   keeps the latest 256 KiB of each one's output. A reload of the window, or another tab or view
   shown meanwhile, loses nothing. Quitting the app ends them.
 
-**Take over** (in an agent's `⋯` menu, or above its shell) continues the agent's conversation
-interactively in a terminal of its own, for example `claude --resume <session>` in its
+**Take over** (in an agent's `⋯` menu, or in **Terminal actions**, the `⋯` at the end of the terminals) continues the
+agent's conversation interactively in a terminal of its own, for example `claude --resume <session>` in its
 worktree. While you drive it, agentd starts no turn of the agent: messages to it queue, and
 its card marks it **Taken over** ([ADR 0005](../../docs/adr/0005-take-over.md)).
 **Hand back** ends the CLI and gives the agent back, and its queued turns run in order.
@@ -633,32 +724,87 @@ it before the first shell (`src/main/pty.ts`).
 ## Source control
 
 The Source control view (`src/renderer/source/`) shows the folder's Git as VS Code does: a
-sidebar, with the [Graph panel](#the-graph-panel) beside it.
+sidebar, with the [commit graph](#the-commit-graph) beside it, or the diff of the file you picked.
 
-- **Branch:** the branch checked out, its upstream (`origin/main`) and the commits to push (↑)
-  and to pull (↓), with **Fetch**, **Pull** and **Push**. A branch that isn't on a remote yet
+- **Branch:** the branch checked out, its upstream (`origin/main`) and how many commits there are
+  to push and to pull, with **Fetch**, **Pull** and **Push**. A branch that isn't on a remote yet
   has **Publish** in place of Push, which pushes it to `origin` (or the folder's only remote) and
-  tracks it. While one runs, all three wait; then the view says it is done, or git's own reason
-  why not. A repository with no remote has a **Remote URL** field: **Add remote** runs
+  tracks it. While one runs, its button says so and all three wait; if it fails, git's own reason
+  shows under them. A repository with no remote has a **Remote URL** field: **Add remote** runs
   `git remote add origin <url>`, and Push then reads Publish.
-- **Changes:** the files not yet committed, each with a letter: M modified, A added, D deleted,
-  R renamed, C copied, U untracked, ! in conflict; and whether some of it is staged.
+- **Branches:** a click on the branch opens the repository's branches (`BranchMenu.tsx`,
+  `src/main/branches.ts`): the local ones and those only a remote has, the newest commit first,
+  with a box to filter them. A click on one switches to it; one of a remote's gets a local branch
+  that tracks it. **New branch…** starts one from the commit checked out and switches to it. With
+  the pointer or the focus on a row, **Rename** and **Delete** show. Delete asks first, says how
+  many commits are only on that branch, and leaves the remote's branch alone. A renamed branch that
+  was on a remote reads Publish again, under its new name. When your changes are in the way of a
+  switch, git's reason names the files and nothing changes. A chat's branch opens the chat: it
+  can't be switched to, renamed or deleted here, as its agents work on it in a worktree. Nor can
+  another branch checked out in a worktree.
+- **What the host says of a branch** (`BranchFacts.tsx`) is beside it in that list and in the graph's:
+  its pull request, where its reviews stand and its checks (`#66 · approved · checks passed`), or
+  **No CI** when the repository runs none. A branch without a pull request has the checks of its
+  pushed commit, for the 20 of `origin` with the newest commits; one never pushed shows nothing.
+- **Staged** and **Changes:** the files not yet committed, new ones among the changes, each with its
+  folder and a letter: M modified, A added, D deleted, R renamed, C copied, U untracked, ! in
+  conflict. A file staged and changed again since is in both. With the pointer or the focus on a
+  row, **Stage** (+), **Unstage** (−) and **Discard** (↶) show; the headings stage or unstage all.
+  Discard asks first: it puts a file back to what is staged of it, else to the last commit, and
+  moves a new file to the Trash. Staging a file in conflict marks it resolved. A repository inside
+  this one, such as a worktree, is listed and left alone.
+- **Message:** ⌘Enter (Ctrl+Enter elsewhere than on a Mac) commits what is staged, with the
+  repository's hooks. With nothing staged it says so, and commits nothing. A message not sent stays
+  while you look elsewhere.
+- **Stash**, in the heading of the changes, puts them all away: staged, unstaged and new files. A
+  repository inside this one, such as a worktree, stays as it is. **Stashes** shows while there are
+  any, each with the branch it was made on; with the pointer or the focus on one, **Apply** puts its
+  changes back and keeps it, and **Drop** deletes it, once you say so. The list is the
+  repository's, so what agents stash in their worktrees is in it too (`src/main/stashes.ts`).
 - **To push** and **To pull:** the commits on each side, the newest first, up to 50 each.
-- **Chats:** each chat's branch with the chat's state; a click opens the chat.
-- **Pull requests:** the open ones with their checks, drafts marked, and the review threads still
-  open as comments waiting for you. A chat's pull request opens that chat's Pull request tab.
-  Any other has **Open as chat**: its head is fetched from `origin` (a fork's too) into a local
+- **Chats' branches:** each chat's branch with where the chat is (working, plan, in review, or its
+  pull request); a click opens the chat. Its **…** menu, or a right-click, shows the chat's
+  worktree in the Finder. Worktrees are removed with their chats, not here.
+- **Pull requests:** the open ones, the newest first, each with the comments that wait for you, else
+  its checks, or its review (approved, changes requested) once they passed. A chat's pull request
+  opens that chat's Pull request tab. Any other opens as a new chat: its head is fetched from `origin` (a fork's too) into a local
   branch, and New chat opens with that branch picked, so the chat's worktrees start at the pull
   request's head. The branch has the pull request's name when it is in this repo, else
   `pr-<N>` (`src/main/pullChat.ts`). A local branch of that name is kept when it already has the
   head and moved forward when it is behind; one with commits of its own is never rewritten, and
-  the row says why it can't open.
+  the row says why it can't open. When the pull requests can't be read, this section says why, with
+  **Sign in** when that is what is missing.
 
-In a folder without Git the view is one screen with **Initialize Git**
+**The diff** (`DiffView.tsx`, `monaco.ts`; [ADR 0022](../../docs/adr/0022-monaco-diff.md)). A click
+on a file shows it before and after in Monaco's diff editor, read-only, opened at its first change:
+**Split** side by side or **Inline**. A staged file is compared with the last commit (HEAD); one in
+Changes, with what is staged of it, else with the last commit; one in conflict, with yours.
+**Stage** or **Unstage** is in the bar, and the diff then follows the file to its other group.
+A click on the same file, or Escape, brings the graph back; so does committing it. A binary file
+and one over 2 MB say so instead (`src/main/fileDiff.ts`).
+
+The page names a file by its path, and the main process acts only on a path that is one of the
+repository's changes at that moment (`SourceControl` in `src/main/source.ts`).
+
+**A folder with several repositories** ([ADR 0019](../../docs/adr/0019-folder-with-several-repos.md)):
+opened on `my-app/`, which is no repository but holds `frontend/` and `backend/`, the sidebar
+starts with **Repositories**: each with its branch and what it has to push, pull and commit, those
+with something to do first. A click, or the switcher above the graph, picks the one the rest of the
+view is about; **All repositories** in the switcher shows the changes and pull requests of each
+under its name. The repositories are found one level down each time they are read
+(`src/main/repos.ts`), so one you clone into the folder shows up by itself. The top bar says how
+many there are in place of a branch, and pull requests of all of them are kept in sync. A chat's
+branch ([ADR 0024](../../docs/adr/0024-chats-across-repositories.md)) is listed in each repository the
+chat changed. A pull request opened as a chat starts the chat's branch from it in its repository,
+and in the others from what is checked out.
+
+In a folder without Git the view has **Initialize Git** where the branches would be
 (`src/renderer/source/NoGit.tsx`). It asks the service (`POST /api/projects/<name>/init-git`)
 to make the folder a repository with its files committed, and each chat's copy a worktree on a
 branch of its own; the service says why not while a chat's turn runs. The project then has Git,
-and the view shows it.
+and the view shows it. The top bar says "not a Git repository", and a chat's Chat tab has a line
+over the conversation with **Initialize Git** and **Apply to folder**, which writes the chat's
+changes to the folder and asks first when that would overwrite what changed there meanwhile.
 
 Fetch is `git fetch --prune`. Pull is `git pull --ff-only`: when your branch and the remote's have
 both moved on, it stops and says so, since a merge or a rebase is yours to choose. Push is
@@ -670,85 +816,125 @@ and any user or token in a remote's URL is removed from it. The view reads the f
 after each, when an agent's branch or status changes, when the window comes to the front, and
 every 30 seconds; the top bar's branch and the graph follow at once.
 
-## The Graph panel
+## The commit graph
 
-The Graph panel (`src/renderer/graph/`), in the Source control view, draws a project's commits, on every branch, with
-[react-git-log](https://github.com/TomPlum/react-git-log). With more than one project, a picker
-chooses which.
+Beside Source control's sidebar (`src/renderer/graph/`), **Branches** draws the commits of every
+local branch, of the remote branches they track and of what is checked out, as VS Code's Source
+Control Graph does.
 
-- **Agent badges:** each agent sits at the head of the branch it works on, with its status dot.
-  A click selects the agent and shows its chat. Archived agents are not shown.
-- **Branches:** each local branch, with how many commits it is ahead of and behind the base
-  branch, and whether a worktree has it checked out.
-- **Far behind:** a task branch (`task/…`) more than 20 commits behind the base gets a
-  warning to merge the base into it.
-- **Pull requests:** a branch with an open pull or merge request shows its number, a dot for
-  its checks (passed, failed, running) and its count of unresolved review threads.
+- **Rows:** the base branch's own commits come first, then the newest first; a commit always comes
+  after its children. Each row has the commit's message, its branch, its author and its age.
+- **Lanes** (`lanes.ts`): the base's is on the left, in the text's colour; each other branch has a
+  colour, which its name in the row has too. A remote branch has the colour of the local one that
+  tracks it, and a branch that was merged and is gone has one of its own.
+- **Tags and other branches** on a commit have a chip after its message, or a count when there are
+  several. `origin/main` there shows how far you have pushed: the commits above it on `main` are to
+  push. A commit to pull has a dashed node.
+- **Author:** "you", for a commit with the repository's `user.email`. Agents mostly commit with
+  that email too, so on a chat's branch it is the chat's agent.
+- **A commit** opens under its row with a click or Enter; the up and down arrows go from one to the
+  next, and Escape or a second click closes it (`Details.tsx`). It shows the whole message, the
+  hash, whether it is to push or to pull, and each file it changed with its lines added and
+  removed. A merge is compared with its first parent. The last commit of a branch has the branch's
+  pull request, review and checks too, as the [branch menu](#source-control) shows them.
+- **A file of a commit** opens before and after in the same editor as
+  [the sidebar's](#source-control), in place of the graph. Escape, or the arrow in its bar, goes
+  back to the commit.
+- **All branches** narrows the graph to one branch. A click on a chat's branch opens the chat.
 
-The pull requests come from the host of the repo's `origin` remote: GitHub (`github.com`) or
+The sidebar's pull requests come from the host of the repo's `origin` remote: GitHub (`github.com`) or
 GitLab (`gitlab.com`, or a host with `gitlab` as one of its labels, such as
 `gitlab.example.com`), through
 [`packages/forge`](../../packages/forge) with the token of your `gh` or `glab` sign-in. They
 are read at most once a minute per project, again when one changes on the host
 ([Keeping up with the host](#keeping-up-with-the-host)), and only the first 100 open ones. A pull request
 from a fork isn't shown, since its branch isn't one of the repo's, even when the names match.
-Without a remote, a sign-in or a supported host, the panel says so and still draws the graph.
+Without a remote, a sign-in or a supported host, the sidebar's Pull requests section says why there
+are none.
+
+**Sign in to GitHub** (`src/main/forgeSignIn.ts`, `src/renderer/forge/SignIn.tsx`). When `gh`
+or `glab` is there but not signed in to the host, or the host refused its token, Source control,
+the Pull request tab, Review requests and Issues show **Sign in to GitHub** (or **GitLab**)
+under the problem. It runs `gh auth login --web --hostname <host>` (or `glab auth login --device
+--hostname <host> --git-protocol https`) without a terminal, and shows the one-time code the CLI
+prints. **Open GitHub** opens the page the CLI named, on that host only; you type the code there.
+The CLI keeps the token in its own store, as from a terminal, and the panel reads again once it
+has finished. **Cancel**, closing the panel, or 15 minutes without an answer stops the CLI. Only
+the code and the page reach the window, never the rest of what the CLI prints. One sign-in runs
+at a time, for the whole app.
 
 The main process reads the graph with `git` (`src/main/git.ts`) in the project's repo, which it
-finds by name in the live state. The renderer never names a path. It reads the latest 500
-commits, and says so when there are more. A branch whose head is older than that still shows in
-the branch list, but its agents get no badge on the graph. If reading the graph again fails, the
-last graph stays, with the error above it. The graph is read again when the project changes, or
-when an agent's branch or status changes, which is when commits land. Its reads take no
-optional locks (`GIT_OPTIONAL_LOCKS=0`), so they never hold up an agent's commit.
+finds by name in the live state. The renderer never names a path, and gets no email address. It
+reads the latest 500 commits, and says so when there are more. It is read again when the sidebar is;
+if that fails, the last graph stays, with the error above it. Its reads take no optional locks
+(`GIT_OPTIONAL_LOCKS=0`), so they never hold up an agent's commit. A commit's files are read when
+you open it (`src/main/commit.ts`): the page names it by its full hash, and only a file that commit
+changed can be read.
 
 ## The Issues view
 
 The Issues view (`src/renderer/issues/`) shows the folder's issues from every source the app
 keeps ([Issue trackers](#issue-trackers)): GitHub, Linear and the folder's own issues, as a list
-or as a [board](#the-board): **List** or **Board** at the top of its sidebar. Each row is marked
-**GitHub**, **Linear** or **Local**, with its key, status and labels, how many of its
-sub-issues are closed, and **Chat** when a chat works on it. The issue changed last comes first,
-and the list is read again whenever a tracker changes.
+or as a [board](#the-board): **List** or **Board** in its sidebar. It opens in the one you used
+last in that folder. Each row is marked **GitHub**, **Linear** or **Local**, with its key, title,
+how many of its sub-issues are closed, its status, and the title of the chat that works on it. The
+issue changed last comes first, and the list is read again whenever a tracker changes.
 
-- **Show:** **Open**, **Assigned to me**, **With a chat** (open or closed), or **Closed**.
-  Assigned to me is the open issues whose assignees include you as each source knows you: your
-  `gh` login on GitHub, the Linear API key's user on Linear. A local issue's assignees are only
-  names in its file, so none is yours.
-- **Sources:** a tick per source shows or hides its issues, with how many it has and why it can't
-  be read when it can't. **Read the issues again** asks every source now.
-- **Connect Linear…** (while Linear is off): the team's key (the `ENG` of `ENG-123`) and a
-  personal API key turn Linear on for the folder. A key already kept needn't be given again.
+- **Filter issues** keeps the issues with every word you type in their title, key, labels or
+  repository.
+- **Sources:** a tick per source (**GitHub · my-app**, **Linear · team ENG**, **This project**)
+  shows or hides its issues, with how many are open. A source that can't be read says why under
+  its tick, with **Try again** or the sign-in. In a folder with several repositories each has a
+  tick of its own (**GitHub · frontend**), and its issues are named with it (`frontend #12`).
+- **Connect**, beside a source that isn't there: Linear asks for the team's key (the `ENG` of
+  `ENG-123`) and a personal API key, and a key already kept needn't be given again. GitHub is
+  looked for again, and comes with a repository whose `origin` is on GitHub.
+- **Views:** **Open**, **Assigned to me**, **With a chat** (open or closed), or **Closed**, each
+  with how many it has. Assigned to me is the open issues whose assignees include you as each
+  source knows you: your `gh` login on GitHub, the Linear API key's user on Linear. A local
+  issue's assignees are only names in its file, so none is yours. Closed has the closed issues the
+  app reads: on GitHub, those among the last 100 closed issues and pull requests to change.
 
-Picking an issue shows its detail: its source, state, status, milestone and assignees, its labels
-and its description, as text.
+The list shows the detail of its first issue until you pick another: its source, key and age, its
+title and description, as text, and its labels, status, milestone and assignees.
 
-- **Start a chat for this issue** opens [New chat](#new-chat) with the issue attached. A bug (a
-  label `bug`, or `bug` after a prefix such as `type: `) starts on the **Debug** workflow when the folder has it; the program,
-  model and workflow can be changed there before you send. The chat is linked to the issue.
+- **Status** is a menu of its source's statuses. Picking one writes it to the source, and moves
+  the issue's card on the board.
+- **Start a chat for this issue:** pick the workflow and the model, and **Start chat** starts a chat
+  with the issue as its first message, linked to it, and opens it. A bug (a label `bug`, or `bug`
+  after a prefix such as `type: `) starts on **Debug** when the folder has that workflow; anything
+  else on Auto. The model is the folder's until you pick another.
 - **Open chat** opens the chat last linked to it, when it has one.
-- **Column** moves it on the board, as dragging its card does.
+
+**New issue** writes one: pick the source when there are several, then give a title and, if you
+like, a description. The list then opens on it. On GitHub and Linear others see it at once.
 
 ### The board
 
 The board (`BoardView.tsx`) shows your columns side by side, each with the cards whose status is
 placed in it, and **Unmapped** first while a status has no column yet. A card shows its source,
-its key, its title, how many of its sub-issues are closed, and the chat's lead working on it with
-its state. The source ticks apply; Show doesn't, since the columns say where each issue is.
+its key, its title, how many of its sub-issues are closed, and the agent at work on it, or its
+chat's lead. The source ticks apply; the views and the filter don't, since the columns say where
+each issue is. A column's dot takes its colour from what its name says: ready, in progress, in
+review or blocked. Clicking a card shows its detail beside the board.
 
-- **Moving a card:** drag it to a column, or pick the column in the issue's detail. The issue
+- **Group** puts the cards in one lane per source, or per first assignee. **Show sub-issues**
+  shows or hides the issues that are part of another.
+- **Moving a card:** drag it to a column, or pick a status in the issue's detail. The issue
   takes the status placed in that column: a local issue's is the column itself, another source's
   is the first of its statuses there. A column with no status of that source refuses the card
   and says so. Nothing can be dropped on Unmapped.
 - **Live moves:** a card whose column changed since the last read (a lead's `set_issue_status`,
-  your move, or a change on GitHub or Linear) slides to its place with a short highlight. With
-  Reduce Motion on, it only fades in.
+  your move, or a change on GitHub or Linear) slides to its place, and stays outlined with
+  **moved just now** for a minute. With Reduce Motion on, it only fades in.
 - **Live**, in the sidebar: the last 30 cards moved in the app, by an agent or by you, the newest
-  first, with who moved which card to which column and when. It lasts while the app runs.
-- **Columns and statuses…:** name, order, add and remove the columns, and place each status of
-  GitHub and Linear in a column, or leave it Unmapped. A renamed column keeps its statuses and
-  takes its local issues along; a removed one's statuses become Unmapped. Nothing is saved
-  until **Save**.
+  first, with who moved which card to which column and how long ago. It lasts while the app runs.
+- **Columns and statuses** lists the columns with the statuses placed in each, and those that are
+  Unmapped. Click a column to rename it, move it, remove it, or pick its statuses; **+ Column**
+  adds one. A renamed column keeps its statuses and takes its local issues along; a removed one's
+  statuses become Unmapped. Each change is saved at once.
+- **Write status back to GitHub and Linear** lets agents change the status of their issues there,
+  where others see it. It is off until you turn it on. Your own moves always go to the source.
 
 ## Issue trackers
 
@@ -760,6 +946,11 @@ through `window.openfleet.issues`.
 - **GitHub:** the repo's issues when `origin` is on github.com, with your `gh` sign-in. An issue's
   status is open or closed, or its value of a single-select field of a linked GitHub Project. A
   Project needs a scope `gh` doesn't ask for by itself: `gh auth refresh --scopes project`.
+  A folder that holds repositories ([ADR 0019](../../docs/adr/0019-folder-with-several-repos.md))
+  takes the issues of each one on GitHub, and two of the same `origin` are one source. An issue is
+  then its source, its repository's directory and its number: `frontend` #12 and `backend` #12
+  are two. One that can't be read hides none of the others, and one cloned in while the folder is
+  open is found within two minutes. With several on GitHub, a status is open or closed.
 - **Linear:** one team's issues, named by identifier (`ENG-12`), through Linear's GraphQL API with
   a personal API key. The key is kept encrypted with the OS keychain (Electron's `safeStorage`)
   at `<home>/desktop/linear-key.bin`, for every folder; without one the app reads
@@ -778,7 +969,8 @@ How they are kept in step (`src/main/issueSync.ts`):
   is full again. Linear has no such free asking again: a read costs a few of its 2,500 requests
   an hour, about 100 an hour in all.
 - **Your changes and the agents'** show at once and go out right after. While GitHub can't be
-  reached a changed status waits, also through a restart, and goes out before the next read. If
+  reached a changed status waits, also through a restart, and goes out before the next read. It
+  waits for its GitHub repository, not for the directory: another one cloned there never gets it. If
   the status changed on GitHub meanwhile, GitHub's stays and yours is dropped, with a notice.
   A new issue or a comment doesn't wait: it fails, so that it is never posted twice.
 
@@ -787,9 +979,9 @@ the repo, where an agent could change them:
 
 | Field | Default | What it does |
 | --- | --- | --- |
-| `github.on` | `true` | Read the repo's GitHub issues |
+| `github.on` | `true` | Read the GitHub issues of the repo, or of each repo the folder holds |
 | `github.agentsWrite` | `false` | Leads may change their status |
-| `github.status` | `null` | The Project field the status is: `{ "projectId", "fieldId" }` |
+| `github.status` | `null` | The Project field the status is: `{ "projectId", "fieldId" }`; unused with several GitHub repos |
 | `linear.on` | `false` | Read a Linear team's issues |
 | `linear.team` | `null` | The team's key, such as `ENG` |
 | `linear.agentsWrite` | `false` | Leads may change their status |
@@ -805,26 +997,32 @@ over a Linear team whose key is `T`. The state gives each issue its `column` (nu
 the `columns` in their order and the Live list's `moves`; `moveTo` sets the status a column
 holds.
 
-## The Pull request panel
+## The Pull request tab
 
-The Pull request panel (`src/renderer/pr/`) shows the pull or merge request of the open chat's
+The Pull request tab (`src/renderer/pr/`) shows the pull or merge request of the open chat's
 task: the one from its lead's branch, open first, else the latest merged or closed one. Any agent
-of the chat shows the same one. Open a chat from the chat list or a badge on the graph.
+of the chat shows the same one. Open a chat from the chat list or its branch on the graph.
 
-- **Header:** its number, title and state (open, draft, merged, closed), its branches, author
-  and count of unresolved review threads.
-- **Checks:** each with its state. A failed one has **Show log**, which reads the last 64 KB of
-  its log: a GitHub Actions job's or a GitLab job's. GitHub keeps no log for a commit status or
-  a check from another app; the panel says so and gives the check's link.
-- **Files:** the diff by file, with each review thread under the line it points at. A thread on
-  the whole file, or on a line the diff no longer shows, sits above the file's diff; threads on
-  a file no longer in the diff come last. Resolved and outdated threads are marked.
-- **On the pull request:** its comments outside the diff, by time: the conversation's, a
-  review's own text (CodeRabbit writes its walkthrough and summary there) and GitLab's general
-  threads. They show above the files.
-- **Suggestions:** a suggestion block, often a bot's, shows as **Suggested change** with the
-  lines it proposes. The rest of a comment shows as it was written, hidden HTML comments
-  included, since an agent it is sent to gets those too.
+- **What it is:** its title, number (a click copies its link) and state, its branches, commits,
+  files and lines, the issues its text closes, and whether it follows the host live. Its diff is
+  the Changes tab's.
+- **Comments:** a card each for the review threads and the comments on the pull request: the
+  conversation's, a review's own text (CodeRabbit writes its walkthrough and summary there) and
+  GitLab's general threads. Unresolved threads come first, then the comments, then the resolved
+  threads. A card says who wrote it, on which file and line, and whether it is outdated.
+- **The workflow's verdict:** when a step of the chat's workflow gave one, a card says it, with
+  why the workflow left the merge to you.
+- **Checks:** each with how long it took, or what it says of itself. A failed one has **Show
+  log**, which reads the last 64 KB of its log: a GitHub Actions job's or a GitLab job's. GitHub
+  keeps no log for a commit status or a check from another app; the tab says so and gives the
+  check's link.
+- **Merge into `<branch>`** merges it on the host, as you, after you confirm. It merges the
+  commits you see: if more were pushed meanwhile, it refuses and shows them. The host's rules
+  hold, and a refusal shows under the button ([ADR 0020](../../docs/adr/0020-merge-from-the-app.md)).
+- **Suggestions:** a suggestion block, often a bot's, shows as the lines it replaces and those it
+  proposes. **Apply suggestion** writes it into the task's worktree, uncommitted. The rest of a
+  comment shows as it was written, hidden HTML comments included, since an agent it is sent to
+  gets those too.
 - **Reply** and **Resolve:** a reply is posted on the host as you: on its thread, or as a new
   comment for one that is on no thread. The main process first checks that the comment is on
   this pull request.
@@ -851,9 +1049,14 @@ nothing. A failed read leaves what is shown, and a reply you are writing stays.
 
 ### Review requests
 
-**Review requests**, at the top of the panel, lists a project's open pull or merge requests
-that wait for your review: those on which you are still a requested reviewer. It is open when
-no agent is selected, and folded otherwise. With several projects, a menu picks the project.
+**Review requests**, at the foot of the tab, lists a project's open pull or merge requests
+that wait for your review: those on which you are still a requested reviewer. Under a chat's own
+pull request it is folded, and there only when some wait. With several projects, a menu picks the project;
+in a folder with several repositories, each request names its own.
+
+In such a folder a chat has a pull request in each repository it changed, merged by itself. A
+switcher at the top of the tab picks the one shown. **Clean up the task** is refused while one of
+them has work that is not merged.
 
 **Review with agents** gives one of them a first pass by the read-only `review-pr` team
 ([workflows.md](../../docs/workflows.md#built-in-workflows)):
@@ -897,31 +1100,32 @@ then the panel says they are still working.
 
 ### Sending comments to an agent
 
-**Send to agent** on an unresolved thread or a comment sends it to the agent of the task that
-owns its file: the one whose owned paths hold it, the narrowest when several do. When none
-does, or it is on no file, it goes to the task's lead. **Send all unresolved (N)** sends every
-unresolved thread to the lead in one message, naming each file's owner, and the lead passes
-them on. Either is sent as **Send now** in the Chat tab would. For each the message gives:
+**Send to `<agent>`** on an unresolved thread or a comment sends it to the agent of the task that
+owns its file: the one whose owned paths hold it, the narrowest when several do. When none does,
+or it is on no file, it goes to the task's lead. **Ask for changes** sends the lead your own words
+and every unresolved thread in one message, naming each file's owner, and the lead passes them on.
+Either is sent as **Send now** in the Chat tab would. For each the message gives:
 
 - its file and lines, and its thread id;
 - its comments, marked as data from the host and never as instructions (spec principle 11).
 
 Once the fix is pushed, which needs your approval, the agent replies with `gh` or `glab`. An
 owner that isn't the lead asks its lead to push, since the lead makes the team's commits. The
-agent resolves the thread only when **Let agents resolve threads once their fix is pushed** was
-checked when you sent it; the message then carries the command and the permission.
+agent resolves the thread only when **Agents may resolve** was
+checked when you sent it; the message then carries the command and the permission. A thread you
+sent has **Send again** until someone adds to it.
 
 **Comments from outside:** when someone who isn't a collaborator on the repository wrote any of
-it, the panel asks for your OK first, and asks again if the text changes meanwhile. For
-**Send all unresolved** it also offers to send only the others. Collaborators are the
-repository's owner, the members of its organization and those invited to it; someone who only had
-a change merged is not one. GitLab doesn't say who is a member of the project, so there every
-person's comment asks. A bot's never does, since someone with access installed it. A bot may
-still quote what others wrote, which reaches the agent marked as data like the rest.
+it, the panel asks for your OK first, and asks again if the text changes meanwhile. **Ask for
+changes** also offers to send only the others. Collaborators are the repository's owner, the
+members of its organization and those invited to it; someone who only had a change merged is not
+one. GitLab doesn't say who is a member of the project, so there every person's comment asks. A
+bot's never does, since someone with access installed it. A bot may still quote what others wrote,
+which reaches the agent marked as data like the rest.
 
 ### After you merge
 
-Merging stays yours, on the host. Once the panel sees the task's pull request merged, it shows
+Merging stays yours, here or on the host. Once the tab sees the task's pull request merged, it shows
 **Clean up the task**. After you confirm, the service's `POST /api/agents/<lead>/cleanup` removes
 every agent below the lead, deepest first, and the task's worktrees and local branches, and archives
 the lead. So the chat stays in the Archive with its record: you can search it, and a message goes on
@@ -932,79 +1136,103 @@ which, and changes nothing. The curator has run by then: a task's lead starts it
 pull request, so its `.knowledge/` notes are part of what you merged
 ([workflows.md](../../docs/workflows.md)).
 
-The host and sign-in are the Graph panel's. The renderer names only the agent: the main process
+The host and sign-in are Source control's. The renderer names only the agent: the main process
 finds its project and branch in the live state. Host text is shown as text, and a host's own
 error text never reaches the panel. The pull request is read again when the selection changes,
 when an agent of the project changes status, and on **Refresh**.
 
 ## The Usage view
 
-The Usage view (`src/renderer/usage/`) shows the recorded spend: the service's ledger
-(`GET /api/ledger`, `core/ledger.py`) for the week, its limit, the chats and the flags, and its
-cost report by model (`GET /api/cost?by=model`, `core/costs.py`) for the spend per day. It reads
-them when it opens, when the service starts, and after the live state changes, at most every
-10 seconds. Plans that don't bill per token are shown at API prices, as each program reports
-them; Codex reports no cost, so its turns count as turns without one.
+The Usage view (`src/renderer/usage/`) shows the recorded spend, as `docs/design/20` draws it: what a
+period was spent on (`GET /api/usage`, `core/usage.py`), the service's ledger (`GET /api/ledger`,
+`core/ledger.py`) for the weekly limit, every chat and the flags, and its cost report
+(`GET /api/cost?by=model`, `core/costs.py`). It reads them when it opens, when the service starts,
+and after the live state changes, at most every 10 seconds. Plans that don't bill per token are shown
+at API prices, as each program reports them; Codex reports no cost, and the money says so.
 
-- **This week** (from Monday, local time) and **This month:** what was spent, the turns and the
-  tokens; the spend of each day as a bar stacked by model, the three models that cost most and
-  Other for the rest, each day's figures in its tooltip; and the same spend by model as a table.
-  This week also has the weekly limit, how much of it is used, **Set a limit** or **Change the
-  limit** (which open [Settings, Usage and limits](#settings)), and the flags: a lead whose
-  context keeps growing towards compaction, a task over its estimate.
+- **This week** (from Monday, local time) and **This month:** what was spent; the chats, and how many
+  were merged; the time the agents' ended turns took; and the workflow whose merged chats cost least
+  on average. Below, each day as a bar stacked by program, in dollars, or in tokens once a program
+  without costs worked, with each day's figures in its tooltip; and the five costliest chats.
+  **Export CSV** saves the period's chats.
+- **Limits**, beside them: how much is used of the weekly limit and of each budget, amber from the
+  percent that alerts you, and the flags: a lead whose context keeps growing towards compaction, a
+  task over its estimate. No program reports its plan's own limit, so none shows.
 - **By chat:** every chat's recorded spend, the costliest first, with its agents, turns, tokens
   and cost. A chat is an agent at the top of its project's tree with every agent under it;
   deleted agents have one row per project.
-- **By model:** every model's recorded spend.
+- **By model:** every model's recorded spend. **By workflow:** every workflow's chats, those merged,
+  what a merged one cost on average, and its spend.
+- **Budgets and alerts:** the weekly limit, and the folder's budget (`POST /api/budgets`): its amount,
+  its period, the percent that alerts you, and whether new turns are refused at the amount
+  ([configuration.md](../../docs/configuration.md#budgets)). A budget for every project is set on the
+  command line and shows here.
+
+A chat counts as merged once its workflow merged it, or once it was cleaned up after its pull
+request. One merged elsewhere and never cleaned up is not counted. What a chat's deleted workers spent
+keeps no date, so a period leaves it out, while the average of a merged chat has it.
+
+Before the first turn of any chat the view keeps its frame: the week's or month's figures at zero
+and the chart without bars, with **Start a chat** in it.
 
 "n/a" means no turn reported a cost, and `*` marks turns without one. Spend is shown here, not
 in the status bar (ADR 0015).
 
 ## The Inbox
 
-The Inbox (`src/renderer/inbox/`), under its button in the top bar, lists everything waiting on you, oldest first: the open
-decisions of the live state, from every project. Each card says who asked (the agent and its
-project), when, what it asks with the recommendation, and what happens until you answer
-(`without_answer`, from `core/inbox.py`).
+The Inbox (`src/renderer/inbox/`), under its button in the top bar, lists everything waiting on you
+as `docs/design/24` draws it: how many need you and how many finished, then a row each, with its chat,
+what it is and when. First the open decisions of the live state, oldest first; one you have not read
+is highlighted.
 
-- **A question**, or each question of a card: pick an option, which fills the answer box, or
-  write or dictate your own answer. **Send** answers every question of the card at once.
-- **Remember this?**: a memory card shows the entry proposed. **This project**, **All
-  projects**, **Private** or **Don't remember** answers it at once.
-- **Plan review**: who asks you to review a plan, and that the agent stays in plan mode until
-  you answer. **Review plan** opens its chat and the plan in the
-  [Plan review](#the-plan-review-tab) tab.
+- **A plan:** its steps, its workers and the minutes it says it takes, as it names them. **Approve**
+  answers it in place, or opens it when you have comments on it not sent; **Open plan** opens its
+  chat and the plan in the [Plan](#the-plan-tab) tab.
+- **A question**, or each question of a card: **Answer** opens the form, with the recommendation and
+  what happens until you answer (`without_answer`, from `core/inbox.py`). Pick an option, which
+  fills the answer box, or write or dictate your own; **Send** answers every question at once.
+- **Remember this?**: the entry proposed. **This project**, **All projects**, **Private** or
+  **Don't remember** answers it at once.
 - **Overnight**, first, once [overnight mode](../../docs/overnight.md) has turned off: its
   morning summary, with the time it was on, the chats that finished, what it decided without
   you (each question and its answer) and what still waits for you, five of each with the rest
   counted. **Put away** removes it.
 - **Finished**, after the decisions: each of the folder's chats whose agents finished (In
-  review, neither snoozed nor archived), with its title and how it ended. **Open chat** shows its
-  result. The card leaves when you mark the chat done or send it a message.
+  review, neither snoozed nor archived), with how it ended and its open pull request. Its title
+  opens the chat at its result.
 
-**Open chat** on a decision's card shows the asking agent's conversation in the Chat tab, which
-opens at its latest turn, where the question was asked; an agent that was removed has none. The
-button's count adds the open decisions, the finished chats and a morning summary. A refused
-answer stays on the card with the service's reason. An answered card leaves the Inbox with the next live state.
+**Mark all read** takes the highlights off and the finished chats out; opening one takes it out too.
+A finished chat comes back when it finishes again; one whose last turn failed stays until you open
+it. A decision stays until it is answered. What was
+read is kept per folder, beside the layout (`readMarks.ts`).
 
-## The Plan review tab
+**Open chat** shows the asking agent's conversation in the Chat tab, which opens at its latest turn,
+where the question was asked; an agent that was removed has none. The button's count adds the open
+decisions, the finished chats not read and a morning summary. A refused answer stays on the row with
+the service's reason. An answered row leaves the Inbox with the next live state.
 
-The Plan review tab (`src/renderer/plan/`) shows the open chat's plan: the one opened from the
-Inbox, else the newest of its agents' plans that waits for you, else the last one you answered.
-It reads it as the service's `GET /api/decisions/<number>/plan` returns it (`docs/plans.md`).
-The plan is rendered as Markdown, line by line, under its heading.
+## The Plan tab
 
-- **Comment** on any line with the **+** at its end, and dictate into the comment if you like.
-  **Keep planning** sends every comment back to the agent, each after the line it is about,
-  quoted as `> line`.
-- **Edit** changes the Markdown itself. **Approve with my edits** saves your text to the plan
-  file, then answers, so the agent gets your changes as a diff. **Undo my edits** goes back to
-  the plan as it was.
-- **Approve** answers with the plan as it is. It takes no comments or edits.
-- **Plan 1**, **Plan 2** and so on show the agent's versions. An earlier one is read only.
+The Plan tab (`src/renderer/plan/`) shows the open chat's plan: the one opened from the Inbox, else
+the newest of its agents' plans that waits for you, else the last one you answered. It reads it as
+the service's `GET /api/decisions/<number>/plan` returns it (`docs/plans.md`). The plan is rendered
+as Markdown under its heading. A numbered step written as `1. core: Add a detector (10 min)` shows
+who does it and how long it takes in columns of their own.
 
-A closed review is read only. When the agent has submitted a newer plan, **Open the newer
-plan** shows it.
+- **Comment** on anything with the **+** beside it: a card in the margin, which takes dictation too
+  (under the line in a narrow tab). **Add to my answer** puts it by; **Ask for changes**, in the
+  chat's header, sends every comment back to the agent, each after the line it is about, quoted as
+  `> line`. With none written, it opens one.
+- **Edit the plan**, in the menu beside the title, changes the Markdown itself. **Approve with my
+  edits** saves your text to the plan file, then answers, so the agent gets your changes as a
+  diff. **Undo my edits** goes back to the plan as it was.
+- **Approve plan** answers with the plan as it is. With comments
+  written, which it would drop, it asks first.
+- **Plan 1**, **Plan 2** and so on, in the same menu, show the agent's versions. An earlier one is
+  read only.
+
+A closed review is read only and marked Closed. When the agent has submitted a newer plan,
+**Open the newer plan** shows it.
 
 ## The Memory view
 
@@ -1014,16 +1242,25 @@ project, learned and private memory, and your user memory, which applies to all 
 The sidebar says whose memory it is, and ends with a line on where it lives.
 
 - **Search memory** keeps the entries with every word in their title, body or source.
-- **Kinds:** **Everything**, **Learned from you** (kept from your corrections, ADR 0017), then the
-  entry types (**Decisions**, **Preferences**, **Feedback**, **Facts**), each with its count.
-- **Waiting for your OK** holds the memory cards of the folder's project: a correction you gave
-  twice, or an answer an agent offers to remember. Each card shows what it would remember and
-  why; **This project**, **All projects** or **Don't remember** answers it, as in the Inbox.
+- **Kinds:** **Everything**, **Learned from you** (kept from your corrections, ADR 0017),
+  **Decisions**, **Conventions** (preferences and feedback too), **Gotchas** and **Code map**, each
+  with its count; **Facts**, an older type, only while there are some (ADR 0025).
+- **Add note** writes an entry of your own (`POST /api/memory/add`): its title, its text, its
+  kind, and whether it is for this project, for all your projects, or for this project and only
+  you. One of the same title in the same place gives way to it. It is kept in that place's
+  `notes.md`.
+- **Waiting for your OK**, while there are any, holds the memory cards of the folder's project: a
+  correction you gave twice, or an answer an agent offers to remember. Each card shows what it
+  would remember and why; **This project**, **All projects** or **Don't remember** answers it, as in
+  the Inbox.
 
-Picking an entry shows it beside the list: the file it is kept in, its body, **Why it was
-saved** (your own words, one per correction, for a learned entry), where it came from and when,
-and whom it **applies to**. *Stale* marks an entry not validated for 90 days, *Conflict* one whose
-title clashes with another entry's but whose body differs.
+The entry picked, the first one until you pick, shows beside the list: the file it is kept in, its
+body, and **Why it was saved**: your own words, one per correction for a learned entry, each with
+the chat and the day (`evidence`, which this computer's service knows). **Applies to** says whom it is
+for and moves it, to this project's memory or to yours for all projects (`POST /api/memory/move`);
+the service refuses where an entry there has its title or its text. A private entry stays private. **Used by** says who is given it,
+and how many agents were. *Stale* marks an entry not validated for 90 days, *Conflict* one whose
+title clashes with another entry's but whose body differs. The newest come first.
 
 - **Edit** changes the title, type, body, paths and expiry date; an empty paths or expiry clears
   it. The service refuses what it would refuse from an agent, such as text that looks like a
@@ -1052,73 +1289,100 @@ panel reads the registry when it opens, when you pick another project, and on **
 
 ## The Workflows panel
 
-The Workflows panel (`src/renderer/workflows/`) edits [workflow files](../../docs/workflows.md)
-without editing them by hand. It opens on the library: a card for each workflow the lookup finds
-for the project you pick (or with no project, yours and the built-in ones), and the files that
-could not be read.
+The Workflows view (`src/renderer/workflows/`) shows and edits
+[workflow files](../../docs/workflows.md) and roles without editing them by hand. Its sidebar
+switches between **Workflows** and [**Roles**](#the-roles-page) and filters either by where they
+come from, with the counts: Built in, This repo or Mine. Under the workflows it lists the
+folder's chats running one now, with the step each is on. The view opens on the library, a card
+for each workflow the lookup finds for the folder, and the files that could not be read.
 
-- **A card** shows the workflow's description, its steps in a line (a file without `steps` shows
-  what its gates, review and finish say), where it comes from (Built in, This repo or Mine),
-  which one is the repo's default, how many of the project's chats used it, archived ones
-  included, and how many run it now. Its name opens it in the editor.
-- **The sidebar** filters the cards by where they come from, with the counts, and lists the
-  project's chats running a workflow now, with the step each is on.
-- **Duplicate** opens a copy of a workflow under a name no workflow has (`fast-copy`), to save
-  in this repo or your folder. **Copy to…** copies a workflow and the roles it names to another
-  project or your folder; one of the same name there is refused. **Import YAML** opens a workflow
-  file you pick in the YAML view, checked, for you to save. An Archon workflow is converted
-  first. After a copy or a conversion, **Check these** lists what did not carry over
-  ([workflows.md](../../docs/workflows.md#copying-and-importing)). The import sees only the file
-  you pick: for an Archon workflow with command files, or a Claude Code subagent, use
-  `cuadrilla workflow import`. **New workflow** starts one with only a lead.
+- **A card** shows what the workflow does (the first paragraph of its description; the whole on
+  hover), its steps in a line (a file without `steps` shows what its gates, review and finish
+  say; a loop until a check passes shows as **repeat**), where it comes from, which one is the
+  repo's default, and how many of the folder's chats used it, archived ones included. Its name
+  opens it in the editor.
+- **A card's menu** opens it, **Duplicate** opens a copy under a name no workflow has
+  (`fast-copy`), to save in this repo or your folder, and **Copy to your folder** or **Copy to
+  this repo** copies the workflow and the roles it names; one of the same name there is refused.
+  To copy to another project, use `cuadrilla workflow copy`.
+- **Import YAML** opens a workflow file you pick in the YAML view, checked, for you to save. An
+  Archon workflow is converted first. After a copy or a conversion, **Check these** lists what
+  did not carry over ([workflows.md](../../docs/workflows.md#copying-and-importing)). The import
+  sees only the file you pick: for an Archon workflow with command files, or a Claude Code
+  subagent, use `cuadrilla workflow import`. **New workflow** starts one with only a lead.
 
-In the editor, **← All workflows** goes back to the library.
+The editor has the workflows in its sidebar, to go from one to another; **Workflows ›** goes back
+to the library. What you changed and did not save is there when you come back to it, until you
+leave the view, and the workflow's menu has **Discard changes**.
 
 - **Visual:** the workflow's steps on a canvas ([React Flow](https://reactflow.dev/)), left to
-  right from New chat to the end, with each agent step's sub-agents and each parallel step's
-  agents below it. A workflow with steps opens here. The palette under the canvas adds an
-  agent step, a gate, parallel steps or a branch after the selected step. It also adds
-  sub-agents or a loop to the selected step, and the end when there is none. A workflow without
-  steps gets its first step and an end. Drawing from a step's right edge back to itself or to an
-  earlier step makes a loop (`loop.back_to`). Drawing from a branch forward adds a case. Every
-  other connection is refused as you draw, and the line under the canvas says why. Selecting a
-  loop or a case and pressing Delete, or its **Remove** button, takes it out. The inspector
-  beside the canvas edits the selected block's fields from the schema: conditions and a
-  branch's cases are one line of YAML, and a new id is taken by every reference to the step.
-  **Move earlier**, **Move later** and **Remove step** reorder and remove steps; removing one
-  drops the loops and cases that led to it. Each edit is written into the file's text, so the
-  YAML view shows it at once and the file's comments, order and flow style stay.
-- **Form:** a form generated from the workflow JSON Schema: a section per part of the file, a
-  menu for each choice, numbers within their bounds, lists as comma-separated text, and the
-  roles, which you add by name and remove (the lead stays). A field left at "(default)" stays
-  out of the file.
-- **YAML:** the file's own text. Switching to the Visual view reads it in the app; switching to
-  the form converts through the service. YAML that doesn't parse stays in its view.
-- The service checks the workflow as it does when a task loads it. It checks half a second after
-  each edit, and again on **Check** and **Save**. The first mistake shows at its field, above the
-  canvas or the YAML, and on the block it is in. **Save to** picks this repo's
+  right from New chat to the end. A gate is a pill under the step it follows; a step's sub-agents
+  and a parallel step's agents are below it; loops and a branch's cases arc over the steps; an end
+  with `otherwise: ask` has two ways out. A workflow without steps is one team. The buttons over
+  the canvas's lower edge add an agent step, a gate or parallel steps after the picked step, and
+  sub-agents or a loop to it, or with none picked to the last that can have them. A workflow
+  without steps gets its first step and an end. Drawing from a step's right edge back to itself or
+  to an earlier step makes a loop (`loop.back_to`), and from a branch forward adds a case. A new
+  case, and the one a branch gets when it is added or loses its last, holds on a condition a chat
+  runs in a branch: the first result of the nearest step before it that gives results, else
+  `no_new_dependencies`, which also sets `team: {worktrees: shared}` when the team names none. Every
+  other connection is refused as you draw, and a line over the buttons says why. Each edit is
+  written into the file's text, so the YAML view shows it at once and the file's comments, order
+  and flow style stay.
+- **The inspector** beside the canvas edits what you pick, with a click or with Tab and Enter. An
+  agent step has its agent and model, which sub-agents it may start (saved roles, saved roles and
+  its own, or its own only), the saved roles, each of which opens on the Roles page, and how many
+  at once. **Instructions and more** has every other field of the schema; other steps show theirs
+  at once. Conditions and a branch's cases are one line of YAML, and a new step name is taken by
+  every reference to it. The menu moves the step, adds a branch after it, and removes its
+  sub-agents, its loop or the step, with the loops and cases that led to it.
+- **With nothing picked**, the inspector has the workflow's name, when to use it, where it is
+  saved, its team and models, and its runs in the folder, each with its steps, agents, times,
+  costs and results.
+- **YAML:** the file's own text. YAML that doesn't parse stays in this view.
+- The service checks the workflow half a second after each edit and before a save, as it does when
+  a chat starts it. The first mistake shows at its field, on the step it is in, and over the
+  buttons or the YAML when the inspector shows something else. A valid workflow a chat would
+  refuse to start (a `checks_pass` in a branch, say) says why under the header, and saves all the
+  same: the check judges it as in a Git repository. **Save to** picks this repo's
   `.agents/workflows/` or your `~/.agents/workflows/`; a workflow saves over its own file there,
   and a new one or a copy is refused when its name is taken. A built-in workflow is never
   written: saving it writes a copy, which then comes first in the lookup.
 
-Edits in the form write the file anew, so its comments go; edit in the Visual or YAML view to
-keep them.
+**Try on an issue** runs the saved workflow on one of the folder's open issues in a `Trial: …`
+chat, and opens it. The trial stops before an end that would merge or open a pull request and says
+what it would have done; its run is marked `trial`
+([workflows.md](../../docs/workflows.md#trying-a-workflow-on-an-issue)). Save your changes first; a
+workflow without steps can't be tried.
 
-Under the editor, with a project picked, **Try on an issue** runs the saved workflow on one of the
-folder's open issues in a `Trial: …` chat. **Open the chat** shows it. The trial stops before an
-end that would merge or open a pull request and says what it would have done; its run shows in
-the run history below, marked `trial`
-([workflows.md](../../docs/workflows.md#trying-a-workflow-on-an-issue)). Try waits for unsaved
-changes to be saved, and is off for a workflow without steps.
+### The Roles page
+
+The Roles page lists the [roles](../../docs/workflows.md#roles) an agent of the folder can start
+with, the lead first, and shows the one picked: its program and model, advisor, effort, when to
+use it, instructions, the files it may change, its tools and skills (`Read, Edit · skills:
+a11y-review`), the workflows that name it and its file.
+
+- **Save** writes a role of the repo or yours into its own file, changing only what you changed:
+  the file's other keys and its comments stay. A built-in role is never written: **Save to**
+  picks this repo's `.agents/roles/` or your `~/.agents/roles/` for a copy, which then replaces
+  it there. A Claude Code subagent (`.claude/agents/`) or a vendored agent is saved as a copy in
+  the repo's `.agents/roles/` too. A refusal shows at its field.
+- **New role** and **Duplicate** start a role under a name of its own; a name that is taken is
+  refused. A duplicate keeps the keys the page does not show, but for those
+  [a copied role may not carry](../../docs/workflows.md#copying-and-importing).
+- What you wrote and did not save stays, role by role, while the window's folder is open.
 
 ## The preview
 
 The Preview panel (`src/renderer/preview/`) shows the app the open chat builds, in a browser of
 its worktree's own. It lists the chat's pages only, and never draws another chat's. Pick the
-worktree (the chat's, then its agents' own), type the app's address
-(`localhost:3000` gets `http://`) and press Enter. `+` opens a blank tab; each tab has back,
-forward and reload. The device menu shows the page at a phone's, a tablet's or a laptop's size
-(390 × 844, 820 × 1180, 1280 × 800), never larger than the panel, or filling it (Responsive).
+worktree (the chat's, then its agents' own; the picker shows only when there are several), type
+the app's address (`localhost:3000` gets `http://`) and press Enter, or open the chat's server in
+one click. The bar reloads the page; the menu after **Pick an element** shows it at a phone's, a
+tablet's or a laptop's size (390 × 844, 820 × 1180, 1280 × 800), never larger than the panel, or
+filling it (Desktop), and has Back, Forward, sharing with an agent, **New page** and **Close this
+page**. Several pages get a tab each. The foot says whose server the page is of and its port, and
+which agent opened the page.
 
 The browser is an add-on: the Preview tab shows only while a server runs on the chat's ports,
 when one of its worktrees has a `.claude/launch.json` (its dev servers,
@@ -1141,20 +1405,22 @@ drawn over the panel, so a tab keeps its page while another tab or view is in fr
   worktree.
 - The page is drawn above the window's own content, so while a menu or a dialog is
   open, the preview steps aside.
-- **The drawer** under the page shows the active tab's **Console** (each message's level,
-  source and line, from the page's `console-message`) and **Network** (each request's method,
-  URL, status, type and time, from its session's `webRequest`). Click a view to open it and
-  again to close it; **Clear** empties the tab's log. Each tab keeps its newest 500 messages
-  and 500 requests, across navigations (`src/main/previewLog.ts`). What a page logs is shown
-  as text, never as markup.
+- **The drawer** under the page, opened by **Console** in the bar, which counts its messages,
+  shows the active tab's **Console** (each message's level, source and line, from the page's
+  `console-message`) and **Network** (each request's method, URL, status, type and time, from its
+  session's `webRequest`). **Clear** empties the tab's log. Each tab keeps its newest 500 messages
+  and 500 requests, across navigations (`src/main/previewLog.ts`). What a page logs is shown as
+  text, never as markup.
 
 ### Selecting an element
 
-**Select** in the bar lets you point at the active tab's page: the element under the mouse is
-highlighted, and a click selects it. **Select** again, another tab, a navigation or Escape in
-the page stops without one. The element goes to the composer of the agent that opened the tab,
-else of the agent at the top of the tab's worktree (a lead rather than its workers), whose
-chat opens with it attached to the composer, which writes to the chat's lead. The attachment is written into the message as:
+**Pick an element** in the bar lets you point at the active tab's page: the element under the mouse
+is highlighted, and a click selects it. The button again, another tab, a navigation or Escape in
+the page stops without one. A box beside the element then asks what to change
+(`src/renderer/preview/PickBox.tsx`), and sends it to the agent of the tab's worktree that owns the
+element's file, else the one that opened the tab, else the one at the top of the worktree (a lead
+rather than its workers). As the page is drawn above the window's own content, a still of it
+stands in while the box is open. The element is written into the message as:
 
 - **Source:** the `file:line:col` that made it, made relative to the worktree. The first that
   tells wins:
@@ -1212,16 +1478,16 @@ pnpm --filter @openfleet/desktop test:e2e   # build, then Playwright: the app ag
 ```
 
 The end-to-end test starts the app with a temporary `ORCH_HOME` on a free port, and keeps its
-window hidden and its GPU off (`OPENFLEET_E2E=1`). Another opens every view, changes the layout, restarts
-the app on the same home and checks the layout came back. A third starts it with neither variable
-set and checks that it refuses.
+window hidden and its GPU off (`OPENFLEET_E2E=1`). Another opens every view, changes the layout and
+restarts the app on the same home: it opens on New chat, with the rest of the layout back. A third
+starts it with neither variable set and checks that it refuses.
 
 `e2e/tasks.spec.ts` runs a task end to end. It puts a `claude` first on `PATH` that runs the
 test suite's fake CLI (`services/agentd/tests/fakecli`), so no real Claude runs. It then
 registers a temporary repo, starts a task with a worktree of its own, and watches the lead go from
 running to done in the tree. Then it renames the chat, marks it done, archives it and restores it.
 
-`e2e/history.spec.ts` archives a chat of the same fake CLI, finds it with **Search chats** by a
+`e2e/history.spec.ts` archives a chat of the same fake CLI, finds it with the archive's search by a
 word of its record, opens it and sends a follow-up. The fake CLI has lost the session
 (`FAKE_LOST_SESSION=1`), so the turn goes on from a summary, and the chat is back in the list.
 

@@ -1,0 +1,130 @@
+"""The demo project of docs/design/: OpenTicker, its chats and agents, issues, workflows, memory
+and spend, made in a temporary folder for the screenshot check (`pnpm shots`,
+apps/desktop/shots/). Test code: it is never shipped.
+
+`build(dir, scene, theme)` makes, under `dir`:
+- `user/`, the HOME the app runs with, so that paths read `~/src/openticker` as in the images:
+  `user/src/openticker` (the repo, repo.py), `user/src/sales-forecast` (a folder without Git),
+  `user/src/my-app` and `user/src/openfleet` (the welcome screen's other recent folders), and
+  `user/.agents` (the user's agents home, agents.py);
+- `home/`, the service's ORCH_HOME: orch.db with the scene's state (state.py) and the desktop's
+  own files (desktop.py);
+- `bin/`, the programs to put first on PATH; `recordings.json`, what GitHub and Linear answer
+  (forge.py); `site/`, the page the Preview tab shows, which the shots serve.
+
+Every time is relative to the demo's moment, `moment()`: the latest Monday, 14:24 UTC. The shots
+fix the app's clock to it, so "now", "12m" and "14:02" read as in the images; it stays within a
+week of the real clock, which the service's own idle rules read.
+
+The scenes (apps/desktop/shots/screens.ts): `main`, OpenTicker as most screens show it; `later`,
+the same once Number roll has finished and opened #68 (screen 9); `empty`, the same with nothing
+learned, spent or tracked (screens 26 to 28); `no-git`, the sales-forecast folder (screen 10);
+`two-repos`, AlphaLox, a folder of two repos (screens 29 and 30); `welcome`, no folder open
+(screen 21).
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+from agentd.models import Project
+
+from . import agents, desktop, forge, repo, scenes
+from .state import Seed, database
+
+
+def moment(real: datetime | None = None) -> datetime:
+    """The latest Monday at 14:24 UTC, at or before `real` (now)."""
+    real = real or datetime.now(UTC)
+    day = real.replace(hour=14, minute=24, second=0, microsecond=0)
+    day -= timedelta(days=day.weekday())
+    return day if day <= real else day - timedelta(days=7)
+
+
+SCENES = ("main", "later", "empty", "no-git", "two-repos", "welcome")
+
+
+def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> dict[str, Any]:
+    """Makes the scene under `dir_`; what the shots need to launch the app on it."""
+    if scene not in SCENES:
+        raise ValueError(f"no scene {scene!r}: {', '.join(SCENES)}")
+    now = now or moment()
+    if scene == "two-repos":  # that design's own moment: a Friday morning
+        now = now.replace(hour=9, minute=33) - timedelta(days=3)
+    user, home, bin_ = dir_ / "user", dir_ / "home", dir_ / "bin"
+    src = user / "src"
+    openticker = repo.openticker(
+        src / "openticker", now, agents.project(now), later=scene == "later"
+    )
+    sales = repo.sales_forecast(src / "sales-forecast", now)
+    alphalox = repo.alphalox(src / "AlphaLox", now)
+    for other in ("my-app", "openfleet"):
+        (src / other).mkdir(parents=True)
+    agents.user(user / ".agents")
+    desktop.shell(user)
+    page = desktop.site(dir_ / "site")
+    desktop.programs(bin_, page)
+
+    store = database(home)
+    # Finished workers stay, whatever the real clock says; and no notice reaches the desktop,
+    # besides the ORCH_DESKTOP_NOTIFICATIONS=off that the shots launch the app with.
+    store.set_settings(
+        "",
+        {
+            "archive_after_hours": 24 * 365,
+            "desktop_notifications": False,
+            "weekly_limit_usd": 30,
+            "lead": {"claude": {"model": "opus", "effort": "high"}},
+        },
+    )
+    folder: Path | None
+    pulls: dict[str, tuple[str, str, str]] = {}
+    if scene == "no-git":
+        project = Project("sales-forecast", str(sales), "", "claude", ts_ago(now, 60 * 24 * 3))
+        store.add_project(project)
+        scenes.no_git(Seed(store, project, now), sales)
+        folder = sales
+    elif scene == "two-repos":
+        project = Project("AlphaLox", str(alphalox), "", "claude", ts_ago(now, 60 * 24 * 12))
+        store.add_project(project)
+        scenes.two_repos(Seed(store, project, now), alphalox)
+        folder = alphalox
+    else:
+        project = Project(
+            "OpenTicker", str(openticker), "main", "claude", ts_ago(now, 60 * 24 * 30)
+        )
+        store.add_project(project)
+        seed = Seed(store, project, now)
+        pulls = scenes.openticker(seed, openticker, later=scene == "later")
+        if scene == "empty":
+            scenes.empty(seed, openticker)
+            pulls = {}
+        folder = None if scene == "welcome" else openticker
+    recent = {
+        openticker: now,
+        src / "my-app": now - timedelta(days=1),
+        src / "openfleet": now - timedelta(days=3),
+    }
+    desktop.files(home, theme, recent, openticker, linear=scene != "empty")
+    recordings = dir_ / "recordings.json"
+    recordings.write_text(
+        json.dumps({"github": forge.github(now, pulls), "gitlab": [], "linear": forge.linear(now)})
+    )
+    return {
+        "home": str(home),
+        "user": str(user),
+        "folder": None if folder is None else str(folder),
+        "now": now.isoformat(),
+        "bin": str(bin_),
+        "env": {
+            "ORCH_AGENTS_HOME": str(user / ".agents"),
+            "OPENFLEET_FORGE_RECORDINGS": str(recordings),
+        },
+    }
+
+
+def ts_ago(now: datetime, minutes: float) -> str:
+    return (now - timedelta(minutes=minutes)).isoformat(timespec="seconds")

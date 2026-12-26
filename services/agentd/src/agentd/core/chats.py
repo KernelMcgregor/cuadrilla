@@ -27,9 +27,11 @@ from .. import (
     chat_ports,
     chat_state,
     checklists,
+    copies,
     decisions,
     git,
     record,
+    repo_trees,
     settings,
     step_runs,
     task_workflow,
@@ -140,6 +142,7 @@ class _Reader:
         }
         self.checking = step_runs.checking(self.store)
         self.set = chat_state.read(self.store)
+        self.trees = repo_trees.of_project(self.store, project.name)
         self.ports = chat_ports.ranges(self.store)
         self.servers = chat_ports.servers(self.store)
         self._shared: dict[str, bool] = {}
@@ -195,6 +198,11 @@ class _Reader:
             "worktree": host.cwd if host else None,
             "worktree_agent": host.id if host else None,
             "copy": folders.view(host),
+            "repos": [
+                tree.view()
+                for tree in (self.trees.get(host.id, []) if host else [])
+                if tree.changed
+            ],
             "agents": len(ids),
             "ports": self.ports[lead.id].view() if lead.id in self.ports else None,
             "servers": [ports.server_view(s) for s in self.servers if s.chat_id == lead.id],
@@ -261,7 +269,8 @@ def chat_list(
     """The project's chats, the last active first, without the archived and the snoozed ones;
     with `archived` only the archived ones, with `snoozed` only the snoozed ones: {id, title,
     state, marked_done, snoozed_until, archived, lead: {id, provider, status}, workflow, plans,
-    branch, worktree, worktree_agent, copy, agents, ports, servers, created_at, last_activity}.
+    branch, worktree, worktree_agent, copy, repos, agents, ports, servers, created_at,
+    last_activity}.
     `id` is the lead's. `state`: see the module; a plan review counts as a question.
     `marked_done`: {at, how} once the owner (`manual`) or the idle rule (`auto`) marked it
     done, also while its agents still finish, else null. `lead.status` tells how the lead's
@@ -269,7 +278,9 @@ def chat_list(
     `workflow` is null while the lead of a chat on Auto picks it (core/auto_pick.py).
     `plans`: its workflow has a plan gate. `branch`, `worktree` and `worktree_agent` (whose it is,
     maybe archived) are null while the chat has none; `copy` (folders.view), in a folder without
-    Git, is what `worktree` is then. `ports`
+    Git, is what `worktree` is then. `repos`: in a folder of several repositories, those the chat
+    changed, as of its last turn (repo_trees.measure): [{name, branch, base, added, removed,
+    merged, edited_by, tests}] (repo_trees.Tree); else empty. `ports`
     ({first, last}) until something of it needed one; `servers`: what runs for it, on any port
     (ports.server_view). First runs the idle rule and clear_worktrees when they are due."""
     project = orch.project(project_name)
@@ -369,12 +380,14 @@ def start_chat(
     model: str | None = None,
     effort: str | None = None,
     branch: str | None = None,
+    repo: str | None = None,
     trial: bool = False,
 ) -> dict[str, Any]:
     """Start a chat from its first message: a lead without a worktree, in a folder without Git
     with a copy of it (see the module), with
     the project's defaults for what is not given, titled from the message. `branch`: the
-    local branch its worktrees start from, else the project's base branch. `trial`: the
+    local branch its worktrees start from, else the project's base branch; in a folder of several
+    repositories, the one of `repo` that its worktree there starts from. `trial`: the
     workflow editor's try of `workflow`, one with steps, on an issue: titled `Trial: …`, and
     its end checks the rules and delivers nothing (core/step_end.py). Returns {chat, run_id,
     note}; `note`: what choosing the provider had to tell, else null."""
@@ -386,6 +399,8 @@ def start_chat(
         and not (git.valid_branch(branch) and git.branch_exists(project.path, branch))
     ):
         raise OrchestratorError(f"{project.name} has no branch '{branch}'")
+    if repo and not branch:
+        raise OrchestratorError("'repo' says which repository 'branch' is in: name one")
     if trial and not workflow:
         raise OrchestratorError("a trial names the workflow it tries")
     title = title_of(f"{TRIAL_TITLE}{title_of(message)}" if trial else message)
@@ -397,6 +412,7 @@ def start_chat(
         role=LEAD_ROLE,
         worktree=not project.git,
         base=branch,
+        repo=repo,
         workflow=workflow,
         provider=provider,
         model=model,
@@ -477,6 +493,8 @@ def mark_chat_done(
         busy = {run.agent_id for run in orch.store.active_runs()}
         names = ", ".join(sorted(ids & busy)) or "an agent of the chat"
         raise NeedsConfirmation(f"still working: {names}")
+    host = reader._host(lead, reader.team(lead))
+    repo_trees.measure(orch.store, reader.trees.get(host.id, []) if host else [])
     return _view(orch, project_name, chat_id)
 
 
@@ -538,7 +556,11 @@ def delete_chat(
     if not confirm:
         team = [lead, *reader.team(lead)]
         parts = ["its record"]
-        if branches := [agent.branch for agent in team if agent.branch]:
+        branches = [agent.branch for agent in team if agent.branch]
+        for agent in team:
+            trees = reader.trees.get(agent.id, [])
+            branches += [f"{tree.branch} in {tree.name}" for tree in trees]
+        if branches:
             parts.append(f"its worktrees and local branches ({', '.join(branches)})")
         if any(agent.owns_copy for agent in team):
             parts.append("its copy of the folder")
@@ -584,16 +606,29 @@ def auto_done(orch: Facade) -> list[str]:
 def _committed_since(reader: _Reader, ids: set[str], cutoff: str, deadline: float) -> bool:
     """Whether a branch or worktree of these agents has a commit from after `cutoff`, or that
     could not be told."""
+    places: list[tuple[str | Path, str | Path, str]] = []
     for agent in reader.agents:
-        if agent.id not in ids or not agent.branch:
-            continue
+        if agent.id in ids and agent.branch:
+            places.append((reader.project.path, agent.cwd, agent.branch))
+        for tree in reader.trees.get(agent.id, []) if agent.id in ids else []:
+            if tree.repo.is_dir() and _own_commits(tree):
+                places.append((tree.repo, tree.path, tree.branch))
+    for place in places:
         try:
-            made = git.last_commit(reader.project.path, agent.cwd, agent.branch, deadline)
+            made = git.last_commit(*place, deadline)
         except git.GitError, OSError, ValueError:
             return True
         if made is not None and chat_state.stamp(made) > cutoff:
             return True
     return False
+
+
+def _own_commits(tree: repo_trees.Tree) -> bool:
+    """Whether the chat changed the repository; one that cannot be read counts."""
+    try:
+        return repo_trees.touched(tree)
+    except git.GitError, OSError:
+        return True
 
 
 def settle_chats(orch: Facade) -> list[str]:
@@ -617,8 +652,6 @@ def clear_worktrees(orch: Facade) -> list[str]:
     cutoff = _clear_cutoff()
     cleared: list[str] = []
     for project in orch.store.list_projects():
-        if not project.git:
-            continue
         reader = _Reader(orch, project)
         for lead in reader.chats():
             if not _finished_trees(reader, lead, cutoff):
@@ -630,7 +663,9 @@ def clear_worktrees(orch: Facade) -> list[str]:
                 owners = _finished_trees(_Reader(orch, project), lead, cutoff)
                 gone = [each for each in owners if _clear(orch, project, each)]
             if gone:
-                names = ", ".join(f"`{agent.branch}`" for agent in gone)
+                names = ", ".join(
+                    f"`{agent.branch or repo_trees.branch_of(agent.id)}`" for agent in gone
+                )
                 note = f"Removed the worktree of {names}: merged or pushed. The branch stays."
                 with orch.store.transaction() as conn:
                     record.chat_note(conn, lead.id, note)
@@ -656,7 +691,7 @@ def _finished_trees(reader: _Reader, lead: Agent, cutoff: str) -> list[Agent]:
         for agent in reader.agents
         if agent.id in ids
         and agent.owns_worktree
-        and not agent.owns_copy
+        and (not agent.owns_copy or agent.id in reader.trees)
         and agent.cwd not in outside
         and Path(agent.cwd).is_dir()
     ]
@@ -672,13 +707,13 @@ def _clear(orch: Facade, project: Project, owner: Agent) -> bool:
     """Remove the agent's worktree if nothing would be lost; one that cannot be checked or
     removed stays."""
     try:
-        if not git.disposable(project.path, owner.cwd, owner.branch or "", project.base_branch):
+        if not worktrees.disposable(orch.store, project, owner):
             return False
         for agent in orch.store.list_agents(project.name):
             if agent.cwd == owner.cwd:  # its servers run in there
                 orch.dev_server_stop(agent.id)
-        worktrees.remove(project, owner)
-    except git.GitError, OSError:
+        worktrees.remove(orch.store, project, owner)
+    except git.GitError, copies.CopyError, OSError:
         return False
     return True
 
@@ -692,7 +727,7 @@ def tidy_worktrees(orch: Facade) -> bool:
         cutoff = _clear_cutoff()
         for project in orch.store.list_projects():
             reader = _Reader(orch, project)
-            if project.git and any(_finished_trees(reader, c, cutoff) for c in reader.chats()):
+            if any(_finished_trees(reader, c, cutoff) for c in reader.chats()):
                 launcher.launch_sweep()
                 return True
     except Exception as exc:

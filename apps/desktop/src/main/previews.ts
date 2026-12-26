@@ -119,6 +119,13 @@ export interface PreviewTab {
   picking: boolean;
 }
 
+/** What a page showed, for the window to draw while something of its own covers the page. */
+export interface Still {
+  png: Uint8Array;
+  /** Where the page was, in the area it is shown in. */
+  at: Rect;
+}
+
 /** `open`'s options: an agent opens its tabs as their owner, in the background. */
 export interface OpenOptions {
   owner?: string;
@@ -413,6 +420,18 @@ export class PreviewManager {
       url,
       screenshot: png === null ? null : saveSelection(this.home, png),
     };
+  }
+
+  /** What the tab in front shows now; null when it is not on the window or gives no image. */
+  async still(id: string): Promise<Still | null> {
+    const tab = this.tab(id);
+    const at = this.bounds();
+    if (this.shown !== tab || at === null || this.area === null) return null;
+    const { x, y } = this.area;
+    const { width, height } = at;
+    const png = await tab.view.capture({ x: 0, y: 0, width, height }).catch(() => null);
+    if (png === null) return null;
+    return { png, at: { x: at.x - Math.round(x), y: at.y - Math.round(y), width, height } };
   }
 
   /** Stops pointing, if you are. */

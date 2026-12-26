@@ -11,6 +11,7 @@ import type {
   Issue,
   Label,
   PullRequest,
+  ReviewDecision,
   ReviewThread,
   User,
 } from "../types.js";
@@ -132,6 +133,31 @@ export function pullRequest(raw: RawPull | RawPullListItem): PullRequest {
   };
 }
 
+/** The part of a GraphQL `PullRequest` that says where its reviews stand. */
+export interface RawDecision {
+  number: number;
+  /** Null when the branch's rules ask for no review, even when somebody gave one. */
+  reviewDecision: "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED" | null;
+  latestOpinionatedReviews: { nodes: { state: string }[] } | null;
+}
+
+const DECISIONS = {
+  APPROVED: "approved",
+  CHANGES_REQUESTED: "changes_requested",
+  REVIEW_REQUIRED: "review_required",
+} as const;
+
+export function reviewDecision(raw: RawDecision): ReviewDecision | null {
+  if (raw.reviewDecision !== null) {
+    return DECISIONS[raw.reviewDecision];
+  }
+  const states = (raw.latestOpinionatedReviews?.nodes ?? []).map((review) => review.state);
+  if (states.includes("CHANGES_REQUESTED")) {
+    return "changes_requested";
+  }
+  return states.includes("APPROVED") ? "approved" : null;
+}
+
 /** The part of a GraphQL `PullRequestReviewThread` the adapter asks for. */
 export interface RawThread {
   id: string;
@@ -220,7 +246,17 @@ export function checkRun(raw: RawCheckRun): Check {
     ...(raw.html_url && { url: raw.html_url }),
     ...(raw.started_at && { startedAt: raw.started_at }),
     ...(raw.completed_at && { completedAt: raw.completed_at }),
+    ...summary(raw.output?.title),
   };
+}
+
+const SUMMARY_LIMIT = 80;
+
+/** What a check says of itself, as one short line. */
+function summary(text: string | null | undefined): { summary?: string } {
+  const line = (text ?? "").replace(/\s+/g, " ").trim();
+  if (line === "") return {};
+  return { summary: line.length > SUMMARY_LIMIT ? `${line.slice(0, SUMMARY_LIMIT)}…` : line };
 }
 
 export function commitStatus(raw: RawStatus): Check {
@@ -233,5 +269,6 @@ export function commitStatus(raw: RawStatus): Check {
     ...(raw.target_url && { url: raw.target_url }),
     startedAt: raw.created_at,
     ...(!pending && { completedAt: raw.updated_at }),
+    ...summary(raw.description),
   };
 }

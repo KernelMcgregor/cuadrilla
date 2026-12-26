@@ -1,10 +1,11 @@
-// New chat (ADR 0013, ADR 0015): the Chats view's main area as a chat app's first screen. A large
-// composer: attach a file of the folder, dictate, pick the program, model and effort (ADR 0014:
-// the folder's by default, and only programs installed and signed in), a workflow (Auto: the
-// folder's default, else the one the lead picks) and, in a Git folder, the branch to start from.
-// Send starts a chat with the message (`POST /api/projects/<name>/chats`) and opens it. Below, the folder's open issues that
-// have no chat yet: picking one starts the chat from it, and links the two. An issue picked here
-// or in the Issues view may ask for a workflow (Debug for a bug), which is picked if the folder
+// New chat (ADR 0013, ADR 0015): the Chats view's main area as a chat app's first screen, where a
+// folder opens. A large composer: attach a file of the folder, dictate, send, and one settings
+// button (ChatSettings.tsx) for the model with its program and the effort (ADR 0014: the folder's
+// by default, and only programs installed and signed in), a workflow (Auto: the folder's default,
+// else the one the lead picks) and, in a Git folder, the branch to start from.
+// Send starts a chat with the message (`POST /api/projects/<name>/chats`) and opens it. Below, the
+// folder's open issues that have no chat yet: picking one starts the chat from it, and links the
+// two. An issue picked here may ask for a workflow (Debug for a bug), which is picked if the folder
 // has it.
 
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
@@ -13,36 +14,42 @@ import type { ListedIssue } from "../../main/trackers";
 import { issueLabel } from "../../main/issueRules";
 import { Button, IconButton } from "../design/Button";
 import { Icon } from "../design/Icon";
-import { Menu, type MenuItem } from "../design/Menu";
+import { Menu } from "../design/Menu";
 import { Dictation } from "../dictation/Dictation";
-import { workflowFor } from "../issues/issues";
-import { withIssue } from "../issues/task";
+import { issueId, workflowFor } from "../issues/issues";
 import { useDraft } from "../layout/drafts";
 import { useReveal } from "../layout/reveal";
 import { label, withAttachments, type Attachment } from "../session/attachments";
 import { FilePicker } from "../session/Composer";
 import { selectAgent } from "../session/selection";
+import { childRepos } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
-import { asWorkflowList } from "../workflows/workflows";
-import { chatsPath, chatsChanged, problem } from "./api";
-import { folderDefaults, folderProgram, modelLabel, offered, programLabel } from "./models";
+import { workflowTitle } from "../workflows/library";
+import { problem } from "./api";
+import { ChatSettings, type Choice } from "./ChatSettings";
+import {
+  effortLabel,
+  effortsOffered,
+  folderDefaults,
+  folderProgram,
+  modelName,
+  modelsOffered,
+  offered,
+  programLabel,
+} from "./models";
 import { type NewChatShown, openNewChat, useNewChat } from "./newChatStore";
+import { readWorkflows, startChat, type WorkflowChoice } from "./start";
 
 /** How many issue cards are offered. */
 export const CARDS = 3;
 /** The agents' own branches, which no chat starts from. */
 const AGENT_BRANCH = /^orch\//;
 
-interface Choice {
-  name: string;
-  description: string;
-}
-
 export function NewChat({
   folder,
   onManageWorkflows,
 }: {
-  /** The window's folder's name, for the heading. */
+  /** The window's folder's name, for the heading until its project is known. */
   folder: string;
   onManageWorkflows(): void;
 }) {
@@ -56,12 +63,17 @@ export function NewChat({
   // base branch.
   const [workflow, setWorkflow] = useDraft("new-chat:workflow", "");
   const [branch, setBranch] = useDraft<string | null>("new-chat:branch", null);
+  // In a folder of several repositories, the one that branch is in.
+  const [repo, setRepo] = useDraft<string | null>("new-chat:repo", null);
   // The program, model and effort: "", the folder's.
   const [program, setProgram] = useDraft("new-chat:program", "");
   const [model, setModel] = useDraft("new-chat:model", "");
   const [effort, setEffort] = useDraft("new-chat:effort", "");
-  const [workflows, setWorkflows] = useState<Choice[]>([]);
+  const [workflows, setWorkflows] = useState<WorkflowChoice[]>([]);
   const [branches, setBranches] = useState<string[]>([]);
+  // Why the workflows or the branches could not be read.
+  const [noWorkflows, setNoWorkflows] = useState<string | null>(null);
+  const [noBranches, setNoBranches] = useState<string | null>(null);
   const [issues, setIssues] = useState<ListedIssue[]>([]);
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -90,16 +102,18 @@ export function NewChat({
   useEffect(() => {
     if (name === undefined) return;
     let current = true;
-    const query = new URLSearchParams({ project: name }).toString();
-    window.openfleet.agentd
-      .call("GET", `/api/workflows?${query}`)
-      .then((raw) => {
+    readWorkflows(name)
+      .then((rows) => {
         if (!current) return;
-        const rows = asWorkflowList(raw)?.workflows ?? [];
-        setWorkflows(rows.map(({ name, description }) => ({ name, description })));
+        setWorkflows(rows);
+        setNoWorkflows(null);
         setWorkflow((chosen) => (rows.some((row) => row.name === chosen) ? chosen : ""));
       })
-      .catch(() => current && setWorkflows([]));
+      .catch((failure: unknown) => {
+        if (!current) return;
+        setWorkflows([]);
+        setNoWorkflows(problem(failure));
+      });
     return () => {
       current = false;
     };
@@ -122,6 +136,7 @@ export function NewChat({
     if (shown === null || asked === null || branchApplied.current === shown) return;
     branchApplied.current = shown;
     setBranch(asked);
+    setRepo(shown.repo);
   }, [shown]);
 
   // The folder's own branches, the base first, read again when New chat opens: a pull request's
@@ -137,9 +152,14 @@ export function NewChat({
           .map((each) => each.name)
           .filter((each) => !AGENT_BRANCH.test(each));
         setBranches(own);
+        setNoBranches(null);
         setBranch((chosen) => (chosen !== null && own.includes(chosen) ? chosen : null));
       })
-      .catch(() => current && setBranches([]));
+      .catch((failure: unknown) => {
+        if (!current) return;
+        setBranches([]);
+        setNoBranches(problem(failure));
+      });
     return () => {
       current = false;
     };
@@ -153,9 +173,9 @@ export function NewChat({
         .then(() => window.openfleet.issues.state())
         .then((tracked) => {
           if (!current) return;
-          const linked = new Set(tracked.links.map((link) => `${link.source}:${link.key}`));
+          const linked = new Set(tracked.links.map(issueId));
           const open = tracked.issues
-            .filter((each) => each.state === "open" && !linked.has(`${each.source}:${each.key}`))
+            .filter((each) => each.state === "open" && !linked.has(issueId(each)))
             .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
           setIssues(open.slice(0, CARDS));
         })
@@ -173,6 +193,12 @@ export function NewChat({
     };
   }, []);
 
+  // A pull request's branch in one repository; the others start from what is checked out.
+  const inRepo =
+    !git && branch !== null && childRepos(project).some((each) => each.name === repo)
+      ? { branch, repo: repo! }
+      : null;
+
   const empty = text.trim() === "" && attachments.length === 0 && issue === null;
   const ready = !empty && !busy && !dictating && running && name !== undefined;
 
@@ -181,25 +207,18 @@ export function NewChat({
     setBusy(true);
     setError(null);
     try {
-      const written = withAttachments(text, attachments);
-      const reply = (await window.openfleet.agentd.call("POST", chatsPath(name), {
-        message: issue === null ? written : withIssue(written, issue),
+      const id = await startChat(name, withAttachments(text, attachments), {
+        issue,
         ...(workflow !== "" && { workflow }),
-        ...(branch !== null && branch !== base && { branch }),
+        ...(git && branch !== null && branch !== base && { branch }),
+        ...(inRepo !== null && inRepo),
         // A model or an effort is the shown program's, so that program goes with it.
         ...((picked !== "" || pickedModel !== "" || pickedEffort !== "") && { provider: runsOn }),
         ...(pickedModel !== "" && { model: pickedModel }),
         ...(pickedEffort !== "" && { effort: pickedEffort }),
-      })) as { chat?: { id?: unknown } } | null;
-      const id = reply?.chat?.id;
-      if (typeof id !== "string") throw new Error("The service started no chat.");
+      });
       setText("");
       setAttachments([]);
-      if (issue !== null) {
-        // The chat runs whether or not the link is kept: the link only tells the Issues view.
-        await window.openfleet.issues.link(issue.source, issue.key, id).catch(() => {});
-      }
-      chatsChanged();
       selectAgent(id);
       reveal("chat");
     } catch (failure) {
@@ -216,76 +235,94 @@ export function NewChat({
     }
   }
 
-  const chosen = workflows.find((each) => each.name === workflow);
-  const workflowItems: MenuItem[] = [
-    [
-      "Auto",
-      () => setWorkflow(""),
-      workflow === "",
-      { detail: "The folder's default, else the lead picks one" },
-    ],
-    ...workflows.map(
-      (each): MenuItem => [
-        each.name,
-        () => setWorkflow(each.name),
-        workflow === each.name,
-        { detail: each.description },
-      ],
-    ),
-    ["Manage workflows…", onManageWorkflows],
-  ];
   const folderOwn = folderProgram(state, project);
-  const programItems: MenuItem[] = programs.map((each) => [
-    programLabel(each, each.name),
-    () => {
-      if (each.name === runsOn) return;
-      // Model names are a program's own; an effort carries over where the program has it.
-      setProgram(each.name === folderOwn ? "" : each.name);
-      setModel("");
-      setEffort((now) => (each.efforts.includes(now) ? now : ""));
-    },
-    each.name === runsOn,
-    each.name === folderOwn ? { detail: "The folder's program" } : undefined,
-  ]);
-  const ownWord = (value: string, shown: string) =>
-    value === "" ? "The program's own" : `The folder's: ${shown}`;
-  const modelItems: MenuItem[] = [
-    [
-      "Default",
-      () => setModel(""),
-      pickedModel === "",
-      { detail: ownWord(defaults?.model ?? "", modelLabel(provider, defaults?.model ?? "")) },
+  const shownModel = pickedModel || (defaults?.model ?? "");
+  const shownEffort = pickedEffort || (defaults?.effort ?? "");
+  const modelWord = shownModel === "" ? "Default" : modelName(provider, shownModel);
+
+  /** Runs the chat on the program's model; the folder's own choice is none of yours. */
+  function pickModel(on: string, value: string, isDefault: boolean) {
+    setProgram(on === folderOwn ? "" : on);
+    setModel(isDefault ? "" : value);
+    // An effort carries over where the program has it.
+    const has = programs.find((each) => each.name === on)?.efforts ?? [];
+    setEffort((now) => (has.includes(now) ? now : ""));
+  }
+
+  const modelChoice: Choice = {
+    label: "Model",
+    value: modelWord,
+    note: programLabel(provider, runsOn),
+    groups: programs.map((each) => {
+      const own = name === undefined ? "" : folderDefaults(state, name, each.name).model;
+      return {
+        title: programLabel(each, each.name),
+        options: modelsOffered(each, own).map(({ value, text }) => ({
+          key: value,
+          text,
+          chosen: each.name === runsOn && text === modelWord,
+          pick: () => pickModel(each.name, value, value === own),
+        })),
+      };
+    }),
+  };
+  const efforts = effortsOffered(provider);
+  const workflowChoice: Choice = {
+    label: "Workflow",
+    value: workflow === "" ? "Auto" : workflowTitle(workflow),
+    groups: [
+      {
+        title: "Workflows",
+        options: ["", ...workflows.map((each) => each.name)].map((each) => ({
+          key: each,
+          text: each === "" ? "Auto" : workflowTitle(each),
+          chosen: each === workflow,
+          pick: () => setWorkflow(each),
+        })),
+      },
     ],
-    ...(provider?.models ?? []).map(
-      (each): MenuItem => [
-        each.label,
-        () => setModel(each.value),
-        pickedModel === each.value,
-        each.label === each.value ? undefined : { detail: each.value },
-      ],
-    ),
-  ];
-  const effortItems: MenuItem[] = [
-    [
-      "Default",
-      () => setEffort(""),
-      pickedEffort === "",
-      { detail: ownWord(defaults?.effort ?? "", defaults?.effort ?? "") },
-    ],
-    ...(provider?.efforts ?? []).map(
-      (each): MenuItem => [each, () => setEffort(each), pickedEffort === each],
-    ),
-  ];
+    error: noWorkflows,
+    more: { text: "Manage workflows…", run: onManageWorkflows },
+  };
   const from = branch ?? base;
-  const branchItems: MenuItem[] = (branches.length > 0 ? branches : [base]).map((each) => [
-    each,
-    () => setBranch(each === base ? null : each),
-    each === from,
-  ]);
+  const branchChoice: Choice = {
+    label: "Branch",
+    value: `from ${from}`,
+    groups: [
+      {
+        title: "Branches",
+        options: (branches.length > 0 ? branches : [base]).map((each) => ({
+          key: each,
+          text: each,
+          chosen: each === from,
+          pick: () => setBranch(each === base ? null : each),
+        })),
+      },
+    ],
+    error: noBranches,
+  };
+  // A pull request's branch in one of several repositories, or none.
+  const inRepoChoice: Choice | null = inRepo && {
+    label: "Branch",
+    value: `${inRepo.repo} from ${inRepo.branch}`,
+    groups: [
+      {
+        title: "Branches",
+        options: [
+          { key: "asked", text: inRepo.branch, chosen: true, pick: () => {} },
+          { key: "", text: "What is checked out", chosen: false, pick: () => setBranch(null) },
+        ],
+      },
+    ],
+  };
+  const runsWith =
+    programs.length === 0
+      ? []
+      : [shownModel === "" ? programLabel(provider, runsOn) : modelWord, effortLabel(shownEffort)];
 
   return (
     <div className="new-chat-screen">
-      <h2>What should we work on in {folder}?</h2>
+      <h2>What should we work on in {name ?? folder}?</h2>
       <form
         className="new-chat-composer"
         aria-label="New chat"
@@ -301,7 +338,7 @@ export function NewChat({
               ? "Describe the task, or ask a question"
               : "Add anything the issue leaves out"
           }
-          rows={3}
+          rows={1}
           value={text}
           readOnly={dictating}
           autoFocus
@@ -312,10 +349,10 @@ export function NewChat({
           <ul className="attachments" aria-label="Attachments">
             {issue !== null && (
               <li className="chip" data-kind="issue">
-                {issueLabel(issue.key)} {issue.title}
+                {issueLabel(issue.key, issue.repo)} {issue.title}
                 <IconButton
                   icon="close"
-                  label={`Remove ${issueLabel(issue.key)}`}
+                  label={`Remove ${issueLabel(issue.key, issue.repo)}`}
                   onClick={() => openNewChat(null)}
                 />
               </li>
@@ -345,36 +382,26 @@ export function NewChat({
         )}
         <div className="new-chat-bar">
           <Menu label="Attach" icon="add" items={[["File…", () => setPicking(true)]]} />
-          {programs.length > 0 && (
-            <>
-              <Menu
-                label="Program"
-                text={programLabel(provider, runsOn)}
-                items={programItems}
-              />
-              <Menu
-                label="Model"
-                text={pickedModel === "" ? "Default model" : modelLabel(provider, pickedModel)}
-                items={modelItems}
-              />
-              {(provider?.efforts.length ?? 0) > 0 && (
-                <Menu
-                  label="Effort"
-                  text={pickedEffort === "" ? "Default effort" : `Effort: ${pickedEffort}`}
-                  items={effortItems}
-                />
-              )}
-            </>
-          )}
-          <Menu
-            label="Workflow"
-            text={`Workflow: ${chosen?.name ?? "Auto"}`}
-            items={workflowItems}
-          />
-          {git && base !== "" && (
-            <Menu label="Branch" text={`Branch from ${from}`} items={branchItems} />
-          )}
           <span className="new-chat-end">
+            <ChatSettings
+              summary={[...runsWith, workflowChoice.value].filter(Boolean).join(" · ")}
+              model={programs.length > 0 ? modelChoice : null}
+              effort={
+                efforts.length > 0
+                  ? {
+                      options: efforts.map((each) => [each, effortLabel(each)] as const),
+                      value: shownEffort,
+                      // The folder's own is no choice of yours; with none, a second press undoes.
+                      onChange: (each) =>
+                        setEffort(each === (defaults?.effort || pickedEffort) ? "" : each),
+                    }
+                  : null
+              }
+              workflow={workflowChoice}
+              branch={git && base !== "" ? branchChoice : inRepoChoice}
+              picks={shown?.picksWorkflow ? shown : null}
+              disabled={state === null}
+            />
             <Dictation value={text} onChange={setText} onActive={setDictating} />
             <Button variant="primary" type="submit" aria-label="Send" disabled={!ready}>
               <Icon name="send" size="sm" />
@@ -389,26 +416,23 @@ export function NewChat({
       </form>
       {issues.length > 0 && (
         <section className="new-chat-issues" aria-label="Start from an issue">
+          <h3>Start from an issue</h3>
           {issues.map((each) => (
             <button
-              key={`${each.source}:${each.key}`}
+              key={issueId(each)}
               type="button"
               className="issue-card"
-              aria-pressed={issue?.source === each.source && issue.key === each.key}
+              aria-pressed={issue !== null && issueId(issue) === issueId(each)}
               onClick={() => openNewChat(each, workflowFor(each))}
             >
               <span className="issue-card-key">
-                {[issueLabel(each.key), each.labels[0]].filter(Boolean).join(" · ")}
+                {[issueLabel(each.key, each.repo), each.labels[0]].filter(Boolean).join(" · ")}
               </span>
               <span className="issue-card-title">{each.title}</span>
             </button>
           ))}
         </section>
       )}
-      <p className="new-chat-note">
-        Each chat gets its own lead agent{git ? ", and its own branch once it changes code" : ""}.
-        The workflow decides which agents work on it and where it stops for you.
-      </p>
     </div>
   );
 }

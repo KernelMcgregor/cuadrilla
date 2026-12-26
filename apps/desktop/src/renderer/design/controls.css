@@ -92,6 +92,56 @@
   height: var(--icon-sm);
 }
 
+/* What an agent wrote (Markdown.tsx). */
+.ui-markdown {
+  display: grid;
+  gap: 8px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.ui-markdown > * {
+  min-width: 0;
+  margin: 0;
+}
+
+.ui-markdown p {
+  white-space: pre-wrap;
+}
+
+.ui-markdown :is(strong, .md-title) {
+  font-weight: var(--weight-strong);
+}
+
+.ui-markdown :is(ul, ol) {
+  display: grid;
+  gap: 3px;
+  padding-left: 20px;
+}
+
+.ui-markdown > pre {
+  padding: 8px 10px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-row);
+  background: var(--surface-bar);
+}
+
+.ui-markdown > table {
+  justify-self: start;
+  border: 1px solid var(--line);
+  border-collapse: collapse;
+  font-family: var(--font-code);
+  font-size: var(--text-fine);
+}
+
+.ui-markdown :is(th, td) {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  font-weight: var(--weight-normal);
+  text-align: left;
+}
+
 /* Button */
 .ui-button[data-variant="primary"] {
   border-color: var(--accent);
@@ -132,14 +182,32 @@
   padding: var(--space-2);
 }
 
-/* Field: a label over its input, then a hint or what is wrong. */
+/* A count on an icon button's corner: drawn, as the button's description says it. */
+.ui-count::after {
+  content: attr(data-count);
+}
+
+.ui-count {
+  box-sizing: border-box;
+  min-width: 20px;
+  height: 15px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: var(--text-count);
+  font-weight: var(--weight-strong);
+  line-height: 15px;
+  text-align: center;
+}
+
+/* Field: a label over its input, then what is wrong. */
 .ui-field {
   display: grid;
   gap: var(--space-2);
   color: var(--text-muted);
 }
 
-.ui-field-hint,
 .ui-field-error {
   margin: 0;
   font-size: var(--text-sm);
@@ -192,6 +260,80 @@
   color: var(--on-accent);
 }
 
+/* Avatar: an agent's square. */
+.ui-avatar {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-family: var(--font-ui);
+  font-size: var(--text-count);
+  font-weight: var(--weight-strong);
+  line-height: 1;
+}
+
+.ui-avatar[data-size="sm"] {
+  width: 14px;
+  height: 14px;
+  font-size: var(--text-letter);
+}
+
+.ui-avatar[data-size="line"] {
+  width: 16px;
+  height: 16px;
+}
+
+.ui-avatar[data-size="head"] {
+  width: 18px;
+  height: 18px;
+}
+
+.ui-avatar[data-size="lg"] {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-avatar);
+  font-size: var(--text-xs);
+}
+
+.ui-avatar[data-look="0"] {
+  background: var(--agent-0);
+  color: var(--on-agent);
+}
+
+.ui-avatar[data-look="1"] {
+  background: var(--agent-1);
+  color: var(--on-agent);
+}
+
+.ui-avatar[data-look="2"] {
+  background: var(--agent-2);
+  color: var(--on-agent);
+}
+
+.ui-avatar[data-look="3"] {
+  background: var(--agent-3);
+  color: var(--on-agent);
+}
+
+.ui-avatar[data-look="4"] {
+  background: var(--agent-4);
+  color: var(--on-agent);
+}
+
+.ui-avatar[data-look="5"] {
+  background: var(--agent-5);
+  color: var(--on-agent);
+}
+
+.ui-avatar[data-look="6"] {
+  background: var(--agent-6);
+  color: var(--on-agent);
+}
+
 /* Dot: hollow means finished, so nothing to look at. */
 .ui-dot {
   display: inline-block;
@@ -209,15 +351,15 @@
 }
 
 .ui-dot[data-tone="working"] {
-  background: var(--working);
+  background: var(--dot-working);
 }
 
 .ui-dot[data-tone="waiting"] {
-  background: var(--waiting);
+  background: var(--dot-waiting);
 }
 
 .ui-dot[data-tone="review"] {
-  background: var(--review);
+  background: var(--dot-review);
 }
 
 .ui-dot[data-tone="failed"] {
@@ -347,25 +489,38 @@
   z-index: 1;
   display: flex;
   flex-direction: column;
-  min-width: 160px;
+  box-sizing: border-box;
+  min-width: 232px;
   margin: var(--space-1) 0 0;
-  padding: var(--space-2);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
+  padding: 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-row);
   background: var(--surface);
   box-shadow: var(--shadow-menu);
 }
 
+/* Opened by a right-click: at the pointer, over everything. */
+.ui-menu-items[data-at-point="true"] {
+  position: fixed;
+  right: auto;
+  z-index: 5;
+  margin: 0;
+}
+
 .ui-menu-item {
+  flex: none;
   justify-content: flex-start;
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: var(--text-small);
   border: 0;
   background: none;
   text-align: left;
 }
 
 .ui-menu-item:hover:enabled,
-.ui-menu-item:focus-visible {
-  background: var(--surface-hover);
+.ui-menu-item:focus {
+  background: var(--surface-selected);
 }
 
 .ui-menu-item[data-danger="true"] {
@@ -375,7 +530,9 @@
 .ui-menu-keys {
   margin-left: auto;
   padding-left: var(--space-5);
-  color: var(--text-muted);
+  color: var(--text-faint);
+  font-size: var(--text-fine);
+  white-space: nowrap;
 }
 
 .ui-menu-text {
@@ -394,6 +551,61 @@
 .ui-menu-check {
   display: inline-flex;
   width: var(--icon-sm);
+}
+
+/* Empty: a page with nothing in it. */
+.ui-empty {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  justify-items: center;
+  padding-bottom: 71px;
+  color: var(--text-muted);
+  font-size: var(--text-box);
+  line-height: 21px;
+  text-align: center;
+}
+
+/* Two rings round a tile that holds the icon. */
+.ui-empty-icon {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 116px;
+  height: 116px;
+  border: 10px solid var(--surface-side);
+  border-radius: var(--radius-full);
+  background: var(--surface-said);
+}
+
+.ui-empty-icon > .ui-icon {
+  width: 24px;
+  height: 24px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-composer);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  color: var(--text);
+}
+
+.ui-empty > p {
+  max-width: 360px;
+  margin: 7px 0 18px;
+  overflow-wrap: anywhere;
+}
+
+.ui-empty > .error {
+  margin: 12px 0 0;
+  color: var(--failed);
+  font-size: var(--text-sm);
+  line-height: 18px;
+}
+
+.ui-empty > .ui-button {
+  height: 32px;
+  padding: 0 10px;
+  font-size: var(--text-small);
 }
 
 /* Dialog */
@@ -418,8 +630,14 @@
   box-shadow: var(--shadow-dialog);
 }
 
-.ui-dialog[data-size="wide"] {
+.ui-dialog[data-size="window"] {
   width: min(900px, calc(100vw - 32px));
+  height: min(620px, calc(100vh - 32px));
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-window);
+  box-shadow: var(--shadow-window);
 }
 
 .ui-dialog:focus-visible {
@@ -438,43 +656,101 @@
   font-size: var(--text-lg);
 }
 
-/* Appearance: a row per setting, then the accent picker. */
+/* Settings: a row per setting, then the accent picker, as docs/design/22 draws them. */
 .ui-setting {
   display: grid;
-  grid-template-columns: 140px minmax(0, 1fr);
-  gap: var(--space-5);
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 20px;
   align-items: start;
-  padding: var(--space-5) 0;
-  border-top: 1px solid var(--line);
+  padding: 14px 0;
+  border-top: 1px solid var(--line-soft);
 }
 
 .ui-setting h3,
 .ui-setting p {
   margin: 0;
   font-size: var(--text-md);
+  line-height: 19px;
 }
 
-.ui-setting p {
-  color: var(--text-muted);
+.ui-setting h3 {
+  font-weight: var(--weight-medium);
+}
+
+.ui-setting > div > p:not(.error) {
+  color: var(--text-faint);
   font-size: var(--text-sm);
+  line-height: 17px;
+}
+
+.ui-setting-control {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.ui-setting .ui-segmented {
+  border-radius: var(--radius-row);
+}
+
+.ui-setting .ui-segmented > button {
+  height: 30px;
+  padding: 0 14px 1px;
+  border-left: 0;
+  font-size: var(--text-small);
+}
+
+.ui-select {
+  position: relative;
+  display: inline-grid;
+  width: min(282px, 100%);
+}
+
+.ui-select > select {
+  height: 32px;
+  padding: 0 28px 1px 10px;
+  border-radius: var(--radius-row);
+  font-size: var(--text-small);
+  appearance: none;
+}
+
+/* Drawn, not typed: the sign for it differs with the system's fonts. */
+.ui-select > .mark {
+  position: absolute;
+  right: 11px;
+  align-self: center;
+  border: 3.5px solid transparent;
+  border-top: 6px solid var(--text-muted);
+  border-bottom: 0;
+  pointer-events: none;
 }
 
 .ui-accent {
   display: grid;
-  gap: var(--space-5);
+  gap: 16px;
+  width: 100%;
 }
 
 .ui-swatches {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-4);
+  gap: 12px;
+}
+
+.ui-swatches > div {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  line-height: 13px;
 }
 
 .ui-swatch {
-  width: 26px;
-  height: 26px;
+  width: 30px;
+  height: 30px;
   padding: 0;
-  border: 1px solid var(--text-muted);
+  border: 0;
   border-radius: var(--radius-full);
   background: var(--swatch);
 }
@@ -492,44 +768,95 @@
 .ui-hue {
   display: flex;
   align-items: center;
-  gap: var(--space-4);
+  gap: 12px;
 }
 
 .ui-hue label {
-  display: flex;
+  display: grid;
   flex: 1;
+  grid-template-columns: 82px minmax(0, 1fr);
   align-items: center;
-  gap: var(--space-4);
+  color: var(--text-faint);
+  font-size: var(--text-sm);
 }
 
 .ui-hue input[type="range"] {
-  flex: 1;
   height: 12px;
   margin: 0;
   border-radius: var(--radius-full);
   background: linear-gradient(
     to right,
-    hsl(0 75% 50%),
-    hsl(60 75% 50%),
-    hsl(120 75% 50%),
-    hsl(180 75% 50%),
-    hsl(240 75% 50%),
-    hsl(300 75% 50%),
-    hsl(359 75% 50%)
+    hsl(0 100% 50%),
+    hsl(60 100% 50%),
+    hsl(120 100% 50%),
+    hsl(180 100% 50%),
+    hsl(240 100% 50%),
+    hsl(300 100% 50%),
+    hsl(360 100% 50%)
   );
   appearance: none;
 }
 
+/* The same in both themes, as the colours under it are. */
 .ui-hue input[type="range"]::-webkit-slider-thumb {
+  box-sizing: border-box;
   width: 16px;
   height: 16px;
-  border: 2px solid var(--text);
+  border: 2px solid var(--accent-light);
   border-radius: var(--radius-full);
-  background: var(--surface);
+  background: var(--on-face);
   appearance: none;
 }
 
 .ui-hue input:not([type="range"]) {
-  width: 6.5em;
+  width: 69px;
+  height: 26px;
+  padding: 0 7px;
   font-family: var(--font-code);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+/* The accent on the controls it colours. */
+.ui-look {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-small);
+}
+
+.ui-look > span {
+  box-sizing: border-box;
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  line-height: 26px;
+}
+
+.ui-look > [data-look="primary"] {
+  padding: 0 10px;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: var(--weight-medium);
+}
+
+.ui-look > [data-look="selected"] {
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  background: var(--surface-selected);
+  font-weight: var(--weight-strong);
+}
+
+.ui-look > [data-look="count"] {
+  height: 18px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: var(--text-xs);
+  line-height: 18px;
 }

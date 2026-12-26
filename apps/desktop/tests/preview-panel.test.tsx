@@ -2,14 +2,13 @@
 
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PickedElement } from "../src/main/elementPick";
 import type { ServiceStatus } from "../src/main/service";
-import { RevealContext } from "../src/renderer/layout/reveal";
 import { PreviewPanel } from "../src/renderer/preview/PreviewPanel";
-import { takeOffered } from "../src/renderer/session/offered";
-import { selectAgent, selectedAgent } from "../src/renderer/session/selection";
+import { boxPlace, elementName } from "../src/renderer/preview/PickBox";
+import { selectAgent } from "../src/renderer/session/selection";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
 import { noGit, noIssues } from "./fixtures/git";
@@ -18,6 +17,7 @@ import { inChat } from "./fixtures/openChat";
 import { fakePreview, type FakePreview } from "./fixtures/preview";
 import { fakeTerminal } from "./fixtures/terminal";
 import { noRelease } from "./fixtures/release";
+import { noForge } from "./fixtures/signIn";
 
 const RUNNING: ServiceStatus = {
   state: "running",
@@ -62,21 +62,24 @@ const TEAM = live([
 
 let preview: FakePreview;
 let current: unknown;
+let call: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
   selectAgent("lead-1a2b");
   preview = fakePreview();
   current = TEAM;
+  call = vi.fn(async () => ({}));
   window.openfleet = {
     folder: fakeFolder(),
     release: noRelease(),
+    forge: noForge(),
     dictation: fakeDictation().api,
     issues: noIssues(),
     service: { status: async () => RUNNING, onStatus: () => () => {} },
     appearance: { load: async () => null, save: async () => {}, onChanged: () => () => {} },
     layout: { load: async () => null, save: async () => {} },
     agentd: {
-      call: async () => ({}),
+      call: call as unknown as typeof window.openfleet.agentd.call,
       current: async () => current,
       onState: () => () => {},
       watchEvents: () => () => {},
@@ -91,6 +94,16 @@ beforeEach(() => {
 afterEach(cleanup);
 
 const names = (calls: FakePreview["calls"]) => calls.map((call) => call.name);
+
+/** Opens the menu of the page's size, history and sharing, and picks an item of it. */
+async function choose(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(screen.getByRole("button", { name: /▾$/ }));
+  await user.click(screen.getByRole("menuitem", { name }).closest("button")!);
+}
+async function toggle(user: ReturnType<typeof userEvent.setup>, name: RegExp) {
+  await user.click(screen.getByRole("button", { name: /▾$/ }));
+  await user.click(screen.getByRole("menuitemcheckbox", { name }));
+}
 
 async function showPanel() {
   render(inChat(<PreviewPanel />));
@@ -112,7 +125,7 @@ describe("PreviewPanel", () => {
   it("asks for a chat while none is open", async () => {
     current = live([]);
     render(inChat(<PreviewPanel />));
-    expect(await screen.findByText("Open a chat to preview its app.")).toBeTruthy();
+    expect(await screen.findByText("The app a chat runs shows here.")).toBeTruthy();
   });
 
   it("shows the open chat's pages only, and never draws another chat's", async () => {
@@ -129,11 +142,13 @@ describe("PreviewPanel", () => {
       await preview.api.select("p1");
     });
     await waitFor(() => expect(preview.calls.at(-1)?.name).toBe("place"));
-    expect(screen.getByRole("tab", { name: "http://localhost:20000/" })).toBeTruthy();
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "URL" }).value).toBe(
+      "http://localhost:20000/",
+    );
     expect(preview.tabs.find((tab) => tab.active)?.id).toBe("p2");
   });
 
-  it("offers the chat's server as the address to type", async () => {
+  it("opens the chat's server in one click, and says whose it is and its port", async () => {
     const server = {
       chat: "lead-1a2b",
       project: "my-app",
@@ -146,7 +161,18 @@ describe("PreviewPanel", () => {
     };
     current = { ...TEAM, servers: [server, { ...server, chat: "lead-7e8f", port: 20010 }] };
     await showPanel();
-    expect(screen.getByText("Type the address of the chat's app, as localhost:20000.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Open localhost:20000" }));
+    expect(preview.calls.find((call) => call.name === "open")?.args).toEqual([
+      "/src/my-app/.worktrees/fix-login-3f2a",
+      "http://localhost:20000",
+    ]);
+    expect(await screen.findByText("tests's dev server")).toBeTruthy();
+    expect(screen.getByText("Port 20000")).toBeTruthy();
+  });
+
+  it("says when no server runs", async () => {
+    await showPanel();
+    expect(screen.getByText("No dev server runs for this chat.")).toBeTruthy();
   });
 
   it("opens the typed URL in a tab on the chosen worktree", async () => {
@@ -158,8 +184,9 @@ describe("PreviewPanel", () => {
       "/src/my-app/.worktrees/add-search-9c1d",
       "localhost:3000",
     ]);
-    const tab = await screen.findByRole("tab", { name: "http://localhost:3000/" });
-    expect(tab.getAttribute("aria-selected")).toBe("true");
+    // One page needs no tabs.
+    await screen.findByDisplayValue("http://localhost:3000/");
+    expect(screen.queryByRole("tablist", { name: "Preview tabs" })).toBeNull();
   });
 
   it("navigates the active tab from the URL bar, and shows a refusal", async () => {
@@ -187,10 +214,14 @@ describe("PreviewPanel", () => {
       preview.tabs[0].canGoForward = true;
       await preview.api.select("p1");
     });
-    await user.click(screen.getByRole("button", { name: "Back" }));
-    await user.click(screen.getByRole("button", { name: "Forward" }));
+    await choose(user, "Back");
+    await choose(user, "Forward");
     await user.click(screen.getByRole("button", { name: "Reload" }));
-    expect(names(preview.calls).slice(-3)).toEqual(["back", "forward", "reload"]);
+    expect(names(preview.calls).filter((name) => /back|ward|reload/.test(name))).toEqual([
+      "back",
+      "forward",
+      "reload",
+    ]);
   });
 
   it("switches and closes tabs", async () => {
@@ -208,20 +239,23 @@ describe("PreviewPanel", () => {
 
     await user.click(screen.getByRole("button", { name: "Close http://localhost:3000/" }));
     expect(preview.calls.at(-1)).toEqual({ name: "close", args: ["p1"] });
-    expect(screen.getAllByRole("tab", { name: /^http/ }).map((tab) => tab.textContent)).toEqual([
-      "http://localhost:3001/",
-    ]);
+    await screen.findByDisplayValue("http://localhost:3001/");
+    expect(screen.queryByRole("tablist", { name: "Preview tabs" })).toBeNull();
+
+    await choose(user, "Close this page");
+    expect(preview.calls.filter((call) => call.name === "close").at(-1)?.args).toEqual(["p2"]);
   });
 
-  it("opens a blank tab on the chosen worktree with the + button", async () => {
+  it("opens a blank page on the chosen worktree from the menu", async () => {
     const user = userEvent.setup();
     await showPanel();
-    await user.click(screen.getByRole("button", { name: "New preview tab" }));
+    await choose(user, "New page");
     expect(preview.calls.find((call) => call.name === "open")).toEqual({
       name: "open",
       args: ["/src/my-app/.worktrees/fix-login-3f2a", undefined],
     });
-    expect(await screen.findByRole("tab", { name: "New tab" })).toBeTruthy();
+    await choose(user, "New page");
+    expect(await screen.findAllByRole("tab", { name: "New tab" })).toHaveLength(2);
   });
 
   /** The panel, with a page of the chat open. */
@@ -237,10 +271,10 @@ describe("PreviewPanel", () => {
     await showPage();
     await waitFor(() => expect(preview.placed).not.toBeNull());
     expect(preview.placed?.device).toBeNull();
-    await user.selectOptions(screen.getByRole("combobox", { name: "Device size" }), "Phone");
-    expect(preview.placed?.device).toEqual({ width: 390, height: 844 });
-    await user.selectOptions(screen.getByRole("combobox", { name: "Device size" }), "Responsive");
-    expect(preview.placed?.device).toBeNull();
+    await toggle(user, /^Phone/);
+    await waitFor(() => expect(preview.placed?.device).toEqual({ width: 390, height: 844 }));
+    await toggle(user, /^Desktop/);
+    await waitFor(() => expect(preview.placed).toMatchObject({ device: null }));
   });
 
   it("hides the preview while a menu or a modal dialog is open, and when it goes", async () => {
@@ -274,6 +308,8 @@ describe("sharing with agents", () => {
       preview.tabs[0].owner = "w-3f2a";
       await preview.api.select("p1");
     });
+    expect(screen.getByText("Page opened by tests")).toBeTruthy();
+    await act(() => preview.api.open("/src/my-app/.worktrees/fix-login-3f2a", "localhost:4000"));
     const tab = screen.getByRole("tab", { name: /localhost:3000/ });
     expect(tab.textContent).toBe("http://localhost:3000/tests");
     expect(tab.getAttribute("title")).toBe("http://localhost:3000/, opened by tests");
@@ -288,28 +324,26 @@ describe("sharing with agents", () => {
   it("shares the active tab with an agent, and stops", async () => {
     const user = userEvent.setup();
     await showPanel();
-    expect(screen.getByRole("button", { name: "Share" }).hasAttribute("disabled")).toBe(true);
     await act(() => preview.api.open("/src/my-app/.worktrees/fix-login-3f2a", "localhost:3000"));
 
-    await user.click(screen.getByRole("button", { name: "Share" }));
-    const items = screen.getAllByRole("menuitemcheckbox");
+    await user.click(screen.getByRole("button", { name: "Desktop ▾" }));
+    const items = screen.getAllByRole("menuitemcheckbox", { name: /^Share/ });
     expect(items.map((item) => [item.textContent, item.getAttribute("aria-checked")])).toEqual([
-      ["my-app / fix-login", "false"],
-      ["my-app / tests", "false"],
-      ["my-app / add-search", "false"],
-      ["my-app / not-started", "false"],
+      ["Share with fix-login", "false"],
+      ["Share with tests", "false"],
+      ["Share with add-search", "false"],
+      ["Share with not-started", "false"],
     ]);
     // The menu took the preview off while it was open; closing it places it again.
     const sharing = (name: string) => preview.calls.filter((call) => call.name === name);
-    await user.click(screen.getByRole("menuitemcheckbox", { name: "my-app / tests" }));
+    await user.click(screen.getByRole("menuitemcheckbox", { name: "Share with tests" }));
     expect(sharing("share")).toEqual([{ name: "share", args: ["p1", "w-3f2a"] }]);
 
-    await user.click(await screen.findByRole("button", { name: "Shared (1)" }));
-    const tests = screen.getByRole("menuitemcheckbox", { name: "my-app / tests" });
+    await user.click(screen.getByRole("button", { name: "Desktop ▾" }));
+    const tests = screen.getByRole("menuitemcheckbox", { name: "Share with tests" });
     expect(tests.getAttribute("aria-checked")).toBe("true");
     await user.click(tests);
     expect(sharing("unshare")).toEqual([{ name: "unshare", args: ["p1", "w-3f2a"] }]);
-    expect(await screen.findByRole("button", { name: "Share" })).toBeTruthy();
   });
 
   it("keeps an agent that is gone in the menu while the tab is shared with it", async () => {
@@ -319,8 +353,8 @@ describe("sharing with agents", () => {
       await preview.api.open("/src/my-app/.worktrees/fix-login-3f2a", "localhost:3000");
       await preview.api.share("p1", "gone-7e7e");
     });
-    await user.click(screen.getByRole("button", { name: "Shared (1)" }));
-    const gone = screen.getByRole("menuitemcheckbox", { name: "gone-7e7e" });
+    await user.click(screen.getByRole("button", { name: "Desktop ▾" }));
+    const gone = screen.getByRole("menuitemcheckbox", { name: "Share with gone-7e7e" });
     expect(gone.getAttribute("aria-checked")).toBe("true");
     await user.click(gone);
     expect(preview.calls.filter((call) => call.name === "unshare")).toEqual([
@@ -336,9 +370,9 @@ describe("sharing with agents", () => {
       preview.tabs[0].owner = "w-3f2a";
       await preview.api.select("p1");
     });
-    await user.click(screen.getByRole("button", { name: "Share" }));
+    await user.click(screen.getByRole("button", { name: "Desktop ▾" }));
     const offered = screen.getAllByRole("menuitemcheckbox").map((item) => item.textContent);
-    expect(offered).not.toContain("my-app / tests");
+    expect(offered).not.toContain("Share with tests");
   });
 });
 
@@ -357,56 +391,114 @@ describe("selecting an element", () => {
   };
   const FIX_LOGIN = "/src/my-app/.worktrees/fix-login-3f2a";
 
-  /** The panel, with what it reveals; a tab on `worktree`, opened by `owner`. */
+  /** The panel with a page on `worktree`, opened by `owner`. */
   async function withTab(worktree: string, owner: string | null = null) {
-    const revealed: string[] = [];
-    render(
-      <RevealContext.Provider value={(id) => revealed.push(id)}>
-        {inChat(<PreviewPanel />)}
-      </RevealContext.Provider>,
-    );
-    await screen.findByRole("option", { name: /add-search/ });
+    await showPanel();
     await act(async () => {
       await preview.api.open(worktree, "localhost:3000");
       preview.tabs[0].owner = owner;
       await preview.api.select("p1");
     });
-    return revealed;
   }
 
-  const selectButton = () => screen.getByRole("button", { name: "Select an element" });
+  const selectButton = () => screen.getByRole("button", { name: "Pick an element" });
+  const box = () => screen.findByRole("dialog", { name: "Change this element" });
+  const sent = () => call.mock.calls.filter(([method]) => method === "POST");
 
-  it("offers the element to the agent that opened the tab, and opens its session", async () => {
-    const revealed = await withTab(FIX_LOGIN, "w-3f2a");
-    await userEvent.setup().click(selectButton());
+  it("asks what to change beside the element, and sends it to the agent that owns its file", async () => {
+    const user = userEvent.setup();
+    current = live(
+      TEAM.projects[0].agents.map((each) =>
+        each.id === "w-3f2a" ? { ...each, owned_paths: ["src"] } : each,
+      ),
+    );
+    await withTab(FIX_LOGIN);
+    await user.click(selectButton());
     expect(preview.calls.at(-1)).toEqual({ name: "pick", args: ["p1"] });
     expect(selectButton().getAttribute("aria-pressed")).toBe("true");
-    await act(async () => preview.choose(ELEMENT));
-    expect(selectButton().getAttribute("aria-pressed")).toBe("false");
-    expect(takeOffered("w-3f2a")).toEqual([{ kind: "element", ...ELEMENT }]);
-    expect(selectedAgent()).toBe("w-3f2a");
-    expect(revealed).toEqual(["chat"]);
+    await act(async () => preview.choose({ ...ELEMENT, components: ["SaveButton"] }));
+
+    const ask = await box();
+    expect(within(ask).getByText("SaveButton · Save.tsx:4")).toBeTruthy();
+    // The page's own view is off: a still of it stands in.
+    await waitFor(() => expect(preview.placed).toBeNull());
+    const send = within(ask).getByRole("button", { name: "Send to tests" });
+    await user.click(send);
+    expect(sent()).toEqual([]);
+    expect(document.activeElement).toBe(within(ask).getByRole("textbox"));
+
+    await user.keyboard("Make it bigger{Enter}");
+    expect(sent()).toHaveLength(1);
+    const [, path, { message }] = sent()[0];
+    expect(path).toBe("/api/agents/w-3f2a/messages");
+    expect(message).toMatch(/^Make it bigger\n\nAn element selected in the preview/);
+    expect(message).toContain("Source: `src/Save.tsx:4:7`");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(preview.placed).not.toBeNull());
   });
 
-  it("offers it to the agent of the tab's worktree when you opened the tab", async () => {
-    const revealed = await withTab(FIX_LOGIN);
-    await userEvent.setup().click(selectButton());
+  it("sends it to the agent that opened the page, else to the worktree's lead", async () => {
+    const user = userEvent.setup();
+    await withTab(FIX_LOGIN, "w-3f2a");
+    await user.click(selectButton());
     await act(async () => preview.choose(ELEMENT));
-    // The lead, not the worker that shares its worktree.
-    expect(takeOffered("lead-1a2b")).toHaveLength(1);
-    expect(selectedAgent()).toBe("lead-1a2b");
-    expect(revealed).toEqual(["chat"]);
+    expect(within(await box()).getByRole("button", { name: "Send to tests" })).toBeTruthy();
+    cleanup();
+
+    preview.tabs[0].owner = null;
+    await showPanel();
+    await user.click(selectButton());
+    await act(async () => preview.choose(ELEMENT));
+    expect(within(await box()).getByRole("button", { name: "Send to fix-login" })).toBeTruthy();
   });
 
-  it("stops pointing when clicked again, and offers nothing", async () => {
-    const revealed = await withTab(FIX_LOGIN);
+  it("keeps your words when sending fails, and closes on Escape or with its page", async () => {
+    const user = userEvent.setup();
+    await withTab(FIX_LOGIN);
+    const pick = async () => {
+      await user.click(selectButton());
+      await act(async () => preview.choose(ELEMENT));
+      return box();
+    };
+    const ask = await pick();
+    call.mockRejectedValueOnce(new Error("the service is not running"));
+    await user.type(within(ask).getByRole("textbox"), "Bigger");
+    await user.click(within(ask).getByRole("button"));
+    expect((await within(ask).findByRole("alert")).textContent).toBe("the service is not running");
+    expect(within(ask).getByRole<HTMLTextAreaElement>("textbox").value).toBe("Bigger");
+    // A click beside it doesn't lose them.
+    await user.click(ask.parentElement!);
+    expect(screen.getByRole("dialog")).toBe(ask);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    await pick();
+    await act(() => preview.api.navigate("p1", "localhost:3000/login"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("puts the box beside the element, or under or over it, inside the page", () => {
+    const area = { width: 1000, height: 600 };
+    const at = (x: number, y: number, width = 100, height = 40) =>
+      boxPlace({ x, y, width, height }, area);
+    expect(at(100, 200)).toEqual({ left: 269, top: 194 });
+    expect(at(500, 590)).toEqual({ left: 666, top: 500 });
+    expect(at(10, 100, 980)).toEqual({ left: 12, top: 152 });
+    expect(at(10, 550, 980)).toEqual({ left: 12, top: 450 });
+  });
+
+  it("names an element without a component or a source by its tag and selector", () => {
+    expect(elementName({ ...ELEMENT, source: null })).toBe("<button> · main > button");
+  });
+
+  it("stops pointing when clicked again, and asks nothing", async () => {
+    await withTab(FIX_LOGIN);
     const user = userEvent.setup();
     await user.click(selectButton());
     await user.click(selectButton());
     expect(preview.calls.at(-1)?.name).toBe("cancelPick");
     expect(selectButton().getAttribute("aria-pressed")).toBe("false");
-    expect(takeOffered("lead-1a2b")).toEqual([]);
-    expect(revealed).toEqual([]);
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("says why when the pick fails", async () => {
@@ -462,7 +554,7 @@ describe("the console and network drawer", () => {
   it("shows the active tab's console, with level and source, as text", async () => {
     const user = userEvent.setup();
     await withTab();
-    await user.click(await screen.findByRole("tab", { name: "Console (2)" }));
+    await user.click(await screen.findByRole("button", { name: "Console 2" }));
     const panel = screen.getByRole("tabpanel", { name: "Console" });
     const rows = within(panel).getAllByRole("listitem");
     expect(rows.map((row) => row.textContent)).toEqual([
@@ -476,7 +568,8 @@ describe("the console and network drawer", () => {
   it("shows the active tab's requests: method, URL, status, type and time", async () => {
     const user = userEvent.setup();
     await withTab();
-    await user.click(await screen.findByRole("tab", { name: "Network (2)" }));
+    await user.click(await screen.findByRole("button", { name: "Console 2" }));
+    await user.click(screen.getByRole("tab", { name: "Network 2" }));
     const panel = screen.getByRole("tabpanel", { name: "Network" });
     const rows = within(panel)
       .getAllByRole("row")
@@ -491,37 +584,37 @@ describe("the console and network drawer", () => {
   it("follows the log as it changes, and only the active tab's", async () => {
     const user = userEvent.setup();
     await withTab();
-    await user.click(await screen.findByRole("tab", { name: "Console (2)" }));
+    await user.click(await screen.findByRole("button", { name: "Console 2" }));
     preview.logs.p1 = {
       console: [...LOG.console, { ...LOG.console[0], message: "again" }],
       network: [],
     };
     await act(async () => preview.logged(["p9"]));
-    expect(screen.getByRole("tab", { name: "Console (2)" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Console 2" })).toBeTruthy();
     await act(async () => preview.logged(["p1"]));
     expect(await screen.findByText("again")).toBeTruthy();
 
     // Another tab in front: its own, empty, log.
     await act(() => preview.api.open("/src/my-app/.worktrees/fix-login-3f2a", "localhost:3001"));
     expect(await screen.findByText("Nothing logged yet.")).toBeTruthy();
-    expect(screen.getByRole("tab", { name: "Network (0)" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Network 0" })).toBeTruthy();
   });
 
-  it("clears the log, and closes when its open tab is clicked again", async () => {
+  it("clears the log, and closes when its button is clicked again", async () => {
     const user = userEvent.setup();
     await withTab();
-    await user.click(await screen.findByRole("tab", { name: "Console (2)" }));
+    await user.click(await screen.findByRole("button", { name: "Console 2" }));
     await user.click(screen.getByRole("button", { name: "Clear the log" }));
     expect(preview.calls.at(-1)).toEqual({ name: "clearLog", args: ["p1"] });
-    expect(await screen.findByRole("tab", { name: "Console (0)" })).toBeTruthy();
+    expect(await screen.findByRole("tab", { name: "Console 0" })).toBeTruthy();
 
-    await user.click(screen.getByRole("tab", { name: "Console (0)" }));
+    await user.click(screen.getByRole("button", { name: "Console 0" }));
     expect(screen.queryByRole("tabpanel", { name: "Console" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Clear the log" })).toBeNull();
   });
 
   it("isn't there without a tab", async () => {
     await showPanel();
-    expect(screen.queryByRole("tab", { name: /Console/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Console 0" })).toHaveProperty("disabled", true);
   });
 });

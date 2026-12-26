@@ -1,5 +1,8 @@
 name: default
 description: >-
+  An Opus lead plans, Sonnet workers build, a reviewer checks, then a pull request you
+  approve.
+
   An Opus lead plans the change and you approve the plan; it builds it with Sonnet workers with
   an Opus advisor for most of the tokens, and Haiku for mapping code and running tests; a
   Sonnet reviewer checks the work against the plan and sends it back until it is right, and the

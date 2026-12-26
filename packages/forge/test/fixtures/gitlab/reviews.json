@@ -110,5 +110,40 @@
         }
       ]
     }
+  ],
+  "listReviewDecisions": [
+    {
+      "method": "GET",
+      "path": "/projects/my-group%2Fmy-app/merge_requests/7/approvals",
+      "response": {
+        "approved": true,
+        "approvals_left": 0,
+        "approved_by": [
+          {
+            "user": {
+              "username": "dev-one"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/projects/my-group%2Fmy-app/merge_requests/8/approvals",
+      "response": {
+        "approved": false,
+        "approvals_left": 1,
+        "approved_by": []
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/projects/my-group%2Fmy-app/merge_requests/9/approvals",
+      "response": {
+        "approved": true,
+        "approvals_left": 0,
+        "approved_by": []
+      }
+    }
   ]
 }

@@ -7,7 +7,7 @@ import { createContext, useContext, useSyncExternalStore } from "react";
 
 import { agentsOf } from "../chat/record";
 import { useSelectedAgent } from "../session/selection";
-import type { AgentView, LiveState, ServerView } from "../tasks/state";
+import type { AgentView, LiveState, RepoView, ServerView } from "../tasks/state";
 import { chatIdOf } from "../team/team";
 import { teamOf, type ListedChat } from "./list";
 
@@ -26,6 +26,8 @@ export interface OpenChat {
   owners: string[];
   /** Its folder has Git. */
   git: boolean;
+  /** In a folder of several repositories: those of its workspace, changed or not. */
+  repos: readonly RepoView[];
   /** Its workflow has the lead plan for your review first. */
   plans: boolean;
   /** What runs on its ports. */
@@ -56,6 +58,7 @@ export function openChat(
     host: (team.find((agent) => agent.cwd === worktree) ?? lead).id,
     owners: ownersOf(id, team, git, project?.path, row?.worktree_agent),
     git,
+    repos: lead.repos ?? [],
     plans: row?.plans === true,
     servers: state.servers.filter((server) => server.chat === id),
   };

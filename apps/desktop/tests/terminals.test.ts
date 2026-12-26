@@ -5,6 +5,8 @@ import {
   findAgent,
   OscWatcher,
   SCROLLBACK_LIMIT,
+  programName,
+  underHome,
   type AgentInfo,
   type Pty,
   type SpawnOptions,
@@ -18,6 +20,7 @@ import {
 
 class FakePty implements Pty {
   pid = 4242;
+  process = "zsh";
   written: string[] = [];
   sizes: [number, number][] = [];
   signals: string[] = [];
@@ -71,6 +74,8 @@ function setup(env: Record<string, string> = { SHELL: "/bin/zsh", HOME: "/home/d
   const changes: TerminalInfo[][] = [];
   // Timers that run only when the test lets the time pass.
   const timers: { ms: number; done: () => void }[] = [];
+  // What runs in the foreground of the shell; null at its prompt.
+  const program = { command: null as string | null, asked: 0, fails: false };
   // Worktrees agentd has not made yet.
   const missing = new Set<string>();
   const deps: TerminalDeps = {
@@ -80,6 +85,11 @@ function setup(env: Record<string, string> = { SHELL: "/bin/zsh", HOME: "/home/d
       return pty;
     },
     isDirectory: (path) => path !== "/nowhere" && !missing.has(path),
+    foreground: async () => {
+      program.asked++;
+      if (program.fails) throw new Error("spawn ps ENOENT");
+      return program.command;
+    },
     wait: (ms) => new Promise<void>((done) => timers.push({ ms, done })),
     env,
     platform: "darwin",
@@ -93,7 +103,7 @@ function setup(env: Record<string, string> = { SHELL: "/bin/zsh", HOME: "/home/d
     for (const timer of timers.splice(0)) timer.done();
     await settled();
   };
-  return { manager, ptys, data, changes, driver, timers, elapse, missing };
+  return { manager, ptys, data, changes, driver, timers, elapse, missing, program };
 }
 
 /** agentd's take-over and hand-back as the manager sees them. */
@@ -134,13 +144,100 @@ describe("TerminalManager", () => {
 
     const opened = await manager.open("fix-login-3f2a");
 
-    expect(opened).toMatchObject({ agentId: "fix-login-3f2a", title: "fix login", exited: false });
+    expect(opened).toMatchObject({ agentId: "fix-login-3f2a", title: "zsh", exited: false });
     const [pty] = ptys;
     expect(pty.file).toBe("/bin/zsh");
     expect(pty.options.cwd).toBe(AGENTS["fix-login-3f2a"].cwd);
     expect(pty.options.env).toMatchObject({ TERM: "xterm-256color", ORCH_HOME: "/tmp/home" });
     expect(pty.options.env.ELECTRON_RUN_AS_NODE).toBeUndefined();
     expect(changes.at(-1)).toEqual([opened]);
+  });
+
+  it("opens another shell beside the first when asked, and Open terminal shows the newest", async () => {
+    const { manager, ptys } = setup();
+    const first = await manager.open("fix-login-3f2a");
+    const second = await manager.open("fix-login-3f2a", true);
+
+    expect(second.id).not.toBe(first.id);
+    expect(manager.list().map(({ id }) => id)).toEqual([first.id, second.id]);
+    expect((await manager.open("fix-login-3f2a")).id).toBe(second.id);
+    expect(ptys).toHaveLength(2);
+
+    // One that ended stays beside a new one, with its output, until it is closed or opened again.
+    ptys[0].end(0);
+    const third = await manager.open("fix-login-3f2a", true);
+    expect(manager.list().map(({ id }) => id)).toEqual([first.id, second.id, third.id]);
+  });
+
+  it("names a shell by the program that runs in it, and by itself at its prompt", async () => {
+    const { manager, ptys, elapse, program } = setup();
+    const { id } = await manager.open("fix-login-3f2a");
+    program.command = "node /opt/homebrew/bin/pnpm dev";
+    manager.write(id, "pnpm dev\r");
+    ptys[0].emit("> vite\r\n");
+    await elapse();
+    expect(manager.list()[0]).toMatchObject({ title: "pnpm dev", busy: true });
+
+    // More output of the same program is not worth another look.
+    ptys[0].emit("hmr update\r\n");
+    await elapse();
+    expect(program.asked).toBe(1);
+
+    program.command = null;
+    manager.write(id, "\x03");
+    ptys[0].emit("$ ");
+    await elapse();
+    expect(manager.list()[0]).toMatchObject({ title: "zsh", busy: false });
+  });
+
+  it("looks again when the program ends by itself", async () => {
+    const { manager, ptys, elapse, program } = setup();
+    const { id } = await manager.open("fix-login-3f2a");
+    program.command = "sleep 5";
+    ptys[0].process = "sleep";
+    manager.write(id, "sleep 5\r");
+    ptys[0].emit("\r\n");
+    await elapse();
+    program.command = null;
+    ptys[0].process = "zsh";
+    ptys[0].emit("$ ");
+    await elapse();
+    expect(manager.list()[0]).toMatchObject({ title: "zsh", busy: false });
+  });
+
+  it("keeps a shell's name when its program can't be read, and names one by its short name", async () => {
+    const { manager, ptys, elapse, program } = setup();
+    const { id } = await manager.open("fix-login-3f2a");
+    program.fails = true;
+    manager.write(id, "x\r");
+    ptys[0].emit("x\r\n");
+    await elapse();
+    expect(manager.list()[0]).toMatchObject({ title: "zsh", busy: false });
+
+    // The first program of a pipeline has ended: its command is gone, the pipeline is not.
+    program.fails = false;
+    program.command = "";
+    ptys[0].process = "less";
+    ptys[0].emit(":");
+    await elapse();
+    expect(manager.list()[0]).toMatchObject({ title: "less", busy: true });
+  });
+
+  it("names a command as its user typed it", () => {
+    expect(programName("node /opt/homebrew/bin/pnpm dev")).toBe("pnpm dev");
+    expect(programName("/bin/sh /usr/local/bin/pnpm dev")).toBe("pnpm dev");
+    expect(programName("/usr/bin/python3")).toBe("python3");
+    expect(programName("node server.js --port 3000")).toBe("node server.js");
+    expect(programName("psql postgres://me:pass@db/app")).toBe("psql");
+    expect(programName("npm run test unit slow")).toBe("npm run test");
+    expect(programName("-zsh")).toBe("zsh");
+  });
+
+  it("shows a directory in the home as ~", async () => {
+    expect(underHome("/home/dev/src/my-app", "/home/dev")).toBe("~/src/my-app");
+    expect(underHome("/home/dev", "/home/dev")).toBe("~");
+    expect(underHome("/home/developer/x", "/home/dev")).toBe("/home/developer/x");
+    expect(underHome("/work/my-app", undefined)).toBe("/work/my-app");
   });
 
   it("gives the shell and the take-over the chat's ports", async () => {

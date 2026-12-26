@@ -24,7 +24,7 @@ export const ON_TIME: SyncStatus = { delayed: false, until: null };
 
 export interface SyncDeps extends PullDeps {
   /** The repos of the open folders: none, and nothing is asked. */
-  folders(): string[];
+  folders(): Promise<string[]>;
   /** Pull requests from these branches changed, opened or closed. */
   changed(repoPath: string, branches: string[]): void;
   status(repoPath: string, status: SyncStatus): void;
@@ -76,7 +76,7 @@ export class PullSync {
     if (this.polling) return;
     this.polling = true;
     try {
-      const open = new Set(this.deps.folders());
+      const open = new Set(await this.deps.folders());
       for (const path of this.repos.keys()) if (!open.has(path)) this.repos.delete(path);
       await Promise.all([...open].map((path) => this.pollRepo(path)));
     } finally {
@@ -214,5 +214,71 @@ export class PullSync {
     repo.status = status;
     if (!this.repos.has(path)) return; // closed meanwhile
     if (delayed !== status.delayed || until !== status.until) this.deps.status(path, status);
+  }
+}
+
+/** One status for a folder's repositories: delayed when any is, until the last of them asks
+ *  again. */
+export function joinStatus(all: SyncStatus[]): SyncStatus {
+  const delayed = all.filter((each) => each.delayed);
+  const until = delayed.flatMap((each) => each.until ?? []);
+  return { delayed: delayed.length > 0, until: until.length > 0 ? Math.max(...until) : null };
+}
+
+export interface FolderSyncDeps extends PullDeps {
+  /** The folders whose windows are open, and the repositories in one (ADR 0019). */
+  open(): string[];
+  repos(folder: string): Promise<string[]>;
+  /** The repository's pull requests from these branches changed; `folders`: the open ones it is
+   *  in. */
+  changed(folders: string[], repoPath: string, branches: string[]): void;
+  /** The status of all the folder's repositories together. */
+  status(folder: string, status: SyncStatus): void;
+}
+
+/** The sync of every repository of the open folders, told folder by folder. */
+export class FolderSync {
+  private readonly sync: PullSync;
+  /** The repositories of each open folder, as of the last look. */
+  private readonly repos = new Map<string, string[]>();
+
+  constructor(private readonly deps: FolderSyncDeps) {
+    this.sync = new PullSync({
+      run: deps.run,
+      forge: deps.forge,
+      now: deps.now,
+      folders: () => this.look(),
+      changed: (repo, branches) => deps.changed(this.foldersWith(repo), repo, branches),
+      status: (repo) => {
+        for (const folder of this.foldersWith(repo)) deps.status(folder, this.status(folder));
+      },
+    });
+  }
+
+  poll(): Promise<void> {
+    return this.sync.poll();
+  }
+
+  status(folder: string): SyncStatus {
+    return joinStatus((this.repos.get(folder) ?? []).map((repo) => this.sync.status(repo)));
+  }
+
+  private foldersWith(repo: string): string[] {
+    return [...this.repos].flatMap(([folder, repos]) => (repos.includes(repo) ? [folder] : []));
+  }
+
+  private async look(): Promise<string[]> {
+    const open = this.deps.open();
+    const found = await Promise.all(open.map((folder) => this.deps.repos(folder)));
+    const before = new Map(this.repos);
+    this.repos.clear();
+    open.forEach((folder, i) => this.repos.set(folder, found[i]));
+    for (const [folder, repos] of this.repos) {
+      // One that left may have been the delayed one.
+      if (before.get(folder)?.some((repo) => !repos.includes(repo))) {
+        this.deps.status(folder, this.status(folder));
+      }
+    }
+    return [...this.repos.values()].flat();
   }
 }

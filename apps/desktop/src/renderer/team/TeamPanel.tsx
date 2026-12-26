@@ -1,43 +1,54 @@
-// The Team tab (ADR 0013, ADR 0015), for a chat with more than one agent: on the left the
-// agents, each under the one that started it, with its model, owned files, checklist and actions;
-// on the right every message between them, with the contracts marked, and a box to message one agent.
+// The Team tab (ADR 0013, ADR 0015), for a chat with more than one agent, as docs/design/
+// 04-tab-team.png draws it: on the left a card per agent, each under the one that started it; on
+// the right every message between them, with the contracts marked, and a box to message one.
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { clock } from "../chat/Lines";
-import { FOLLOW_MS } from "../chats/api";
+import { clock } from "../chat/words";
+import type { RecordEntry } from "../chat/record";
+import { NoChat } from "../chats/NoChat";
+import { FOLLOW_MS, problem } from "../chats/api";
+import { Avatar } from "../design/Avatar";
 import { Badge } from "../design/Badge";
-import { Button } from "../design/Button";
 import { useDraft } from "../layout/drafts";
 import { useReveal } from "../layout/reveal";
-import { Composer } from "../session/Composer";
 import { selectAgent, useSelectedAgent } from "../session/selection";
 import type { LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { MemberCard } from "./MemberCard";
-import { readMessages, useTeam, type Member, type TeamMessage } from "./team";
-
-const problem = (failure: unknown) =>
-  failure instanceof Error ? failure.message : String(failure);
-
-const NOBODY: readonly string[] = [];
+import { MessageBox } from "./MessageBox";
+import {
+  gathered,
+  looks,
+  readLatest,
+  readMessages,
+  shownName,
+  treeLines,
+  usesNow,
+  useTeam,
+  type Member,
+  type Said as SaidMessage,
+  type TeamMessage,
+} from "./team";
 
 export function TeamPanel() {
   const { state, running, starts } = useLiveState();
   const found = useTeam(useSelectedAgent(), state, starts);
-  if (found === null) return <p className="placeholder">Open a chat to see its team.</p>;
-  if (found.team.length === 0) return <p className="placeholder">Reading the team…</p>;
+  if (found === null) return <NoChat>A chat's agents show here.</NoChat>;
+  if (found.team.length === 0) return <p className="pane-state">Reading the team…</p>;
   return <Team key={found.chatId} {...found} state={state} running={running} />;
 }
 
 function Team({
   chatId,
+  project,
   team,
   refresh,
   state,
   running,
 }: {
   chatId: string;
+  project: string | null;
   team: Member[];
   refresh(): Promise<void>;
   state: LiveState | null;
@@ -45,10 +56,9 @@ function Team({
 }) {
   const reveal = useReveal();
   const [messages, setMessages] = useState<TeamMessage[] | null>(null);
+  const [record, setRecord] = useState<RecordEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [picked, setPicked] = useDraft<string | null>(`team-to:${chatId}`, null);
-  /** Whom the last message went to. */
-  const [sent, setSent] = useState<string | null>(null);
 
   // The effects below read the team as it is when they run.
   const now = useRef(team);
@@ -56,6 +66,9 @@ function Team({
   const latest = useRef(0);
   async function read() {
     const ticket = ++latest.current;
+    void readLatest(chatId, project).then((entries) => {
+      if (ticket === latest.current) setRecord(entries);
+    });
     try {
       const listed = await readMessages(chatId, now.current);
       if (ticket !== latest.current) return;
@@ -90,12 +103,18 @@ function Team({
 
   const names = new Map(team.map((each) => [each.id, each.name]));
   const nameOf = (id: string) => (id === "user" ? "you" : (names.get(id) ?? id));
-  // An archived agent takes no message.
+  const colours = looks(team, chatId);
+  const lines = treeLines(team);
+  const uses = usesNow(record, team);
+  // An archived agent takes no message. A worker that is at work comes first.
   const takers = team.filter((each) => each.agent !== null);
+  const workers = takers.filter((each) => each.id !== chatId);
   const to =
     takers.find((each) => each.id === picked) ??
-    takers.find((each) => each.id !== chatId) ??
+    workers.find((each) => each.status === "running") ??
+    workers[0] ??
     takers[0];
+  const branch = team[0].agent?.branch ?? null;
 
   function open(id: string) {
     selectAgent(id);
@@ -106,14 +125,23 @@ function Team({
     <div className="chat team-view" data-stale={!running}>
       <section className="roster" aria-label="Agents of this chat">
         <h3>
-          {team.length} {team.length === 1 ? "agent" : "agents"}
+          Team · {team.length} {team.length === 1 ? "agent" : "agents"}
+          {branch !== null && (
+            <>
+              {" · "}Worktree <span className="roster-branch">{branch}</span>
+            </>
+          )}
         </h3>
         <ul>
-          {team.map((member) => (
+          {team.map((member, n) => (
             <MemberCard
               key={member.id}
               member={member}
+              team={team}
               state={state}
+              look={colours.get(member.id)}
+              using={uses.get(member.id) ?? null}
+              lines={lines[n]}
               onOpen={() => open(member.id)}
             />
           ))}
@@ -121,13 +149,21 @@ function Team({
       </section>
       <section className="conversation-column" aria-label="Team messages">
         {!running && <p className="stale">The service is not running; this may be out of date.</p>}
-        {error !== null && (
+        {error !== null && messages !== null && (
           <p className="error" role="alert">
             {error}
           </p>
         )}
         {messages === null ? (
-          error === null && <p className="placeholder">Reading the messages…</p>
+          <p
+            className="pane-state"
+            role={error === null ? undefined : "alert"}
+            data-failed={error !== null}
+          >
+            {error ?? "Reading the messages…"}
+          </p>
+        ) : messages.length === 0 ? (
+          <p className="pane-state">The agents have not messaged each other yet.</p>
         ) : (
           <ol
             className="conversation"
@@ -138,82 +174,68 @@ function Team({
               pinned.current = box.scrollHeight - box.scrollTop - box.clientHeight < 140;
             }}
           >
-            {messages.length === 0 && (
-              <li className="placeholder">The agents have not messaged each other yet.</li>
-            )}
-            {messages.map((each) => (
-              <Said key={each.id} message={each} nameOf={nameOf} />
+            {gathered(messages).map((each) => (
+              <Said
+                key={each.id}
+                message={each}
+                nameOf={nameOf}
+                look={colours.get(each.sender_id) ?? null}
+              />
             ))}
           </ol>
         )}
-        <p className="sent" role="status">
-          {sent !== null && (
-            <>
-              Sent to {nameOf(sent)}.{" "}
-              <Button variant="link" onClick={() => open(sent)}>
-                Open its conversation
-              </Button>
-            </>
-          )}
-        </p>
         {to !== undefined && (
-          <>
-            <label className="to">
-              To
-              <select
-                value={to.id}
-                onChange={(event) => {
-                  setPicked(event.target.value);
-                  setSent(null);
-                }}
-              >
-                {takers.map((each) => (
-                  <option key={each.id} value={each.id}>
-                    {each.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Composer
-              key={to.id}
-              agentId={to.id}
-              agentName={to.name}
-              // What the Preview offers goes to the Chat tab's composer.
-              takesFor={NOBODY}
-              onSent={() => {
-                setSent(to.id);
-                pinned.current = true;
-                void read();
-              }}
-            />
-          </>
+          <MessageBox
+            to={to}
+            takers={takers}
+            onTo={setPicked}
+            onSent={() => {
+              pinned.current = true;
+              void read();
+            }}
+          />
         )}
       </section>
     </div>
   );
 }
 
-function Said({ message, nameOf }: { message: TeamMessage; nameOf: (id: string) => string }) {
+function Said({
+  message,
+  nameOf,
+  look,
+}: {
+  message: SaidMessage;
+  nameOf: (id: string) => string;
+  look: number | null;
+}) {
   const from = nameOf(message.sender_id);
-  const to = nameOf(message.recipient_id);
+  const to = message.recipients.map(nameOf).join(", ");
   return (
     <li className="message" aria-label={`${from} to ${to}`} data-contract={message.contract}>
-      <div className="top">
-        <strong>{from}</strong>
-        <span className="note">→ {to}</span>
-        {message.contract && <Badge>contract</Badge>}
-        {message.mode === "blocking" && <Badge tone="waiting">blocking</Badge>}
-        <span className="when">
-          {message.delivered_at === null && "not read yet · "}
-          {clock(message.created_at)}
-        </span>
+      <Avatar name={from} look={look} />
+      <div className="message-text">
+        <div className="message-top">
+          <strong>{shownName(from)}</strong>
+          <span className="message-to">→ {to}</span>
+          {message.contract && <Badge>contract</Badge>}
+          {message.mode === "blocking" && <Badge>blocking</Badge>}
+          <span className="when">
+            {message.delivered_at === null && "not read yet · "}
+            {clock(message.created_at)}
+          </span>
+        </div>
+        <div className="body">{withCode(message.body)}</div>
+        {message.attachment_path && (
+          <p className="message-file">
+            <code>{message.attachment_path}</code>
+          </p>
+        )}
       </div>
-      <div className="body">{message.body}</div>
-      {message.attachment_path && (
-        <p className="note">
-          Attached: <code>{message.attachment_path}</code>
-        </p>
-      )}
     </li>
   );
 }
+
+/** The text with what is between backticks as code. */
+const withCode = (text: string) =>
+  text.split(/`([^`\n]+)`/).map((part, n) => (n % 2 === 1 ? <code key={n}>{part}</code> : part));

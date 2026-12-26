@@ -1,9 +1,10 @@
-// The Source control view's data and its three actions, as in VS Code (ADR 0013): the window's
-// folder's branch, its uncommitted changes, the commits to push and to pull, and Fetch, Pull and
-// Push, and Add remote for a folder without one. Always the window's own folder, never a path from
-// the renderer. `git` is injected, so the tests run it against a local bare remote.
+// The Source control view's data and its actions, as in VS Code (ADR 0013): the window's folder's
+// branch, its uncommitted changes, the commits to push and to pull; Fetch, Pull and Push, and Add
+// remote for a folder without one; and Stage, Unstage, Discard and Commit. Always the window's own
+// folder; a file the renderer names must be one of its changes. `git` is injected, so the tests run it against a local bare remote.
 
-import { isAbsolute } from "node:path";
+import { existsSync } from "node:fs";
+import { isAbsolute, join } from "node:path";
 import type { GitRunner } from "./git";
 
 /** A place git can clone from or push to: a URL, `git@host:owner/my-app.git` or an absolute
@@ -21,11 +22,10 @@ export interface Change {
   path: string;
   /** The path it was renamed or copied from. */
   from: string | null;
-  kind: ChangeKind;
-  /** Some of it is staged, or none of it. */
-  staged: boolean;
-  /** Some of it is not staged yet. */
-  unstaged: boolean;
+  /** What the next commit does to it; null when none of it is staged. */
+  staged: ChangeKind | null;
+  /** What changed in it since, or in all when none is staged; null when nothing did. */
+  unstaged: ChangeKind | null;
 }
 
 export interface SourceCommit {
@@ -34,6 +34,16 @@ export interface SourceCommit {
   author: string;
   /** ISO 8601. */
   committerDate: string;
+}
+
+export interface Stash {
+  hash: string;
+  /** What it was named, else the commit it was made on. */
+  message: string;
+  /** The branch it was made on; null for a detached head, or when git doesn't say. */
+  branch: string | null;
+  /** ISO 8601. */
+  date: string;
 }
 
 export interface SourceState {
@@ -51,6 +61,8 @@ export interface SourceState {
   /** The newest first, at most LIST_LIMIT of each. */
   toPush: SourceCommit[];
   toPull: SourceCommit[];
+  /** The newest first. */
+  stashes: Stash[];
 }
 
 /** How many commits each list shows; the counts say how many there are. */
@@ -59,7 +71,8 @@ export const LIST_LIMIT = 50;
 const FIELD = "\x1f";
 const RECORD = "\x1e";
 
-const KINDS: Record<string, ChangeKind> = {
+/** Git's letters. */
+export const KINDS: Record<string, ChangeKind> = {
   M: "modified",
   T: "modified",
   A: "added",
@@ -123,16 +136,18 @@ export function parseStatus(text: string): Status {
       status.changes.push({
         path,
         from,
-        kind: KINDS[x] ?? KINDS[y] ?? "modified",
-        staged: x !== ".",
-        unstaged: y !== ".",
+        staged: x === "." ? null : (KINDS[x] ?? "modified"),
+        unstaged: y === "." ? null : (KINDS[y] ?? "modified"),
       });
     } else if (entry.startsWith("u ")) {
       const path = fields(entry, 10).at(-1)!;
-      status.changes.push({ path, from: null, kind: "conflicted", staged: false, unstaged: true });
+      status.changes.push({ path, from: null, staged: null, unstaged: "conflicted" });
     } else if (entry.startsWith("? ")) {
       const path = entry.slice(2);
-      status.changes.push({ path, from: null, kind: "untracked", staged: false, unstaged: true });
+      // Deleted in the index and there again on disk: git gives it twice, tracked entries first.
+      const deleted = status.changes.find((change) => change.staged === "deleted" && change.path === path);
+      if (deleted) deleted.unstaged = "untracked";
+      else status.changes.push({ path, from: null, staged: null, unstaged: "untracked" });
     }
   }
   return status;
@@ -149,14 +164,50 @@ function parseCommits(text: string): SourceCommit[] {
     });
 }
 
+/** `git stash list -z --format=%H%x1f%gs%x1f%cI`: the newest first. */
+export function parseStashes(text: string): Stash[] {
+  return text
+    .split("\0")
+    .filter((record) => record !== "")
+    .map((record) => {
+      const [hash, subject, date] = record.split("\x1f");
+      // `On main: a name`, or `WIP on main: 0123456 the commit's subject`.
+      const match = /^(WIP on|On) (.+?): (.*)$/.exec(subject);
+      if (match === null) return { hash, message: subject, branch: null, date };
+      const [, kind, branch, rest] = match;
+      const message = kind === "On" ? rest : rest.replace(/^[0-9a-f]{4,} /, "");
+      return { hash, message, branch: branch === "(no branch)" ? null : branch, date };
+    });
+}
+
+export const readStashes = (run: GitRunner, folder: string): Promise<Stash[]> =>
+  run(["stash", "list", "-z", "--format=%H%x1f%gs%x1f%cI"], folder).then(parseStashes, () => []);
+
+/** Every new file by its own path; by its folder's when there are too many to list. */
+export function statusOf(run: GitRunner, folder: string): Promise<string> {
+  const args = ["status", "--porcelain=v2", "--branch", "-z"];
+  return run([...args, "--untracked-files=all"], folder).catch(() => run(args, folder));
+}
+
+/** The repository's top folder, which its changes' paths are from: it may be above the folder. */
+export const topOf = async (run: GitRunner, folder: string) =>
+  (await run(["rev-parse", "--show-toplevel"], folder)).replace(/\r?\n$/, "");
+
+/** The repository's change of that path now, and its top folder; null when it has none. */
+export async function findChange(
+  run: GitRunner,
+  folder: string,
+  path: string,
+): Promise<{ change: Change; top: string } | null> {
+  const { changes } = parseStatus(await statusOf(run, folder));
+  const change = changes.find((each) => each.path === path);
+  return change ? { change, top: await topOf(run, folder) } : null;
+}
+
 /** The folder's branch, changes and commits to push and pull, or null when it has no Git. */
 export async function readSource(run: GitRunner, folder: string): Promise<SourceState | null> {
-  let text: string;
-  try {
-    text = await run(["status", "--porcelain=v2", "--branch", "-z"], folder);
-  } catch {
-    return null;
-  }
+  const text = await statusOf(run, folder).catch(() => null);
+  if (text === null) return null;
   const status = parseStatus(text);
   const log = (range: string) =>
     run(
@@ -170,15 +221,16 @@ export async function readSource(run: GitRunner, folder: string): Promise<Source
       folder,
     ).then(parseCommits, () => []);
   const tracked = status.upstream !== null && status.ahead !== null;
-  const [remotes, toPush, toPull] = await Promise.all([
+  const [remotes, toPush, toPull, stashes] = await Promise.all([
     run(["remote"], folder).then(
       (out) => out.split("\n").filter((name) => name !== ""),
       () => [],
     ),
     tracked && status.ahead! > 0 ? log("@{upstream}..HEAD") : [],
     tracked && status.behind! > 0 ? log("HEAD..@{upstream}") : [],
+    readStashes(run, folder),
   ]);
-  return { ...status, remotes, toPush, toPull };
+  return { ...status, remotes, toPush, toPull, stashes };
 }
 
 export type SyncAction = "fetch" | "pull" | "push";
@@ -191,25 +243,49 @@ export type SyncResult = { ok: true } | { ok: false; error: string };
 export const withoutCredentials = (text: string) =>
   text.replace(/([a-z][a-z0-9+.-]*:\/\/)[^/@\s]+@/gi, "$1");
 
+/** How many of the files in the way a reason names. */
+const NAMED_FILES = 3;
+
 /** What a failed `git` said, in a few lines, for the person who pressed the button: its
- *  `fatal:`, `error:` and rejected lines, without hints, progress or credentials. */
-export function gitReason(stderr: string): string {
+ *  `fatal:`, `error:` and rejected lines, with the files one lists under it, else its last
+ *  `count`, without hints, progress or credentials. */
+export function gitReason(stderr: string, count = 1): string {
   const lines = withoutCredentials(stderr)
     .split(/\r?\n|\r/)
-    .map((line) => line.trim())
-    .filter((line) => line !== "" && !line.startsWith("hint:"));
-  const telling = lines.filter((line) => /^(fatal|error):|^! \[/.test(line));
-  return (telling.length > 0 ? telling : lines.slice(-1)).slice(0, 3).join("\n");
+    .filter((line) => line.trim() !== "" && !line.startsWith("hint:"));
+  const telling: string[] = [];
+  for (let at = 0; at < lines.length; at++) {
+    const line = lines[at].trim();
+    if (!/^(fatal|error):|^! \[/.test(line)) continue;
+    const files: string[] = [];
+    while (line.endsWith(":") && lines[at + 1]?.startsWith("\t")) files.push(lines[++at].trim());
+    const more = files.length - NAMED_FILES;
+    telling.push(
+      [line, ...files.slice(0, NAMED_FILES), ...(more > 0 ? [`and ${more} more`] : [])].join("\n"),
+    );
+  }
+  const said = telling.length > 0 ? telling.slice(0, 3) : lines.slice(-count);
+  return said.map((line) => line.trim()).join("\n");
 }
 
-/** Runs Fetch, Pull, Push and Add remote on a folder, one at a time per folder. */
+/** A commit's hook says why it refused in words of its own, on several lines. */
+export const reasonLines = (args: readonly string[]) => (args.includes("commit") ? 8 : 1);
+
+/** How many files one `git` takes, as a command line has its limit. */
+const FILES_AT_ONCE = 200;
+
+export const conflicted = (path: string) => `${path} is in conflict: resolve it, then stage it.`;
+
+/** Runs the view's actions on a folder, one at a time per folder. */
 export class SourceControl {
   private readonly busy = new Set<string>();
 
-  /** `run` reads; `remote` talks to the remote: a longer wait, and git's reason when it fails. */
+  /** `run` reads; `act` changes something or talks to the remote: a longer wait, and git's reason
+   *  when it fails. `trash` moves a file to the system's Trash. */
   constructor(
     private readonly run: GitRunner,
-    private readonly remote: GitRunner,
+    private readonly act: GitRunner,
+    private readonly trash: (path: string) => Promise<void>,
   ) {}
 
   read(folder: string): Promise<SourceState | null> {
@@ -220,7 +296,7 @@ export class SourceControl {
     return this.alone(folder, async () => {
       const args = await this.argsFor(folder, action);
       if (typeof args === "string") return args;
-      await this.remote(args, folder);
+      await this.act(args, folder);
       return null;
     });
   }
@@ -241,8 +317,95 @@ export class SourceControl {
     });
   }
 
+  stage(folder: string, paths: string[]): Promise<SyncResult> {
+    return this.onChanges(folder, paths, "unstaged", async (changes, top) => {
+      await this.onFiles(["add", "-A"], changes.map((change) => change.path), top);
+      return null;
+    });
+  }
+
+  unstage(folder: string, paths: string[]): Promise<SyncResult> {
+    return this.onChanges(folder, paths, "staged", async (changes, top, status) => {
+      // A rename is two files: the new one leaves the commit, and the old one comes back to it.
+      const files = changes.flatMap(({ path, from, staged }) =>
+        from !== null && staged === "renamed" ? [path, from] : [path],
+      );
+      const args = status.head === null ? ["rm", "--cached", "-f", "-q"] : ["restore", "--staged"];
+      await this.onFiles(args, files, top);
+      return null;
+    });
+  }
+
+  /** Puts a file back to what is staged of it, or to the last commit. A new one goes to the
+   *  Trash. */
+  discard(folder: string, path: string): Promise<SyncResult> {
+    return this.onChanges(folder, [path], "unstaged", async ([change], top) => {
+      if (change.unstaged === "conflicted") return conflicted(path);
+      // Added with --intent-to-add: git knows its name and nothing else of it.
+      const named = change.staged === null && change.unstaged === "added";
+      if (named) await this.onFiles(["rm", "--cached", "-q"], [path], top);
+      if (named || change.unstaged === "untracked") await this.trash(join(top, path));
+      else await this.onFiles(["restore", "--worktree"], [path], top);
+      return null;
+    });
+  }
+
+  /** Commits what is staged, with the repository's hooks. */
+  commit(folder: string, message: string): Promise<SyncResult> {
+    return this.alone(folder, async () => {
+      const text = await statusOf(this.run, folder).catch(() => null);
+      if (text === null) return "This folder has no Git.";
+      const { changes } = parseStatus(text);
+      const conflict = changes.find((change) => change.unstaged === "conflicted");
+      if (conflict) return conflicted(conflict.path);
+      if (!changes.some((change) => change.staged !== null)) return "Nothing is staged.";
+      if (message.trim() === "") return "Write a message for the commit.";
+      await this.act(["commit", "-q", `--message=${message.trim()}`], folder);
+      return null;
+    });
+  }
+
+  /** Runs `work` on the changes of these paths, each with something on that side. They are read
+   *  now: what the renderer names is only ever looked up. */
+  private onChanges(
+    folder: string,
+    paths: string[],
+    side: "staged" | "unstaged",
+    work: (changes: Change[], top: string, status: Status) => Promise<string | null>,
+  ): Promise<SyncResult> {
+    return this.alone(folder, async () => {
+      const text = await statusOf(this.run, folder).catch(() => null);
+      if (text === null) return "This folder has no Git.";
+      const status = parseStatus(text);
+      const known = new Map(status.changes.map((change) => [change.path, change]));
+      const changes: Change[] = [];
+      const top = await topOf(this.run, folder);
+      for (const path of paths) {
+        const change = known.get(path);
+        if (change === undefined || change[side] === null) return `${path} has no such change now.`;
+        // Another repository in this one, such as a worktree, is not this one's to add or remove;
+        // a folder with too many new files to list them (statusOf) is more than one click's.
+        if (path.endsWith("/")) {
+          return existsSync(join(top, path, ".git"))
+            ? `${path} is a repository of its own.`
+            : `${path} has too many new files to act on here.`;
+        }
+        changes.push(change);
+      }
+      return work(changes, top, status);
+    });
+  }
+
+  /** The files' names are taken as they are, never as patterns. */
+  private async onFiles(args: string[], files: string[], top: string): Promise<void> {
+    for (let start = 0; start < files.length; start += FILES_AT_ONCE) {
+      const some = files.slice(start, start + FILES_AT_ONCE);
+      await this.act(["--literal-pathspecs", ...args, "--", ...some], top);
+    }
+  }
+
   /** Runs `work` unless another runs in the folder: what it refused, or null when it ran. */
-  private async alone(folder: string, work: () => Promise<string | null>): Promise<SyncResult> {
+  async alone(folder: string, work: () => Promise<string | null>): Promise<SyncResult> {
     if (this.busy.has(folder)) return { ok: false, error: "Git is still busy with this folder." };
     this.busy.add(folder);
     try {

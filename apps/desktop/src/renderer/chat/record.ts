@@ -71,6 +71,9 @@ export interface ChatSummary {
 /** What stands for the workflow of a chat on Auto until its lead has picked one. */
 export const PICKING = "Auto (picking)";
 
+/** An agent whose turns are over. */
+export const FINISHED: ReadonlySet<string> = new Set(["done", "failed", "stopped", "skipped"]);
+
 const list = <T,>(value: unknown): T[] => (Array.isArray(value) ? (value as T[]) : []);
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
@@ -176,10 +179,14 @@ export type Line =
   | { type: "reply"; key: string; entry: RecordEntry }
   | { type: "edit"; key: string; entry: RecordEntry }
   | { type: "commands"; key: string; entry: RecordEntry }
-  /** Consecutive messages between agents, folded into one quiet line. */
+  /** What the lead told the worker shown. */
+  | { type: "brief"; key: string; entry: RecordEntry }
+  /** Consecutive messages between agents, as one quiet line. */
   | { type: "team"; key: string; entries: RecordEntry[] }
   /** Consecutive tool uses of an agent that are no edit and no command. */
   | { type: "tools"; key: string; entries: RecordEntry[] }
+  /** What an agent does right now, in its place in the conversation. */
+  | { type: "live"; key: string; agentId: string }
   /** A notification, an error, or a line of cuadrilla's own. */
   | { type: "note"; key: string; entry: RecordEntry };
 
@@ -188,12 +195,31 @@ export type Line =
 export const isOf = (entry: RecordEntry, agentId: string) =>
   entry.agent_id === agentId || entry.author === agentId || entry.recipient === agentId;
 
+export interface View {
+  /** One agent's conversation; null: everyone's. */
+  showing?: string | null;
+  /** The chat's lead. What it and its workers tell each other is in the Team tab and in each
+   *  worker's conversation, not in everyone's. */
+  lead?: string | null;
+  /** The entries of what agents do right now (Doing.entryId), which show as live lines. */
+  open?: ReadonlySet<number>;
+}
+
+const NONE: ReadonlySet<number> = new Set();
+
 /** The record as the conversation's lines, of everyone or of one agent (`showing`). */
-export function lines(record: readonly RecordEntry[], showing: string | null = null): Line[] {
+export function lines(
+  record: readonly RecordEntry[],
+  { showing = null, lead = null, open = NONE }: View = {},
+): Line[] {
   const out: Line[] = [];
   for (const entry of record) {
     if (showing !== null && !isOf(entry, showing)) continue;
     const key = `e${entry.id}`;
+    if (open.has(entry.id)) {
+      out.push({ type: "live", key, agentId: entry.agent_id });
+      continue;
+    }
     const last = out.at(-1);
     switch (entry.kind) {
       case "message":
@@ -203,7 +229,12 @@ export function lines(record: readonly RecordEntry[], showing: string | null = n
         out.push({ type: entry.kind, key, entry } as Line);
         break;
       case "team":
-        if (last?.type === "team") last.entries.push(entry);
+        if (showing === null && lead !== null && [entry.author, entry.recipient].includes(lead)) {
+          break;
+        }
+        if (showing !== null && showing !== lead && entry.author === lead) {
+          out.push({ type: "brief", key, entry });
+        } else if (last?.type === "team") last.entries.push(entry);
         else out.push({ type: "team", key, entries: [entry] });
         break;
       case "notification":
@@ -251,30 +282,110 @@ export function counts(files: readonly EditFile[]): { added: number; removed: nu
   };
 }
 
+/** How the chat's last test run ended; null: none did. */
+export function testsPass(entries: readonly RecordEntry[]): boolean | null {
+  const runs = entries.flatMap((entry) => (entry.kind === "commands" ? (entry.commands ?? []) : [entry]));
+  return runs.findLast(({ kind, ok }) => kind === "test" && typeof ok === "boolean")?.ok ?? null;
+}
+
+/** How many tests a test run's output says passed: "48 passed", "Tests 31 passed (31)". */
+export function passedTests(entry: RecordEntry): number | null {
+  if (entry.kind !== "test" || entry.ok !== true) return null;
+  const counts = [...(entry.output ?? "").matchAll(/(\d+) passed\b/g)];
+  const last = counts.at(-1);
+  return last ? Number(last[1]) : null;
+}
+
+/** What an agent does right now. */
+export interface Doing {
+  agentId: string;
+  /** "editing", "running" or "using", and what; null when only its checklist's step is known,
+   *  which is then `what`. */
+  verb: string | null;
+  what: string | null;
+  /** The place of its step in progress, from 1, and how many there are. */
+  step: { at: number; of: number } | null;
+  /** The file it edits, from its worktree's top; null for anything else, or several. */
+  where: string | null;
+  /** The entry of a tool use or an edit under way; null for a command, whose batch shows. */
+  entryId: number | null;
+}
+
 /** What each working agent does right now: its tool use that has not ended, else the step of
  *  its checklist in progress; in the order of `working`. */
 export function liveLines(
   record: readonly RecordEntry[],
   checklists: readonly Checklist[],
   working: readonly string[],
-): { agentId: string; doing: string | null }[] {
+): Doing[] {
   return working.map((agentId) => {
+    const steps = checklists.find((each) => each.agent_id === agentId)?.steps ?? [];
+    const at = steps.findIndex((each) => each.state === "in_progress");
+    const step = at < 0 ? null : { at: at + 1, of: steps.length };
     const last = record.findLast((entry) => entry.agent_id === agentId);
     const open = last?.kind === "commands" ? last.commands?.findLast(isOpen) : last;
-    if (open && USES.has(open.kind) && isOpen(open)) return { agentId, doing: doing(open) };
-    const step = checklists
-      .find((each) => each.agent_id === agentId)
-      ?.steps.find((each) => each.state === "in_progress");
-    return { agentId, doing: step?.text ?? null };
+    if (last && open && USES.has(open.kind) && isOpen(open)) {
+      const [verb, what] = doing(open);
+      const edits = open.kind === "edit" ? (open.edits ?? []) : [];
+      const where = edits.length === 1 ? edits[0].path : null;
+      const entryId = last.kind === "commands" ? null : last.id;
+      return { agentId, verb, what, step, where, entryId };
+    }
+    const what = steps[at]?.text ?? null;
+    return { agentId, verb: null, what, step, where: null, entryId: null };
   });
 }
 
 const USES = new Set(["tool", "edit", "command", "test"]);
 
-function doing(entry: RecordEntry): string {
+function doing(entry: RecordEntry): [verb: string, what: string] {
   if (entry.kind === "edit") {
-    return `editing ${(entry.edits ?? []).map((file) => base(file.path)).join(", ") || "files"}`;
+    return ["editing", (entry.edits ?? []).map((file) => base(file.path)).join(", ") || "files"];
   }
-  if (entry.kind === "tool") return `using ${entry.tool ?? "a tool"}`;
-  return `running ${short(entry.text)}`;
+  if (entry.kind === "tool") return ["using", entry.tool ?? "a tool"];
+  return ["running", short(entry.text)];
+}
+
+/** "editing Ticker.ts"; the step in progress when that is all there is to say. */
+export const doingText = ({ verb, what }: Doing): string =>
+  what === null ? "working" : verb === null ? what : `${verb} ${what}`;
+
+/** The working agents the lead waits for: the others, while it uses no tool itself. */
+export function waitsFor(lead: string, live: readonly Doing[]): string[] {
+  const own = live.find((each) => each.agentId === lead);
+  if (own !== undefined && own.verb !== null) return [];
+  return live.filter((each) => each.agentId !== lead).map((each) => each.agentId);
+}
+
+/** The files the agent changed in these entries, each with its lines added and removed. */
+export function filesOf(record: readonly RecordEntry[], agentId: string): EditFile[] {
+  const byPath = new Map<string, EditFile>();
+  for (const entry of record) {
+    if (entry.agent_id !== agentId || entry.ok === false) continue;
+    for (const file of entry.edits ?? []) {
+      const before = byPath.get(file.path);
+      const sum = (key: "added" | "removed") =>
+        before?.[key] == null && file[key] === null ? null : (before?.[key] ?? 0) + (file[key] ?? 0);
+      byPath.set(file.path, { ...file, added: sum("added"), removed: sum("removed") });
+    }
+  }
+  return [...byPath.values()];
+}
+
+/** How many messages the agent has with each other one, the most first; `only`: it got them all. */
+export function talksOf(
+  record: readonly RecordEntry[],
+  agentId: string,
+): { with: string; count: number; only: boolean }[] {
+  const counts = new Map<string, { count: number; only: boolean }>();
+  for (const { kind, author, recipient } of record) {
+    if (kind !== "team" || recipient === null) continue;
+    const other = author === agentId ? recipient : recipient === agentId ? author : null;
+    if (other === null) continue;
+    const { count = 0, only = true } = counts.get(other) ?? {};
+    counts.set(other, { count: count + 1, only: only && author === other });
+  }
+  return [...counts]
+    .map(([other, talk]) => ({ with: other, ...talk }))
+    .sort((a, b) => b.count - a.count);
 }

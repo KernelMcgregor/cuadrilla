@@ -10,8 +10,9 @@ import fcntl
 import shutil
 import sys
 import time
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Mapping
 from datetime import UTC, datetime, timedelta
+from itertools import chain
 from typing import Any, Protocol
 
 from .. import (
@@ -23,6 +24,7 @@ from .. import (
     messages,
     notify,
     record,
+    repo_trees,
     roles,
     settings,
     step_runs,
@@ -31,7 +33,7 @@ from .. import (
 from ..errors import ConfirmAgents, NeedsConfirmation, OrchestratorError
 from ..models import Agent, Project, Run, RunStatus
 from ..store import ARCHIVE_AUTO, ARCHIVE_MANUAL, Store
-from . import bus, memories, steps, worktrees
+from . import bus, memories, steps, usage, worktrees
 from .dispatch import LEAD_ROLE
 
 
@@ -102,11 +104,9 @@ def unsaved(orch: Facade, agent: Agent, deadline: float | None = None) -> str | 
         return "its project is no longer registered"
     if agent.owns_copy:
         try:
-            count = copies.changed(copies.of(project.name, agent.id, agent.cwd))
-        except (copies.CopyError, git.GitError, OSError) as exc:
+            return " and ".join(_held_in_workspace(orch, project, agent, {}, deadline)) or None
+        except (copies.CopyError, git.GitError, OSError, ValueError) as exc:
             return f"its work could not be checked ({exc})"
-        files = "file" if count == 1 else "files"
-        return f"{count} changed {files} not applied to {project.path}" if count else None
     try:
         commits, changes = git.unsaved_work(
             project.path, agent.cwd, agent.branch, project.base_branch, deadline
@@ -124,6 +124,26 @@ def unsaved(orch: Facade, agent: Agent, deadline: float | None = None) -> str | 
         plural = "change" if changes == 1 else "changes"
         parts.append(f"{changes} uncommitted {plural} in {agent.cwd}")
     return " and ".join(parts) or None
+
+
+def _held_in_workspace(
+    orch: Facade,
+    project: Project,
+    agent: Agent,
+    merged: Mapping[str, str],
+    deadline: float | None = None,
+) -> list[str]:
+    """What would be lost with the agent's copy of a folder without Git and the worktrees of the
+    repositories in it, in words; `merged`: by repository, the commit its work is merged at, in
+    place of its base. Raises CopyError, GitError, OSError."""
+    held = []
+    for tree in repo_trees.read(orch.store, agent):
+        if found := repo_trees.held(tree, merged.get(tree.name), deadline):
+            held.append(found)
+    if count := copies.changed(copies.of(project.name, agent.id, agent.cwd)):
+        files = "file" if count == 1 else "files"
+        held.append(f"{count} changed {files} not applied to {project.path}")
+    return held
 
 
 def _held(orch: Facade, agent: Agent, undelivered: bool) -> Callable[[Any], str | None]:
@@ -328,15 +348,19 @@ def remove(orch: Facade, agent_id: str, delete_branch: bool = False) -> None:
             raise OrchestratorError(
                 f"worktree is shared with {', '.join(sharing)}; remove those agents first"
             )
-        try:
-            if agent.owns_copy:
-                copies.remove(copies.of(project.name, agent.id, agent.cwd))
-            else:
-                git.remove_worktree(
-                    project.path, agent.cwd, agent.branch if delete_branch else None
-                )
-        except (git.GitError, OSError) as exc:
-            raise OrchestratorError(str(exc)) from None
+        with worktrees.lock():  # a turn that starts now waits (worktrees.bring_back)
+            if orch.store.active_runs(agent.id):
+                raise OrchestratorError(f"{agent.id} has a queued or running turn")
+            try:
+                if agent.owns_copy:
+                    repo_trees.remove(orch.store, agent, delete_branch)
+                    copies.remove(copies.of(project.name, agent.id, agent.cwd))
+                else:
+                    git.remove_worktree(
+                        project.path, agent.cwd, agent.branch if delete_branch else None
+                    )
+            except (git.GitError, OSError) as exc:
+                raise OrchestratorError(str(exc)) from None
     asked = _open_decisions(orch, agent)
     decisions.withdraw_all(orch.store, agent.id, decisions.REMOVED)
     messages.withdraw_all(orch.store, agent.id)
@@ -360,26 +384,56 @@ def _tell_askers(orch: Facade, withdrawn: list[decisions.Decision]) -> None:
                 bus.withdrawn(orch, message, decision.id)
 
 
-def clean_up_task(orch: Facade, lead_id: str, merged_head: str) -> dict[str, Any]:
+def clean_up_task(
+    orch: Facade, lead_id: str, merged_head: str | Mapping[str, str]
+) -> dict[str, Any]:
     """Clean up a task whose pull request was merged: delete every agent below its lead, the
     deepest first, and the worktrees and branches of all of them, and archive the lead, which
     keeps the chat with its record (ADR 0014). `merged_head` is the merged pull request's
     head commit: work in a branch or worktree of the task that it lacks (commits not in it,
     uncommitted changes) refuses the whole cleanup, as does a queued or running turn, and
-    nothing changes then. Returns {removed, archived}: the ids deleted, in order, and the
+    nothing changes then. In a folder of several repositories `merged_head` is that of each
+    repository's pull request, by its name; one without must have nothing its base lacks.
+    Returns {removed, archived}: the ids deleted, in order, and the
     lead's."""
-    if not isinstance(merged_head, str) or not git.is_commit(merged_head):
-        raise OrchestratorError("merged_head is not a full commit id")
+    by_repo = merged_head if isinstance(merged_head, Mapping) else {}
+    for head in by_repo.values() if by_repo else [merged_head]:
+        if not isinstance(head, str) or not git.is_commit(head):
+            raise OrchestratorError("merged_head is not a full commit id")
     lead = orch.agent(lead_id)
     if not orch.is_lead(lead) or not task_workflow.leads_task(lead) or lead.project is None:
         raise OrchestratorError(f"{lead.id} is not a task: only a task's lead is cleaned up")
     if orch.store.active_runs(lead.id) or orch.store.active_descendants(lead.id):
         raise OrchestratorError(f"{lead.id} or one of its agents has a queued or running turn")
     project = orch.project(lead.project)
+    if project.git and by_repo:
+        raise OrchestratorError(f"{project.name} is one repository: merged_head is one commit")
+    trees = repo_trees.read(orch.store, lead)
+    if not project.git and not trees:
+        raise OrchestratorError(
+            f"{lead.id} works on a copy: it has no pull request to clean up after"
+        )
+    if unknown := by_repo.keys() - {tree.name for tree in trees}:
+        raise OrchestratorError(f"{lead.id} has no repository {', '.join(map(repr, unknown))}")
+    if not project.git and not by_repo:
+        raise OrchestratorError(
+            f"{project.name} holds several repositories: merged_head names the commit merged in"
+            " each repository"
+        )
     order = task_order(orch, lead)
+    # The work of the lead's team started from its branches: without a merged pull request, what
+    # the repository's own base has counts.
+    bases = {tree.name: tree.base_ref for tree in trees}
     problems = []
     for agent in order:
         if not agent.owns_worktree:
+            continue
+        if agent.owns_copy:
+            try:
+                held = _held_in_workspace(orch, project, agent, bases | dict(by_repo))
+            except (copies.CopyError, git.GitError, OSError, ValueError) as exc:
+                held = [f"work that could not be checked ({exc})"]
+            problems += [f"{agent.id} has {each}" for each in held]
             continue
         try:
             commits, changes = git.unsaved_work(project.path, agent.cwd, agent.branch, merged_head)
@@ -394,6 +448,7 @@ def clean_up_task(orch: Facade, lead_id: str, merged_head: str) -> dict[str, Any
             problems.append(f"{agent.id} has {changes} uncommitted {plural} in {agent.cwd}")
     if problems:
         raise OrchestratorError(f"the task was not cleaned up: {'; '.join(problems)}")
+    usage.note_merged(orch.store, lead)  # before its workers go, with what they spent
     return {"removed": delete_task(orch, lead, keep_lead=True), "archived": lead.id}
 
 
@@ -466,7 +521,7 @@ def _retire(orch: Facade, lead: Agent) -> None:
         _stop_dev_servers(orch, lead.id)
         if lead.owns_worktree:
             try:
-                worktrees.delete(project, lead)
+                worktrees.delete(orch.store, project, lead)
             except (git.GitError, OSError) as exc:
                 raise OrchestratorError(str(exc)) from None
         steps.stop_run(orch.store, lead.id)
@@ -531,7 +586,15 @@ def remove_project(
             " Merge or commit it, or delete those agents by hand, which loses their"
             f" uncommitted changes and keeps their branches ({commands}), {_again(project.name)}"
         )
-    branches = sorted({agent.branch for agent in agents if agent.owns_worktree and agent.branch})
+    kept = {agent.branch for agent in agents if agent.owns_worktree and agent.branch}
+    for tree in chain.from_iterable(repo_trees.of_project(orch.store, project.name).values()):
+        try:
+            changed = repo_trees.touched(tree)
+        except git.GitError:
+            changed = True
+        if changed:
+            kept.add(f"{tree.branch} in {tree.name}")
+    branches = sorted(kept)
     ids = [agent.id for agent in agents]
     if ids and set(confirm or ()) != set(ids):
         changed = " (they changed since the confirmation asked)" if confirm is not None else ""

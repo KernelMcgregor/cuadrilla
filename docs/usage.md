@@ -459,7 +459,7 @@ Memory lives in four places: user memory (`~/.agents/memory/`), and a project's 
 (`.agents/memory/`, committed), learned memory (`.knowledge/learned/`, committed:
 [your corrections](agents.md#learned-from-your-corrections)) and private memory (`.agents/memory.local/`). Without `-p`, only
 user memory is listed. Scopes are `user`, `project`, `learned` and `private`; types are `preference`,
-`feedback`, `decision` and `fact`. An entry is named by its id and scope, because ids are
+`feedback`, `decision`, `fact`, `convention`, `gotcha` and `map` (where something is in the code). An entry is named by its id and scope, because ids are
 unique only within one place. `--all` also lists superseded and expired entries.
 
 Entries are marked `[stale]` when they were last validated more than 90 days ago, and
@@ -853,11 +853,18 @@ convenient from scripts:
   `worktree` is the chat's copy of the folder, and `copy` tells about it (`null` elsewhere):
   `folder`, `made_at` (both `null` until the first turn makes it), `left_out` (at most 200, each
   with its `path`, its `reason`: `ignored`, `large`, `link`, `git` or `unreadable`, and its `size`, set
-  for `large`) and `left_out_total`.
+  for `large`), `left_out_total`, and whether a turn ever `changed` it. In a
+  [folder with several repositories](concepts.md#folders-with-several-repositories) `repos` lists
+  those the chat changed, as of its last edit or turn: each with its `name`, the chat's `branch` in
+  it, the `base` that started from, the lines `added` and `removed`, whether the base has all of it
+  (`merged`), the agent that edited it last (`edited_by`) and how the last test run in it since then
+  ended (`tests`: true, false, or `null` when none did or its command line does not tell which
+  repository it ran in and how it ended itself, such as one in a pipe); elsewhere it is empty.
 - `POST /api/projects/<name>/chats` with `{"message": "How does the login work?"}` starts a
   chat, titled from the message. Optional: `"workflow"` (default: the repo's), `"provider"`,
   `"model"`, `"effort"` and `"branch"`, the local branch the chat's worktrees start from
-  (default: the project's base branch; refused in a folder without Git). The reply has the
+  (default: the project's base branch; refused in a folder without Git). In a folder with several
+  repositories `"repo"` names the one the branch is in. The reply has the
   `chat`, the `run_id` and a `note` (`null`, or a provider fallback). Follow up with
   `POST /api/agents/<chat id>/messages` and `{"message": "..."}`.
 - `GET /api/projects/<name>/chats/search?q=<text>`: the chats, archived ones included, whose
@@ -972,17 +979,30 @@ convenient from scripts:
   withdrawn), oldest first; `GET /api/teams/<lead-id>/messages`: every message of that lead's
   team, oldest first. `GET /api/agents/<id>/events` names the agent's `team_lead` (`null`:
   none). An unknown id is a 400.
+- `POST /api/settings/switch` with `{"key": "keep_awake", "on": false}` turns one global on/off
+  setting on or off ([configuration.md](configuration.md#settings)) and keeps every other one.
 - `GET /api/ledger`: the desktop app's token ledger (`core/ledger.py`): the spend per task,
   agent and the last 14 days (each task with its `estimate_usd`), the week's spend against
   the weekly limit, and flags: `lead_context` (a lead's context keeps growing) and
   `task_estimate` (a task spent past its estimate).
+  `GET /api/usage?since=YYYY-MM-DD` is what the days since were spent on (`core/usage.py`): the
+  total, the chats, the agents' time, the spend per day and program, each workflow with the
+  average cost of a chat merged with it, and the budgets. `POST /api/budgets` with
+  `{"project": "<name>", "amount_usd": 25, "period": "month", "warn_at": 80, "hard_stop": false}`
+  (what is left out stays) sets a project's budget, the global one without `project`;
+  `POST /api/budgets/remove` removes it.
   `POST /api/ledger/limit` with `{"limit_usd": 40}` (`null`: none) sets the weekly limit, the
   global setting `weekly_limit_usd`.
 - `GET /api/agents/<id>/code/changes`, `…/code/patch?path=<path>`, `…/code/tree` and
   `…/code/file?path=<path>`: the code view (`web/code_api.py`). Besides the Host check, these
   refuse a request whose `Origin` or `Sec-Fetch-Site` names another site, GET included. For a copy
   of a folder without Git the changes are counted from the folder as it was copied; `changes` and
-  `patch` take `?since=<snapshot id>` to count them from a snapshot.
+  `patch` take `?since=<snapshot id>` to count them from a snapshot. In a folder with several
+  repositories a file is named with its repository's directory, `frontend/src/app.ts`, here and in
+  every route below; `changes` also has `repos`, those the chat changed, each with its `name`,
+  `branch`, `base`, `files` (how many), `added` and `removed`, and `commits` has the commits of all
+  of them, each with its `repo`, and `repos` with whether each branch is pushed. `unreadable` names the
+  repositories that could not be read; `since` is about the folder's other files alone.
   `…/code/commits` lists the branch's commits since it left its base, newest first, each with
   the files it changed, and whether the branch is pushed: `upstream` is the remote-tracking
   branch it is compared with (its upstream, else the remote's branch of the same name) and

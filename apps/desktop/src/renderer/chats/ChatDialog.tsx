@@ -1,25 +1,23 @@
-// What a chat's menu asks before it acts: a new title, the day a snooze ends, or a yes to what
-// the service wants confirmed (agents still at work, unmerged work, what a delete removes).
+// What a chat's menu asks before it acts: a new title, or a yes to what the service wants
+// confirmed (agents still at work, unmerged work, what a delete removes).
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { Button } from "../design/Button";
 import { Dialog } from "../design/Dialog";
 import { Field } from "../design/Field";
-import { tomorrow, type ListedChat } from "./list";
+import type { ListedChat } from "./list";
 
 export type Action = "done" | "working" | "snooze" | "rename" | "archive" | "delete" | "restore";
 
 export type Ask = { chat: ListedChat } & (
   | { kind: "rename" }
-  | { kind: "snooze" }
   /** `text`: what the service says it is about. */
   | { kind: "done" | "archive" | "delete"; text: string }
 );
 
 const TITLES: Record<Ask["kind"], string> = {
   rename: "Rename chat",
-  snooze: "Snooze chat",
   done: "Mark done?",
   archive: "Archive chat?",
   delete: "Delete chat?",
@@ -37,13 +35,13 @@ export function ChatDialog({
   onClose(): void;
 }) {
   const { kind, chat } = ask;
-  const [value, setValue] = useState(kind === "rename" ? chat.title : tomorrow());
+  const [value, setValue] = useState(chat.title);
   const [sending, setSending] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     input.current?.focus();
-    if (kind === "rename") input.current?.select();
-  }, [kind]);
+    input.current?.select();
+  }, []);
 
   async function act(body: Record<string, unknown>) {
     setSending(true);
@@ -53,7 +51,7 @@ export function ChatDialog({
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    void act(kind === "rename" ? { title: value.trim() } : { until: value });
+    void act({ title: value.trim() });
   }
 
   // While it is being sent, the dialog stays: closing it would lose the service's answer.
@@ -73,28 +71,16 @@ export function ChatDialog({
 
   return (
     <Dialog title={TITLES[kind]} onClose={close}>
-      {ask.kind === "rename" || ask.kind === "snooze" ? (
+      {ask.kind === "rename" ? (
         <form className="chat-dialog" onSubmit={submit}>
-          {kind === "rename" ? (
-            <Field label="Title">
-              <input ref={input} value={value} onChange={(event) => setValue(event.target.value)} />
-            </Field>
-          ) : (
-            <Field label="Until" hint="It comes back on this day, or when you send it a message.">
-              <input
-                ref={input}
-                type="date"
-                min={tomorrow()}
-                value={value}
-                onChange={(event) => setValue(event.target.value)}
-              />
-            </Field>
-          )}
+          <Field label="Title">
+            <input ref={input} value={value} onChange={(event) => setValue(event.target.value)} />
+          </Field>
           {failed}
           <div className="buttons">
             {cancel}
             <Button variant="primary" type="submit" disabled={sending || value.trim() === ""}>
-              {kind === "rename" ? "Rename" : "Snooze"}
+              Rename
             </Button>
           </div>
         </form>

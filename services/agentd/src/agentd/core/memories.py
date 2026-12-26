@@ -1,7 +1,8 @@
 """Memory as the owner sees it: list, search, edit, validate and delete entries (memory.py) of
-the user location and, given a project, of its project, learned and private locations. The facade binds
-these; the dashboard (web/memory_api.py) and the `memory` command call them. And memory as an
-agent reads it: memory_read, the MCP tool's, gives the entries of its Memory section in full
+the user location and, given a project, of its project, learned and private locations, and add one
+by hand (`memory_add`: the owner's own words, so no card asks about it). The facade binds these;
+the dashboard (web/memory_api.py) and the `memory` command call them. And memory as an agent reads
+it: memory_read, the MCP tool's, gives the entries of its Memory section in full
 (memory_prompt.py), and each turn records which entries its section listed (record_received),
 which the owner sees per agent (memory_received). And memory as it is written (build plan,
 Part 3.3): a lead or the orchestrator proposes a candidate (`propose`, the MCP tool
@@ -37,7 +38,7 @@ import json
 import re
 from typing import Any, Protocol
 
-from .. import decisions, memory, memory_prompt, task_workflow
+from .. import corrections, decisions, memory, memory_prompt, task_workflow
 from ..decisions import Decision, Delivery
 from ..errors import OrchestratorError
 from ..memory import Candidate, Entry, MemoryRefused, Scope
@@ -58,11 +59,15 @@ CHOICES: dict[str, Scope | None] = {
     DONT_REMEMBER: None,
 }
 CANDIDATE_FIELDS = ("title", "body", "type", "source", "topic", "paths")
+ORIGIN_AGENT = re.compile(r"\b(?:task|proposed by) ([\w-]+)")  # whom an origin names
 LEARNED_ORIGIN = "owner, corrected"  # starts the origin of an entry kept from corrections
 UNTRUSTED_ORIGIN = "from untrusted text"  # added to the origin of an entry kept from one
 PROPOSABLE = (memory.AGENT, memory.UNTRUSTED)  # the provenances an agent may give
 ANSWERS_TOPIC = "answers"  # the topic file of the owner's answers (propose_answers)
 ANSWER_TITLE_CHARS = 100
+NOTES_TOPIC = "notes"  # the topic file of the entries the owner adds by hand (memory_add)
+NOTE_ORIGIN = "owner, added by hand"
+NOTE_SCOPES = (Scope.PROJECT, Scope.USER, Scope.PRIVATE)  # learned is from corrections only
 LOG_LINE_CHARS = 200  # a run's note in the daily log (log_run)
 LOG_LINES_SHOWN = 80  # the latest lines of the day's log a curator's prompt shows
 CANDIDATES_SHOWN = 40  # the report candidates it shows
@@ -83,10 +88,12 @@ def memory_list(
     type: str | None = None,
     query: str | None = None,
     all: bool = False,
+    told: bool = False,
 ) -> list[dict[str, Any]]:
     """The entries, user first then the project's, each with its `flags` (memory.flags,
     found across every location, whatever the filters). `query`: a case-insensitive part of
-    the title, body or source. Only active entries unless `all`."""
+    the title, body or source. Only active entries unless `all`. `told`: with what
+    the service knows of each besides its file (_Told)."""
     repo = _repo(orch, project)
     scopes = [Scope.USER] if repo is None else list(Scope)
     if scope is not None:
@@ -99,14 +106,59 @@ def memory_list(
     entries = [entry for each in scopes for entry in memory.read(each, repo)]
     flags = memory.flags(entries, today)
     needle = (query or "").casefold()
+    known = _Told(orch, project) if told else None
     return [
         _row(entry, flags.get((entry.scope, entry.id), []), today)
+        | (known.of(entry) if known else {})
         for entry in entries
         if (scope is None or entry.scope == scope)
         and (type is None or entry.type == type)
         and (all or entry.active_on(today))
         and needle in f"{entry.title}\n{entry.body}\n{entry.source}".casefold()
     ]
+
+
+class _Told:
+    """What the service knows of an entry besides its file: the chats it came from, the owner's
+    corrections behind it, and how many agents were given it."""
+
+    def __init__(self, orch: Facade, project: str | None) -> None:
+        # A user entry may come from another project, whose chats are not this window's to name.
+        agents = {a.id: a for a in orch.store.list_agents(project)} if project else {}
+        self._titles: dict[str, str] = {}
+        for agent in agents.values():
+            root, seen = agent, {agent.id}
+            while (parent := agents.get(root.parent_id or "")) and parent.id not in seen:
+                if parent.project != agent.project:
+                    break
+                seen.add(parent.id)
+                root = parent
+            self._titles[agent.id] = root.title or root.name
+        self._kept = corrections.of_project(orch.store, project) if project else []
+        self._given = orch.store.memory_given(project)
+
+    def of(self, entry: Entry) -> dict[str, Any]:
+        """`evidence`: the corrections it was kept from, oldest first, each with the owner's
+        `words`, when (`ts`) and the `chat` they were said in (its title, None once deleted);
+        `corrected`: how many times, as its origin says; `chats`: the titles of the chats it came
+        from, the latest first; `given`: how many agents had it in a turn."""
+        learned = entry.origin.startswith(LEARNED_ORIGIN)
+        lines = entry.source.splitlines() if learned else []
+        said = [kept for kept in self._kept if kept.words in lines]
+        evidence = [
+            {"words": kept.words, "ts": kept.ts, "chat": self._titles.get(kept.chat_id)}
+            for kept in said
+        ]
+        times = re.search(r"(\d+) times", entry.origin) if learned else None
+        chats = [each["chat"] for each in reversed(evidence)]
+        if not evidence:  # "lead, task fix-login-3f2a", "owner, ..., proposed by fix-login-3f2a"
+            chats = [self._titles.get(word) for word in ORIGIN_AGENT.findall(entry.origin)]
+        return {
+            "evidence": evidence,
+            "corrected": int(times[1]) if times else None,
+            "chats": list(dict.fromkeys(chat for chat in chats if chat)),
+            "given": self._given.get((entry.scope.value, entry.id), 0),
+        }
 
 
 def memory_entry(orch: Facade, project: str | None, scope: str, entry_id: str) -> dict[str, Any]:
@@ -116,6 +168,36 @@ def memory_entry(orch: Facade, project: str | None, scope: str, entry_id: str) -
     if row is None:
         raise OrchestratorError(f"no {scope} memory entry {entry_id!r}")
     return row
+
+
+def memory_add(
+    orch: Facade, project: str | None, scope: str, fields: dict[str, Any]
+) -> dict[str, Any]:
+    """Writes an entry of the owner's own (`fields`: title, body and type) to the scope, one
+    of NOTE_SCOPES, with the checks of any other write. One of the same title there is
+    superseded, and a body an active entry already holds refreshes that entry, which keeps
+    its own title and type (memory.promote; docs/adr/0023-notes-by-hand.md). Returns the entry as stored."""
+    where = _scope(scope)
+    if where not in NOTE_SCOPES:
+        raise OrchestratorError(f"{where} memory comes from your corrections only")
+    unknown = sorted(set(fields) - {"title", "body", "type"})
+    if unknown:
+        raise OrchestratorError(f"unknown fields: {', '.join(unknown)}")
+    title, body, type = (fields.get(key) for key in ("title", "body", "type"))
+    if not (isinstance(title, str) and isinstance(body, str) and isinstance(type, str)):
+        raise OrchestratorError("title, body and type must be text")
+    if not title.strip():
+        raise OrchestratorError("a note needs a title")
+    if not body.strip():
+        raise OrchestratorError("a note needs a text")
+    note = Candidate(
+        title, body, type, body.strip(), NOTE_ORIGIN, NOTES_TOPIC, provenance=memory.OWNER
+    )
+    try:
+        stored, _ = memory.promote(where, _repo(orch, project), note)
+    except MemoryRefused as exc:
+        raise OrchestratorError(str(exc)) from None
+    return memory_entry(orch, project, where, stored.id)
 
 
 def memory_edit(
@@ -131,6 +213,25 @@ def memory_edit(
 def memory_validate(orch: Facade, project: str | None, scope: str, entry_id: str) -> dict[str, Any]:
     """Marks the entry as still holding: its last_validated becomes today."""
     return _apply(orch, project, scope, entry_id, memory.validate)
+
+
+def memory_move(
+    orch: Facade, project: str | None, scope: str, entry_id: str, to: str
+) -> dict[str, Any]:
+    """Moves the entry to the location `to`, one of NOTE_SCOPES: this project, or all of the
+    owner's. What was kept from their corrections goes to learned memory, not project memory, when
+    it comes back to a project. Returns the entry as stored there."""
+    where, target = _scope(scope), _scope(to)
+    if target not in NOTE_SCOPES:
+        raise OrchestratorError(f"{target} memory comes from your corrections only")
+    learned = memory_entry(orch, project, where, entry_id)["learned"]
+    if target is Scope.PROJECT and learned:
+        target = Scope.LEARNED
+    try:
+        stored = memory.move(where, _repo(orch, project), entry_id, target)
+    except MemoryRefused as exc:
+        raise OrchestratorError(str(exc)) from None
+    return memory_entry(orch, project, target, stored.id)
 
 
 def memory_remove(orch: Facade, project: str | None, scope: str, entry_id: str) -> dict[str, Any]:

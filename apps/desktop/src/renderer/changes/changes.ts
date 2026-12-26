@@ -22,6 +22,16 @@ export interface ChangedFile {
   submodule: boolean;
 }
 
+/** What the chat changed in one repository of its folder. */
+export interface RepoChanges {
+  name: string;
+  base: string;
+  requested_base: string;
+  base_fallback: boolean;
+  added: number;
+  removed: number;
+}
+
 export interface ChangeList {
   base: string;
   requested_base: string;
@@ -32,6 +42,26 @@ export interface ChangeList {
   total: number | null;
   /** There are more than `files`. */
   truncated: boolean;
+  /** In a folder of several repositories, those the chat changed: a file of one has its name in
+   *  front (`frontend/src/app.ts`). */
+  repos: RepoChanges[];
+  /** The repositories that could not be read. */
+  unreadable: string[];
+}
+
+const rows = (raw: unknown): Record<string, unknown>[] =>
+  Array.isArray(raw) ? raw.filter((each) => typeof each?.name === "string") : [];
+
+/** The repository a file is in, among these; null for one of the folder's other files. */
+export function repoOf(path: string, repos: readonly { name: string }[]): string | null {
+  const [name, ...rest] = path.split("/");
+  return rest.length > 0 && repos.some((repo) => repo.name === name) ? name : null;
+}
+
+/** A file or a folder as it is written: "frontend · src/app.ts" for one in a repository. */
+export function written(path: string, repos: readonly { name: string }[]): string {
+  const repo = repoOf(path, repos);
+  return repo === null ? path : `${repo} · ${path.slice(repo.length + 1)}`;
 }
 
 export function asChangeList(raw: unknown): ChangeList | null {
@@ -55,6 +85,15 @@ export function asChangeList(raw: unknown): ChangeList | null {
       })),
     total: count(list.total),
     truncated: list.truncated === true,
+    repos: rows(list.repos).map((repo) => ({
+      name: String(repo.name),
+      base: String(repo.base ?? ""),
+      requested_base: String(repo.requested_base ?? ""),
+      base_fallback: repo.base_fallback === true,
+      added: count(repo.added) ?? 0,
+      removed: count(repo.removed) ?? 0,
+    })),
+    unreadable: (Array.isArray(list.unreadable) ? list.unreadable : []).map(String),
   };
 }
 
@@ -66,6 +105,8 @@ export interface BranchCommit {
   subject: string;
   /** The paths it changed. */
   files: string[];
+  /** The repository it is in, in a folder of several. */
+  repo?: string;
 }
 
 export interface CommitList {
@@ -92,7 +133,21 @@ export function asCommitList(raw: unknown): CommitList | null {
       date: text(each.date),
       subject: text(each.subject),
       files: Array.isArray(each.files) ? each.files.filter((path) => typeof path === "string") : [],
+      ...(typeof each.repo === "string" && { repo: each.repo }),
     }));
+  // Several branches count as one: pushed when each is, and not when one never was.
+  const repos = rows((list as { repos?: unknown }).repos);
+  if (repos.length > 0) {
+    const left = repos.map(({ unpushed }) => (typeof unpushed === "number" ? unpushed : null));
+    const pushed = !left.includes(null);
+    return {
+      commits,
+      total: typeof list.total === "number" ? list.total : commits.length,
+      truncated: list.truncated === true,
+      upstream: pushed ? repos.map(({ upstream }) => upstream ?? "").filter(Boolean).join(", ") : null,
+      unpushed: pushed ? left.reduce<number>((sum, each) => sum + (each ?? 0), 0) : null,
+    };
+  }
   return {
     commits,
     total: typeof list.total === "number" ? list.total : commits.length,
@@ -179,7 +234,7 @@ export function useReadChanges(
   const picked = usePicked(chat?.id ?? null).agent;
   const owners = chat?.owners ?? [];
   const owner = owners.find((id) => id === picked) ?? owners[0] ?? null;
-  const git = chat?.git ?? false;
+  const git = chat !== null && (chat.git || chat.repos.length > 0);
   const [read, setRead] = useState<{
     owner: string;
     changes: ChangeList | null;

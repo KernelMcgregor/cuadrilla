@@ -18,6 +18,7 @@ import { ChatPanel } from "../src/renderer/chat/ChatPanel";
 import { selectAgent } from "../src/renderer/session/selection";
 import { SkillsPanel } from "../src/renderer/skills/SkillsPanel";
 import { WorkflowsPanel } from "../src/renderer/workflows/WorkflowsPanel";
+import "./fixtures/resize";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
 import { noGit, noIssues } from "./fixtures/git";
@@ -25,6 +26,7 @@ import { agent, live } from "./fixtures/live";
 import { inChat } from "./fixtures/openChat";
 import { fakePreview } from "./fixtures/preview";
 import { noRelease } from "./fixtures/release";
+import { noForge } from "./fixtures/signIn";
 import { fakeTerminal } from "./fixtures/terminal";
 import { WORKFLOW_SCHEMA } from "./fixtures/workflow-schema";
 
@@ -105,6 +107,7 @@ beforeEach(() => {
   window.openfleet = {
     folder: fakeFolder(),
     release: noRelease(),
+    forge: noForge(),
     dictation: fakeDictation().api,
     issues: noIssues(),
     service: {
@@ -146,7 +149,7 @@ describe("a panel opened before the service is up", () => {
     render(<WorkflowsPanel />);
     await screen.findByText(/not reachable/);
     await turn("running");
-    expect(await screen.findByRole("button", { name: "fast" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Fast" })).toBeTruthy();
     expect(screen.queryByText(/not reachable/)).toBeNull();
     expect(reads("/api/workflows/schema")).toBe(2);
   });
@@ -156,16 +159,15 @@ describe("a panel opened before the service is up", () => {
     render(<ChatPanel />);
     expect((await screen.findByRole("alert")).textContent).toMatch(/not reachable/);
     await turn("running");
-    expect(await screen.findByRole("heading", { name: "fix login" })).toBeTruthy();
     expect(await screen.findByText("Nothing yet.")).toBeTruthy();
   });
 
   // What these show is tested with each panel; here, that they ask again.
   it.each<[string, string, () => ReactElement]>([
-    ["Usage", "/api/ledger", () => <UsageView onOpenSettings={() => {}} />],
+    ["Usage", "/api/ledger", () => <UsageView onOpenSettings={() => {}} onStartChat={() => {}} />],
     ["Skills", "/api/skills", () => <SkillsPanel />],
     [
-      "Plan review",
+      "Plan",
       "/api/decisions/4/plan",
       () => {
         selectAgent("lead-1a2b");
@@ -207,7 +209,7 @@ describe("while the service runs", () => {
 
   it("keeps an open workflow draft over a restart", async () => {
     render(<WorkflowsPanel />);
-    await userEvent.setup().click(await screen.findByRole("button", { name: "fast" }));
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Fast" }));
     await turn("restarting");
     await turn("running");
     expect(screen.getByRole("region", { name: "Workflow editor" })).toBeTruthy();

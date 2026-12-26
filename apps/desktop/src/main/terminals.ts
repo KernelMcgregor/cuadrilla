@@ -1,5 +1,6 @@
-// The terminals: one shell per agent, opened in its worktree, and one take-over per agent (its
-// conversation driven interactively while agentd holds its turns, ADR 0005). They live here in
+// The terminals: your shells, as many as you open in an agent's worktree, each named by the
+// program that runs in it, and one take-over per agent (its conversation driven interactively
+// while agentd holds its turns, ADR 0005). They live here in
 // the main process (ADR 0002), so a reload of the UI or a hidden tab loses nothing: each keeps
 // its latest output for a renderer that comes back. OSC 9 and OSC 777 notifications ask for the
 // user's attention.
@@ -7,6 +8,8 @@
 /** What the manager uses of a node-pty terminal. */
 export interface Pty {
   readonly pid: number;
+  /** The name of the program in the foreground: cheap to read, but without its arguments. */
+  readonly process: string;
   onData(listener: (chunk: string) => void): void;
   onExit(listener: (event: { exitCode: number }) => void): void;
   write(data: string): void;
@@ -26,6 +29,9 @@ export interface SpawnOptions {
 export interface TerminalDeps {
   spawn(file: string, args: string[], options: SpawnOptions): Pty;
   isDirectory(path: string): boolean;
+  /** The command line of the program in the foreground of the shell with this pid; null while
+   *  the shell itself waits at its prompt, and "" for a program whose command can't be read. */
+  foreground(pid: number): Promise<string | null>;
   wait(ms: number): Promise<void>;
   env: NodeJS.ProcessEnv;
   platform: NodeJS.Platform;
@@ -54,7 +60,14 @@ export interface TerminalInfo {
   agentId: string;
   /** A shell in the agent's worktree, or its conversation taken over. */
   kind: "shell" | "takeover";
+  /** A shell's: the program that runs in it (`pnpm dev`), else the shell's own name. */
   title: string;
+  /** The agent whose worktree it is in. */
+  agentName: string;
+  /** Its directory, with the home directory as `~`. */
+  where: string;
+  /** A program runs in it: not only the shell at its prompt. */
+  busy: boolean;
   exited: boolean;
   exitCode: number | null;
   /** The last notification the terminal asked for attention with, until it is seen. */
@@ -100,6 +113,8 @@ export const WORKTREE_POLL_MS = 250;
 /** How much output each terminal keeps for a renderer that comes back, in characters. */
 export const SCROLLBACK_LIMIT = 256 * 1024;
 const OSC_LIMIT = 4096;
+/** How long after a terminal's output its program is looked at: a command has started by then. */
+export const PROGRAM_WAIT_MS = 400;
 
 const ESC = "\x1b";
 const OSC = `${ESC}]`;
@@ -151,6 +166,29 @@ function parseNotice(body: string): string | null {
   return null;
 }
 
+const base = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+
+/** Programs that run a script: the script is what the user typed (`node …/bin/pnpm dev`). */
+const INTERPRETER = /^(?:node|bun|deno|ruby|perl|python[\d.]*|(?:ba|z|da|k)?sh)$/i;
+
+/** A command line as its user would name it, in three words at most: without directories, nor the
+ *  interpreter of a script. It ends at the first option, address or assignment, as those can
+ *  hold a password. */
+export function programName(command: string): string {
+  if (command.trim() === "") return "";
+  const words = command.trim().split(/\s+/);
+  if (words.length > 1 && INTERPRETER.test(base(words[0])) && words[1].includes("/")) words.shift();
+  const rest = words.slice(1, 3);
+  const end = rest.findIndex((word) => /^-|[:=@]/.test(word));
+  return [base(words[0]).replace(/^-/, ""), ...(end < 0 ? rest : rest.slice(0, end))].join(" ");
+}
+
+/** The path with the home directory as `~`. */
+export function underHome(path: string, home: string | undefined): string {
+  if (!home || home === "/") return path;
+  return path === home || path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path;
+}
+
 interface Terminal {
   info: TerminalInfo;
   pty: Pty;
@@ -161,6 +199,11 @@ interface Terminal {
   /** Its process has exited (also after the tab was closed); `exit` resolves then. */
   ended: boolean;
   exit: Promise<void>;
+  /** The program last seen in it, by its short name, and whether a command was entered since. */
+  program: string;
+  entered: boolean;
+  /** A look at its program is due. */
+  looking: boolean;
 }
 
 export class TerminalManager {
@@ -174,10 +217,11 @@ export class TerminalManager {
     private events: TerminalEvents,
   ) {}
 
-  /** The agent's live shell, or a new one in its worktree. A new agent's worktree may not be
-   *  made yet (the live state names it first): it waits up to WORKTREE_WAIT_MS for it. */
-  async open(agentId: string): Promise<TerminalInfo> {
-    const live = this.live(agentId, "shell");
+  /** The agent's live shell (the newest), or a new one in its worktree; with `another`, always a
+   *  new one. A new agent's worktree may not be made yet (the live state names it first): it
+   *  waits up to WORKTREE_WAIT_MS for it. */
+  async open(agentId: string, another = false): Promise<TerminalInfo> {
+    const live = another ? undefined : this.live(agentId, "shell");
     if (live) return { ...live.info };
     let agent = this.findAgent(agentId);
     if (agent === null) throw new Error(`no agent ${agentId}`);
@@ -189,13 +233,13 @@ export class TerminalManager {
     }
     const chat = await this.chatEnvironment(agentId);
     // Another open may have started its shell meanwhile.
-    const started = this.live(agentId, "shell");
+    const started = another ? undefined : this.live(agentId, "shell");
     if (started) return { ...started.info };
     if (!this.isDirectory(agent.cwd)) {
       const where = agent.cwd ?? "its directory";
       throw new Error(`${where} is not a directory yet: its worktree may still be being created`);
     }
-    return this.start(agent, "shell", this.shell(), [], agent.cwd!, chat);
+    return this.start(agent, "shell", this.shell(), [], agent.cwd!, chat, another);
   }
 
   /** The agent's live take-over, or a new one: agentd pauses its turns and gives the command
@@ -243,7 +287,9 @@ export class TerminalManager {
 
   write(id: string, data: string): void {
     const terminal = this.terminals.get(id);
-    if (terminal && !terminal.info.exited) terminal.pty.write(data);
+    if (!terminal || terminal.info.exited) return;
+    if (/[\r\n\x03\x04\x1a]/.test(data)) terminal.entered = true;
+    terminal.pty.write(data);
   }
 
   resize(id: string, cols: number, rows: number): void {
@@ -286,7 +332,7 @@ export class TerminalManager {
   }
 
   private live(agentId: string, kind: TerminalInfo["kind"]): Terminal | undefined {
-    return [...this.terminals.values()].find(
+    return [...this.terminals.values()].findLast(
       (terminal) =>
         terminal.info.agentId === agentId && terminal.info.kind === kind && !terminal.info.exited,
     );
@@ -309,6 +355,7 @@ export class TerminalManager {
     args: string[],
     cwd: string,
     chat: Record<string, string>,
+    beside = false,
   ): TerminalInfo {
     const pty = this.deps.spawn(file, args, {
       name: "xterm-256color",
@@ -317,9 +364,11 @@ export class TerminalManager {
       cols: 80,
       rows: 24,
     });
-    // An exited one of the agent and kind gives way to the new one.
+    // The exited ones of the agent and kind give way to the new one, unless it is another beside
+    // them, whose output you may still want.
     for (const terminal of this.terminals.values()) {
-      if (terminal.info.agentId === agent.id && terminal.info.kind === kind) {
+      const { agentId, exited } = terminal.info;
+      if (agentId === agent.id && terminal.info.kind === kind && exited && !beside) {
         this.terminals.delete(terminal.info.id);
       }
     }
@@ -327,7 +376,10 @@ export class TerminalManager {
       id: `t-${this.next++}`,
       agentId: agent.id,
       kind,
-      title: kind === "takeover" ? `${agent.name} (take-over)` : agent.name,
+      title: kind === "takeover" ? `${agent.name} (take-over)` : base(file),
+      agentName: agent.name,
+      where: underHome(cwd, this.deps.env.HOME),
+      busy: kind === "takeover",
       exited: false,
       exitCode: null,
       attention: null,
@@ -342,6 +394,9 @@ export class TerminalManager {
       released: null,
       ended: false,
       exit: new Promise<void>((resolve) => (exited = resolve)),
+      program: pty.process,
+      entered: false,
+      looking: false,
     };
     this.terminals.set(info.id, terminal);
     pty.onData((chunk) => this.output(terminal, chunk));
@@ -351,6 +406,7 @@ export class TerminalManager {
       void this.release(terminal);
       if (this.terminals.get(info.id) !== terminal || info.exited) return;
       info.exited = true;
+      info.busy = false;
       info.exitCode = exitCode;
       this.changed();
     });
@@ -404,11 +460,33 @@ export class TerminalManager {
     }
     terminal.scrollback = scrollback;
     this.events.data(terminal.info.id, chunk);
+    void this.look(terminal);
     const notices = terminal.watcher.push(chunk);
     if (notices.length > 0) {
       terminal.info.attention = notices[notices.length - 1];
       this.changed();
     }
+  }
+
+  /** Names a shell by its program, a moment after output: a command that starts or ends writes
+   *  some. Asked again only when a command was entered or the program is another one, so a
+   *  server that logs all day costs nothing. */
+  private async look(terminal: Terminal): Promise<void> {
+    if (terminal.info.kind !== "shell" || terminal.looking) return;
+    terminal.looking = true;
+    await this.deps.wait(PROGRAM_WAIT_MS);
+    terminal.looking = false;
+    const program = terminal.pty.process;
+    if (terminal.ended || (!terminal.entered && program === terminal.program)) return;
+    terminal.entered = false;
+    terminal.program = program;
+    const command = await this.deps.foreground(terminal.pty.pid).catch(() => null);
+    if (terminal.ended || this.terminals.get(terminal.info.id) !== terminal) return;
+    const title = (command !== null && programName(command || program)) || base(this.shell());
+    const busy = command !== null;
+    if (title === terminal.info.title && busy === terminal.info.busy) return;
+    Object.assign(terminal.info, { title, busy });
+    this.changed();
   }
 
   private changed(): void {

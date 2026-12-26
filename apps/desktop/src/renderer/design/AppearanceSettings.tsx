@@ -1,20 +1,37 @@
-// The Appearance settings: theme, accent, density and text size. Each change shows at once, in
+// The Appearance settings: theme, accent, density, text size and code font. Each change shows at once, in
 // every window, and is kept.
 
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 
 import { fromHue, hueOf, parseHex, SWATCHES } from "./accent";
-import { changeAppearance, DENSITIES, TEXT_SIZES, THEMES, useAppearance } from "./appearance";
+import { mac } from "../palette/keys";
+import {
+  changeAppearance,
+  CODE_FONTS,
+  DENSITIES,
+  TEXT_SIZES,
+  THEMES,
+  useAppearance,
+  type Appearance,
+} from "./appearance";
 import { Segmented } from "./Segmented";
+import { Select } from "./Select";
+
+const FONT_NAMES: Record<Appearance["codeFont"], string> = {
+  jetbrains: "JetBrains Mono",
+  system: "System",
+  menlo: "Menlo",
+  courier: "Courier New",
+};
 
 const named = <T extends string>(choices: readonly T[]) =>
   choices.map((choice) => [choice, choice[0].toUpperCase() + choice.slice(1)] as const);
 
 export function AppearanceSettings() {
-  const { theme, accent, density, textSize } = useAppearance();
+  const { theme, accent, density, textSize, codeFont } = useAppearance();
   return (
     <div>
-      <Setting title="Theme" about="System follows the computer">
+      <Setting title="Theme" about={`Follows ${mac() ? "macOS" : "the computer"} when set to System`}>
         <Segmented
           label="Theme"
           options={named(THEMES)}
@@ -22,8 +39,16 @@ export function AppearanceSettings() {
           onChange={(theme) => changeAppearance({ theme })}
         />
       </Setting>
-      <Setting title="Accent colour" about="Buttons, selection and focus. Adjusted so it reads.">
+      <Setting title="Accent colour" about="Buttons, selection, progress and focus rings">
         <AccentPicker value={accent} onChange={(accent) => changeAppearance({ accent })} />
+      </Setting>
+      <Setting title="Preview">
+        <div className="ui-look" aria-hidden>
+          <span data-look="primary">Primary</span>
+          <span data-look="secondary">Secondary</span>
+          <span data-look="selected">Selected chat</span>
+          <span data-look="count">2</span>
+        </div>
       </Setting>
       <Setting title="Density" about="Spacing in lists and chats">
         <Segmented
@@ -41,19 +66,52 @@ export function AppearanceSettings() {
           onChange={(textSize) => changeAppearance({ textSize })}
         />
       </Setting>
+      <Setting title="Code font" about="Diffs, terminal and paths">
+        <Select
+          aria-label="Code font"
+          value={codeFont}
+          onChange={({ target }) =>
+            changeAppearance({ codeFont: target.value as Appearance["codeFont"] })
+          }
+        >
+          {CODE_FONTS.map((font) => (
+            <option key={font} value={font}>
+              {FONT_NAMES[font]}
+            </option>
+          ))}
+        </Select>
+      </Setting>
     </div>
   );
 }
 
-/** One row of a Settings section: what it is on the left, its control on the right. */
-export function Setting({ title, about, children }: { title: string; about: string; children: ReactNode }) {
+/** One row of a Settings section: what it is on the left, its control on the right, and under the
+ *  control what went wrong with it. */
+export function Setting({
+  title,
+  about,
+  error = null,
+  children,
+}: {
+  title: string;
+  about?: string;
+  error?: string | null;
+  children: ReactNode;
+}) {
   return (
     <section className="ui-setting">
       <div>
         <h3>{title}</h3>
-        <p>{about}</p>
+        {about !== undefined && <p>{about}</p>}
       </div>
-      {children}
+      <div className="ui-setting-control">
+        {children}
+        {error !== null && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
     </section>
   );
 }
@@ -67,23 +125,24 @@ export function AccentPicker({
   onChange(accent: string): void;
 }) {
   // What is typed, which is not a colour until it is complete.
-  const [typed, setTyped] = useState(value);
-  useEffect(() => setTyped(value), [value]);
+  const [typed, setTyped] = useState(value.toUpperCase());
+  useEffect(() => setTyped(value.toUpperCase()), [value]);
 
   return (
     <div className="ui-accent" role="group" aria-label="Accent colour">
       <div className="ui-swatches">
         {SWATCHES.map(([name, colour]) => (
-          <button
-            key={name}
-            type="button"
-            className="ui-swatch"
-            aria-label={name}
-            title={name}
-            aria-pressed={colour === value}
-            style={{ "--swatch": colour } as CSSProperties}
-            onClick={() => onChange(colour)}
-          />
+          <div key={name}>
+            <button
+              type="button"
+              className="ui-swatch"
+              aria-label={name}
+              aria-pressed={colour === value}
+              style={{ "--swatch": colour } as CSSProperties}
+              onClick={() => onChange(colour)}
+            />
+            <span aria-hidden>{name}</span>
+          </div>
         ))}
       </div>
       <div className="ui-hue">
@@ -112,7 +171,7 @@ export function AccentPicker({
           }}
           onBlur={() => {
             const colour = parseHex(typed);
-            if (colour === null) setTyped(value);
+            if (colour === null) setTyped(value.toUpperCase());
             else if (colour !== value) onChange(colour);
           }}
         />

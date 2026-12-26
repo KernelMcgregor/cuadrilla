@@ -42,7 +42,7 @@ describe("the saved appearance", () => {
     expect(parseAppearance(null)).toEqual(DEFAULT_APPEARANCE);
     expect(parseAppearance("dark")).toEqual(DEFAULT_APPEARANCE);
     expect(
-      parseAppearance({ theme: "dark", accent: "url(x)", density: "huge", textSize: 40 }),
+      parseAppearance({ theme: "dark", accent: "url(x)", density: "huge", textSize: 40, codeFont: "x" }),
     ).toEqual({ ...DEFAULT_APPEARANCE, theme: "dark" });
   });
 
@@ -76,7 +76,15 @@ describe("the Appearance settings", () => {
     await choose("Text size", "14");
     expect(root.dataset).toMatchObject({ theme: "dark", density: "compact" });
     expect(root.style.getPropertyValue("--text-size")).toBe("14px");
-    expect(saved()).toEqual({ ...DEFAULT_APPEARANCE, theme: "dark", density: "compact", textSize: 14 });
+    await userEvent.selectOptions(screen.getByLabelText("Code font"), "Menlo");
+    expect(root.dataset.codeFont).toBe("menlo");
+    expect(saved()).toEqual({
+      theme: "dark",
+      accent: DEFAULT_APPEARANCE.accent,
+      density: "compact",
+      textSize: 14,
+      codeFont: "menlo",
+    });
     const dark = screen.getByRole("button", { name: "Dark" });
     expect(dark.getAttribute("aria-pressed")).toBe("true");
   });
@@ -96,7 +104,7 @@ describe("the Appearance settings", () => {
     render(<AppearanceSettings />);
     fireEvent.change(screen.getByRole("slider", { name: "Any hue" }), { target: { value: "120" } });
     expect(saved()?.accent).toBe("#20df20");
-    expect(screen.getByLabelText<HTMLInputElement>("Hex colour").value).toBe("#20df20");
+    expect(screen.getByLabelText<HTMLInputElement>("Hex colour").value).toBe("#20DF20");
   });
 
   it("takes a hex colour once it is complete, and drops one that isn't", async () => {
@@ -111,6 +119,6 @@ describe("the Appearance settings", () => {
     await userEvent.clear(hex);
     await userEvent.type(hex, "nope");
     await userEvent.tab();
-    expect(hex.value).toBe("#0d9488");
+    expect(hex.value).toBe("#0D9488");
   });
 });

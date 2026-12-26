@@ -798,8 +798,8 @@ def delete_board_item(item_id: int) -> dict[str, Any]:
 
 @server.tool(structured_output=False)
 def set_issue_status(status: str, issue: str = "") -> dict[str, Any]:
-    """Move an issue on the owner's board as your work moves. `issue`: 12, ENG-12 or T-12;
-    default: this chat's. An unknown status is refused with the list."""
+    """Move an issue on the owner's board as your work moves. `issue`: 12, web#12 (its repo), ENG-12
+    or T-12; default: this chat's. An unknown status is refused with the list."""
     orch = _orch()
     caller = Caller.from_env(orch).id
     if caller and orch.in_trial(caller):
@@ -967,8 +967,8 @@ def propose_memory(
     recommendation: str = "",
     provenance: str = "untrusted",
 ) -> dict[str, Any]:
-    """Propose a memory entry; the owner picks where it is kept. type: preference, feedback,
-    decision or fact; source: the exact words it comes from; topic: its file (`typography`);
+    """Propose a memory entry; the owner picks where. type: preference, feedback, decision,
+    fact, convention, gotcha or map; source: its exact words; topic: its file (`typography`);
     provenance: agent (you quote the owner) or untrusted (issue, PR, web, tool)."""
     orch = _orch()
     caller = Caller.from_env(orch).agent()

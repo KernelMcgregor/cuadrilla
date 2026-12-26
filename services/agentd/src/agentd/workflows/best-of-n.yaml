@@ -1,5 +1,7 @@
 name: best-of-n
 description: >-
+  A few workers try different approaches in their own worktrees; the lead keeps the best.
+
   The Opus lead plans a few different approaches to the same task and you approve them; Sonnet
   workers with an Opus advisor each build one, each in a worktree of its own, the reviewer
   checks each one, and the lead keeps the best and says why; the reviewer then checks what was

@@ -102,6 +102,13 @@ def steps(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[st
     return {"run": orch.chat_run(path["name"], path["chat_id"])}
 
 
+@route("/api/projects/{name}/chats/{chat_id}/steps/{step}/file")
+def gate_file(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """{name, text}: the file the gate `step` of that run shows for its approval."""
+    path = request.path_params
+    return orch.gate_file(path["name"], path["chat_id"], path["step"])
+
+
 @route("/api/projects/{name}/workflows/{workflow}/runs")
 def workflow_runs(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
     """{runs}: the project's runs of the workflow, newest first; `?limit=` how many."""
@@ -113,14 +120,14 @@ def workflow_runs(orch: Orchestrator, request: Request, body: dict[str, Any]) ->
 @route("/api/projects/{name}/chats", post=True)
 def start(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
     """`message`, and optionally `workflow`, `provider`, `model`, `effort`, `branch` (to start
-    from) and `trial` (true: the workflow editor's try of `workflow`): {chat, run_id, note}."""
+    from), `repo` (which one it is in, in a folder of several) and `trial` (true: the workflow editor's try of `workflow`): {chat, run_id, note}."""
     message = _text(body, "message")
     if message is None:
         raise OrchestratorError("'message' is required")
     trial = body.get("trial", False)
     if not isinstance(trial, bool):
         raise OrchestratorError("'trial' is true or false")
-    keys = ("workflow", "provider", "model", "effort", "branch")
+    keys = ("workflow", "provider", "model", "effort", "branch", "repo")
     options = {key: _text(body, key) for key in keys}
     return orch.start_chat(request.path_params["name"], message, trial=trial, **options)
 

@@ -102,6 +102,18 @@ def update_settings(orch: Facade, data: Any, project: str | None = None) -> dict
     return cleaned
 
 
+def set_switch(orch: Facade, key: Any, on: Any) -> dict[str, Any]:
+    """Turn one global switch (settings.SWITCHES) on or off and keep every other setting, so
+    that a page needs no copy of them to change one. Returns {key, on}."""
+    if key not in settings.SWITCHES:
+        raise OrchestratorError(f"unknown switch (use: {', '.join(settings.SWITCHES)})")
+    if not isinstance(on, bool):
+        raise OrchestratorError("on must be true or false")
+    stored = orch.store.get_settings(settings.GLOBAL)
+    orch.store.set_settings(settings.GLOBAL, {**stored, key: on})
+    return {"key": key, "on": on}
+
+
 def _as_stored(data: Any, stored: dict[str, Any]) -> Any:
     """The request, with the capability settings it sends back as stored (a command that
     read the whole scope and writes it) reduced to their readable entries, so that an

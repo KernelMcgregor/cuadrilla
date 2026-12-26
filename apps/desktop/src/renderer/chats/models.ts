@@ -3,7 +3,7 @@
 // takes the folder's `default_provider` and its `lead` settings for that program (the service's
 // `settings.resolve`), unless the composer names others.
 
-import type { LiveState, ProjectView, ProviderView } from "../tasks/state";
+import type { AgentView, LiveState, ProjectView, ProviderView } from "../tasks/state";
 
 /** A model and an effort; "" for either: the one the settings give, or the program's own. */
 export interface Setup {
@@ -62,6 +62,16 @@ export function folderDefaults(state: LiveState | null, project: string, program
   return { model: own.model || yours.model, effort: own.effort || yours.effort };
 }
 
+/** The folder's model and effort settings, for a request that replaces them. */
+function tiersOf(state: LiveState | null, project: string): Scope {
+  const scope = scopeOf(state, project);
+  const data: Scope = {};
+  for (const tier of FOLDER_TIERS) {
+    if (typeof scope[tier] === "object" && scope[tier] !== null) data[tier] = { ...scope[tier] };
+  }
+  return data;
+}
+
 /** The body of `POST /api/settings` that sets the folder's chats on `program` to `setup` and
  *  keeps its other model and effort settings (the request replaces the folder's tiers). */
 export function withFolderSetup(
@@ -70,21 +80,86 @@ export function withFolderSetup(
   program: string,
   setup: Setup,
 ): { project: string; data: Scope } {
-  const scope = scopeOf(state, project);
-  const data: Scope = {};
-  for (const tier of FOLDER_TIERS) {
-    if (typeof scope[tier] === "object" && scope[tier] !== null) data[tier] = { ...scope[tier] };
-  }
+  const data = tiersOf(state, project);
   const entry = Object.fromEntries(Object.entries(setup).filter(([, value]) => value !== ""));
   data.lead = { ...(data.lead as Scope | undefined), [program]: entry };
   return { project, data };
+}
+
+const number = (value: unknown) => (typeof value === "number" ? value : null);
+
+/** A number the folder sets itself (such as `done_after_days`), or null when it takes yours. */
+export const folderValue = (state: LiveState | null, project: string, key: string) =>
+  number(scopeOf(state, project)[key]);
+
+/** The same number in your settings, or null for the service's own. */
+export const yourValue = (state: LiveState | null, key: string) => number(scopeOf(state)[key]);
+
+/** The body of `POST /api/settings` that sets one number of the folder (null: takes yours) and
+ *  keeps its tiers, which the request replaces; the service keeps what is not named. */
+export function withFolderValue(
+  state: LiveState | null,
+  project: string,
+  key: string,
+  value: number | null,
+): { project: string; data: Scope } {
+  return { project, data: { ...tiersOf(state, project), [key]: value } };
 }
 
 /** A program's name as people know it. */
 export const programLabel = (provider: ProviderView | undefined, name: string) =>
   provider?.label ?? name;
 
+/** A model's name for a small space: its label, or for one named only by its id ("opus",
+ *  "claude-opus-5-5", "gpt-5.2") that id as people write it ("Opus", "Opus 5.5", "GPT-5.2"). */
+export function modelName(provider: ProviderView | undefined, value: string): string {
+  const label = modelLabel(provider, value);
+  if (label !== label.toLowerCase() || /[\s/]/.test(label)) return label;
+  if (label.startsWith("gpt-")) return `GPT-${label.slice(4)}`;
+  const claude = /^(?:claude-)?([a-z]+)(?:-(\d+)(?:-(\d{1,2}))?)?(?:-\d{8})?$/.exec(label);
+  if (claude === null) return label;
+  const [, family, major, minor] = claude;
+  const version = [major, minor].filter(Boolean).join(".");
+  return `${family[0].toUpperCase()}${family.slice(1)}${version && ` ${version}`}`;
+}
+
 /** A model's label, or its value for one the program does not list (yet). */
 export function modelLabel(provider: ProviderView | undefined, value: string): string {
   return provider?.models.find((model) => model.value === value)?.label ?? value;
+}
+
+/** The program's models to pick from, by name: `own`, what your settings give, first, or Default
+ *  when they give none. A name that stands for two (an alias and the version it means) shows once. */
+export function modelsOffered(
+  provider: ProviderView,
+  own: string,
+): { value: string; text: string }[] {
+  const all = [own, ...provider.models.map((model) => model.value)].map((value) => ({
+    value,
+    text: value === "" ? "Default" : modelName(provider, value),
+  }));
+  return all.filter(({ text }, at) => all.findIndex((each) => each.text === text) === at);
+}
+
+/** The efforts to pick from: low, medium, high and the program's top one, of those it has. */
+export function effortsOffered(provider: ProviderView | undefined): string[] {
+  const has = provider?.efforts ?? [];
+  const top = has.includes("max") ? "max" : "xhigh";
+  return ["low", "medium", "high", top].filter((effort) => has.includes(effort));
+}
+
+/** An effort as people read it: `xhigh` as "Extra high". */
+export const effortLabel = (effort: string): string =>
+  effort === "xhigh" ? "Extra high" : `${effort.charAt(0).toUpperCase()}${effort.slice(1)}`;
+
+/** What an agent runs on: "Claude Code · Opus 5.5"; only the model for one on the same
+ *  program as `beside`. */
+export function runsOn(state: LiveState | null, agent: AgentView, beside?: AgentView): string {
+  const provider = state?.providers.find((each) => each.name === agent.provider);
+  return [
+    agent.provider === beside?.provider ? "" : programLabel(provider, agent.provider),
+    agent.model === null ? "" : modelName(provider, agent.model),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }

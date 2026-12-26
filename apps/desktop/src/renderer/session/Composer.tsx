@@ -1,13 +1,22 @@
-// The Chat tab's composer: a message to the chat's lead, queued for its next turn (agentd's
-// inbox, which starts no turn) or sent now (a turn of its own, after any that runs), with
+// The Chat tab's composer: a message to the chat's lead, sent now (a turn of its own, after any that
+// runs) or, from the + menu, queued for its next turn (agentd's inbox, which starts no turn), with
 // attachments: a file of its worktree, the text selected in its terminal, a hunk of its changes,
 // or an element the Preview panel selected for it. Or dictated (dictation/Dictation.tsx).
 
-import { useEffect, useId, useState, type FormEvent, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
 
 import { Dictation } from "../dictation/Dictation";
 import { Button, IconButton } from "../design/Button";
-import { Menu } from "../design/Menu";
+import { Icon } from "../design/Icon";
+import { Menu, type MenuItem } from "../design/Menu";
 import { useDraft } from "../layout/drafts";
 import { terminalSelection } from "../terminal/selection";
 import { hunks, label, withAttachments, type Attachment, type Hunk } from "./attachments";
@@ -21,13 +30,21 @@ type Picking = { kind: "none" } | { kind: "file" } | { kind: "hunk" };
 export function Composer({
   agentId,
   agentName,
+  placeholder = `Message ${agentName}…`,
   takesFor = [agentId],
+  box,
+  runsOn,
   onSent,
 }: {
   agentId: string;
   agentName: string;
+  placeholder?: string;
   /** Whose offered attachments it takes: the agent's, or every agent of its chat. */
   takesFor?: readonly string[];
+  /** The text box, for who wants to focus it. */
+  box?: RefObject<HTMLTextAreaElement | null>;
+  /** What the agent runs on, beside Send. */
+  runsOn?: ReactNode;
   onSent(): void;
 }) {
   const [text, setText] = useDraft(`message:${agentId}`, "");
@@ -74,7 +91,8 @@ export function Composer({
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+    // As in New chat: Enter sends, Shift+Enter is a new line.
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
       void send("messages");
     }
@@ -102,6 +120,13 @@ export function Composer({
     }
   }
 
+  const items: MenuItem[] = [
+    ["File…", () => setPicking({ kind: "file" })],
+    ["Terminal selection", () => void attachSelection()],
+    ["Change hunk…", () => setPicking({ kind: "hunk" })],
+  ];
+  if (!empty && !busy && !dictating) items.push(["Queue for its next turn", () => void send("inbox")]);
+
   return (
     <form
       className="composer"
@@ -113,8 +138,9 @@ export function Composer({
     >
       <textarea
         aria-label={`Message to ${agentName}`}
-        placeholder="Queue for its next turn, or send now (⌘↩)"
-        rows={3}
+        placeholder={placeholder}
+        rows={1}
+        ref={box}
         value={text}
         readOnly={dictating}
         onChange={(event) => setText(event.target.value)}
@@ -152,31 +178,26 @@ export function Composer({
         />
       )}
       <div className="composer-bar">
+        <Menu label="Attach" icon="add" items={items} />
         {error !== null && (
           <p className="error" role="alert">
             {error}
           </p>
         )}
-        <Dictation value={text} onChange={setText} onActive={setDictating} />
-        <Menu
-          label="Attach"
-          text="Attach"
-          items={[
-            ["File…", () => setPicking({ kind: "file" })],
-            ["Terminal selection", () => void attachSelection()],
-            ["Change hunk…", () => setPicking({ kind: "hunk" })],
-          ]}
-        />
-        <button
-          type="button"
-          disabled={empty || busy || dictating}
-          onClick={() => void send("inbox")}
-        >
-          Queue
-        </button>
-        <Button variant="primary" type="submit" disabled={empty || busy || dictating}>
-          Send now
-        </Button>
+        <span className="composer-end">
+          {runsOn}
+          <Dictation value={text} onChange={setText} onActive={setDictating} />
+          <Button
+            className="send"
+            variant="primary"
+            type="submit"
+            aria-label="Send now"
+            // Not `disabled` while there is nothing to send: it would look out of use.
+            aria-disabled={empty || busy || dictating}
+          >
+            <Icon name="send" size="sm" />
+          </Button>
+        </span>
       </div>
     </form>
   );

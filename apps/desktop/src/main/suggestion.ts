@@ -1,7 +1,10 @@
 // A comment's text split at its suggestion blocks: the lines a reviewer, often a bot, proposes
 // in place of those the thread is on. Everything else stays text as it was written, HTML
-// comments included: what an agent would be sent is what the user sees. No imports: the
+// comments included: what an agent would be sent is what the user sees. Types only are
+// imported: the
 // renderer shows the blocks, and the main process applies one (./pullView.ts).
+
+import type { ReviewThread } from "@openfleet/forge";
 
 export interface BodyPart {
   kind: "text" | "suggestion";
@@ -39,3 +42,15 @@ export function bodyParts(body: string): BodyPart[] {
 /** The suggestion blocks of a comment's text, in order: Apply suggestion names one by its place. */
 export const suggestionsOf = (body: string) =>
   bodyParts(body).filter((part) => part.kind === "suggestion");
+
+/** The lines a thread's suggestion replaces, numbered from 1 in the head's file: GitHub's
+ *  `startLine` to its line, or GitLab's range around its line. Null on removed lines. */
+export function suggestedLines(
+  position: NonNullable<ReviewThread["position"]>,
+  range?: { above: number; below: number },
+): { first: number; last: number } | null {
+  const line = position.newLine;
+  if (line === undefined) return null;
+  if (range !== undefined) return { first: line - range.above, last: line + range.below };
+  return { first: position.startLine ?? line, last: line };
+}

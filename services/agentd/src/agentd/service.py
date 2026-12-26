@@ -44,6 +44,7 @@ from .core import (
     lifecycle,
     memories,
     reads,
+    role_editor,
     run_view,
     skill_list,
     steps,
@@ -63,6 +64,7 @@ from .core import overnight as overnight_ops
 from .core import ports as port_ops
 from .core import setup as agent_setup
 from .core import state as state_backups
+from .core import usage as usages
 from .core.dispatch import ORCHESTRATOR_ID as ORCHESTRATOR_ID  # old import path
 from .core.dispatch import slug as slug  # old import path
 from .core.setup import cache_effect as cache_effect  # old import path
@@ -123,7 +125,14 @@ class Orchestrator:
     def project_note(self, project: Project) -> str | None:
         """What a person should know about a project right after registering it."""
         notes = [availability.default_note(project.default_provider)]
-        if not project.git:
+        if not project.git and (repos := folders.repositories(project)):
+            held = "a Git repository" if len(repos) == 1 else f"{len(repos)} Git repositories"
+            notes.append(
+                f"This folder holds {held}: {', '.join(str(repo['name']) for repo in repos)}. Each"
+                " chat works in a worktree of each, on a branch of its own, and on a copy of the"
+                " folder's other files."
+            )
+        elif not project.git:
             notes.append(
                 "This folder has no Git: each chat works on a copy of it, and you apply its"
                 " changes to the folder. No branches or pull requests."
@@ -697,6 +706,10 @@ class Orchestrator:
     workflow_check = workflow_editor.workflow_check
     workflow_save = workflow_editor.workflow_save
 
+    # the IDE's Roles page (core/role_editor.py)
+    role_list = role_editor.role_list
+    role_save = role_editor.role_save
+
     # copying and importing workflows and roles (core/workflow_share.py)
     workflow_copy = workflow_share.workflow_copy
     workflow_import = workflow_share.workflow_import
@@ -710,6 +723,7 @@ class Orchestrator:
 
     settings = agent_setup.stored_settings
     update_settings = agent_setup.update_settings
+    set_switch = agent_setup.set_switch
     effective = agent_setup.effective
     inherited = agent_setup.inherited
     setup = agent_setup.setup
@@ -756,8 +770,10 @@ class Orchestrator:
 
     memory_list = memories.memory_list
     memory_entry = memories.memory_entry
+    memory_add = memories.memory_add
     memory_edit = memories.memory_edit
     memory_validate = memories.memory_validate
+    memory_move = memories.memory_move
     memory_remove = memories.memory_remove
     memory_read = memories.memory_read
     memory_received = memories.memory_received
@@ -799,6 +815,10 @@ class Orchestrator:
     budget_list = costs.budget_list
     set_budget = costs.set_budget
     remove_budget = costs.remove_budget
+
+    # -- a period's usage (core/usage.py) ----------------------------------
+
+    usage = usages.usage
 
     # -- the token ledger (core/ledger.py) ----------------------------------
 
@@ -860,6 +880,7 @@ class Orchestrator:
     chat_record = chats.chat_record
     chat_checklists = chats.chat_checklists
     chat_run = run_view.chat_run
+    gate_file = run_view.gate_file
     workflow_runs = run_view.workflow_runs
     start_chat = chats.start_chat
     in_trial = chats.in_trial
@@ -877,6 +898,7 @@ class Orchestrator:
     undo_file = folders.undo_file
     apply_chat = folders.apply_chat
     initialize_git = folders.initialize_git
+    project_repositories = folders.project_repositories
     settle_chats = chats.settle_chats  # auto_done when it is due
     clear_worktrees = chats.clear_worktrees
     tidy_worktrees = chats.tidy_worktrees  # clear_worktrees when due, in a process

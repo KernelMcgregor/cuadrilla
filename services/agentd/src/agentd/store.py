@@ -370,6 +370,19 @@ CREATE TABLE IF NOT EXISTS budgets (
 );
 -- The spend of a period (Store.spent_since) reads the usage records from a time on.
 CREATE INDEX IF NOT EXISTS run_usage_created ON run_usage(created_at);
+-- The time agents worked in a period (Store.turn_times) reads the turns that ended in it.
+CREATE INDEX IF NOT EXISTS runs_ended ON runs(ended_at);
+-- The chats that were merged (core/usage.py), each once, when it first was: chat_id: the lead's;
+-- workflow: its workflow's name (NULL: it is no chat); cost_usd: what the chat had cost by then,
+-- its workers too, whose spend loses its dates when they are deleted (NULL: none reported). Kept
+-- when the chat is deleted. A table of its own, unknown to older code.
+CREATE TABLE IF NOT EXISTS chat_merges (
+    chat_id TEXT PRIMARY KEY,
+    project TEXT NOT NULL,
+    workflow TEXT,
+    cost_usd REAL,
+    merged_at TEXT NOT NULL
+);
 -- MCP servers (mcp.py, core/mcp.py), each the capability mcp:<name>. origin: 'spartito'
 -- (added here, the name from before the rename; the only one so far); transport: 'stdio' | 'http'; definition: JSON,
 -- stdio {"command", "args", "env"}, http {"url", "headers"}, never with a secret (env and
@@ -452,6 +465,18 @@ CREATE TABLE IF NOT EXISTS checklists (
 CREATE TABLE IF NOT EXISTS chat_ports (
     chat_id TEXT PRIMARY KEY,
     first INTEGER NOT NULL UNIQUE
+);
+-- The repositories of an agent's workspace in a folder that holds several (repo_trees.py): name:
+-- the repository's directory in the folder and in the workspace; branch: the worktree's there;
+-- base_ref: what the branch started from (a branch, or a commit of a detached head); start: the
+-- commit that was then. A table of its own, unknown to older code.
+CREATE TABLE IF NOT EXISTS agent_repos (
+    agent_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    branch TEXT NOT NULL,
+    base_ref TEXT NOT NULL,
+    start TEXT NOT NULL,
+    PRIMARY KEY (agent_id, name)
 );
 -- The servers that run for each chat, as the service last saw them (chat_ports.sync).
 -- started_by: an agent's id | 'user' | NULL (not known); name: the program's.
@@ -648,6 +673,18 @@ STEP_RUNS_ADDED = (
 # workflow editor started to try the workflow on an issue, which stops before its end merges or
 # opens a pull request (core/step_end.py); NULL: an ordinary run.
 WORKFLOW_RUNS_ADDED = (("trial", "INTEGER"),)
+# agent_repos columns added after its first version (repo_trees.measure). changed: 1 once the
+# chat changed the repository, as last looked; added, removed: its lines against its base then;
+# merged: 1 when its base had all of that. edited_by: the agent that edited it last; tests: how the
+# last test run in it since that edit ended, 1 passed, 0 failed (NULL: none, or not known).
+AGENT_REPOS_ADDED = (
+    ("changed", "INTEGER"),
+    ("added", "INTEGER"),
+    ("removed", "INTEGER"),
+    ("merged", "INTEGER"),
+    ("edited_by", "TEXT"),
+    ("tests", "INTEGER"),
+)
 # run_usage columns added after its first version.
 RUN_USAGE_ADDED = (
     ("session_id", "TEXT"),
@@ -702,7 +739,7 @@ def known_schema() -> dict[str, set[str]]:
         added = (("run_meta", RUN_META_ADDED), ("run_usage", RUN_USAGE_ADDED))
         added += (("notices", NOTICES_ADDED), ("agents", AGENTS_ADDED))
         added += (("chat_record", CHAT_RECORD_ADDED), ("step_runs", STEP_RUNS_ADDED))
-        added += (("workflow_runs", WORKFLOW_RUNS_ADDED),)
+        added += (("workflow_runs", WORKFLOW_RUNS_ADDED), ("agent_repos", AGENT_REPOS_ADDED))
         for table, columns in (*added, ("decisions", DECISIONS_ADDED)):
             present = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
             for name, ddl in columns:
@@ -909,6 +946,7 @@ class Store:
                 ("chat_record", CHAT_RECORD_ADDED),
                 ("step_runs", STEP_RUNS_ADDED),
                 ("workflow_runs", WORKFLOW_RUNS_ADDED),
+                ("agent_repos", AGENT_REPOS_ADDED),
             ):
                 present = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
                 for name, ddl in added:
@@ -1152,6 +1190,7 @@ class Store:
             conn.execute("DELETE FROM corrections WHERE project = ?", (name,))
             conn.execute("DELETE FROM settings WHERE scope = ?", (name,))
             conn.execute("DELETE FROM budgets WHERE scope = ?", (name,))
+            conn.execute("DELETE FROM chat_merges WHERE project = ?", (name,))
             conn.execute("DELETE FROM projects WHERE name = ?", (name,))
 
     # -- settings ---------------------------------------------------------
@@ -1368,6 +1407,7 @@ class Store:
             conn.execute("DELETE FROM archived_agents WHERE agent_id = ?", (agent_id,))
             conn.execute("DELETE FROM agent_pauses WHERE agent_id = ?", (agent_id,))
             conn.execute("DELETE FROM checklists WHERE agent_id = ?", (agent_id,))
+            conn.execute("DELETE FROM agent_repos WHERE agent_id = ?", (agent_id,))
             conn.execute("UPDATE agents SET parent_id = NULL WHERE parent_id = ?", (agent_id,))
             conn.execute("DELETE FROM agents WHERE id = ?", (agent_id,))
 
@@ -1657,6 +1697,21 @@ class Store:
             conn.execute(
                 "UPDATE run_meta SET memory = ? WHERE run_id = ?", (json.dumps(entries), run_id)
             )
+
+    def memory_given(self, project: str | None) -> dict[tuple[str, str], int]:
+        """How many of the project's agents (None: of all) had each memory entry in a turn, by its
+        scope and id (set_run_memory)."""
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT json_extract(e.value, '$.scope') AS scope, json_extract(e.value, '$.id') AS id,"
+                " COUNT(DISTINCT m.agent_id) AS agents"
+                " FROM run_meta m JOIN agents a ON a.id = m.agent_id, json_each(CASE WHEN"
+                " json_valid(m.memory) THEN m.memory ELSE '[]' END) e"
+                " WHERE e.type = 'object' AND (? IS NULL OR a.project = ?)"
+                " GROUP BY 1, 2",
+                (project, project),
+            ).fetchall()
+        return {(row["scope"], row["id"]): row["agents"] for row in rows}
 
     def meta_of(self, agent_id: str) -> dict[int, RunMeta]:
         """Metadata of an agent's runs, by run id. Runs without a row are absent."""
@@ -2132,6 +2187,49 @@ class Store:
             conditions.append("a.project = ?")
             args.append(project)
         return (" WHERE " + " AND ".join(conditions) if conditions else ""), args
+
+    def turn_times(self, since: str) -> list[dict]:
+        """The turns that ended at or after this UTC time: agent_id, started_at and ended_at."""
+        with self._read() as conn:
+            rows = conn.execute(
+                "SELECT agent_id, started_at, ended_at FROM runs WHERE started_at IS NOT NULL"
+                " AND ended_at >= ?",
+                (since,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def add_merge(
+        self, chat_id: str, project: str, workflow: str | None, cost_usd: float | None
+    ) -> None:
+        """Record that the chat was merged now (table chat_merges). Told again, by a cleanup after a
+        workflow's merge or one that is run again, it keeps when it first was, and the higher cost:
+        a worker already deleted took its own with it."""
+        with self._conn() as conn:
+            conn.execute(
+                "INSERT INTO chat_merges (chat_id, project, workflow, cost_usd, merged_at)"
+                " VALUES (?, ?, ?, ?, ?) ON CONFLICT(chat_id) DO UPDATE SET cost_usd ="
+                " MAX(COALESCE(cost_usd, excluded.cost_usd), COALESCE(excluded.cost_usd, cost_usd))",
+                (chat_id, project, workflow, cost_usd, now()),
+            )
+
+    def cost_of(self, agent_ids: list[str]) -> float | None:
+        """What the agents' recorded turns cost; None: none reported a cost."""
+        marks = ", ".join("?" * len(agent_ids))
+        with self._read() as conn:
+            row = conn.execute(
+                f"SELECT SUM(cost_usd) FROM run_usage WHERE agent_id IN ({marks})", agent_ids
+            ).fetchone()
+        return row[0]
+
+    def merges(self, since: str) -> list[dict]:
+        """The chats merged at or after this UTC time: chat_id, project, workflow, cost_usd."""
+        with self._read() as conn:
+            rows = conn.execute(
+                "SELECT chat_id, project, workflow, cost_usd FROM chat_merges WHERE merged_at >= ?"
+                " ORDER BY merged_at, chat_id",
+                (since,),
+            ).fetchall()
+        return [dict(row) for row in rows]
 
     def removed_spend(self, project: str | None = None) -> list[dict]:
         """What the agents deleted for good had spent (spent_removed), one row per deletion:

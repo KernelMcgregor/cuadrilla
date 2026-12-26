@@ -25,21 +25,27 @@ version of the product. The detailed plan is the
 4. **Workflows.** A default workflow (Opus lead, Sonnet workers with an Opus advisor) plus
    pre-built and custom ones, set per task. A workflow can have steps (item 24).
 5. **Skills routed per agent.** Each sub-agent starts with only the skills that fit its slice.
-6. **Memory at two levels.** Project memory and user memory, written from your corrections and
-   answers, with you choosing the scope.
+6. **Memory at two levels.** Project memory and user memory, written from your corrections,
+   your answers and notes of your own ([ADR 0023](adr/0023-notes-by-hand.md)), with you choosing
+   the scope.
 7. **Agents ask before acting**, and their questions reach you as cards in the IDE.
 8. **Git built in.** Branches, worktrees, agents, issues and PRs on one screen; start a chat for
    an issue in one click; review comments, CodeRabbit's included, go to the agent that owns the code.
    GitHub first, GitLab next.
 9. **A terminal for every agent**, opened in its worktree, with a take-over mode.
-10. **A built-in browser preview**, which agents can drive, and select-an-element-to-chat.
+10. **A built-in browser preview**, which agents can drive, and select-an-element-to-chat: what
+    you want changed is asked beside the element and goes to the agent that owns its file
+    ([ADR 0021](adr/0021-ask-beside-the-element.md)).
 11. **Dictation** in every chat and comment box.
 12. **Token spend you can see**, in a token ledger. Each task carries a cost estimate its lead
     records after sizing it; the ledger flags a task that spends past it
     ([ADR 0008](adr/0008-task-estimate.md)). The ledger keeps you in control of spend; it is not
     a target to beat. In the window it lives in the Usage view (item 22).
 13. **A window is a folder; a chat is a task** ([ADR 0013](adr/0013-folder-window-chat-task.md)).
-    You open a folder, as in VS Code, and cuadrilla reads its git repository if it has one. A
+    You open a folder, as in VS Code, and cuadrilla reads its git repository, or, when the folder
+    is in none, the repositories one level down in it ([ADR 0019](adr/0019-folder-with-several-repos.md)):
+    a project is a folder with zero, one or more repositories. Source control shows one of them at
+    a time or all, and Issues and pull requests take in every one. A
     message in the folder's message bar starts a chat: a lead and its team in their own worktree.
     A chat holds its conversation, its team's messages, its terminal, changes, preview, plan and
     pull request; the folder holds source control, issues, memory, workflows, the inbox and usage.
@@ -63,15 +69,20 @@ version of the product. The detailed plan is the
     repository with a remote. `+` adds any tab. One agent's conversation is a filter of the Chat
     tab. The Terminal is yours: your shells in the chat's worktree, never typed in by agents.
 17. **Folders without Git work.** Each chat works on a copy of the folder, with a snapshot before
-    each change; you review, undo per file, apply the result, or initialize Git. A repository
+    each change; you review, undo per file, apply the result, or initialize Git. A folder that
+    holds repositories has nothing to initialize: each chat has a worktree and a branch in every one
+    of them, and a copy of the folder's other files. It changes as many as its task needs, and each
+    one changed has its own changes, pull request and merge
+    ([ADR 0024](adr/0024-chats-across-repositories.md)). A repository
     with no remote has everything but pull requests.
 18. **Issues from any source, on one board.** GitHub issues and Projects, Linear, and
     cuadrilla's own issues in `.agents/issues/`, one at a time or together. The board's columns
     are yours and every source's statuses map onto them. Agents move cards and write the status
     back when allowed; the source wins a conflict.
 19. **Pull request comments sync.** Threads from people and bots show in the chat's Pull request
-    tab; Send to agent fixes, replies and resolves. The app polls while it is open; changes made
-    in cuadrilla show at once.
+    tab; Send to agent fixes, replies and resolves. You merge the pull request there yourself,
+    after a confirmation ([ADR 0020](adr/0020-merge-from-the-app.md)). The app polls while it is
+    open; changes made in cuadrilla show at once.
 20. **Ports per chat.** Each chat has its own port range and `PORT`, so chats can run the same
     dev server side by side; servers are detected and offered in Preview.
 21. **Memory learned from your corrections.** The same correction twice suggests a memory, with

@@ -64,24 +64,30 @@ function compose() {
   render(<Composer agentId="w-3f2a" agentName="tests" onSent={sent} />);
   return {
     box: screen.getByRole("textbox", { name: "Message to tests" }) as HTMLTextAreaElement,
-    queue: screen.getByRole("button", { name: "Queue" }) as HTMLButtonElement,
+    queue: async () => {
+      await userEvent.click(screen.getByRole("button", { name: "Attach" }));
+      await userEvent.click(screen.getByRole("menuitem", { name: "Queue for its next turn" }));
+    },
     now: screen.getByRole("button", { name: "Send now" }) as HTMLButtonElement,
   };
 }
 
 describe("Composer", () => {
   it("can't send an empty message", async () => {
-    const { box, queue, now } = compose();
-    expect(queue.disabled && now.disabled).toBe(true);
+    const { box, now } = compose();
     await userEvent.setup().type(box, "   ");
-    expect(queue.disabled && now.disabled).toBe(true);
+    expect(now.getAttribute("aria-disabled")).toBe("true");
+    await userEvent.click(now);
+    await userEvent.click(screen.getByRole("button", { name: "Attach" }));
+    expect(screen.queryByRole("menuitem", { name: /^Queue/ })).toBeNull();
+    expect(call).not.toHaveBeenCalled();
   });
 
   it("queues a message for the next turn", async () => {
     const { box, queue } = compose();
     const user = userEvent.setup();
     await user.type(box, "use the v2 API");
-    await user.click(queue);
+    await queue();
     expect(call).toHaveBeenCalledWith("POST", "/api/agents/w-3f2a/inbox", {
       message: "use the v2 API",
     });
@@ -101,12 +107,12 @@ describe("Composer", () => {
     expect(sent).toHaveBeenCalledTimes(1);
   });
 
-  it("sends now with Cmd or Ctrl and Enter; Enter alone is a new line", async () => {
+  it("sends with Enter; Shift+Enter is a new line", async () => {
     const { box } = compose();
     const user = userEvent.setup();
-    await user.type(box, "one{Enter}two");
+    await user.type(box, "one{Shift>}{Enter}{/Shift}two");
     expect(call).not.toHaveBeenCalled();
-    await user.type(box, "{Control>}{Enter}{/Control}");
+    await user.type(box, "{Enter}");
     expect(call).toHaveBeenCalledWith("POST", "/api/agents/w-3f2a/messages", {
       message: "one\ntwo",
     });
@@ -117,7 +123,7 @@ describe("Composer", () => {
     const { box, queue } = compose();
     const user = userEvent.setup();
     await user.type(box, "hello");
-    await user.click(queue);
+    await queue();
     expect((await screen.findByRole("alert")).textContent).toBe("'message' is required");
     expect(box.value).toBe("hello");
     expect(sent).not.toHaveBeenCalled();
@@ -141,9 +147,8 @@ describe("Composer", () => {
     const chips = screen.getByRole("list", { name: "Attachments" });
     expect(within(chips).getByText("src/login.ts")).toBeTruthy();
     // Attachments alone can be sent.
-    expect(queue.disabled).toBe(false);
     await user.type(box, "read this");
-    await user.click(queue);
+    await queue();
     expect(call).toHaveBeenLastCalledWith("POST", "/api/agents/w-3f2a/inbox", {
       message: "read this\n\nAttached file: `src/login.ts` (in your worktree)",
     });
@@ -187,7 +192,7 @@ describe("Composer", () => {
     expect(screen.queryByRole("group", { name: "Attach a change" })).toBeNull();
     expect(screen.getByText("src/login.ts @@ -9,1 +10,1 @@")).toBeTruthy();
 
-    await user.click(queue);
+    await queue();
     expect(call).toHaveBeenLastCalledWith("POST", "/api/agents/w-3f2a/inbox", {
       message: "A hunk of your changes in `src/login.ts`:\n```diff\n@@ -9,1 +10,1 @@\n-old();\n+next();\n```",
     });
@@ -195,13 +200,13 @@ describe("Composer", () => {
 
   it("removes an attachment", async () => {
     noteSelection("t-1", "x");
-    const { queue } = compose();
+    const { now } = compose();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Attach" }));
     await user.click(screen.getByRole("menuitem", { name: "Terminal selection" }));
     await user.click(await screen.findByRole("button", { name: "Remove Terminal selection (1 line)" }));
     expect(screen.queryByRole("list", { name: "Attachments" })).toBeNull();
-    expect(queue.disabled).toBe(true);
+    expect(now.getAttribute("aria-disabled")).toBe("true");
   });
 
   it("keeps the attachments when agentd refuses", async () => {
@@ -211,7 +216,7 @@ describe("Composer", () => {
     await user.click(screen.getByRole("button", { name: "Attach" }));
     await user.click(screen.getByRole("menuitem", { name: "Terminal selection" }));
     call.mockRejectedValueOnce(new Error("no agent w-3f2a"));
-    await user.click(queue);
+    await queue();
     expect((await screen.findByRole("alert")).textContent).toBe("no agent w-3f2a");
     expect(screen.getByRole("list", { name: "Attachments" })).toBeTruthy();
   });
@@ -256,7 +261,7 @@ describe("Composer", () => {
     act(() => dictation.hear("fix the login"));
     expect(box.value).toBe("Please fix the login");
     expect(box.readOnly).toBe(true);
-    expect(now.disabled).toBe(true);
+    expect(now.getAttribute("aria-disabled")).toBe("true");
     box.focus();
     await user.keyboard("{Meta>}{Enter}{/Meta}");
     expect(call).not.toHaveBeenCalled();

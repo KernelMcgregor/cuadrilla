@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { ForgeUnsupportedError, GitHubForge } from "../src/index.js";
+import { ForgeMergeError, ForgeUnsupportedError, GitHubForge } from "../src/index.js";
 import type { RepoRef } from "../src/index.js";
-import { type FakeFetch, fakeFetch, loadRecordings } from "./fake-fetch.js";
+import { type FakeFetch, fakeFetch, loadRecordings, type Recording } from "./fake-fetch.js";
 
 const API = "https://api.github.com";
 const REPO: RepoRef = { owner: "my-org", name: "my-app" };
@@ -170,9 +170,48 @@ describe("GitHubForge pull requests", () => {
     fake?.assertAllUsed();
     await forge("pulls", "requestReview").requestReview(REPO, 7, ["dev-one"]);
   });
+
+  /** A forge whose repository allows these ways of merging, and answers the merge so. */
+  function merging(repository: object, merge: Partial<Recording>): GitHubForge {
+    fake = fakeFetch(API, [
+      { method: "GET", path: "/repos/my-org/my-app", response: repository },
+      { method: "PUT", path: "/repos/my-org/my-app/pulls/7/merge", ...merge },
+    ]);
+    return new GitHubForge({ token: "placeholder-token", fetch: fake.fetch });
+  }
+
+  it("merges at the head seen, in the first way the repository allows", async () => {
+    const merged = { response: { merged: true, message: "merged", sha: HEAD } };
+    await merging({}, { body: { sha: HEAD, merge_method: "merge" }, ...merged }).mergePullRequest(REPO, 7, HEAD);
+    fake?.assertAllUsed();
+    const squash = { allow_merge_commit: false, allow_squash_merge: true, allow_rebase_merge: true };
+    await merging(squash, { body: { sha: HEAD, merge_method: "squash" }, ...merged }).mergePullRequest(REPO, 7, HEAD);
+  });
+
+  it("says why it did not merge", async () => {
+    const failing = (status: number) =>
+      merging({}, { status, response: { message: "no" } }).mergePullRequest(REPO, 7, HEAD);
+    await expect(failing(409)).rejects.toMatchObject({ name: "ForgeMergeError", reason: "moved" });
+    await expect(failing(405)).rejects.toMatchObject({ name: "ForgeMergeError", reason: "refused" });
+    await expect(failing(403)).rejects.toMatchObject({ name: "ForgeMergeError", reason: "forbidden" });
+    await expect(failing(404)).rejects.not.toBeInstanceOf(ForgeMergeError);
+  });
 });
 
 describe("GitHubForge reviews", () => {
+  it("says where the reviews of every pull request stand, in one request", async () => {
+    const decisions = await forge("reviews", "listReviewDecisions").listReviewDecisions(REPO, [7, 8, 9, 10, 11]);
+    // Without a rule that asks for a review, GitHub decides nothing: the reviews themselves say.
+    expect([...decisions]).toEqual([
+      [7, "approved"],
+      [8, "review_required"],
+      [9, "approved"],
+      [10, "changes_requested"],
+    ]);
+    fake?.assertAllUsed();
+    expect(await forge().listReviewDecisions(REPO, [])).toEqual(new Map());
+  });
+
   it("submits one review with its comments on the new side at the reviewed head", async () => {
     const submitted = await forge("reviews", "submitReview").submitReview(REPO, 7, {
       event: "REQUEST_CHANGES",
@@ -244,6 +283,7 @@ describe("GitHubForge checks", () => {
         url: "https://ci.example.com/builds/1",
         startedAt: "2026-11-01T08:00:00Z",
         completedAt: "2026-11-01T08:03:00Z",
+        summary: "The build errored",
       },
       { id: "status:80000002", name: "deploy/preview", status: "in_progress", startedAt: "2026-11-01T08:00:00Z" },
     ]);

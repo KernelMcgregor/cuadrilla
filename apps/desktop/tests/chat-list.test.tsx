@@ -8,12 +8,14 @@ import type { ServiceStatus } from "../src/main/service";
 import type { Checklist } from "../src/renderer/chat/record";
 import { ChatList } from "../src/renderer/chats/ChatList";
 import {
+  type Across,
   ago,
+  type ChatRepo,
   groupChats,
+  type ListedChat,
   summary,
   teamOf,
-  tomorrow,
-  type ListedChat,
+  whereOf,
 } from "../src/renderer/chats/list";
 import { newChatShown } from "../src/renderer/chats/newChatStore";
 import { asResults, foundLine, type Found } from "../src/renderer/chats/search";
@@ -25,6 +27,7 @@ import { noGit, noIssues } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
 import { noRelease } from "./fixtures/release";
+import { noForge } from "./fixtures/signIn";
 import { fakeTerminal } from "./fixtures/terminal";
 
 const RUNNING: ServiceStatus = {
@@ -96,15 +99,16 @@ describe("summary", () => {
     expect(teamOf("a-1", cycle)).toHaveLength(2);
   });
 
-  it("names who works, and the steps of all their checklists", () => {
+  it("names who works, not the lead that waits for them, and the steps of all their checklists", () => {
     expect(says(WORKING)).toBe("core working");
     expect(summary(WORKING, AGENTS, [], [checklist(1, 2), checklist(2, 3)])).toBe(
       "core working · 3 of 5 steps",
     );
     const all = AGENTS.map((each) => ({ ...each, status: "running" as const }));
-    expect(says(WORKING, all)).toBe("lead and core working");
-    const more = [...all, agent("w-5a5a", { parent_id: "lead-1a2b", status: "running" })];
-    expect(says(WORKING, more)).toBe("3 agents working");
+    expect(says(WORKING, all)).toBe("core working");
+    const worker = (id: string) => agent(id, { parent_id: "lead-1a2b", status: "running" });
+    expect(says(WORKING, [...all, worker("w-5a5a")])).toBe("core and w-5a5a working");
+    expect(says(WORKING, [...all, worker("w-5a5a"), worker("w-6b6b")])).toBe("3 agents working");
     expect(says({ ...WORKING, marked_done: { at: null, how: "manual" } })).toBe(
       "core working · done once finished",
     );
@@ -118,13 +122,14 @@ describe("summary", () => {
   it("says what waits on you", () => {
     expect(says(WAITING, AGENTS, DECISIONS)).toBe("Plan ready for review");
     const question = [{ id: 8, agent_id: "lead-2b3c", question: "Which store?\nDetails", kind: "" }];
-    expect(says(WAITING, AGENTS, question)).toBe("Which store?");
+    expect(says(WAITING, AGENTS, question)).toBe("Question for you");
     expect(says(WAITING)).toBe("Waits for your answer");
   });
 
   it("says how a chat in review or done got there", () => {
     expect(says(REVIEW)).toBe("3 agents finished");
     expect(says({ ...REVIEW, agents: 1 })).toBe("Agent finished");
+    expect(summary(REVIEW, AGENTS, [], [], 66)).toBe("PR #66 · agents finished");
     expect(says({ ...REVIEW, lead: { status: "failed" } })).toBe("The lead's last turn failed");
     expect(says(DONE)).toBe("You marked it done");
     expect(says({ ...DONE, marked_done: { at: null, how: "auto" } })).toBe(
@@ -133,19 +138,57 @@ describe("summary", () => {
   });
 });
 
+describe("summary in a folder of several repositories", () => {
+  const repo = (name: string, fields: Partial<ChatRepo> = {}): ChatRepo => ({
+    ...{ name, branch: "chat/x", added: 1, removed: 0, merged: false, edited_by: null, tests: null },
+    ...fields,
+  });
+  const says = (one: ListedChat, repos: ChatRepo[], pulls: Across["pulls"] = [], total = 2) =>
+    summary({ ...one, repos }, AGENTS, [], [], null, { total, pulls });
+
+  it("says who edits where, once an agent at work edited one last", () => {
+    const mine = { edited_by: "core-3f2a" };
+    expect(says(WORKING, [repo("backend", { tests: true }), repo("frontend", mine)])).toBe(
+      "core editing · frontend",
+    );
+    expect(says(WORKING, [repo("backend", mine), repo("frontend", mine)])).toBe(
+      "core editing · both repos",
+    );
+    // Tested since: it is not being edited.
+    expect(says(WORKING, [repo("backend", { ...mine, tests: true })])).toBe("backend · tests pass");
+    expect(says(WORKING, [repo("backend", { ...mine, tests: false })])).toBe("backend · tests fail");
+    expect(says(WORKING, [])).toBe("core working");
+  });
+
+  it("says where a chat in review or done has its work", () => {
+    const [back, front] = [repo("backend"), repo("frontend")];
+    const pulls = [{ repo: "backend", number: 8 }, { repo: "frontend", number: 31 }];
+    expect(says(REVIEW, [back, front], pulls)).toBe("both repos · PR #8, #31");
+    expect(says(REVIEW, [front], [pulls[1]], 3)).toBe("frontend · PR #31");
+    expect(says(REVIEW, [front])).toBe("3 agents finished");
+    expect(says(DONE, [repo("backend", { merged: true })])).toBe("backend · merged");
+    expect(says(DONE, [repo("backend", { merged: true }), front])).toBe("You marked it done");
+    expect(says(DONE, [])).toBe("Answered, no changes");
+    expect(says({ ...DONE, copy: { changed: true } }, [])).toBe("You marked it done");
+    const alike = [{ repo: "backend", number: 8 }, { repo: "frontend", number: 8 }];
+    expect(says(REVIEW, [back, front], alike)).toBe("both repos · PR backend #8, frontend #8");
+    const three = [back, repo("docs"), front];
+    expect(whereOf(three, 3)).toBe("all 3 repos");
+    expect(whereOf(three, 4)).toBe("backend, docs and frontend");
+  });
+});
+
 describe("times", () => {
   it("says when in a word", () => {
     const now = Date.UTC(2026, 11, 22, 12);
     const at = (minutes: number) => ago(new Date(now - minutes * 60_000).toISOString(), now);
     expect([at(0), at(4), at(125)]).toEqual(["now", "4m", "2h"]);
-    expect(at(2 * 24 * 60)).toMatch(/^\D+$/);
+    expect([at(24 * 60), at(3 * 24 * 60)]).toEqual(["1d", "3d"]);
+    expect(at(4 * 24 * 60)).toMatch(/^\D+$/);
     expect(at(30 * 24 * 60)).toMatch(/\d/);
     expect(ago("")).toBe("");
   });
 
-  it("starts a snooze's dates tomorrow, over a month's end", () => {
-    expect(tomorrow(new Date(2026, 11, 31, 23, 30))).toBe("2027-01-01");
-  });
 });
 
 describe("ChatList", () => {
@@ -184,6 +227,7 @@ describe("ChatList", () => {
     window.openfleet = {
       folder: fakeFolder(),
       release: noRelease(),
+      forge: noForge(),
       dictation: fakeDictation().api,
       issues: noIssues(),
       service: {
@@ -244,7 +288,8 @@ describe("ChatList", () => {
     expect(list("Waiting on you").getByText("Plan ready for review")).toBeTruthy();
     expect(list("In review").getByText("3 agents finished")).toBeTruthy();
     expect(within(rowOf("Fix a typo")).getByTitle("Done").dataset.tone).toBe("done");
-    expect(screen.queryByRole("button", { name: /^(Snoozed|Archive) / })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Snoozed/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Archive" })).toBeTruthy();
   });
 
   it("opens a chat, and marks it as the open one", async () => {
@@ -297,7 +342,7 @@ describe("ChatList", () => {
 
   it("renames a chat, and reads the list again", async () => {
     await show();
-    await choose("Show the logo", "Rename…");
+    await choose("Show the logo", "Rename");
     const title = within(screen.getByRole("dialog", { name: "Rename chat" })).getByLabelText("Title");
     expect(document.activeElement).toBe(title);
     await userEvent.clear(title);
@@ -315,7 +360,7 @@ describe("ChatList", () => {
       throw new Error("a chat's title has at most 200 characters");
     };
     await show();
-    await choose("Show the logo", "Rename…");
+    await choose("Show the logo", "Rename");
     await userEvent.click(screen.getByRole("button", { name: "Rename" }));
     const dialog = within(screen.getByRole("dialog"));
     expect((await dialog.findByRole("alert")).textContent).toContain("at most 200 characters");
@@ -334,14 +379,17 @@ describe("ChatList", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Archive 1" }));
     expect(list("Archive").getByText("Show the logo")).toBeTruthy();
     expect(screen.queryByRole("list", { name: "In review" })).toBeNull();
-    expect(await itemsOf("Show the logo")).toEqual(["Restore", "Rename…", "Delete…"]);
+    expect(await itemsOf("Show the logo")).toEqual(["Restore", "Rename", "Delete chat…"]);
     reply = () => {
       listed = [WORKING, REVIEW];
       archived = [];
       return {};
     };
     await choose("Show the logo", "Restore");
-    await waitFor(() => expect(list("In review").getByText("Show the logo")).toBeTruthy());
+    // The archive stays open, for its search, until it is closed.
+    expect(await screen.findByText("No archived chats.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Archive" }));
+    expect(list("In review").getByText("Show the logo")).toBeTruthy();
     expect(posts()).toEqual([
       [`${CHATS}/lead-3c4d/archive`, {}],
       ["/api/agents/lead-3c4d/restore", {}],
@@ -366,12 +414,12 @@ describe("ChatList", () => {
         ? {}
         : { confirm: "This deletes 'Fix a typo' for good: its record." };
     await show();
-    await choose("Fix a typo", "Delete…");
+    await choose("Fix a typo", "Delete chat…");
     let dialog = await screen.findByRole("dialog", { name: "Delete chat?" });
     expect(dialog.textContent).toContain("for good: its record.");
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(posts()).toHaveLength(1);
-    await choose("Fix a typo", "Delete…");
+    await choose("Fix a typo", "Delete chat…");
     dialog = await screen.findByRole("dialog", { name: "Delete chat?" });
     await userEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(posts().at(-1)?.[1]).toEqual({ confirm: true }));
@@ -401,14 +449,14 @@ describe("ChatList", () => {
     act(() => selectAgent("lead-4d5e"));
     fireEvent.keyDown(window, { key: "d", metaKey: true });
     act(() => selectAgent("lead-3c4d"));
-    await choose("Show the logo", "Rename…");
+    await choose("Show the logo", "Rename");
     fireEvent.keyDown(window, { key: "d", metaKey: true });
     expect(posts()).toHaveLength(1);
   });
 
   it("offers what applies to the state", async () => {
     await show();
-    const common = ["Snooze for a week", "Snooze until…", "Rename…", "Archive", "Delete…"];
+    const common = ["Snooze for a week", "Rename", "Archive", "Delete chat…"];
     expect(await itemsOf("Fix the login")).toEqual(["Mark done", ...common]);
     expect(await itemsOf("Show the logo")).toEqual(["Mark done", "Back to working", ...common]);
     expect(await itemsOf("Fix a typo")).toEqual(["Back to working", ...common]);
@@ -416,22 +464,35 @@ describe("ChatList", () => {
     expect(posts()).toEqual([[`${CHATS}/lead-4d5e/working`, {}]]);
   });
 
-  it("snoozes for a week or until a day, and ends a snooze", async () => {
+  it("snoozes for a week, and ends a snooze", async () => {
+    reply = () => {
+      snoozed = [{ ...REVIEW, snoozed_until: "2999-01-31T00:00:00+00:00" }];
+      listed = [WORKING];
+      return {};
+    };
     await show();
     await choose("Show the logo", "Snooze for a week");
-    await choose("Show the logo", "Snooze until…");
-    fireEvent.change(screen.getByLabelText("Until"), { target: { value: "2999-01-31" } });
-    snoozed = [{ ...REVIEW, snoozed_until: "2999-01-31T00:00:00+00:00" }];
-    listed = [WORKING];
-    await userEvent.click(screen.getByRole("button", { name: "Snooze" }));
     await userEvent.click(await screen.findByRole("button", { name: "Snoozed 1" }));
     expect(list("Snoozed").getByText(/^In review · until .*2999/)).toBeTruthy();
+    reply = () => ({});
     await choose("Show the logo", "End snooze");
     expect(posts()).toEqual([
       [`${CHATS}/lead-3c4d/snooze`, {}],
-      [`${CHATS}/lead-3c4d/snooze`, { until: "2999-01-31" }],
       [`${CHATS}/lead-3c4d/snooze`, { until: null }],
     ]);
+  });
+
+  it("says the open pull request of a chat in review", async () => {
+    listed = [{ ...REVIEW, branch: "chat/logo" }];
+    window.openfleet.git.pulls = async () => ({
+      ok: true,
+      host: "github.com",
+      pulls: [
+        { branch: "chat/logo", number: 66, title: "Logo", url: "", draft: false, checks: "none", unresolved: 0, review: null },
+      ],
+    });
+    await show();
+    expect(await screen.findByText("PR #66 · agents finished")).toBeTruthy();
   });
 
   it("opens the menu with a right-click, and says on the row what was refused", async () => {
@@ -456,7 +517,9 @@ describe("ChatList", () => {
   it("says when there are no chats, and when they can't be read", async () => {
     listed = [];
     await show();
-    expect(screen.getByText("No chats here. New chat starts one.")).toBeTruthy();
+    expect(screen.queryByText("Reading the chats…")).toBeNull();
+    expect(screen.queryByRole("list", { name: "Working" })).toBeNull();
+    expect(screen.getByRole("button", { name: "New chat" })).toHaveProperty("disabled", false);
     cleanup();
     call.mockRejectedValue(new Error("agentd is not reachable"));
     render(<ChatList />);
@@ -475,7 +538,7 @@ describe("ChatList", () => {
     const button = screen.getByRole("button", { name: "New chat" });
     expect(button.getAttribute("aria-keyshortcuts")).toBe("Control+N");
     await userEvent.click(button);
-    expect(newChatShown()).toEqual({ issue: null, workflow: null, branch: null });
+    expect(newChatShown()).toEqual({ issue: null, workflow: null, branch: null, repo: null });
     expect(button.getAttribute("aria-pressed")).toBe("true");
     act(() => selectAgent("lead-1a2b"));
     expect(newChatShown()).toBeNull();
@@ -506,6 +569,7 @@ describe("ChatList", () => {
         ],
       });
       await show();
+      await userEvent.click(screen.getByRole("button", { name: /^Archive/ }));
       await userEvent.type(box(), "login token");
       await screen.findByRole("list", { name: "Search results" });
       expect(screen.getByRole("heading", { name: "3 chats" })).toBeTruthy();
@@ -527,10 +591,12 @@ describe("ChatList", () => {
 
     it("says when no chat holds the words, and Escape brings the list back", async () => {
       await show();
+      await userEvent.click(screen.getByRole("button", { name: /^Archive/ }));
       await userEvent.type(box(), "nowhere");
       expect(await screen.findByText("No chat holds “nowhere”.")).toBeTruthy();
       await userEvent.keyboard("{Escape}");
       expect((box() as HTMLInputElement).value).toBe("");
+      await userEvent.keyboard("{Escape}");
       expect(screen.getByRole("list", { name: "Working" })).toBeTruthy();
     });
 
@@ -539,6 +605,7 @@ describe("ChatList", () => {
         throw new Error("agentd is not reachable");
       };
       await show();
+      await userEvent.click(screen.getByRole("button", { name: /^Archive/ }));
       await userEvent.type(box(), "login");
       expect((await screen.findByRole("alert")).textContent).toBe("agentd is not reachable");
       search = () => ({ results: [] });
@@ -549,10 +616,10 @@ describe("ChatList", () => {
 
     it("searches nothing for blanks", async () => {
       await show();
+      await userEvent.click(screen.getByRole("button", { name: /^Archive/ }));
       await userEvent.type(box(), "   ");
       await new Promise((resolve) => setTimeout(resolve, 400));
       expect(searches()).toEqual([]);
-      expect(screen.getByRole("list", { name: "Working" })).toBeTruthy();
     });
   });
 });

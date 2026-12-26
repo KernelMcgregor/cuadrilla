@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -16,6 +16,7 @@ import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
 import { fakeTerminal } from "./fixtures/terminal";
 import { noRelease } from "./fixtures/release";
+import { noForge } from "./fixtures/signIn";
 
 const RUNNING: ServiceStatus = {
   state: "running",
@@ -26,7 +27,7 @@ const RUNNING: ServiceStatus = {
   error: null,
 };
 
-const REQUESTS: ReviewRequestsResult = {
+const REQUESTS: Extract<ReviewRequestsResult, { ok: true }> = {
   ok: true,
   host: "github.com",
   requests: [
@@ -49,6 +50,7 @@ beforeEach(() => {
   window.openfleet = {
     folder: fakeFolder(),
     release: noRelease(),
+    forge: noForge(),
     dictation: fakeDictation().api,
     issues: noIssues(),
     service: { status: async () => RUNNING, onStatus: () => () => {} },
@@ -100,9 +102,9 @@ describe("Review requests", () => {
     const list = await screen.findByRole("list");
     const [, eight] = within(list).getAllByRole("listitem");
     await userEvent.click(within(eight).getByRole("button", { name: "Review with agents" }));
-    expect(start).toHaveBeenCalledWith("my-app", 8);
-    expect(await screen.findByText("Started review-8-9f3c on #8.")).toBeTruthy();
-    expect(selected).toEqual(["review-8-9f3c"]);
+    expect(start).toHaveBeenCalledWith("my-app", 8, undefined);
+    await waitFor(() => expect(selected).toEqual(["review-8-9f3c"]));
+    expect(screen.queryByText(/^Started/)).toBeNull();
   });
 
   it("says why a review couldn't start", async () => {
@@ -122,5 +124,30 @@ describe("Review requests", () => {
     await userEvent.click(screen.getByRole("button", { name: "Refresh review requests" }));
     expect(await screen.findByRole("list")).toBeTruthy();
     expect(readRequests).toHaveBeenCalledTimes(2);
+  });
+
+  it("lists those of every repository a folder holds, and names one that fails", async () => {
+    const state = live([]);
+    const repo = (name: string) => ({ name, path: `~/src/my-app/${name}`, branch: "main" });
+    Object.assign(state.projects[0], {
+      base_branch: "",
+      git: false,
+      repos: ["backend", "docs", "frontend"].map(repo),
+    });
+    window.openfleet.agentd.current = async () => state;
+    window.openfleet.git.reviewRequests = async (_project, name) =>
+      name === "docs"
+        ? Promise.reject(new Error("no remote"))
+        : { ...REQUESTS, requests: [{ ...REQUESTS.requests[0], title: `Of ${name}` }] };
+    render(<PullPanel />);
+    const rows = within(await screen.findByRole("list")).getAllByRole("listitem");
+    expect(rows.map((row) => row.querySelector(".number")?.textContent)).toEqual([
+      "backend #7",
+      "frontend #7",
+    ]);
+    expect(screen.getByText("docs: no remote")).toBeTruthy();
+    // The same number in another repository is another review.
+    await userEvent.click(within(rows[1]).getByRole("button", { name: "Review with agents" }));
+    expect(start).toHaveBeenCalledWith("my-app", 7, "frontend");
   });
 });

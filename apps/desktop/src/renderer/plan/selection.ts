@@ -32,6 +32,16 @@ export function answeringPlan(id: number, agentId: string): void {
   answered = [...answered.filter((plan) => plan.id !== id), { id, agentId }];
 }
 
+/** The plans with comments or edits not sent yet: approving one elsewhere would drop them. */
+const written = new Set<number>();
+
+export function writingPlan(id: number, writing: boolean): void {
+  if (writing) written.add(id);
+  else written.delete(id);
+}
+
+export const isWritingPlan = (id: number): boolean => written.has(id);
+
 export function onSelectPlan(listener: (id: number) => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);

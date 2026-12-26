@@ -4,7 +4,7 @@
 import type { Octokit } from "@octokit/rest";
 
 import { tokenFromCli } from "../auth.js";
-import { type Forge, ForgeUnsupportedError } from "../forge.js";
+import { type Forge, ForgeMergeError, ForgeUnsupportedError } from "../forge.js";
 import { ForgeRateLimitError, type RateLimit, readRateLimit, retryTime } from "../rateLimit.js";
 import type {
   Check,
@@ -18,6 +18,7 @@ import type {
   PullRequest,
   PullRequestQuery,
   RepoRef,
+  ReviewDecision,
   ReviewThread,
   SubmittedReview,
   User,
@@ -243,6 +244,27 @@ export class GitHubForge implements Forge {
     return map.pullRequest(data);
   }
 
+  async mergePullRequest(repo: RepoRef, number: number, headSha: string): Promise<void> {
+    const { data } = await this.octokit.rest.repos.get(this.repo(repo));
+    // Said only to those who may push: without it, the host decides.
+    const ways = [
+      ["merge", data.allow_merge_commit],
+      ["squash", data.allow_squash_merge],
+      ["rebase", data.allow_rebase_merge],
+    ] as const;
+    const way = ways.find(([, allowed]) => allowed !== false)?.[0] ?? "merge";
+    try {
+      await this.octokit.rest.pulls.merge({
+        ...this.repo(repo),
+        pull_number: number,
+        sha: headSha,
+        merge_method: way,
+      });
+    } catch (error) {
+      throw ForgeMergeError.of((error as { status?: number }).status) ?? error;
+    }
+  }
+
   async requestReview(repo: RepoRef, number: number, logins: string[]): Promise<void> {
     await this.octokit.rest.pulls.requestReviewers({ ...this.repo(repo), pull_number: number, reviewers: logins });
   }
@@ -258,6 +280,25 @@ export class GitHubForge implements Forge {
       comments: review.comments.map((c) => ({ path: c.path, line: c.line, side: "RIGHT", body: c.body })),
     });
     return { url: data.html_url };
+  }
+
+  /** One request, however many pull requests there are. */
+  async listReviewDecisions(repo: RepoRef, numbers: number[]): Promise<Map<number, ReviewDecision>> {
+    const decisions = new Map<number, ReviewDecision>();
+    if (numbers.length === 0) {
+      return decisions;
+    }
+    const { repository } = await this.graphql<DecisionsResponse>(DECISIONS_QUERY, {
+      owner: repo.owner,
+      name: repo.name,
+    });
+    for (const raw of repository.pullRequests.nodes) {
+      const decision = map.reviewDecision(raw);
+      if (decision !== null && numbers.includes(raw.number)) {
+        decisions.set(raw.number, decision);
+      }
+    }
+    return decisions;
   }
 
   // -- review threads ---------------------------------------------------------------------------
@@ -367,6 +408,10 @@ interface ThreadsResponse {
   };
 }
 
+interface DecisionsResponse {
+  repository: { pullRequests: { nodes: map.RawDecision[] } };
+}
+
 interface ReplyResponse {
   addPullRequestReviewThreadReply: { comment: map.RawThreadComment };
 }
@@ -385,6 +430,18 @@ const THREADS_QUERY = `query ReviewThreads($owner: String!, $name: String!, $num
           id isResolved isOutdated path line originalLine startLine originalStartLine diffSide
           comments(first: 100) { nodes { ${COMMENT_FIELDS} } }
         }
+      }
+    }
+  }
+}`;
+
+const DECISIONS_QUERY = `query ReviewDecisions($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+    pullRequests(states: OPEN, first: 100, orderBy: { field: CREATED_AT, direction: DESC }) {
+      nodes {
+        number
+        reviewDecision
+        latestOpinionatedReviews(first: 20, writersOnly: true) { nodes { state } }
       }
     }
   }

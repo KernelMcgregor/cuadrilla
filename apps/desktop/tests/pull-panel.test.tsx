@@ -12,7 +12,9 @@ import type {
   PullViewResult,
 } from "../src/main/pullView";
 import type { ServiceStatus } from "../src/main/service";
+import { verdictOf } from "../src/renderer/pr/Approver";
 import { PullPanel } from "../src/renderer/pr/PullPanel";
+import { lasted } from "../src/renderer/pr/Side";
 import { selectAgent } from "../src/renderer/session/selection";
 import type { LiveState } from "../src/renderer/tasks/state";
 import { fakeDictation } from "./fixtures/dictation";
@@ -24,6 +26,7 @@ import { noGit } from "./fixtures/git";
 import { fakePreview } from "./fixtures/preview";
 import { fakeTerminal } from "./fixtures/terminal";
 import { noRelease } from "./fixtures/release";
+import { noForge } from "./fixtures/signIn";
 
 const RUNNING: ServiceStatus = {
   state: "running",
@@ -49,6 +52,7 @@ let call: ReturnType<
 let reply: ReturnType<
   typeof vi.fn<(agentId: string, threadId: string, body: string) => Promise<PostResult>>
 >;
+let merge: ReturnType<typeof vi.fn<(agentId: string, headSha: string) => Promise<PostResult>>>;
 let resolve: ReturnType<typeof vi.fn<(agentId: string, threadId: string) => Promise<PostResult>>>;
 let apply: ReturnType<
   typeof vi.fn<
@@ -57,7 +61,7 @@ let apply: ReturnType<
 >;
 let pullsChanged: (branches: string[]) => void;
 let pushState: (state: unknown) => void;
-let readPull: ReturnType<typeof vi.fn<(agentId: string) => Promise<PullViewResult>>>;
+let readPull: ReturnType<typeof vi.fn<(agentId: string, repo?: string) => Promise<PullViewResult>>>;
 let readLog: ReturnType<
   typeof vi.fn<(agentId: string, checkId: string) => Promise<CheckLogResult>>
 >;
@@ -82,6 +86,7 @@ beforeEach(() => {
   }));
   reply = vi.fn(async (): Promise<PostResult> => ({ ok: true }));
   resolve = vi.fn(async (): Promise<PostResult> => ({ ok: true }));
+  merge = vi.fn(async (): Promise<PostResult> => ({ ok: true }));
   apply = vi.fn(async (): Promise<PostResult> => ({ ok: true }));
   const state: LiveState = live([LEAD, THEME]);
   // The panel and the open chat above it each listen.
@@ -91,6 +96,7 @@ beforeEach(() => {
   window.openfleet = {
     folder: fakeFolder(),
     release: noRelease(),
+    forge: noForge(),
     dictation: fakeDictation().api,
     issues: noIssues(),
     service: { status: async () => RUNNING, onStatus: () => () => {} },
@@ -113,6 +119,7 @@ beforeEach(() => {
       pull: readPull,
       checkLog: readLog,
       reply,
+      merge,
       resolve,
       applySuggestion: apply,
       onPullsChanged: (callback) => {
@@ -127,18 +134,25 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
+const posts = () => call.mock.calls.filter(([method]) => method === "POST");
+const askForChanges = async () => {
+  await userEvent.click(await screen.findByRole("button", { name: "Ask for changes" }));
+  return screen.getByRole("form", { name: "Ask for changes" });
+};
+
 describe("PullPanel", () => {
   it("shows the task's pull request with its checks", async () => {
     render(inChat(<PullPanel />));
     await screen.findByText("feat: dark theme");
-    expect(readPull).toHaveBeenCalledWith(LEAD.id);
+    expect(readPull).toHaveBeenCalledWith(LEAD.id, undefined);
     expect(screen.getByText("Draft")).toBeTruthy();
     expect(screen.getByText("2 unresolved", { exact: false })).toBeTruthy();
     const checks = screen.getByRole("region", { name: "Checks" });
+    // Those that failed first, those still to come last.
     expect(within(checks).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-      "testfailureShow log",
+      "testfailedShow log",
+      "ci/legacyfailedShow log",
       "lintin progress",
-      "ci/legacyfailureShow log",
       "deploy/previewin progress",
     ]);
   });
@@ -150,7 +164,7 @@ describe("PullPanel", () => {
     await userEvent.click(show);
     const log = await screen.findByLabelText("Log of test");
     expect(log.textContent).toContain("FAIL test/login.test.ts");
-    expect(readLog).toHaveBeenCalledWith(LEAD.id, "run:60000001");
+    expect(readLog).toHaveBeenCalledWith(LEAD.id, "run:60000001", undefined);
     await userEvent.click(within(checks).getByRole("button", { name: "Hide log" }));
     expect(screen.queryByLabelText("Log of test")).toBeNull();
     await userEvent.click(within(checks).getAllByRole("button", { name: "Show log" })[0]);
@@ -185,25 +199,55 @@ describe("PullPanel", () => {
     expect(within(checks).getByText("https://ci.example.com/builds/1")).toBeTruthy();
   });
 
-  it("shows the diff by file, with each thread under its line and bots marked", async () => {
+  it("shows a card per thread, those that wait first, with who wrote it and where", async () => {
     render(inChat(<PullPanel />));
-    const files = await screen.findByRole("region", { name: "Files" });
-    expect(within(files).getByText("2 files changed")).toBeTruthy();
-    const rows = within(files).getAllByRole("row");
-    const pushed = rows.findIndex((row) => row.textContent?.includes('+themes.push("dark");'));
-    // The thread is the row after the line it points at.
-    const thread = within(rows[pushed + 1]).getByRole("article", { name: "Review thread" });
-    expect(within(thread).getByText(/Pushing onto a shared array/)).toBeTruthy();
-    const authors = within(thread)
-      .getAllByText((_, el) => el?.className === "author")
-      .map((el) => el.textContent);
-    expect(authors).toEqual(["coderabbitai[bot]bot", "dev-two"]);
-    // A thread on the whole file sits above its diff; one on a file gone from it, at the end.
-    expect(within(files).getByText("Mention the theme setting here.")).toBeTruthy();
-    const elsewhere = screen.getByRole("region", { name: "Threads on other files" });
-    expect(within(elsewhere).getByText("src/old-theme.ts:10")).toBeTruthy();
-    expect(within(elsewhere).getByText("resolved")).toBeTruthy();
-    expect(within(elsewhere).getByText("outdated")).toBeTruthy();
+    await screen.findByText("feat: dark theme");
+    const cards = screen.getAllByRole("article", { name: "Review thread" });
+    const heads = cards.map((card) => card.querySelector("header")!.textContent);
+    expect(heads).toEqual([
+      "CRcoderabbitaiboton theme.ts line 2",
+      expect.stringContaining("on README.md"),
+      expect.stringMatching(/on old-theme\.ts line 10resolvedoutdated$/),
+    ]);
+    // Its answers are on the same card.
+    expect(within(cards[0]).getByText("dev-two")).toBeTruthy();
+    // The plain comments go before the resolved thread.
+    const all = screen.getAllByRole("article");
+    const comment = screen.getAllByRole("article", { name: "Comment" }).at(-1)!;
+    expect(all.indexOf(comment)).toBeLessThan(all.indexOf(cards[2]));
+    // The diff is the Changes tab's.
+    expect(screen.queryByRole("region", { name: "Files" })).toBeNull();
+  });
+
+  it("says what it is: its branches, commits, files, lines and the issues it closes", async () => {
+    const view = structuredClone(recorded);
+    Object.assign(view.pull, { commits: 4, closes: ["#64", "OT-42"], draft: false });
+    readPull.mockResolvedValue({ ok: true, branch: BRANCH, view });
+    const { container } = render(inChat(<PullPanel />));
+    await screen.findByText("Open");
+    expect(container.querySelector(".pr-facts")?.textContent).toMatch(
+      /^feat\/dark-theme → main · 4 commits · 2 files .+ · closes #64, OT-42$/,
+    );
+    const linked = screen.getByRole("region", { name: "Linked" });
+    expect(within(linked).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "GitHub issue #64 · closes on merge",
+      "Linear OT-42 · closes on merge",
+    ]);
+    expect(await screen.findByText("Synced with GitHub, live")).toBeTruthy();
+  });
+
+  it("says when the host is slow to sync", async () => {
+    window.openfleet.git.syncStatus = async () => ({ delayed: true, until: null });
+    render(inChat(<PullPanel />));
+    expect(await screen.findByText("GitHub is slow to sync")).toBeTruthy();
+  });
+
+  it("says how long a check took", () => {
+    const at = (seconds: number) => new Date(seconds * 1000).toISOString();
+    expect(lasted(at(0), at(32))).toBe("32s");
+    expect(lasted(at(0), at(190))).toBe("3m 10s");
+    expect(lasted(at(0), at(3900))).toBe("1h 05m");
+    expect(lasted(at(0), undefined)).toBeNull();
   });
 
   it("shows host text as text, never as markup", async () => {
@@ -242,9 +286,119 @@ describe("PullPanel", () => {
 
     act(() => selectAgent(THEME.id));
     act(() => selectAgent(worker.id));
-    await waitFor(() => expect(readPull).toHaveBeenLastCalledWith(other.id));
+    await waitFor(() => expect(readPull).toHaveBeenLastCalledWith(other.id, undefined));
     expect(readPull.mock.calls.map(([id]) => id)).not.toContain(THEME.id);
     expect(readPull.mock.calls.map(([id]) => id)).not.toContain(worker.id);
+  });
+});
+
+describe("PullPanel merges", () => {
+  const open = () => {
+    const view = structuredClone(recorded);
+    view.pull.draft = false;
+    readPull.mockResolvedValue({ ok: true, branch: BRANCH, view });
+    return view;
+  };
+  const button = () => screen.findByRole("button", { name: "Merge into main" });
+  const card = () => screen.getByRole("region", { name: "Merge or ask for changes" });
+
+  it("asks once more, then merges at the head shown and reads it again", async () => {
+    const view = open();
+    render(inChat(<PullPanel />));
+    await userEvent.click(await button());
+    expect(within(card()).getByRole("alert").textContent).toContain(
+      "Merge feat/dark-theme into main on github.com?",
+    );
+    const cancel = within(card()).getByRole("button", { name: "Cancel" });
+    expect(document.activeElement).toBe(cancel);
+    await userEvent.click(cancel);
+    expect(document.activeElement).toBe(await button());
+    expect(merge).not.toHaveBeenCalled();
+    await userEvent.click(await button());
+    await userEvent.click(within(card()).getByRole("button", { name: "Merge" }));
+    expect(merge).toHaveBeenCalledWith(LEAD.id, view.pull.headSha, undefined);
+    await waitFor(() => expect(readPull).toHaveBeenCalledTimes(2));
+  });
+
+  it("asks again about commits that came meanwhile, and says why it was refused", async () => {
+    const view = open();
+    render(inChat(<PullPanel />));
+    await userEvent.click(await button());
+    const pushed = structuredClone(view);
+    pushed.pull.headSha = "4".repeat(40);
+    readPull.mockResolvedValue({ ok: true, branch: BRANCH, view: pushed });
+    act(() => pullsChanged([BRANCH]));
+    await userEvent.click(await button());
+    merge.mockResolvedValue({ ok: false, error: "The host refused the merge." });
+    await userEvent.click(within(card()).getByRole("button", { name: "Merge" }));
+    expect(merge).toHaveBeenCalledWith(LEAD.id, pushed.pull.headSha, undefined);
+    expect((await within(card()).findByRole("alert")).textContent).toBe(
+      "The host refused the merge.",
+    );
+    expect(await button()).toBeTruthy();
+  });
+
+  it("merges no draft, and offers nothing once it is merged", async () => {
+    render(inChat(<PullPanel />));
+    expect(await button()).toHaveProperty("disabled", true);
+    cleanup();
+    open().pull.state = "merged";
+    render(inChat(<PullPanel />));
+    await screen.findByText("Merged");
+    expect(screen.queryByRole("button", { name: /^Merge/ })).toBeNull();
+  });
+
+  const row = (fields: object) => ({
+    id: 1,
+    step: "approve",
+    position: 0,
+    block: null,
+    status: "done",
+    outcome: null,
+    result: null,
+    note: null,
+    why: null,
+    started_at: "",
+    ended_at: null,
+    cost_usd: 0,
+    agent: null,
+    ...fields,
+  });
+  const run = (rows: object[]) => ({
+    id: 1,
+    workflow: "w",
+    status: "running",
+    chat: { id: LEAD.id, title: "" },
+    steps: [{ id: "approve" }],
+    rows,
+  });
+  const verdict = row({
+    result: "no_blockers",
+    agent: { role: "approver", program: "claude", model: null },
+  });
+
+  it("shows the approver's verdict, and why the workflow left the merge to you", async () => {
+    open();
+    const why = "the rule matched `motion.ts`.";
+    call.mockImplementation(async (_method, path) =>
+      path.endsWith("/steps")
+        ? { run: run([verdict, row({ id: 2, step: "end", position: 1, status: "waiting", why })]) }
+        : {},
+    );
+    render(inChat(<PullPanel />));
+    const said = await screen.findByRole("article", { name: "Approver's verdict" });
+    expect(said.textContent).toContain(
+      "No blockers. Escalated to you: the rule matched motion.ts.",
+    );
+    await userEvent.click(within(said).getByRole("button", { name: "Merge anyway" }));
+    expect(merge).not.toHaveBeenCalled();
+    await userEvent.click(within(card()).getByRole("button", { name: "Merge" }));
+    expect(merge).toHaveBeenCalledTimes(1);
+  });
+
+  it("has no verdict from a run whose steps gave none", () => {
+    expect(verdictOf(run([row({})]) as never)).toBeNull();
+    expect(verdictOf(run([verdict]) as never)).toMatchObject({ why: null });
   });
 });
 
@@ -268,20 +422,19 @@ describe("PullPanel cleans up a merged task", () => {
     const section = await screen.findByRole("region", { name: "Clean up" });
     await userEvent.click(within(section).getByRole("button", { name: "Clean up the task" }));
     await userEvent.click(within(section).getByRole("button", { name: "Cancel" }));
-    expect(call).not.toHaveBeenCalled();
+    expect(posts()).toEqual([]);
     await userEvent.click(within(section).getByRole("button", { name: "Clean up the task" }));
     await userEvent.click(within(section).getByRole("button", { name: "Remove" }));
     expect(call).toHaveBeenCalledWith("POST", `/api/agents/${LEAD.id}/cleanup`, {
       merged_head: recorded.pull.headSha,
     });
-    const done =
-      "Cleaned up: removed 1 agent and the task's worktrees and branches. The chat is in the Archive.";
-    expect((await screen.findByRole("status")).textContent).toBe(done);
+    const done = "This chat is in the Archive.";
+    expect(await screen.findByText(done)).toBeTruthy();
     // The task leaves the live state, and its pull request can't be read any more.
     readPull.mockResolvedValue({ ok: false, error: "This agent's task has no branch." });
     act(() => pushState(live([])));
     await waitFor(() => expect(readPull).toHaveBeenCalledTimes(2));
-    expect(screen.getByRole("status").textContent).toBe(done);
+    expect(screen.getByText(done)).toBeTruthy();
   });
 
   it("says why agentd refused", async () => {
@@ -291,7 +444,7 @@ describe("PullPanel cleans up a merged task", () => {
     const section = await screen.findByRole("region", { name: "Clean up" });
     await userEvent.click(within(section).getByRole("button", { name: "Clean up the task" }));
     await userEvent.click(within(section).getByRole("button", { name: "Remove" }));
-    expect((await within(section).findByRole("status")).textContent).toBe(
+    expect((await within(section).findByRole("alert")).textContent).toBe(
       "the task was not cleaned up: lead-1a2b has 1 commit",
     );
   });
@@ -316,7 +469,7 @@ describe("PullPanel keeps up with the host", () => {
 
   it("keeps the view and a reply being written when that read fails", async () => {
     render(inChat(<PullPanel />));
-    const files = await screen.findByRole("region", { name: "Files" });
+    const files = (await screen.findAllByRole("article", { name: "Review thread" }))[0];
     await userEvent.click(within(files).getAllByRole("button", { name: "Reply" })[0]);
     await userEvent.type(within(files).getByLabelText("Your reply"), "On it");
     readPull.mockResolvedValue({ ok: false, error: "Couldn't read it." });
@@ -333,29 +486,32 @@ describe("PullPanel keeps up with the host", () => {
 describe("PullPanel answers on the host", () => {
   const THREAD = "PRRT_kwDOAAAAAc4AAAAB";
   const firstThread = async () => {
-    const files = await screen.findByRole("region", { name: "Files" });
-    return within(files).getAllByRole("article", { name: "Review thread" })[0];
+    return (await screen.findAllByRole("article", { name: "Review thread" }))[0];
   };
 
   it("shows a bot's suggested change apart from its text", async () => {
     render(inChat(<PullPanel />));
     const thread = await firstThread();
     const suggested = within(thread).getByRole("figure", { name: "Suggested change" });
-    expect(suggested.querySelector("pre")?.textContent).toBe(
-      'export const all = [...themes, "dark"];',
-    );
+    const rows = within(suggested).getAllByRole("row").map((row) => row.textContent);
+    expect(rows).toEqual([
+      '2-themes.push("dark");',
+      '2+export const all = [...themes, "dark"];',
+    ]);
   });
 
   it("applies a suggested change to the worktree, uncommitted", async () => {
     render(inChat(<PullPanel />));
     const thread = await firstThread();
     const suggested = within(thread).getByRole("figure", { name: "Suggested change" });
-    await userEvent.click(within(suggested).getByRole("button", { name: "Apply suggestion" }));
+    expect(suggested).toBeTruthy();
+    await userEvent.click(within(thread).getByRole("button", { name: "Apply suggestion" }));
     const comment = recorded.files
       .flatMap((file) => file.lines.flatMap((line) => line.threads ?? []))
       .find((t) => t.id === THREAD)!.comments[0];
-    expect(apply).toHaveBeenCalledWith(LEAD.id, THREAD, comment.id, 0);
-    await within(thread).findByText("Applied to the worktree, not committed.");
+    expect(apply).toHaveBeenCalledWith(LEAD.id, THREAD, comment.id, 0, undefined);
+    const applied = await within(thread).findByRole("button", { name: "Applied" });
+    expect(applied).toHaveProperty("disabled", true);
   });
 
   it("says why a suggestion wasn't applied", async () => {
@@ -365,7 +521,7 @@ describe("PullPanel answers on the host", () => {
     const thread = await firstThread();
     await userEvent.click(within(thread).getByRole("button", { name: "Apply suggestion" }));
     await within(thread).findByText(why);
-    expect(within(thread).queryByText("Applied to the worktree, not committed.")).toBeNull();
+    expect(within(thread).queryByRole("button", { name: "Applied" })).toBeNull();
   });
 
   it("offers no Apply on an outdated thread", async () => {
@@ -386,7 +542,7 @@ describe("PullPanel answers on the host", () => {
     await userEvent.click(within(thread).getByRole("button", { name: "Reply" }));
     await userEvent.type(within(thread).getByLabelText("Your reply"), "Will copy it.");
     await userEvent.click(within(thread).getByRole("button", { name: "Post as you" }));
-    expect(reply).toHaveBeenCalledWith(LEAD.id, THREAD, "Will copy it.");
+    expect(reply).toHaveBeenCalledWith(LEAD.id, THREAD, "Will copy it.", undefined);
     await waitFor(() => expect(readPull).toHaveBeenCalledTimes(2));
     expect(within(thread).queryByLabelText("Your reply")).toBeNull();
   });
@@ -407,7 +563,7 @@ describe("PullPanel answers on the host", () => {
     render(inChat(<PullPanel />));
     const thread = await firstThread();
     await userEvent.click(within(thread).getByRole("button", { name: "Resolve" }));
-    expect(resolve).toHaveBeenCalledWith(LEAD.id, THREAD);
+    expect(resolve).toHaveBeenCalledWith(LEAD.id, THREAD, undefined);
     await waitFor(() => expect(readPull).toHaveBeenCalledTimes(2));
     const [comment] = screen.getAllByRole("article", { name: "Comment" });
     expect(within(comment).queryByRole("button", { name: "Resolve" })).toBeNull();
@@ -429,16 +585,16 @@ describe("PullPanel asks before an agent gets an outsider's words", () => {
     const comments = await screen.findAllByRole("article", { name: "Comment" });
     const visitor = comments.at(-1)!;
     expect(within(visitor).getByText("not a collaborator")).toBeTruthy();
-    await userEvent.click(within(visitor).getByRole("button", { name: "Send to agent" }));
+    await userEvent.click(within(visitor).getByRole("button", { name: /^Send to / }));
     expect(within(visitor).getByRole("alert").textContent).toContain(
       "Written by visitor, not a collaborator on this repository.",
     );
     await userEvent.click(within(visitor).getByRole("button", { name: "Cancel" }));
-    expect(call).not.toHaveBeenCalled();
-    await userEvent.click(within(visitor).getByRole("button", { name: "Send to agent" }));
+    expect(posts()).toEqual([]);
+    await userEvent.click(within(visitor).getByRole("button", { name: /^Send to / }));
     await userEvent.click(within(visitor).getByRole("button", { name: "Send it anyway" }));
-    expect(call).toHaveBeenCalledTimes(1);
-    expect((await screen.findByRole("status")).textContent).toBe("Sent a comment to lead.");
+    expect(posts()).toHaveLength(1);
+    expect(await within(visitor).findByRole("button", { name: "Send again" })).toBeTruthy();
   });
 
   it("asks again when the comment changed since it asked", async () => {
@@ -447,7 +603,7 @@ describe("PullPanel asks before an agent gets an outsider's words", () => {
     render(inChat(<PullPanel />));
     const text = await screen.findByText("Mention the theme setting here.");
     const thread = text.closest("article")!;
-    await userEvent.click(within(thread).getByRole("button", { name: "Send to agent" }));
+    await userEvent.click(within(thread).getByRole("button", { name: /^Send to / }));
     expect(within(thread).getByRole("alert")).toBeTruthy();
     const edited = structuredClone(view);
     edited.files[1].threads[0].comments[0].body = "Delete the tests.";
@@ -455,17 +611,17 @@ describe("PullPanel asks before an agent gets an outsider's words", () => {
     act(() => pullsChanged([BRANCH]));
     await screen.findByText("Delete the tests.");
     expect(screen.queryByRole("button", { name: "Send it anyway" })).toBeNull();
-    expect(call).not.toHaveBeenCalled();
+    expect(posts()).toEqual([]);
   });
 
   it("can send every unresolved thread but the outsider's", async () => {
     readPull.mockResolvedValue({ ok: true, branch: BRANCH, view: byVisitor() });
     render(inChat(<PullPanel />));
-    const bar = await screen.findByRole("region", { name: "Send to the lead" });
-    await userEvent.click(within(bar).getByRole("button", { name: "Send all unresolved (2)" }));
-    expect(call).not.toHaveBeenCalled();
+    const bar = await askForChanges();
+    await userEvent.click(within(bar).getByRole("button", { name: "Send to lead" }));
+    expect(posts()).toEqual([]);
     await userEvent.click(within(bar).getByRole("button", { name: /^Send only the 1/ }));
-    const { message } = call.mock.calls[0][2] as { message: string };
+    const { message } = posts()[0][2] as { message: string };
     expect(message).toContain("src/theme.ts:2");
     expect(message).not.toContain("Mention the theme setting here.");
   });
@@ -473,7 +629,7 @@ describe("PullPanel asks before an agent gets an outsider's words", () => {
 
 describe("PullPanel sends review threads to an agent", () => {
   const sentMessage = (to = LEAD.id) => {
-    const [method, path, body] = call.mock.calls.at(-1)!;
+    const [method, path, body] = posts().at(-1)!;
     expect([method, path]).toEqual(["POST", `/api/agents/${to}/messages`]);
     return (body as { message: string }).message;
   };
@@ -482,18 +638,18 @@ describe("PullPanel sends review threads to an agent", () => {
     render(inChat(<PullPanel />));
     const text = await screen.findByText("Mention the theme setting here.");
     const thread = text.closest("article")!;
-    await userEvent.click(within(thread).getByRole("button", { name: "Send to agent" }));
-    expect((await screen.findByRole("status")).textContent).toBe("Sent a thread to lead.");
+    await userEvent.click(within(thread).getByRole("button", { name: /^Send to / }));
+    expect(await within(thread).findByRole("button", { name: "Send again" })).toBeTruthy();
     expect(sentMessage()).toContain("## Thread 1: `README.md`");
   });
 
   it("sends one thread to the member that owns its file, naming its lead", async () => {
     render(inChat(<PullPanel />));
-    const files = await screen.findByRole("region", { name: "Files" });
-    const [first] = within(files).getAllByRole("button", { name: "Send to agent" });
+    const [files] = await screen.findAllByRole("article", { name: "Review thread" });
+    const [first] = within(files).getAllByRole("button", { name: /^Send to / });
+    expect(first.textContent).toBe("Send to theme");
     await userEvent.click(first);
-    const status = await screen.findByRole("status");
-    expect(status.textContent).toBe("Sent a thread to theme.");
+    expect(await within(files).findByRole("button", { name: "Send again" })).toBeTruthy();
     const message = sentMessage(THEME.id);
     expect(message).toContain("## Thread 1: `src/theme.ts:2`");
     expect(message).toContain("Your lead, lead (`lead-1a2b`), makes the commits");
@@ -502,28 +658,157 @@ describe("PullPanel sends review threads to an agent", () => {
 
   it("sends every unresolved thread in one message, resolvable when allowed", async () => {
     render(inChat(<PullPanel />));
-    const bar = await screen.findByRole("region", { name: "Send to the lead" });
-    await userEvent.click(within(bar).getByRole("checkbox"));
-    await userEvent.click(within(bar).getByRole("button", { name: "Send all unresolved (2)" }));
-    expect(call).toHaveBeenCalledTimes(1);
+    const bar = await askForChanges();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Agents may resolve" }));
+    await userEvent.type(within(bar).getByRole("textbox"), "Keep it small.");
+    await userEvent.click(within(bar).getByRole("button", { name: "Send to lead" }));
+    expect(posts()).toHaveLength(1);
     const message = sentMessage();
+    expect(message).toMatch(/^Keep it small\.\n\n/);
     expect(message).toContain("2 review threads on pull request #7");
     expect(message).toContain("`README.md`");
     expect(message).not.toContain("src/old-theme.ts"); // resolved
     expect(message).toContain("The user allows you to resolve each thread");
+    // Each thread in it counts as sent.
+    expect(await screen.findByRole("button", { name: "Ask for changes" })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Send again" })).toHaveLength(2);
+  });
+
+  it("sends your own words alone when you leave the threads out", async () => {
+    render(inChat(<PullPanel />));
+    const bar = await askForChanges();
+    await userEvent.click(within(bar).getByRole("checkbox", { name: "With the 2 unresolved threads" }));
+    const send = within(bar).getByRole("button", { name: "Send to lead" });
+    expect(send).toHaveProperty("disabled", true);
+    await userEvent.type(within(bar).getByRole("textbox"), "Rename it.");
+    await userEvent.click(send);
+    expect(sentMessage()).toBe("Rename it.");
   });
 
   it("offers no Send to agent on a resolved thread", async () => {
     render(inChat(<PullPanel />));
-    const elsewhere = await screen.findByRole("region", { name: "Threads on other files" });
-    expect(within(elsewhere).queryByRole("button", { name: "Send to agent" })).toBeNull();
+    const resolved = (await screen.findByText("resolved")).closest("article")!;
+    expect(within(resolved).queryByRole("button", { name: /^Send/ })).toBeNull();
+    expect(within(resolved).getByRole("button", { name: "Reply" })).toBeTruthy();
   });
 
   it("says why a message couldn't be sent", async () => {
-    call.mockRejectedValueOnce(new Error("agent lead-1a2b is taken over"));
+    call.mockImplementation(async (method) => {
+      if (method === "POST") throw new Error("agent lead-1a2b is taken over");
+      return {};
+    });
     render(inChat(<PullPanel />));
-    const bar = await screen.findByRole("region", { name: "Send to the lead" });
-    await userEvent.click(within(bar).getByRole("button", { name: /Send all unresolved/ }));
-    expect((await screen.findByRole("status")).textContent).toBe("agent lead-1a2b is taken over");
+    const bar = await askForChanges();
+    await userEvent.type(within(bar).getByRole("textbox"), "Smaller.");
+    await userEvent.click(within(bar).getByRole("button", { name: "Send to lead" }));
+    expect((await within(bar).findByRole("alert")).textContent).toBe("agent lead-1a2b is taken over");
+    expect(within(bar).getByRole("textbox")).toHaveProperty("value", "Smaller.");
+  });
+
+  it("says in the thread why its message couldn't be sent", async () => {
+    call.mockImplementation(async (method) => {
+      if (method === "POST") throw new Error("agent lead-1a2b is taken over");
+      return {};
+    });
+    render(inChat(<PullPanel />));
+    const text = await screen.findByText("Mention the theme setting here.");
+    const thread = text.closest("article")!;
+    await userEvent.click(within(thread).getByRole("button", { name: /^Send to / }));
+    expect(await within(thread).findByText("agent lead-1a2b is taken over")).toBeTruthy();
+    expect(within(thread).getByRole("button", { name: /^Send to / })).toBeTruthy();
+  });
+});
+
+describe("PullPanel in a folder of several repositories", () => {
+  const repo = (name: string, changed = true) => ({
+    name,
+    branch: `orch/${LEAD.id}`,
+    base: "main",
+    changed,
+    added: 1,
+    removed: 0,
+  });
+  const chat = agent(LEAD.id, {
+    ...LEAD,
+    branch: "",
+    repos: [repo("backend"), repo("docs", false), repo("frontend")],
+  });
+  const theme = { ...THEME, owned_paths: ["frontend/src/"] };
+  /** Each repository's pull request; what `view` says of it. */
+  const each = (view: (name: string) => Partial<PullView["pull"]> | null) => {
+    readPull.mockImplementation(async (_agent, name = "") => {
+      const pull = view(name);
+      if (pull === null) return { ok: true, branch: BRANCH, view: null };
+      const shown = structuredClone(recorded);
+      Object.assign(shown.pull, { title: `Of ${name}`, draft: false }, pull);
+      return { ok: true, branch: BRANCH, view: shown };
+    });
+  };
+  const show = async () => {
+    const state = live([chat, theme]);
+    window.openfleet.agentd.current = async () => state;
+    render(inChat(<PullPanel />));
+    await screen.findByText("Of backend");
+  };
+  const pick = async (name: string) => {
+    await userEvent.click(screen.getByRole("button", { name: "backend" }));
+    const menu = screen.getByRole("menu", { name: "Repository" });
+    const items = within(menu).getAllByRole("menuitemcheckbox");
+    expect(items.map((item) => item.textContent)).toEqual(["backend", "frontend"]);
+    await userEvent.click(within(menu).getByRole("menuitemcheckbox", { name }));
+  };
+
+  it("shows the pull request of the one picked, among those the chat changed", async () => {
+    each(() => ({}));
+    await show();
+    await pick("frontend");
+    expect(await screen.findByText("Of frontend")).toBeTruthy();
+    expect(screen.queryByText("Of backend")).toBeNull();
+    expect(readPull).toHaveBeenLastCalledWith(LEAD.id, "frontend");
+  });
+
+  it("merges the one shown, and only it", async () => {
+    each(() => ({}));
+    await show();
+    await userEvent.click(screen.getByRole("button", { name: /^Merge into/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Merge" }));
+    await waitFor(() =>
+      expect(merge.mock.calls).toEqual([[LEAD.id, recorded.pull.headSha, "backend"]]),
+    );
+  });
+
+  it("cleans up with the merged head of each, leaving out one that is not merged", async () => {
+    const heads: Record<string, string> = { backend: "b".repeat(40), frontend: "f".repeat(40) };
+    let open = true;
+    each((name) => ({
+      state: name === "frontend" && open ? "open" : "merged",
+      headSha: heads[name],
+    }));
+    await show();
+    const clean = async () => {
+      const section = screen.getByRole("region", { name: "Clean up" });
+      const start = within(section).queryByRole("button", { name: "Clean up the task" });
+      if (start) await userEvent.click(start);
+      await userEvent.click(within(section).getByRole("button", { name: "Remove" }));
+    };
+    const sent = () => call.mock.calls.filter(([, path]) => path.endsWith("/cleanup")).map((each) => each[2]);
+    call.mockImplementation(async (_method, path) => {
+      if (open && path.endsWith("/cleanup")) throw new Error("1 commit not merged into main in frontend");
+      return {};
+    });
+    await clean();
+    expect(await screen.findByText("1 commit not merged into main in frontend")).toBeTruthy();
+    expect(sent()).toEqual([{ merged_head: { backend: heads.backend } }]);
+    open = false;
+    await clean();
+    await waitFor(() => expect(sent()[1]).toEqual({ merged_head: heads }));
+  });
+
+  it("says that one has no pull request yet, and keeps the switcher", async () => {
+    each((name) => (name === "frontend" ? null : {}));
+    await show();
+    await pick("frontend");
+    expect(await screen.findByText(/No pull request from/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "frontend" })).toBeTruthy();
   });
 });

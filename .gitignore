@@ -16,9 +16,11 @@ node_modules/
 
 # The desktop app's build and test output
 apps/desktop/out/
-# `pnpm package`: the fetched uv (build/) and the app and .dmg (dist/, above)
+# `pnpm package`: the fetched uv, gh and glab (build/) and the app and .dmg (dist/, above)
 apps/desktop/build/
 apps/desktop/test-results/
 apps/desktop/playwright-report/
+# `pnpm shots`: the screens as built, beside docs/design/ (docs/design/README.md)
+/shots/
 # The generated skill index (docs/configuration.md#skill-registry)
 .agents/skills/registry.json

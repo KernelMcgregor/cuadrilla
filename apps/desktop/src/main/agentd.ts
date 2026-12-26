@@ -27,15 +27,19 @@ const ROUTES: [Method, RegExp][] = [
   ["GET", /^\/api\/state$/],
   ["GET", /^\/api\/ledger$/],
   ["POST", /^\/api\/ledger\/limit$/],
+  ["GET", /^\/api\/usage\?since=\d{4}-\d{2}-\d{2}$/],
+  ["POST", /^\/api\/budgets(\/remove)?$/],
   ["GET", /^\/api\/overnight$/],
   ["POST", /^\/api\/overnight(\/seen)?$/],
   ["GET", /^\/api\/cost\?by=model(&since=\d{4}-\d{2}-\d{2})?$/],
   ["GET", new RegExp(`^/api/memory${QUERY}$`)],
-  ["POST", /^\/api\/memory\/(edit|validate|delete)$/],
+  ["POST", /^\/api\/memory\/(add|edit|validate|move|delete)$/],
   ["GET", new RegExp(`^/api/skills${QUERY}$`)],
   ["GET", new RegExp(`^/api/workflows${QUERY}$`)],
   ["GET", /^\/api\/workflows\/schema$/],
   ["POST", /^\/api\/workflows\/(check|save|convert|copy)$/],
+  ["GET", new RegExp(`^/api/roles${QUERY}$`)],
+  ["POST", /^\/api\/roles\/save$/],
   ["POST", /^\/api\/decisions\/\d+\/(answer|plan)$/],
   ["GET", /^\/api\/decisions\/\d+\/plan$/],
   ["POST", /^\/api\/agents$/],
@@ -44,7 +48,8 @@ const ROUTES: [Method, RegExp][] = [
     new RegExp(`^/api/agents/${AGENT}/(stop|compact|archive|model|messages|inbox|cleanup|restore)$`),
   ],
   ["GET", new RegExp(`^/api/agents/${AGENT}/events(\\?after=\\d+)?$`)],
-  ["GET", new RegExp(`^/api/agents/${AGENT}/code/(changes|tree)$`)],
+  ["GET", new RegExp(`^/api/agents/${AGENT}/code/(changes|commits|tree)$`)],
+  ["POST", new RegExp(`^/api/agents/${AGENT}/code/revert$`)],
   ["GET", new RegExp(`^/api/agents/${AGENT}/code/patch\\?path=[A-Za-z0-9%+._~-]+$`)],
   ["GET", new RegExp(`^/api/teams/${AGENT}/messages$`)],
   ["GET", new RegExp(`^/api/projects/${PROJECT}/chats(\\?(archived|snoozed)=1)?$`)],
@@ -52,7 +57,7 @@ const ROUTES: [Method, RegExp][] = [
   ["GET", new RegExp(`^/api/projects/${PROJECT}/chats/search\\?q=[A-Za-z0-9%._~!*'()-]+$`)],
   ["POST", new RegExp(`^/api/projects/${PROJECT}/chats$`)],
   ["POST", new RegExp(`^/api/projects/${PROJECT}/(provider|init-git)$`)],
-  ["POST", /^\/api\/settings$/],
+  ["POST", /^\/api\/settings(\/switch)?$/],
   ["GET", new RegExp(`^/api/projects/${PROJECT}/chats/${AGENT}/record(\\?before=\\d+)?$`)],
   ["GET", new RegExp(`^/api/projects/${PROJECT}/chats/${AGENT}/(checklists|steps)$`)],
   // A workflow's name is agentd's workflows.NAME.
@@ -76,9 +81,16 @@ export function allowed(method: string, path: string): boolean {
   return ROUTES.some(([m, pattern]) => m === method && pattern.test(path));
 }
 
-/** A route whose body names what it changes: the settings only of a folder, never yours. */
+/** The switches of yours that Settings shows. The others stay out of the page's reach: one of
+ *  them agrees to spend usage credits. */
+const SWITCHES: readonly unknown[] = ["keep_awake", "desktop_notifications"];
+
+/** A route whose body names what it changes: the settings and the budget only of a folder, and of
+ *  yours only the switches Settings shows. */
 export function allowedBody(method: string, path: string, body: unknown): boolean {
-  if (method !== "POST" || path !== "/api/settings") return true;
+  if (method !== "POST") return true;
+  if (path === "/api/settings/switch") return SWITCHES.includes((body as { key?: unknown } | null)?.key);
+  if (path !== "/api/settings" && !path.startsWith("/api/budgets")) return true;
   const project = (body as { project?: unknown } | null)?.project;
   return typeof project === "string" && project !== "";
 }

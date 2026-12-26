@@ -76,6 +76,81 @@ jobs:
       # Ubuntu's AppArmor stops Chromium's sandbox from creating user namespaces.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: xvfb-run --auto-servernum pnpm test:e2e
+      # A failed end-to-end test's page snapshot and app.log (e2e/helpers.ts), to find why.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: e2e-results
+          path: apps/desktop/test-results/
+          retention-days: 14
+
+  # The screenshot check (docs/design/README.md): on a pull request, the screens its files can
+  # change, shot from the built app and uploaded with the design beside each. The comment that
+  # shows them on the pull request is posted by shots-comment.yml, which can write; this job,
+  # which runs a fork's code too, cannot.
+  shots:
+    name: Screenshots
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      # A pull request that changes no renderer file has no screen to shoot, and no comment.
+      - name: The files the pull request changes
+        id: changed
+        working-directory: .
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          git diff --name-only "origin/$BASE...HEAD" | tee "$RUNNER_TEMP/changed.txt"
+          if grep -q '^apps/desktop/src/renderer/' "$RUNNER_TEMP/changed.txt"; then
+            echo "renderer=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: steps.changed.outputs.renderer
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.changed.outputs.renderer
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        if: steps.changed.outputs.renderer
+        with:
+          python-version: "3.14"
+      - run: uv sync --locked
+        if: steps.changed.outputs.renderer
+        working-directory: services/agentd
+      - run: pnpm install --frozen-lockfile
+        if: steps.changed.outputs.renderer
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+        if: steps.changed.outputs.renderer
+      - run: xvfb-run --auto-servernum pnpm shots
+        if: steps.changed.outputs.renderer
+        env:
+          CHANGED_FILES: ${{ runner.temp }}/changed.txt
+
+      # Which commit the shots are of, which shots-comment.yml checks against its run's.
+      - name: Keep the shots
+        if: always() && steps.changed.outputs.renderer
+        working-directory: .
+        env:
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          mkdir -p shots
+          echo "$SHA" > shots/sha.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.changed.outputs.renderer
+        with:
+          name: shots
+          path: shots/
+          retention-days: 14
 
   test:
     name: Tests (${{ matrix.os }})

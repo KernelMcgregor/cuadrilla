@@ -1,33 +1,42 @@
-// The open chat's Changes tab (ADR 0015): the files its branch changes against the base branch,
-// by folder, by the agent whose worktree they are in, or by the commits that changed them, and
-// the diff of the one picked. A change can be asked of the file, or a line of its diff commented
-// on, in a message to the agent whose worktree it is in (ask.ts). In a repository a file can be
+// The open chat's Changes tab (ADR 0015), as docs/design/05-tab-changes.png draws it: the files
+// its branch changes against the base branch, by folder, by the agent they are of, or by the
+// commits that changed them, and the diff of the one picked. A file is of the agent whose
+// worktree it is in or, where several share one, whose owned paths cover it (team.ts,
+// `agentOfFile`). A change can be asked of the file, or a line of its diff commented on, in a
+// message to that agent (ask.ts). In a repository a file can be
 // reverted to its base (`code/revert`, core/code_view.py in services/agentd). In a folder
 // without Git, what the chat changed in its copy, where one file can be undone and the changes
-// applied to the folder (core/folders.py).
+// applied to the folder (core/folders.py). In a folder of several repositories (ADR 0024) it is
+// both: each repository's files, reverted in it, and the folder's other files, which are applied.
 
-import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useContext, useEffect, useRef, useState } from "react";
 
 import { type DiffFile, splitDiff } from "../../main/diff";
 import { chatPath, problem } from "../chats/api";
+import { NoChat } from "../chats/NoChat";
 import { useOpenChat, type OpenChat } from "../chats/open";
+import { Avatar } from "../design/Avatar";
 import { Badge } from "../design/Badge";
 import { Button } from "../design/Button";
 import { Counts } from "../design/Counts";
 import { DiffTable } from "../design/DiffTable";
+import { Icon } from "../design/Icon";
 import { List, ListRow } from "../design/List";
+import { Menu } from "../design/Menu";
 import { Segmented } from "../design/Segmented";
+import { agentOfFile, looks, members } from "../team/team";
 import { askMessage, lineKey, lineMessage, lineNumber } from "./ask";
 import {
   branchLine,
   byCommit,
   byFolder,
   ChangesContext,
-  totals,
   type ChangedFile,
   type ChangeList,
   type OpenChanges,
+  repoOf,
   useEveryOwner,
+  written,
 } from "./changes";
 import { openChange, usePicked } from "./selection";
 
@@ -35,12 +44,10 @@ export function ChangesPanel() {
   const chat = useOpenChat();
   const open = useContext(ChangesContext);
   if (chat === null || open === null) {
-    return <p className="placeholder">Open a chat to see its changes.</p>;
+    return <NoChat>A chat's changes show here.</NoChat>;
   }
   if (open.owner === null) {
-    return (
-      <p className="placeholder">No changes: the chat gets its own branch once it changes code.</p>
-    );
+    return <p className="pane-state">No changes yet.</p>;
   }
   return <Changes key={chat.id} chat={chat} open={open} owner={open.owner} />;
 }
@@ -54,26 +61,44 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
   const copy = useCopy(chat, owner, refresh);
   // The copy is the lead's.
   const inCopy = !chat.git && owner === chat.id;
+  const repos = changes?.repos ?? [];
+  // Whether the file is in a repository's worktree: reverted there, not applied to the folder.
+  const inGit = (each: string) => chat.git || repoOf(each, repos) !== null;
+  const loose = changes?.files.filter((each) => !inGit(each.path)).length ?? 0;
   // Before its first turn has made it, there is no worktree to read.
   const starting =
     changes === null && chat.team.some((each) => ["running", "waiting", "new"].includes(each.status));
   const nameOf = (id: string) => chat.team.find((each) => each.id === id)?.name ?? id;
-  const send = useSend(owner, nameOf(owner));
+  const colours = looks(members(chat.id, chat.team, []), chat.id);
+  const several = chat.team.length > 1;
+  // Whom the picked file's messages go to.
+  const of = path === null ? owner : agentOfFile(path, owner, chat.team);
+  const send = useSend(of, nameOf(of));
   const [group, setGroup] = useState<Group>("file");
   const every = useEveryOwner(chat, owner, changes, group === "agent");
-  // Who changed a file, beside it, once the chat has more than one agent.
-  const badge = (id: string) => (chat.team.length > 1 ? nameOf(id) : null);
-  const rows = (label: string, files: readonly ChangedFile[], agent: string) => (
+  /** `place`: the agent whose worktree they are in. */
+  const rows = (label: string, files: readonly ChangedFile[], place: string) => (
     <List label={label}>
-      {files.map((each) => (
-        <ListRow
-          key={each.path}
-          title={each.path.split("/").at(-1) ?? each.path}
-          selected={agent === owner && each.path === path}
-          meta={<Meta file={each} agent={badge(agent)} />}
-          onClick={() => openChange(chat.id, each.path, agent)}
-        />
-      ))}
+      {files.map((each) => {
+        const by = agentOfFile(each.path, place, chat.team);
+        return (
+          <ListRow
+            key={each.path}
+            title={each.path.split("/").at(-1) ?? each.path}
+            leading={<Icon name="document" size="sm" />}
+            selected={place === owner && each.path === path}
+            meta={
+              <>
+                {several && (
+                  <Avatar name={nameOf(by)} look={colours.get(by) ?? 0} size="sm" named />
+                )}
+                <Meta file={each} />
+              </>
+            }
+            onClick={() => openChange(chat.id, each.path, place)}
+          />
+        );
+      })}
     </List>
   );
   // The diff in one column, or the file before and after side by side.
@@ -89,12 +114,16 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
       <section className="changes-files" aria-label="Changed files">
         <Segmented<Group>
           label="Group the files"
-          options={chat.git ? GROUPS : GROUPS.filter(([value]) => value !== "commit")}
+          options={
+            chat.git || chat.repos.length > 0
+              ? GROUPS
+              : GROUPS.filter(([value]) => value !== "commit")
+          }
           value={group}
           onChange={setGroup}
         />
         {chat.owners.length > 1 && group !== "agent" && (
-          <label>
+          <label className="changes-owner">
             Changes of{" "}
             <select value={owner} onChange={(event) => openChange(chat.id, null, event.target.value)}>
               {chat.owners.map((id) => (
@@ -105,93 +134,126 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
             </select>
           </label>
         )}
-        {error !== null && (
-          <p className={starting ? "placeholder" : "error"} role={starting ? undefined : "alert"}>
+        {error !== null && changes !== null && (
+          <p className="error" role="alert">
             {error}
           </p>
         )}
-        {changes === null ? (
-          error === null && <p className="placeholder">Reading the changes…</p>
-        ) : (
+        {changes !== null && changes.unreadable.length > 0 && (
+          <p className="error" role="alert">
+            Git can&rsquo;t read {changes.unreadable.join(", ")}.
+          </p>
+        )}
+        {changes !== null && (
           <>
-            <Summary changes={changes} git={chat.git} />
-            {inCopy && <Apply copy={copy} none={changes.files.length === 0} />}
-            {group === "file" &&
-              folders.map(([folder, files]) => (
-                <section key={folder} aria-label={folder || "Top folder"}>
-                  {folder !== "" && <h3>{folder}</h3>}
-                  {rows(folder || "Top folder", files, owner)}
-                </section>
-              ))}
-            {group === "agent" &&
-              chat.owners.map((id) => {
-                const list = every.get(id) ?? null;
-                return (
-                  <section key={id} aria-label={nameOf(id)}>
-                    <h3>{nameOf(id)}</h3>
-                    {list === null ? (
-                      <p className="placeholder">Reading its changes…</p>
-                    ) : list.files.length === 0 ? (
-                      <p className="placeholder">No changes.</p>
-                    ) : (
-                      rows(nameOf(id), list.files, id)
-                    )}
-                  </section>
-                );
-              })}
-            {group === "commit" &&
-              (commits === null ? (
-                <p className="placeholder">No commits to show.</p>
-              ) : (
-                byCommit(changes.files, commits).map(({ commit, files }) => {
-                  const label = commit === null ? "Not committed" : commit.subject || "(no message)";
+            <Limits changes={changes} />
+            <div className="changes-list">
+              {group === "file" &&
+                folders.map(([folder, files]) => {
+                  const label = written(folder, repos) || "Top folder";
                   return (
-                    <section key={commit?.sha ?? "none"} aria-label={label}>
-                      <h3>
-                        {label}
-                        {commit && <code className="changes-sha">{commit.sha.slice(0, 7)}</code>}
-                      </h3>
+                    <section key={folder} aria-label={label}>
+                      <h3>{label}</h3>
                       {rows(label, files, owner)}
                     </section>
                   );
-                })
-              ))}
-            {chat.git && <p className="changes-branch">{branchLine(changes, commits)}</p>}
+                })}
+              {group === "agent" &&
+                byAgent(chat, every).map(({ id, lists }) => (
+                  <section key={id} aria-label={nameOf(id)}>
+                    <h3>{nameOf(id)}</h3>
+                    {lists === null ? (
+                      <p className="placeholder">Reading its changes…</p>
+                    ) : lists.length === 0 ? (
+                      <p className="placeholder">No changes.</p>
+                    ) : (
+                      lists.map(({ place, files }) => (
+                        <Fragment key={place}>{rows(nameOf(id), files, place)}</Fragment>
+                      ))
+                    )}
+                  </section>
+                ))}
+              {group === "commit" &&
+                (commits === null ? (
+                  <p className="placeholder">The commits could not be read.</p>
+                ) : (
+                  byCommit(changes.files, commits).map(({ commit, files }) => {
+                    const subject =
+                      commit === null ? "Not committed" : commit.subject || "(no message)";
+                    const label = commit?.repo ? `${commit.repo} · ${subject}` : subject;
+                    return (
+                      <section key={commit?.sha ?? "none"} aria-label={label}>
+                        <h3 className="changes-commit">
+                          {label}
+                          {commit && <code className="changes-sha">{commit.sha.slice(0, 7)}</code>}
+                        </h3>
+                        {rows(label, files, owner)}
+                      </section>
+                    );
+                  })
+                ))}
+            </div>
+            <footer>
+              <p className="changes-branch">{branchLine(changes, commits)}</p>
+              {inCopy && (chat.repos.length === 0 || loose > 0) && (
+                <Apply copy={copy} none={loose === 0} />
+              )}
+            </footer>
           </>
         )}
       </section>
       <section className="changes-diff" aria-label="Diff">
-        {send.said !== null && (
-          <p className={send.said.error ? "error" : "notice"} role="status">
-            {send.said.text}
+        {send.error !== null && (
+          <p className="error" role="alert">
+            {send.error}
           </p>
         )}
-        {copy.said !== null && (
-          <p className={copy.said.error ? "error" : "notice"} role="status">
-            {copy.said.text}{" "}
-            {copy.said.back && (
-              <Button variant="link" disabled={copy.busy} onClick={copy.said.back}>
-                Put it back
-              </Button>
+        {copy.error !== null && (
+          <p className="error" role="alert">
+            {copy.error}
+          </p>
+        )}
+        {copy.back !== null && (
+          <p>
+            <Button variant="link" disabled={copy.busy} onClick={copy.back.undo}>
+              Put {copy.back.path} back
+            </Button>
+          </p>
+        )}
+        {changes === null &&
+          (error === null || starting ? (
+            <p className="pane-state">{error ?? "Reading the changes…"}</p>
+          ) : (
+            <p className="pane-state" role="alert" data-failed>
+              {error}
+            </p>
+          ))}
+        {changes !== null && file === null && (
+          <p className="pane-state">
+            {path === null ? (
+              `No changes against ${chat.git ? changes.base : "the folder"}.`
+            ) : (
+              <>
+                <code>{path}</code> has no changes now.
+              </>
             )}
-          </p>
-        )}
-        {changes !== null && path !== null && file === null && (
-          <p className="placeholder">
-            <code>{path}</code> has no changes now.
           </p>
         )}
         {changes !== null && file !== null && (
           <>
             <header>
-              <code className="path">{file.path}</code>
+              <code className="path">{written(file.path, repos)}</code>
+              {several && <Badge>{nameOf(of)}</Badge>}
               <Meta file={file} />
               <span className="changes-actions">
-                <Segmented<View>
+                <Menu
                   label="Diff view"
-                  options={VIEWS}
-                  value={view}
-                  onChange={setView}
+                  text={
+                    <>
+                      Split <span className="opens" aria-hidden>▾</span>
+                    </>
+                  }
+                  items={VIEWS.map(([value, text]) => [text, () => setView(value), value === view])}
                 />
                 <Button
                   aria-expanded={asking !== null}
@@ -199,9 +261,12 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
                 >
                   Ask for a change
                 </Button>
-                {(inCopy || chat.git) && (
-                  <Button disabled={copy.busy} onClick={() => copy.undo(file.path)}>
-                    {chat.git ? "Revert file" : "Undo changes"}
+                {(inCopy || inGit(file.path)) && (
+                  <Button
+                    disabled={copy.busy}
+                    onClick={() => copy.undo(file.path, inGit(file.path))}
+                  >
+                    {inGit(file.path) ? "Revert file" : "Undo changes"}
                   </Button>
                 )}
               </span>
@@ -209,6 +274,7 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
             {asking !== null && (
               <SendForm
                 label={`What to change in ${file.path}`}
+                about="on this file"
                 to={send.to}
                 draft={asking}
                 busy={send.busy}
@@ -236,18 +302,49 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
   );
 }
 
-function Summary({ changes, git }: { changes: ChangeList; git: boolean }) {
-  const { files, total, truncated } = changes;
-  const all = totals(changes);
-  const base = git ? <code>{changes.base}</code> : "the folder";
-  if (all === null) return <p className="changes-summary">No changes against {base}.</p>;
+/** Each agent's files, in the team's order: those of its own worktree, and those it owns in one
+ *  it shares. An agent without any shows only when it has a worktree, and none of the files in
+ *  it are another's; `lists` is null while its worktree is read. */
+function byAgent(
+  chat: OpenChat,
+  every: ReadonlyMap<string, ChangeList | null>,
+): { id: string; lists: { place: string; files: ChangedFile[] }[] | null }[] {
+  const found = new Map<string, { place: string; files: ChangedFile[] }[] | null>();
+  for (const place of chat.owners) {
+    const list = every.get(place) ?? null;
+    if (list === null || list.files.length === 0) {
+      if (!found.has(place)) found.set(place, list === null ? null : []);
+      continue;
+    }
+    for (const file of list.files) {
+      const id = agentOfFile(file.path, place, chat.team);
+      const lists = found.get(id) ?? [];
+      const own = lists.find((each) => each.place === place);
+      if (own) own.files.push(file);
+      else lists.push({ place, files: [file] });
+      found.set(id, lists);
+    }
+  }
+  const order = [...chat.team.map((each) => each.id), ...chat.owners];
+  return [...found]
+    .map(([id, lists]) => ({ id, lists }))
+    .sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+}
+
+/** What the list leaves out, or is not counted against; nothing for a list that is whole. */
+function Limits({ changes }: { changes: ChangeList }) {
+  const { files, truncated } = changes;
+  const gone = [changes, ...changes.repos].filter((each) => each.base_fallback);
+  if (!truncated && gone.length === 0) return null;
   return (
-    <p className="changes-summary">
-      {truncated && total === null ? "Over " : ""}
-      {total ?? files.length} {total === 1 ? "file" : "files"} changed against {base}{" "}
-      <Counts {...all} />
-      {truncated && ` The first ${files.length} are listed and counted.`}
-      {changes.base_fallback && ` Its own base, ${changes.requested_base}, is gone.`}
+    <p className="changes-limits">
+      {truncated && `Only the first ${files.length} files are listed. `}
+      {gone
+        .map((each) => {
+          const where = "name" in each ? ` of ${each.name}` : "";
+          return `The branch ${each.requested_base}${where} is gone: compared with ${each.base}.`;
+        })
+        .join(" ")}
     </p>
   );
 }
@@ -259,7 +356,7 @@ const VIEWS = [
   ["split", "Split"],
 ] as const;
 
-const STATUS: Record<string, string> = { A: "added", D: "deleted", T: "type changed" };
+const STATUS: Record<string, string> = { D: "deleted", T: "type changed" };
 
 type Group = "file" | "agent" | "commit";
 
@@ -269,10 +366,9 @@ const GROUPS = [
   ["commit", "By commit"],
 ] as const;
 
-function Meta({ file, agent = null }: { file: ChangedFile; agent?: string | null }) {
+function Meta({ file }: { file: ChangedFile }) {
   return (
     <>
-      {agent !== null && <Badge tone="accent">{agent}</Badge>}
       {file.submodule && <Badge>submodule</Badge>}
       {STATUS[file.status] && <Badge>{STATUS[file.status]}</Badge>}
       {file.binary ? (
@@ -340,22 +436,19 @@ function Diff({
 
   if (error !== null) {
     return (
-      <p className="error" role="alert">
+      <p className="pane-state" role="alert" data-failed>
         {error}
       </p>
     );
   }
-  if (patch === null) return <p className="placeholder">Reading the diff…</p>;
-  if (patch.binary) return <p className="placeholder">A binary file.</p>;
-  if (patch.tooLarge) return <p className="placeholder">Too large to show.</p>;
+  if (patch === null) return <p className="pane-state">Reading the diff…</p>;
+  if (patch.binary) return <p className="pane-state">A binary file.</p>;
+  if (patch.tooLarge) return <p className="pane-state">Too large to show.</p>;
   const lines = patch.file?.lines ?? [];
   return (
     <>
-      {file.submodule && (
-        <p className="notice">A submodule: the chat moves it to another commit.</p>
-      )}
       {lines.length === 0 ? (
-        <p className="placeholder">No changes to its lines.</p>
+        <p className="pane-state">No changes to its lines.</p>
       ) : (
         <DiffTable
           label={`Changes to ${file.path}`}
@@ -370,6 +463,7 @@ function Diff({
             note?.key === lineKey(line) && (
               <SendForm
                 label={`Your comment on line ${lineNumber(line)}`}
+                about={`on line ${lineNumber(line)}`}
                 to={send.to}
                 draft={note.draft}
                 busy={send.busy}
@@ -394,44 +488,44 @@ interface Send {
   /** The name of the agent it goes to. */
   to: string;
   busy: boolean;
-  /** Where the last message went, or why it did not. */
-  said: { text: string; error: boolean } | null;
+  /** Why the last message was not sent. */
+  error: string | null;
   /** Whether it was sent. */
   send(message: string): Promise<boolean>;
-  /** Clear `said`. */
+  /** Clear `error`. */
   forget(): void;
 }
 
-/** Messages to the agent whose worktree the changes are in. */
+/** Messages to the agent the file is of. */
 function useSend(owner: string, to: string): Send {
   const [busy, setBusy] = useState(false);
-  const [said, setSaid] = useState<Send["said"]>(null);
+  const [error, setError] = useState<string | null>(null);
   const working = useRef(false);
   async function send(message: string) {
     if (working.current) return false;
     working.current = true;
     setBusy(true);
-    setSaid(null);
+    setError(null);
     try {
       const path = `/api/agents/${encodeURIComponent(owner)}/messages`;
       await window.openfleet.agentd.call("POST", path, { message });
-      setSaid({ text: `Sent to ${to}.`, error: false });
       return true;
     } catch (failure) {
-      setSaid({ text: problem(failure), error: true });
+      setError(problem(failure));
       return false;
     } finally {
       working.current = false;
       setBusy(false);
     }
   }
-  const forget = useCallback(() => setSaid(null), []);
-  return { to, busy, said, send, forget };
+  const forget = useCallback(() => setError(null), []);
+  return { to, busy, error, send, forget };
 }
 
 /** A message to write and send: a change asked of a file, or a comment on a line. */
 function SendForm({
   label,
+  about,
   to,
   draft,
   busy,
@@ -440,6 +534,8 @@ function SendForm({
   onCancel,
 }: {
   label: string;
+  /** What it is on, after "You": "on line 49". */
+  about: string;
   to: string;
   draft: string;
   busy: boolean;
@@ -455,18 +551,19 @@ function SendForm({
         onSend();
       }}
     >
+      <span className="changes-about">You · {about}</span>
       <textarea
         aria-label={label}
-        rows={3}
+        rows={1}
         value={draft}
         disabled={busy}
         autoFocus
         onChange={(event) => onDraft(event.target.value)}
       />
-      <span>
+      <span className="changes-send">
         <Button type="submit" variant="primary" disabled={busy || draft.trim() === ""}>
           Send to {to}
-        </Button>{" "}
+        </Button>
         <Button variant="ghost" disabled={busy} onClick={onCancel}>
           Cancel
         </Button>
@@ -477,11 +574,14 @@ function SendForm({
 
 interface Copy {
   busy: boolean;
-  /** What the last action did, or why it failed; `back` undoes an undo. */
-  said: { text: string; error: boolean; back?: () => void } | null;
+  /** Why the last action failed, or what it left out. */
+  error: string | null;
+  /** The file just undone, and what puts its changes back. */
+  back: { path: string; undo(): void } | null;
   /** What an apply would overwrite, to be confirmed. */
   asking: string | null;
-  undo(path: string): void;
+  /** `inGit`: it is in a repository's worktree. */
+  undo(path: string, inGit: boolean): void;
   apply(confirm: boolean): void;
   cancel(): void;
 }
@@ -490,55 +590,53 @@ interface Copy {
  *  without Git, undo a file of the chat's copy and apply the changes to the folder. */
 function useCopy(chat: OpenChat, owner: string, refresh: () => Promise<void>): Copy {
   const [busy, setBusy] = useState(false);
-  const [said, setSaid] = useState<Copy["said"]>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [back, setBack] = useState<Copy["back"]>(null);
   const [asking, setAsking] = useState<string | null>(null);
   const working = useRef(false);
 
-  async function act(action: "undo" | "apply", body: object, done: (reply: Reply) => void) {
+  async function act(
+    action: "revert" | "undo" | "apply",
+    body: object,
+    done: (reply: Reply) => void,
+  ) {
     if (working.current) return;
     working.current = true;
     setBusy(true);
-    setSaid(null);
+    setError(null);
     setAsking(null);
     try {
       const path =
-        chat.git && action === "undo"
+        action === "revert"
           ? `/api/agents/${encodeURIComponent(owner)}/code/revert`
           : `${chatPath(chat.project, chat.id)}/${action}`;
       done(((await window.openfleet.agentd.call("POST", path, body)) ?? {}) as Reply);
       await refresh();
     } catch (failure) {
-      setSaid({ text: problem(failure), error: true });
+      setError(problem(failure));
     } finally {
       working.current = false;
       setBusy(false);
     }
   }
 
-  const undo = (path: string, to?: string) =>
-    void act("undo", { path, ...(to !== undefined && { to }) }, ({ snapshot }) =>
-      setSaid(
-        to === undefined
-          ? {
-              text: chat.git ? `Reverted ${path}.` : `Undid the changes to ${path}.`,
-              error: false,
-              ...(snapshot !== undefined && { back: () => undo(path, snapshot) }),
-            }
-          : { text: `Put the changes to ${path} back.`, error: false },
-      ),
-    );
+  const undo = (path: string, inGit: boolean, to?: string) =>
+    void act(inGit ? "revert" : "undo", { path, ...(to !== undefined && { to }) }, ({ snapshot }) => {
+      const undone = to === undefined && snapshot !== undefined;
+      setBack(undone ? { path, undo: () => undo(path, inGit, snapshot) } : null);
+    });
 
   return {
     busy,
-    said,
+    error,
+    back,
     asking,
-    undo: (path) => undo(path),
+    undo: (path, inGit) => undo(path, inGit),
     apply: (confirm) =>
-      void act("apply", { confirm }, ({ confirm: question, applied = [], too_large = [] }) => {
+      void act("apply", { confirm }, ({ confirm: question, too_large = [] }) => {
         if (question !== undefined) return setAsking(question);
-        const count = `${applied.length} ${applied.length === 1 ? "file" : "files"}`;
-        const large = too_large.length > 0 ? ` Too large to apply: ${too_large.join(", ")}.` : "";
-        setSaid({ text: `Applied ${count} to ${chat.project}.${large}`, error: false });
+        setBack(null);
+        if (too_large.length > 0) setError(`Too large to apply: ${too_large.join(", ")}.`);
       }),
     cancel: () => setAsking(null),
   };
@@ -547,14 +645,12 @@ function useCopy(chat: OpenChat, owner: string, refresh: () => Promise<void>): C
 interface Reply {
   snapshot?: string;
   confirm?: string;
-  applied?: string[];
   too_large?: string[];
 }
 
 function Apply({ copy, none }: { copy: Copy; none: boolean }) {
   return (
     <div className="changes-apply">
-      <p>The chat works on a copy. Your folder changes when you apply this.</p>
       {copy.asking === null ? (
         <Button variant="primary" disabled={copy.busy || none} onClick={() => copy.apply(false)}>
           Apply to folder

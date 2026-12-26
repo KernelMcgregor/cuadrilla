@@ -1,5 +1,7 @@
 name: research
 description: >-
+  Read-only explorers answer a question about the code; no changes.
+
   Answers a question about the codebase, or runs a spike, without changing the code. Read-only
   Sonnet explorers look into separate parts of the question in parallel, with Haiku to run
   tests; the Opus lead writes up their findings, the curator keeps what was learned in the

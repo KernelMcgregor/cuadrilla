@@ -15,5 +15,6 @@ Check, in order:
 5. Is the branch right (`docs/branching.md`): issue branch into `next` (a small fix may go into `main`), `next` into `main`?
 6. Does a change users notice add a change note, `changes/<issue>-<slug>.md` (`changes/README.md`), and leave `CHANGELOG.md` alone? A new line in `CHANGELOG.md` itself is a should-fix: move it to a note.
 7. Is the change small and focused?
+8. Does it change a screen (`apps/desktop/src/renderer`)? Then run `SCREENS=<its numbers> pnpm shots` from the root (`apps/desktop/shots/screens.ts` says which screens a folder draws on) and Read both `docs/design/NN-name.png` and `shots/NN-name.png` of each, and the `.dark.png`. List every difference: layout, spacing, type sizes and weights, colours, icons, borders and radii, missing and extra parts, text. Each is a blocker unless the issue names it as intended. Also a blocker: a toast, a success message, a hint line, a raw value such as `null`, or an empty, loading or error state that is a blank panel rather than designed (`docs/design/README.md`).
 
 Report findings as a short list: severity (blocker / should fix / nit), file and line, and the fix. Say "no blockers" explicitly if there are none.

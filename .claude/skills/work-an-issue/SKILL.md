@@ -114,6 +114,8 @@ A decision only the owner can make gets `needs owner` on the new issue, with the
 
 Run the `spec-reviewer` agent on your diff first and fix its blockers, and merge `next` in (step 5a, 0) before you push. Then open the PR **into the branch you started from**: `next`, or `main` for a small fix.
 
+**A change to a screen** (`apps/desktop/src/renderer`) merges only when its screenshot matches its design image (`docs/design/README.md#the-screenshot-check`). Before the PR, run `SCREENS=<its numbers> pnpm shots` from the root, Read each `shots/NN-name.side.png` (the design on the left) and the `.dark.png`, and fix every difference the issue doesn't name as intended. CI posts the same on the PR, and the review blocks on any difference left.
+
 ```bash
 gh api repos/KernelMcgregor/cuadrilla/pulls -f title='<conventional title>' -f head='<branch>' \
   -f base='next' -f body="$(cat <<'MD'

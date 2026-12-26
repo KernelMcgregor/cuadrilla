@@ -4,7 +4,6 @@
 
 import type { ReactNode } from "react";
 
-import type { ListedIssue } from "../../main/trackers";
 import type { IconName } from "../design/Icon";
 import { ChangesPanel } from "../changes/ChangesPanel";
 import { ChatPanel } from "../chat/ChatPanel";
@@ -20,9 +19,10 @@ import { UsageView } from "../usage/UsageView";
 import { WorkflowsPanel } from "../workflows/WorkflowsPanel";
 import type { Target } from "../palette/search";
 import type { SectionTitle } from "../settings/SettingsDialog";
-import type { TabId, ViewId } from "./model";
+import type { IssuesLayout, TabId, ViewId } from "./model";
 
-/** The views but Chats, which has the sidebar and the tabs instead of a body. */
+/** The views but Chats, which has the sidebar and the tabs instead of a body. Each draws its own
+ *  heading, `view-<id>`, in its own sidebar. */
 export type ToolId = Exclude<ViewId, "chats">;
 
 export const VIEWS: Record<ViewId, { title: string; icon: IconName }> = {
@@ -42,20 +42,28 @@ export interface Opened {
 
 /** What a view may ask of the window. */
 export interface ViewActions {
-  /** Opens New chat in the Chats view, from the issue. */
-  startChat(issue: ListedIssue, workflow: string | null): void;
-  /** Opens New chat in the Chats view, starting from the branch. */
-  startChatOn(branch: string): void;
+  /** Opens New chat in the Chats view, starting from the branch, of `repo` in a folder of
+   *  several repositories. */
+  startChatOn(branch: string, repo?: string): void;
+  /** Opens New chat in the Chats view. */
+  startChat(): void;
+  /** The Issues view as a list or a board, and the way to change it: the layout keeps it. */
+  issuesLayout: IssuesLayout;
+  showIssues(layout: IssuesLayout): void;
   /** Opens Settings at a section. */
   openSettings(section: SectionTitle): void;
 }
 
 export const TOOLS: Record<ToolId, (opened: Opened, actions: ViewActions) => ReactNode> = {
   source: (_opened, { startChatOn }) => <SourcePanel onStartChat={startChatOn} />,
-  issues: (_opened, { startChat }) => <IssuesPanel onStartChat={startChat} />,
+  issues: (_opened, { issuesLayout, showIssues }) => (
+    <IssuesPanel layout={issuesLayout} onLayout={showIssues} />
+  ),
   memory: ({ memory }) => <MemoryView show={memory} />,
   workflows: ({ workflow }) => <WorkflowsPanel show={workflow} />,
-  usage: (_opened, { openSettings }) => <UsageView onOpenSettings={openSettings} />,
+  usage: (_opened, { openSettings, startChat }) => (
+    <UsageView onOpenSettings={openSettings} onStartChat={startChat} />
+  ),
 };
 
 export const TABS: Record<Exclude<TabId, "file">, { title: string; body: ReactNode }> = {
@@ -64,6 +72,6 @@ export const TABS: Record<Exclude<TabId, "file">, { title: string; body: ReactNo
   changes: { title: "Changes", body: <ChangesPanel /> },
   terminal: { title: "Terminal", body: <TerminalPanel /> },
   preview: { title: "Preview", body: <PreviewPanel /> },
-  plan: { title: "Plan review", body: <PlanPanel /> },
+  plan: { title: "Plan", body: <PlanPanel /> },
   pr: { title: "Pull request", body: <PullPanel /> },
 };
