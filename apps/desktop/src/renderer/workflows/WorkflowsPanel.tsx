@@ -397,7 +397,6 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
         open(row, fresh?.targets ?? list.targets);
         setView(seen);
         setRefused(checked.refused); // what was saved, as checked
-
         // The same one still: its canvas keeps the step you picked.
         setDraft((now) => now && { ...now, key: draft.key });
       } else if (row) {

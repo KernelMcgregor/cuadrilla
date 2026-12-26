@@ -54,7 +54,7 @@ def schema(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[s
 
 @route("/api/workflows/check", post=True)
 def check(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
-    """`text` (YAML) or `data`: {text, data, error}."""
+    """`text` (YAML) or `data`: {text, data, error, refused}."""
     return orch.workflow_check(text=body.get("text"), data=body.get("data"))
 
 
