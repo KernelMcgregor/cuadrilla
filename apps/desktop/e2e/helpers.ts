@@ -55,10 +55,12 @@ function keepOutput(app: ElectronApplication): void {
   }
   logs.add(path);
   const log = createWriteStream(path);
+  log.on("error", () => {}); // a log that can't be written fails no test
   const child = app.process();
   child.stdout?.on("data", (chunk) => log.write(chunk));
   child.stderr?.on("data", (chunk) => log.write(chunk));
-  child.once("exit", () => log.end());
+  // `close` comes once the pipes have drained, so the last lines are kept.
+  child.once("close", () => log.end());
 }
 
 /** Answers the system's folder picker, which a test can't click, with `path`. */
