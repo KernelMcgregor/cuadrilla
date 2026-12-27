@@ -47,6 +47,12 @@ def read(project: Path, repositories: Iterable[Path] = ()) -> dict[str, Any]:
     return _Reader(Path(project), [Path(path) for path in repositories]).read()
 
 
+def repo_skills(project: Path, repositories: Iterable[Path] = ()) -> list[Row]:
+    """The skills of the project's folder and the repositories in it alone, as `read` lists them."""
+    found, _ = _Reader(Path(project), [Path(path) for path in repositories]).skills([])
+    return [row for row in found if row["source"]["kind"] == "repo"]
+
+
 def harnesses() -> list[Row]:
     """Each harness as the rows name it; `all_tools`: whether its built-in tools are all known."""
     rows = [

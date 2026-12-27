@@ -75,6 +75,26 @@ describe("a skill's warnings", () => {
   });
 });
 
+it("says what a skill does otherwise than your profile", () => {
+  const release = skill(".claude/skills/release/SKILL.md");
+  const warned = (dial: string, value: string, profile: string) =>
+    warningsOf(
+      release,
+      inventory({
+        skills: [release],
+        warnings: [{ kind: "profile", name: "release", files: [release.file], dial, value, profile }],
+      }),
+    );
+  expect(warned("pull_request", "ready", "you")).toEqual([
+    "Opens a pull request; your profile says you open PRs",
+  ]);
+  expect(warned("commit", "you", "step")).toEqual([
+    "Leaves the commits to you; your profile says agents commit each step",
+  ]);
+  // From a newer service: no raw value shows.
+  expect(warned("deploy", "now", "never")).toEqual([]);
+});
+
 it("says when a hook runs in words, one it doesn't know too", () => {
   expect(["PreToolUse", "beforeShellExecution", "WorktreeCreate"].map(eventName)).toEqual([
     ...["Before a tool runs", "Before a command runs", "Worktree create"],

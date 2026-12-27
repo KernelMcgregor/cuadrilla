@@ -12,7 +12,7 @@ from starlette.routing import Route
 from ..service import Orchestrator, OrchestratorError
 from .board_api import api
 
-CHANGES = ("preset", "dials", "merge_branches")
+CHANGES = ("preset", "dials", "merge_branches", "profile_wins")
 
 
 def _level(given: Any) -> tuple[str | None, str | None]:
@@ -32,8 +32,9 @@ def read(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str
 
 def change(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
     """`preset` (null: follow the level before), `dials` ({dial: value}, null takes one back)
-    and `merge_branches` (null takes the list back); what is absent stays. Returns the
-    effective profile."""
+    and `merge_branches` (null takes the list back); what is absent stays. `profile_wins`
+    ({dial, file, on}): whether the project's profile wins over the skill at `file`. Returns
+    the effective profile."""
     if not isinstance(body, dict):
         raise OrchestratorError("the body must be an object")
     if unknown := body.keys() - {"project", "chat", *CHANGES}:
@@ -41,8 +42,9 @@ def change(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[s
     changes = {key: body[key] for key in CHANGES if key in body}
     if not changes:
         raise OrchestratorError(f"give one of: {', '.join(CHANGES)}")
-    if "dials" in changes and not isinstance(changes["dials"], dict):
-        raise OrchestratorError("'dials' must be an object")
+    for key in ("dials", "profile_wins"):
+        if key in changes and not isinstance(changes[key], dict):
+            raise OrchestratorError(f"'{key}' must be an object")
     return orch.set_automation_profile(*_level(body), **changes)
 
 

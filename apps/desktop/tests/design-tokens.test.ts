@@ -109,7 +109,7 @@ describe("text and meaning colours", () => {
       const name = chip === "--track" ? "--text" : "--failed";
       expect(contrast(tokens[theme][name], tokens[theme][chip])).toBeGreaterThanOrEqual(CONTRAST);
     }
-    for (const surface of ["--surface-bar", "--surface-waiting"]) {
+    for (const surface of ["--surface-bar", "--surface-waiting", "--surface-waiting-strong"]) {
       for (const name of ["--text", "--text-muted", "--text-faint", "--waiting"]) {
         expect(contrast(tokens[theme][name], tokens[theme][surface]), `${name} on ${surface}`)
           .toBeGreaterThanOrEqual(CONTRAST);

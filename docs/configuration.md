@@ -882,7 +882,7 @@ name, `user`, `plugin`, or `app` for an MCP server added in cuadrilla), its `fil
 | `mcp_servers` | its command or its URL's host, the names of its variables and headers, and whether it is `on`; `tools` when its configuration names them, else null |
 | `tools` | each harness's built-in tools. `all_tools` of a harness is false where its documentation gives no full list |
 | `roles` | [roles](#roles), as on the Roles page |
-| `warnings` | `same_name`: different skills with one name. `one_harness`: a skill only in one harness's folder, with the harnesses that don't read it (`missing`) |
+| `warnings` | `same_name`: different skills with one name. `one_harness`: a skill only in one harness's folder, with the harnesses that don't read it (`missing`). `profile`: a skill that sets a dial of the [automation profile](adr/0026-automation-profiles.md#when-a-skill-says-otherwise-679) otherwise than you do, with both values |
 | `problems` | files that could not be read, and why |
 
 `GET /api/inventory/skill?project=&path=` gives a listed skill's name, description and text, below

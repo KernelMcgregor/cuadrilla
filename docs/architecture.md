@@ -268,6 +268,7 @@ services/agentd/src/agentd/
   skills.py        the skill registry: every skill an agent could be given
   harness_files.py what each harness reads: its folders, files and built-in tools
   inventory.py     what shapes a project's agents, read from those files on each call
+  skill_lines.py   what a project's skills say on an automation profile's dials
   skill_routing.py the skills of a sub-agent's slice, preloaded; the rest hidden
   redact.py        tokens of well-known formats, left out of tool input and output
   keep_awake.py    sleep inhibitor

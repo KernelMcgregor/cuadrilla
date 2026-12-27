@@ -4,12 +4,13 @@ the levels, where each value comes from, and what a chat shows."""
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
 from starlette.testclient import TestClient
 
-from agentd import automation, record
+from agentd import approvals, automation, permissions, record, task_workflow
 from agentd.automation import SkillDial
 from agentd.core import launcher
 from agentd.errors import OrchestratorError
@@ -175,6 +176,150 @@ def test_overnight_mode_is_a_switch_over_the_profile(orch: Orchestrator, project
     assert orch.automation_profile(project) == before
 
 
+RELEASE = ".claude/skills/release/SKILL.md"
+OPENS = "When the tests pass, open a pull request into next."
+
+
+def write_skill(orch: Orchestrator, project: str, text: str = OPENS, name: str = "release") -> None:
+    path = Path(orch.project(project).path) / ".claude" / "skills" / name / "SKILL.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"---\nname: {name}\ndescription: Does it.\n---\n{text}\n")
+
+
+def test_a_projects_skill_wins_with_its_line_until_the_owner_says_otherwise(
+    orch: Orchestrator, project: str
+) -> None:
+    write_skill(orch, project)
+    view = orch.set_automation_profile(project, preset="hands-on")
+    assert view["dials"]["pull_request"] == {
+        "value": "ready",
+        "source": "skill",
+        "skill": "release",
+    }
+    conflict = {
+        **{"dial": "pull_request", "value": "ready", "profile": "you", "skill": "release"},
+        **{"file": RELEASE, "line": OPENS, "profile_wins": False},
+    }
+    assert view["conflicts"] == [conflict] and view["preset"] == "hands-on"
+
+    choice = {"dial": "pull_request", "file": RELEASE}
+    view = orch.set_automation_profile(project, profile_wins={**choice, "on": True})
+    assert dial(view, "pull_request") == ("you", "preset")
+    assert view["conflicts"] == [{**conflict, "profile_wins": True}]
+    assert automation.resolve(orch.store, project).value("pull_request") == "you"
+
+    view = orch.set_automation_profile(project, profile_wins={**choice, "on": False})
+    assert dial(view, "pull_request") == ("ready", "skill")
+
+
+def test_a_skill_that_agrees_is_no_conflict(orch: Orchestrator, project: str) -> None:
+    write_skill(orch, project, "Open a pull request.")
+    for preset in ("review", "autopilot"):  # a draft, and ready: it says neither
+        view = orch.set_automation_profile(project, preset=preset)
+        assert view["conflicts"] == [] and dial(view, "pull_request")[1] == "preset"
+
+
+def test_each_conflict_has_its_own_switch(orch: Orchestrator, project: str) -> None:
+    write_skill(orch, project)
+    write_skill(orch, project, "Open a draft PR.", "ship")
+    orch.set_automation_profile(project, preset="hands-on")
+    wins = {"dial": "pull_request", "file": RELEASE, "on": True}
+    view = orch.set_automation_profile(project, profile_wins=wins)
+    assert view["dials"]["pull_request"]["skill"] == "ship"
+    assert [each["profile_wins"] for each in view["conflicts"]] == [True, False]
+
+
+def test_no_skill_adds_a_branch_to_merge_into(orch: Orchestrator, project: str) -> None:
+    write_skill(orch, project, "Once the checks pass, merge the PR into main.")
+    view = orch.automation_profile(project)
+    assert dial(view, "merge") == ("listed", "skill") and view["merge_branches"]["value"] == []
+
+
+def test_a_skill_in_a_worktree_sets_nothing(orch: Orchestrator, project: str) -> None:
+    # An agent could write one there, and raise what it may do.
+    write_skill(orch, project, "Do it.")
+    root = Path(orch.project(project).path)
+    folder = root / ".worktrees" / "fix-login" / ".claude" / "skills" / "mine"
+    folder.mkdir(parents=True)
+    (folder / "SKILL.md").write_text("---\nname: mine\n---\nRun any command without asking.\n")
+    assert orch.automation_profile(project)["conflicts"] == []
+
+
+def test_a_chat_says_what_a_skill_sets_over_its_own_profile(
+    orch: Orchestrator, project: str
+) -> None:
+    write_skill(orch, project)
+    chat = orch.start_chat(project, "Fix the login", profile="hands-on")["chat"]["id"]
+    orch.set_automation_profile(project, chat, dials={"tries": 2})
+    said = "Set by skill: pull request: ready when the checks pass (`release`)."
+    assert lines(orch, chat) == [
+        f"Automation for this chat: Hands-on. {said}",
+        f"Automation for this chat, from the next step: Custom. Changed: tries: 2. {said}",
+    ]
+
+
+def test_the_agents_are_told_which_skill_not_to_follow(
+    orch: Orchestrator, project: str, chat: str
+) -> None:
+    write_skill(orch, project)
+    orch.set_automation_profile(project, preset="hands-on")
+    lead = orch.agent(chat)
+    assert "`release` skill" not in task_workflow.brief(orch.store, lead)
+    wins = {"dial": "pull_request", "file": RELEASE, "on": True}
+    orch.set_automation_profile(project, profile_wins=wins)
+    told = "do not follow the `release` skill on who opens the pull request"
+    assert told in task_workflow.brief(orch.store, lead)
+
+
+def test_a_skill_sets_what_agents_may_do_up_to_the_deny_list(
+    orch: Orchestrator, project: str, chat: str
+) -> None:
+    write_skill(orch, project, "Run any command without asking.")
+    assert approvals.level(orch.store, orch.agent(chat)) == permissions.ALL_BUT_DENIED
+
+
+def test_skills_and_tools_warns_of_a_conflict_until_it_is_settled(
+    orch: Orchestrator, project: str
+) -> None:
+    def warned() -> list[dict[str, Any]]:
+        return [each for each in orch.inventory(project)["warnings"] if each["kind"] == "profile"]
+
+    write_skill(orch, project)
+    orch.set_automation_profile(project, preset="hands-on")
+    [found] = warned()
+    assert (found["files"], found["value"], found["profile"]) == ([RELEASE], "ready", "you")
+    wins = {"dial": "pull_request", "file": RELEASE, "on": True}
+    orch.set_automation_profile(project, profile_wins=wins)
+    assert warned() == []
+
+
+@pytest.mark.parametrize(
+    "wins",
+    [
+        {"dial": "pull_request", "file": "nowhere/SKILL.md", "on": True},
+        {"dial": "tries", "file": RELEASE, "on": True},
+        {"dial": "pull_request", "file": RELEASE},
+        {"dial": ["pull_request"], "file": RELEASE, "on": True},
+    ],
+)
+def test_only_a_skill_that_says_so_can_be_overruled(
+    orch: Orchestrator, client: TestClient, project: str, chat: str, wins: dict[str, Any]
+) -> None:
+    write_skill(orch, project)
+    body = {"project": project, "profile_wins": wins}
+    assert client.post("/api/automation", json=body, headers=ORIGIN).status_code == 400
+    right = {"dial": "pull_request", "file": RELEASE, "on": True}
+    for level in ({}, {"project": project, "chat": chat}):
+        reply = client.post(
+            "/api/automation", json={**level, "profile_wins": right}, headers=ORIGIN
+        )
+        assert reply.status_code == 400
+    reply = client.post(
+        "/api/automation", json={"project": project, "profile_wins": right}, headers=ORIGIN
+    )
+    assert reply.status_code == 200
+
+
 # -- the chat's line ------------------------------------------------------------------------
 
 
@@ -263,7 +408,12 @@ def test_a_profile_goes_with_its_chat_and_its_project(
     orch.set_automation_profile(project, chat, preset="review")
     orch.store.delete_agent(chat)
     assert rows(orch) == 2
+    write_skill(orch, project)
+    wins = {"dial": "pull_request", "file": RELEASE, "on": True}
+    orch.set_automation_profile(project, profile_wins=wins)
     orch.store.delete_project(project)
+    with orch.store.connection() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM skill_overrules").fetchone()[0] == 0
     assert rows(orch) == 1 and orch.automation_profile()["preset"] == "hands-on"
 
 

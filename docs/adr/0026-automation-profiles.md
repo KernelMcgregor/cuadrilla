@@ -71,7 +71,8 @@ What a level stores:
 - **A value this version cannot read** counts as Hands-on's, so a database from a newer version
   never lets agents do more.
 - **The API:** `GET /api/automation?project=&chat=` and `POST /api/automation`, with `project` and
-  `chat` naming the level, and `preset`, `dials` and `merge_branches` to change it.
+  `chat` naming the level, and `preset`, `dials` and `merge_branches` to change it, and for a
+  project `profile_wins`. It gives the `conflicts` with skills too.
 
 ## The Git steps (#671)
 
@@ -161,9 +162,34 @@ checks run after the lead's turn, in a process of their own (`core/done_means.py
   after a crash, and the project's own settings stay as they are. The check after the turn is the
   one that counts, so a session without hooks is checked too.
 
+## When a skill says otherwise (#679)
+
+Skills win, visibly (`skill_lines.py`, `automation.with_skills`).
+
+- **Which skills.** Those in the project's folder and the repositories in it, as they are in your
+  checkout. Yours and a plugin's are for every project, so they set nothing here. Nor does one in a
+  chat's worktree: an agent could write it there and raise what it may do.
+- **How they are read.** With fixed rules, not by a model: the same text always sets the same
+  dials. What counts is a plain instruction ("When the tests pass, open a pull request"), a command
+  in a code block (`gh pr create`), or `Bash` as a whole in `allowed-tools`. A line it does not know,
+  or one that holds only at times ("if the user asks, commit"), sets nothing. The first line on a
+  dial counts.
+- **A conflict** is a line that your levels disagree with. "Open a pull request" fits a draft and a
+  ready one, so it conflicts only with *you open it*, and then sets a draft. The first skill in
+  conflict has the dial.
+- **Shown.** The Automation page quotes each conflict's line and says *Set by skill*; Skills and
+  tools warns on the skill. A chat with a profile of its own names in a line what a skill sets over it.
+- **Profile wins,** a switch per conflict, gives the dial back to you for that project. It is kept by
+  dial and the skill's file in a table of its own (`skill_overrules`), so an edit of the skill does
+  not undo it. The project's agents are then told not to follow the skill on that matter, since they
+  read it too.
+- **What never moves:** the deny list, and the branches to merge into. A skill that merges, with no
+  branch listed, merges nothing.
+
 ## Consequences
 
-- #679 finds what skills set.
+- A skill that comes in with a pull or a cloned repository can raise what agents may do, up to the
+  deny list, until you turn on *Profile wins*. This is the price of the owner's rule.
 - On the Review preset a pull request that a workflow opens is a draft, and a workflow that ends in
   a merge waits on you until the profile lists its base branch.
 - A project's `allow_merge` and protected branches (spec item 23) still hold: the profile can only
