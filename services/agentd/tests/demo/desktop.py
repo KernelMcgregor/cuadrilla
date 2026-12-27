@@ -3,7 +3,8 @@ trackers.ts): the theme of the shot, the recent folders of the welcome screen, a
 issue trackers, with Linear's team OT on and the design's board columns. And the programs on
 the demo's PATH: the agents' CLIs, which answer the availability check and run any turn
 through the fake CLI, a `pnpm` whose `dev`
-serves the demo's page on the chat's port (screens 6 and 7), and a `python` that waits.
+serves the demo's page on the chat's port (screens 6 and 7), a `python` that waits, and a `gh` that
+knows the chats' pull requests.
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sys
+from collections.abc import Iterable
 from datetime import datetime
 from pathlib import Path
 
@@ -204,3 +206,18 @@ wait
     for name, script in (("pnpm", pnpm), ("python", python)):
         (bin_ / name).write_text(script)
         (bin_ / name).chmod(0o755)
+
+
+def gh(bin_: Path, pulls: Iterable[str]) -> None:
+    """What the service asks GitHub itself (hosts.py): the pull request of a branch. `pulls`: the
+    chats that have one (forge.PULLS)."""
+    known = ""
+    for number, _, branch, _ in (forge.PULLS[key] for key in pulls):
+        found = [{"url": f"{forge.WEB}/pull/{number}", "isDraft": False, "state": "OPEN"}]
+        known += f"  {branch}) echo '{json.dumps(found)}';;\n"
+    (bin_ / "gh").write_text(
+        "#!/bin/sh\n"
+        'if [ "$1 $2 $3" != "pr list --head" ]; then echo "gh: only pr list here" >&2; exit 1; fi\n'
+        f'case "$4" in\n{known}  *) echo "[]";;\nesac\n'
+    )
+    (bin_ / "gh").chmod(0o755)

@@ -116,6 +116,7 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
         src / "openfleet": now - timedelta(days=3),
     }
     desktop.files(home, theme, recent, openticker, linear=scene != "empty")
+    desktop.gh(bin_, pulls)
     recordings = dir_ / "recordings.json"
     recordings.write_text(
         json.dumps({"github": forge.github(now, pulls), "gitlab": [], "linear": forge.linear(now)})

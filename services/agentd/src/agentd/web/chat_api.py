@@ -193,23 +193,27 @@ def delete(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[s
 
 @route("/api/projects/{name}/chats/{chat_id}/pull-request")
 def pull_request(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
-    """{repos}: what the owner's Open PR starts from, for each repository the chat changed, with
-    the pull request it has (core/open_pr.py). Asks the host."""
+    """{title, body, repos}: what the owner's Open PR starts from, for each repository the
+    chat changed, with the pull request it has (core/open_pr.py). Asks the host."""
     path = request.path_params
     return orch.pull_request_drafts(path["name"], path["chat_id"])
 
 
 @route("/api/projects/{name}/chats/{chat_id}/pull-request", post=True)
 def open_pull_request(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
-    """`base`, `title`, optionally `body`, and `repo` in a folder of several: pushes, then opens
-    it: {pull_request: {number, url, state, draft, opened}}; `opened` false: it was open already."""
+    """`base`, `title`, optionally `body`, `draft` (true: as one), and `repo` in a folder of
+    several: pushes, then opens it: {pull_request: {number, url, state, draft, opened}};
+    `opened` false: it was open already."""
     path = request.path_params
     text = body.get("body") or ""
     if not isinstance(text, str):
         raise OrchestratorError("'body' must be a text")
     base, title = _text(body, "base") or "", _text(body, "title") or ""
     repo = _text(body, "repo")
-    opened = orch.open_pull_request(path["name"], path["chat_id"], base, title, text, repo)
+    draft = body.get("draft", False)
+    if not isinstance(draft, bool):
+        raise OrchestratorError("'draft' is true or false")
+    opened = orch.open_pull_request(path["name"], path["chat_id"], base, title, text, repo, draft)
     return {"pull_request": opened}
 
 
