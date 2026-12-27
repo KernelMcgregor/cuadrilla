@@ -303,6 +303,7 @@ describe("the window", () => {
       "General",
       "Appearance",
       "Agents and models",
+      "Automation defaults",
       "Workflows",
       "Chats",
       "Git and GitHub",
@@ -311,7 +312,6 @@ describe("the window", () => {
       "Usage and limits",
       "Advanced",
     ]);
-    expect(within(sections).getByText("Saved as you go")).toBeTruthy();
     expect(screen.getByRole("group", { name: "Appearance" })).toBeTruthy();
     for (const name of ["General", "Agents and models", "Chats", "Keyboard", "Advanced"]) {
       await userEvent.click(within(sections).getByRole("button", { name }));

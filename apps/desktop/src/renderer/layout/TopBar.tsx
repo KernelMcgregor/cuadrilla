@@ -1,9 +1,11 @@
-// The bar along the top: the window's project, its branch with the commits to push, the field that
-// opens the command palette, overnight mode's switch, and the Inbox. Without a folder (the welcome
-// screen), the app's name in place of the project's, and no overnight switch.
+// The bar along the top: the window's project, its branch with the commits to push, its automation
+// profile, the field that opens the command palette, overnight mode's switch, and the Inbox.
+// Without a folder (the welcome screen), the app's name in place of the project's, and neither
+// profile nor overnight switch.
 
 import type { Folder } from "../../main/folders";
 import type { GitHead } from "../../main/git";
+import { ProfileBadge } from "../automation/ProfileBadge";
 import { Icon } from "../design/Icon";
 import { InboxButton } from "../inbox/InboxButton";
 import { OvernightButton } from "../overnight/OvernightButton";
@@ -15,14 +17,20 @@ export function TopBar({
   folder,
   head = null,
   state,
+  starts = 0,
   onSearch,
+  onAutomation,
 }: {
   folder: Folder | null;
   /** What is checked out in it (`useHead`); null without Git, or before it is read. */
   head?: GitHead | null;
   state: LiveState | null;
+  starts?: number;
   onSearch(): void;
+  /** Opens the project's automation profile; with none, the bar doesn't show it. */
+  onAutomation?(): void;
 }) {
+  const project = state?.projects[0]?.name;
   const repos = state?.projects[0]?.repos?.length ?? 0;
   return (
     <header className="topbar">
@@ -38,6 +46,9 @@ export function TopBar({
           <span className="branch" data-testid="branch" title={head.branch}>
             {head.branch}
           </span>
+        )}
+        {project !== undefined && onAutomation !== undefined && (
+          <ProfileBadge project={project} starts={starts} onOpen={onAutomation} />
         )}
         {head !== null && head.toPush !== null && head.toPush > 0 && (
           <span className="to-push" data-testid="to-push">

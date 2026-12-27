@@ -5,7 +5,7 @@
 // line, can change (CI: a pull request's); nothing is shown on the desktop.
 
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -121,9 +121,31 @@ for (const scene of scenes) {
       const { app, page } = await open(demo);
       const context: Context = { app };
       const failed: string[] = [];
+      const record = async (screen: Screen, file: string, error?: string) => {
+        const score =
+          theme === scored(screen)
+            ? await compare(app, join(DESIGN, `${screen.name}.png`), file, join(OUT, `${screen.name}.side.png`))
+            : { file, differs: null, side: null };
+        report.push({
+          name: screen.name,
+          theme,
+          ...score,
+          ...(screen.missing ? { missing: screen.missing } : {}),
+          ...(error ? { error } : {}),
+        });
+      };
       try {
         const own = screens.filter((s) => s.scene === scene);
+        const shot = new Map<string, string>();
         for (const screen of own.sort((a, b) => turn(a) - turn(b))) {
+          const file = join(OUT, `${screen.name}${theme === "dark" ? ".dark" : ""}.png`);
+          // Its steps would not work twice: the terminals and the page of the first time are open.
+          const like = screen.like === undefined ? undefined : shot.get(screen.like);
+          if (like !== undefined) {
+            copyFileSync(like, file);
+            await record(screen, file);
+            continue;
+          }
           await reset(page, demo);
           // A screen the app can't reach is still shot as it stands, and fails the run after
           // the others are shot.
@@ -140,19 +162,9 @@ for (const scene of scenes) {
           }
           // Let the panels settle: fonts, the live state's next poll, transitions.
           await page.waitForTimeout(1_500);
-          const file = join(OUT, `${screen.name}${theme === "dark" ? ".dark" : ""}.png`);
           await capture(app, page, file);
-          const score =
-            theme === scored(screen)
-              ? await compare(app, join(DESIGN, `${screen.name}.png`), file, join(OUT, `${screen.name}.side.png`))
-              : { file, differs: null, side: null };
-          report.push({
-            name: screen.name,
-            theme,
-            ...score,
-            ...(screen.missing ? { missing: screen.missing } : {}),
-            ...(error ? { error } : {}),
-          });
+          if (error === undefined) shot.set(screen.name, file);
+          await record(screen, file, error);
         }
       } finally {
         await app.close();

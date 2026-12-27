@@ -19,6 +19,8 @@ export interface Screen {
   show: (page: Page, context: Context) => Promise<void>;
   /** Why the shot can't show the screen yet, if it can't: the app has nowhere to go. */
   missing?: string;
+  /** The screen it is shot as, meanwhile: its shot of the same run is this one's too. */
+  like?: string;
   /** It changes the project, so it is shot after the scene's screens that show it as it was. */
   changes?: true;
 }
@@ -448,8 +450,7 @@ SCREENS.push(
 );
 
 /** A screen the app has nowhere to show yet, shot as the nearest screen it has: `near`'s
- *  scene and steps, marked missing with the issue that builds it. `near`'s steps run twice in one
- *  window, so not 06 or 07, whose terminals and page stay open. */
+ *  scene and steps, marked missing with the issue that builds it. */
 function nearest(name: string, near: string, uses: string[], issue: number): Screen {
   const like = SCREENS.find((screen) => screen.name === near);
   if (!like) throw new Error(`no screen ${near}`);
@@ -458,6 +459,7 @@ function nearest(name: string, near: string, uses: string[], issue: number): Scr
     scene: like.scene,
     uses,
     show: like.show,
+    like: near,
     missing: `shot as ${near} until #${issue} builds it`,
     ...(like.changes ? { changes: true as const } : {}),
   };
@@ -465,9 +467,25 @@ function nearest(name: string, near: string, uses: string[], issue: number): Scr
 
 // Hands-on to hands-off (M11), approved 2026-12-26.
 SCREENS.push(
-  nearest("31-automation", "22-app-settings", ["settings"], 669),
-  nearest("32-ready-to-test", "01-chat-busy", ["preview", "chat"], 672),
-  nearest("33-run-commands", "01-chat-busy", ["terminal"], 676),
+  {
+    name: "31-automation",
+    scene: "main",
+    uses: ["settings", "automation"],
+    // On OpenTicker: the design's project, Ethera, is not in the demo.
+    show: async (page) => {
+      await views(page).getByRole("button", { name: "Settings" }).click();
+      const dialog = page.getByRole("dialog", { name: "Settings" });
+      await dialog.getByRole("button", { name: "Automation", exact: true }).click();
+      const card = dialog.getByRole("button", { name: /^Hands-on/ });
+      await card.click();
+      await expect(page.getByRole("button", { name: "Automation: Hands-on" })).toBeAttached();
+      await card.blur();
+      await page.mouse.move(0, 0);
+    },
+    changes: true,
+  },
+  nearest("32-ready-to-test", "07-tab-preview", ["preview", "chat"], 672),
+  nearest("33-run-commands", "06-tab-terminal", ["terminal"], 676),
   nearest("34-commit-choose", "05-tab-changes", ["changes"], 674),
   {
     name: "35-open-pr",
@@ -485,7 +503,12 @@ SCREENS.push(
   nearest("36-skills-and-tools", "12-workflows-library", ["workflows", "skills"], 677),
   nearest("37-skill-view", "14-workflow-roles", ["workflows", "skills"], 678),
   nearest("38-skill-editor", "14-workflow-roles", ["workflows", "skills"], 678),
-  nearest("39-composer-profile", "25-new-chat-settings", ["chats"], 669),
+  {
+    name: "39-composer-profile",
+    scene: "main",
+    uses: ["chats", "automation"],
+    show: newChat,
+  },
 );
 
 /** The screens a change to these files (paths from the repo's root) can alter: every screen

@@ -617,8 +617,11 @@ describe("ChatPanel", () => {
 
   it("changes the model of the lead from the composer", async () => {
     await open();
-    await userEvent.click(screen.getByRole("button", { name: /^claude · Opus/ }));
-    await userEvent.click(screen.getByRole("menuitemcheckbox", { name: "Sonnet" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Runs with: claude · Opus/ }));
+    // An older service has no profiles: there is no row for one.
+    expect(screen.queryByRole("button", { name: /^Profile/ })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /^Model/ }));
+    await userEvent.click(screen.getByRole("menuitemradio", { name: "Sonnet" }));
     expect(call).toHaveBeenCalledWith("POST", "/api/agents/lead-1a2b/model", { model: "sonnet" });
   });
 });

@@ -12,6 +12,7 @@ import { Field } from "../design/Field";
 import { Icon } from "../design/Icon";
 import { Markdown } from "../design/Markdown";
 import { Select } from "../design/Select";
+import { Switch } from "../design/Switch";
 import { useReveal } from "../layout/reveal";
 import { chatPath, chatsChanged, problem, useChatChanges } from "./api";
 import type { ListedChat } from "./list";
@@ -268,14 +269,8 @@ function OpenPullDialog({
         </Field>
         <Description text={body} disabled={sending} onChange={setBody} />
         <div className="foot">
-          <label className="ui-switch">
-            <input
-              type="checkbox"
-              role="switch"
-              checked={draft}
-              disabled={sending}
-              onChange={(event) => setDraft(event.target.checked)}
-            />
+          <label>
+            <Switch label="Draft" on={draft} disabled={sending} onChange={setDraft} />
             Draft
           </label>
           <Button onClick={close} disabled={sending}>

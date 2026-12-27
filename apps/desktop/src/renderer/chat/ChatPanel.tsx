@@ -550,7 +550,7 @@ function Conversation({
               }
               takesFor={team}
               box={box}
-              runsOn={lead && <LeadModel agent={lead} state={state} />}
+              runsOn={lead && <LeadModel agent={lead} state={state} starts={starts} />}
               onSent={() => {
                 pinned.current = true;
                 void read();
