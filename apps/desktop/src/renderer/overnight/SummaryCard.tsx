@@ -57,9 +57,15 @@ export function SummaryCard({ summary }: { summary: MorningSummary }) {
       <Items
         title="Decided without you"
         items={decided}
-        line={(item) => <Markdown text={`${item.question ?? ""} → ${item.answer ?? ""}`} inline />}
+        line={(item) => (
+          <Markdown text={`${item.question ?? ""} → ${item.answer ?? ""}`} inline />
+        )}
       />
-      <Items title="Waiting for you" items={waiting} line={(item) => <Markdown text={item.question ?? ""} inline />} />
+      <Items
+        title="Waiting for you"
+        items={waiting}
+        line={(item) => <Markdown text={item.question ?? ""} inline />}
+      />
       <div className="options">
         <Button
           onClick={() => {

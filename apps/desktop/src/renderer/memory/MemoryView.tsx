@@ -393,7 +393,9 @@ function WaitingCard({ card }: { card: DecisionView }) {
     <article className="memory-card" aria-label={entry.title ?? card.question}>
       <h4>{entry.title ?? "Remember this?"}</h4>
       {entry.body && <Markdown text={entry.body} />}
-      <p className="memory-note">{card.question}</p>
+      <p className="memory-note">
+        <Markdown text={card.question ?? ""} inline />
+      </p>
       <div className="memory-actions" role="group" aria-label="Remember where">
         {(card.options ?? []).map((option) => (
           <Button
