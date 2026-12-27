@@ -454,7 +454,9 @@ async function skillsAndTools(page: Page): Promise<void> {
 }
 
 /** A screen the app has nowhere to show yet, shot as the nearest screen it has: `near`'s
- *  scene and steps, marked missing with the issue that builds it. */
+ *  scene and steps, marked missing with the issue that builds it. The steps run a second time in
+ *  the same window, so not those of a screen that starts something: its terminals and its
+ *  preview are still there (06 and 07). */
 function nearest(name: string, near: string, uses: string[], issue: number): Screen {
   const like = SCREENS.find((screen) => screen.name === near);
   if (!like) throw new Error(`no screen ${near}`);
@@ -471,8 +473,8 @@ function nearest(name: string, near: string, uses: string[], issue: number): Scr
 // Hands-on to hands-off (M11), approved 2026-12-26.
 SCREENS.push(
   nearest("31-automation", "22-app-settings", ["settings"], 669),
-  nearest("32-ready-to-test", "07-tab-preview", ["preview", "chat"], 678),
-  nearest("33-run-commands", "06-tab-terminal", ["terminal"], 676),
+  nearest("32-ready-to-test", "01-chat-busy", ["preview", "chat"], 678),
+  nearest("33-run-commands", "01-chat-busy", ["terminal"], 676),
   nearest("34-commit-choose", "05-tab-changes", ["changes"], 672),
   nearest("35-open-pr", "09-tab-pull-request", ["pr", "chat"], 673),
   {
