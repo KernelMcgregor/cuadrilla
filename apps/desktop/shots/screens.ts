@@ -449,7 +449,8 @@ SCREENS.push(
 );
 
 /** A screen the app has nowhere to show yet, shot as the nearest screen it has: `near`'s
- *  scene and steps, marked missing with the issue that builds it. */
+ *  scene and steps, marked missing with the issue that builds it. `near`'s steps run twice in one
+ *  window, so not 06 or 07, whose terminals and page stay open. */
 function nearest(name: string, near: string, uses: string[], issue: number): Screen {
   const like = SCREENS.find((screen) => screen.name === near);
   if (!like) throw new Error(`no screen ${near}`);
@@ -466,8 +467,8 @@ function nearest(name: string, near: string, uses: string[], issue: number): Scr
 // Hands-on to hands-off (M11), approved 2026-12-26.
 SCREENS.push(
   nearest("31-automation", "22-app-settings", ["settings"], 669),
-  nearest("32-ready-to-test", "07-tab-preview", ["preview", "chat"], 678),
-  nearest("33-run-commands", "06-tab-terminal", ["terminal"], 676),
+  nearest("32-ready-to-test", "01-chat-busy", ["preview", "chat"], 678),
+  nearest("33-run-commands", "01-chat-busy", ["terminal"], 676),
   {
     name: "34-commit-choose",
     scene: "hands-on",
