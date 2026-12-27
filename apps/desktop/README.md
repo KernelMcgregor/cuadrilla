@@ -637,10 +637,12 @@ it (`CommitPanel.tsx`, `uncommitted.ts`), whatever the chat's automation profile
   secret (`.env`). A new, deleted or binary file goes whole. What you untick stays in the worktree,
   and stays unticked after the commit.
 - **The message** is drafted from what you last asked for; change it as you like. **Commit**
-  (⌘Enter) makes one commit in each repository with something ticked, with its hooks; when one refuses, those before it are made. A file that
-  changed since you saw it is refused, and the changes are read again.
+  (⌘Enter) makes one commit in each repository with something ticked, with its hooks; when one
+  refuses, those before it are made. A file that changed since you saw it is refused, and the
+  changes are read again.
 - **Committed**, under them, has the files that the branch has already, with their diff against the
   base. **Revert file** of a file not committed is in the **Split ▾** menu.
+  The revert of a committed file is a change to commit too.
 
 While an agent works, the tab groups the files as above. Once everything is committed, it does so
 again.

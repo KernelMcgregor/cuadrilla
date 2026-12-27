@@ -1,6 +1,6 @@
 // A chat across the repositories of a folder (#585, ADR 0024), in the built app against the real
 // service and the suite's fake Claude CLI: it changes two of three repositories and the folder's
-// own file; each repository's changes are reverted in it, and the file is applied to the folder.
+// own file; a repository's change is reverted in it, and the file is applied to the folder.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -28,6 +28,9 @@ test("changes two of a folder's repositories in one chat", async () => {
   for (const name of ["backend", "docs", "frontend"]) {
     const path = join(folder, name);
     git(folder, "init", "-q", "-b", "main", name);
+    // Whose commits the service makes when a turn ends, on a machine without a Git identity.
+    git(path, "config", "user.name", "t");
+    git(path, "config", "user.email", "t@example.com");
     writeFileSync(join(path, "index.ts"), "export {};\n");
     git(path, "add", ".");
     git(path, "commit", "-q", "-m", "start");
@@ -62,6 +65,9 @@ test("changes two of a folder's repositories in one chat", async () => {
     const diff = page.getByRole("region", { name: "Diff" });
     await expect(diff.getByText("backend · index.ts")).toBeVisible();
     await diff.getByRole("button", { name: "Revert file" }).click();
+    // The service had committed the change, so its revert is one to commit too.
+    await expect(files.getByRole("checkbox", { name: "Commit index.ts" })).toBeChecked();
+    await files.getByRole("button", { name: "Commit to backend" }).click();
     await expect(files.getByRole("region", { name: "backend" })).toHaveCount(0);
 
     await files.getByRole("button", { name: "Apply to folder" }).click();
