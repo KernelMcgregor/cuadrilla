@@ -1,11 +1,12 @@
 // The Inbox's card for overnight mode's morning summary: what finished, what it decided without
 // you, and what still waits. Put away removes it (`/api/overnight/seen`).
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { problem } from "../chats/api";
 import { Dot } from "../design/Badge";
 import { Button } from "../design/Button";
+import { Markdown } from "../design/Markdown";
 import { putAway, timeOfDay, type MorningSummary, type SummaryItem } from "./overnight";
 
 const SHOWN = 5; // of each list; the rest is counted
@@ -17,7 +18,7 @@ function Items({
 }: {
   title: string;
   items: SummaryItem[];
-  line(item: SummaryItem): string;
+  line(item: SummaryItem): ReactNode;
 }) {
   if (items.length === 0) return null;
   const more = items.length - SHOWN;
@@ -56,9 +57,9 @@ export function SummaryCard({ summary }: { summary: MorningSummary }) {
       <Items
         title="Decided without you"
         items={decided}
-        line={(item) => `${item.question ?? ""} → ${item.answer ?? ""}`}
+        line={(item) => <Markdown text={`${item.question ?? ""} → ${item.answer ?? ""}`} inline />}
       />
-      <Items title="Waiting for you" items={waiting} line={(item) => item.question ?? ""} />
+      <Items title="Waiting for you" items={waiting} line={(item) => <Markdown text={item.question ?? ""} inline />} />
       <div className="options">
         <Button
           onClick={() => {

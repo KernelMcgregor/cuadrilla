@@ -10,7 +10,7 @@ import { Avatar } from "../design/Avatar";
 import { Button } from "../design/Button";
 import { Counts } from "../design/Counts";
 import { Icon } from "../design/Icon";
-import { Markdown } from "../design/Markdown";
+import { isMarkdownFile, Markdown } from "../design/Markdown";
 import {
   base,
   counts,
@@ -454,7 +454,7 @@ function Tools({ entries, who }: { entries: RecordEntry[]; who: Who }) {
 }
 
 /** A file's text, read when it is opened; null while it is closed. */
-function useOpened(read: () => Promise<string>) {
+function useOpened(read: () => Promise<string>, markdown = true) {
   const [shown, setShown] = useState<{ text: string } | { error: string } | null>(null);
   const toggle = () => {
     if (shown !== null) return setShown(null);
@@ -471,7 +471,7 @@ function useOpened(read: () => Promise<string>) {
       </p>
     ) : (
       <div className="plan-card-text">
-        <Markdown text={shown.text} />
+        {markdown ? <Markdown text={shown.text} file /> : <pre>{shown.text}</pre>}
       </div>
     );
   return { open: shown !== null, toggle, body };
@@ -479,7 +479,7 @@ function useOpened(read: () => Promise<string>) {
 
 /** The file a step handed over for your approval, under the reply that brought it. */
 export function FileChip({ name, read }: { name: string; read(): Promise<string> }) {
-  const { open, toggle, body } = useOpened(read);
+  const { open, toggle, body } = useOpened(read, isMarkdownFile(name));
   return (
     <div className="file-chip" data-open={open}>
       <Button aria-expanded={open} onClick={toggle}>

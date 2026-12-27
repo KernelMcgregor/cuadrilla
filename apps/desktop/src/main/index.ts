@@ -48,6 +48,7 @@ import { startBridge } from "./browserBridge";
 import { DictationManager, EngineStore, hintsFrom, KeyStore, type Socket } from "./dictation";
 import { findServer, LocalEngine, serverDeps } from "./whisper";
 import { LayoutStore } from "./layouts";
+import { isOutsideLink } from "./links";
 import {
   checkCloneUrl,
   checkProjectName,
@@ -144,6 +145,15 @@ function createWindow(): BrowserWindow {
       sandbox: true,
       nodeIntegration: false,
     },
+  });
+  // A link in a text (renderer/design/Markdown.tsx) opens in the user's browser, and nothing
+  // leads the window itself away from the app.
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    if (isOutsideLink(url)) void shell.openExternal(url).catch(() => {});
+    return { action: "deny" };
+  });
+  window.webContents.on("will-navigate", (event) => {
+    if (event.url !== window.webContents.getURL()) event.preventDefault();
   });
   if (process.env.ELECTRON_RENDERER_URL) window.loadURL(process.env.ELECTRON_RENDERER_URL);
   else window.loadFile(join(__dirname, "../renderer/index.html"));

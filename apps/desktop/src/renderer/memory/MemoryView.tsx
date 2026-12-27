@@ -16,6 +16,7 @@ import { Empty } from "../design/Empty";
 import { Field } from "../design/Field";
 import { Icon } from "../design/Icon";
 import { List, ListRow } from "../design/List";
+import { Markdown } from "../design/Markdown";
 import type { DecisionView } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { AddNote } from "./AddNote";
@@ -322,7 +323,9 @@ function EntryCard({
             </Badge>
           ))}
         </span>
-        <span className="memory-line">{lineOf(entry)}</span>
+        <span className="memory-line">
+          <Markdown text={lineOf(entry)} inline links={false} />
+        </span>
         <span className="memory-from">{cameFrom(entry)}</span>
       </button>
     </li>
@@ -389,7 +392,7 @@ function WaitingCard({ card }: { card: DecisionView }) {
   return (
     <article className="memory-card" aria-label={entry.title ?? card.question}>
       <h4>{entry.title ?? "Remember this?"}</h4>
-      {entry.body && <p>{entry.body}</p>}
+      {entry.body && <Markdown text={entry.body} />}
       <p className="memory-note">{card.question}</p>
       <div className="memory-actions" role="group" aria-label="Remember where">
         {(card.options ?? []).map((option) => (
@@ -479,7 +482,9 @@ function EntryDetail({
             );
           })}
           {!entry.active && <p className="memory-note">{inactive(entry)}</p>}
-          <p className="memory-body">{entry.body}</p>
+          <div className="memory-body">
+            <Markdown text={entry.body} />
+          </div>
           <h4>Why it was saved</h4>
           <Reasons entry={entry} />
           <h4>Applies to</h4>

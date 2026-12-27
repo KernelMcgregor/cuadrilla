@@ -17,7 +17,7 @@ import {
 import { Badge } from "../design/Badge";
 import { Button, IconButton } from "../design/Button";
 import { Icon } from "../design/Icon";
-import { InlineText } from "../design/InlineText";
+import { Markdown, TaskBox } from "../design/Markdown";
 import { Menu, type MenuItem } from "../design/Menu";
 import { HeaderActions } from "../chats/HeaderActions";
 import { NoChat } from "../chats/NoChat";
@@ -276,7 +276,9 @@ function Review({ id, chat }: { id: number; chat: OpenChat }) {
         </p>
       )}
       <header>
-        <h2>{title}</h2>
+        <h2>
+          <Markdown text={title} inline />
+        </h2>
         {current && !live && <Badge>Closed</Badge>}
         {items.length > 0 && <Menu label="Plan actions" items={items} />}
       </header>
@@ -427,19 +429,23 @@ function useSpread(list: { readonly current: HTMLElement | null }) {
   });
 }
 
+/** A task list's item: its box, and what it says. */
+const TASK = /^\[([ xX])\]\s+(.*)$/;
+
 function Block({ block }: { block: PlanBlock }) {
   const { step } = block;
   if (step !== null) {
     return (
       <div className="plan-step">
         <span className="plan-step-number">{step.number}</span>
-        <span className="plan-step-text"><InlineText text={step.text} /></span>
+        <span className="plan-step-text">
+          <Markdown text={step.text} inline />
+        </span>
         {step.who !== null && <span className="plan-step-who">{step.who}</span>}
         {step.time !== null && <span className="plan-step-time">{step.time}</span>}
       </div>
     );
   }
-  const content = <InlineText text={block.content} />;
   switch (block.kind) {
     case "heading":
       return (
@@ -450,16 +456,25 @@ function Block({ block }: { block: PlanBlock }) {
           role="heading"
           aria-level={Math.max(3, block.level + 1)}
         >
-          {content}
+          <Markdown text={block.content} inline />
         </span>
       );
-    case "bullet":
-      return <span className="md-bullet">{content}</span>;
+    case "bullet": {
+      const [, box, rest] = TASK.exec(block.content) ?? [];
+      return (
+        <span className="md-bullet" data-task={box !== undefined}>
+          {box !== undefined && <TaskBox done={box !== " "} />}
+          <Markdown text={rest ?? block.content} inline />
+        </span>
+      );
+    }
     case "code":
       return <code className="md-code">{block.raw}</code>;
-    case "fence":
-      return <code className="md-code">{block.content}</code>;
     default:
-      return <span className="md-text">{content}</span>;
+      return (
+        <div className="md-text">
+          <Markdown text={block.text} file />
+        </div>
+      );
   }
 }

@@ -14,7 +14,7 @@ import type { PullView } from "../../main/pullView";
 import { bodyParts, suggestedLines, type BodyPart } from "../../main/suggestion";
 import { Badge } from "../design/Badge";
 import { Button } from "../design/Button";
-import { InlineText } from "../design/InlineText";
+import { Markdown } from "../design/Markdown";
 import { type Outsiders, outsidersIn } from "./review";
 
 /** What a thread offers. */
@@ -159,9 +159,7 @@ export function Thread({ thread, files }: { thread: ReviewThread; files: PullVie
           <div className="pr-comment-body">
             {suggestionsNumbered(comment.body).map(({ part }, at) =>
               part.kind === "text" ? (
-                <div key={at}>
-                  <InlineText text={part.text} />
-                </div>
+                <Markdown key={at} text={part.text} />
               ) : (
                 <Suggestion key={at} part={part} thread={thread} files={files} />
               ),

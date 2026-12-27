@@ -1,124 +1,116 @@
-// What an agent wrote, with the Markdown its replies use: paragraphs, headings, lists, tables,
-// fenced code, `code`, **bold** and links. It builds elements, never HTML, so nothing in the text
-// can become markup; what it does not know stays as written. A link shows its text and address
-// and is not followed: an agent's text is not trusted to open pages.
+// Text that is Markdown, drawn (ADR 0027): GitHub Flavored Markdown, wherever the text's source is
+// Markdown. Which texts those are is the spec's rule, never a guess from the characters. It builds
+// elements and never HTML: a tag in the text shows as written, so nothing in it is hidden from you.
 
-import { Fragment, type ReactNode } from "react";
+import { memo } from "react";
+import ReactMarkdown, { type Components, type Options } from "react-markdown";
+import remarkBreaks from "remark-breaks";
+import remarkGfm from "remark-gfm";
 
-const INLINE = /(`+)(.+?)\1|\*\*(.+?)\*\*|\[([^\]]+)\]\((https?:[^\s)]+)\)/g;
+import { isImageAddress, isOutsideLink } from "../../main/links";
 
-function inline(text: string): ReactNode[] {
-  const out: ReactNode[] = [];
-  let from = 0;
-  for (const match of text.matchAll(INLINE)) {
-    const [whole, , code, bold, label, address] = match;
-    out.push(text.slice(from, match.index));
-    const key = match.index;
-    if (code !== undefined) out.push(<code key={key}>{code}</code>);
-    else if (bold !== undefined) out.push(<strong key={key}>{inline(bold)}</strong>);
-    else out.push(<Fragment key={key}>{label === address ? address : `${label} (${address})`}</Fragment>);
-    from = match.index + whole.length;
-  }
-  out.push(text.slice(from));
-  return out;
+/** Whether a file's text is Markdown: its name says so. */
+export const isMarkdownFile = (path: string) => /\.md$/i.test(path);
+
+/** What makes a block. In a line of text none of it does: a step "2. Build" keeps its number. */
+const BLOCKS = [
+  "blockQuote",
+  "codeFenced",
+  "codeIndented",
+  "definition",
+  "gfmFootnoteDefinition",
+  "headingAtx",
+  "htmlFlow",
+  "list",
+  "setextUnderline",
+  "table",
+  "thematicBreak",
+];
+
+function remarkInline(this: { data(): object }) {
+  const data = this.data() as { micromarkExtensions?: object[] };
+  (data.micromarkExtensions ??= []).push({ disable: { null: BLOCKS } });
 }
 
-const FENCE = /^\s*(```|~~~)/;
-const HEADING = /^#{1,6}\s+(.*?)\s*#*$/;
-const BULLET = /^\s*[-*+]\s+(.*)$/;
-const NUMBERED = /^\s*(\d+)[.)]\s+(.*)$/;
-const RULE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+type Plugins = NonNullable<Options["remarkPlugins"]>;
+/** A line's end is what the element around it makes of one (`white-space`). */
+const INLINE: Plugins = [remarkGfm, remarkInline];
+/** As GitHub draws a comment: a line's end is one. */
+const TEXT: Plugins = [remarkGfm, remarkBreaks];
+/** As GitHub draws a file: a line's end is a space. */
+const FILE: Plugins = [remarkGfm];
 
-const cells = (row: string) =>
-  row
-    .trim()
-    .replace(/^\||\|$/g, "")
-    .split("|")
-    .map((cell) => cell.trim());
+/** A heading under those of the view, whose styles for `h3` and the like must not reach it. */
+const heading =
+  (level: number): Components["h1"] =>
+  ({ children }) => (
+    <div className="md-title" data-level={level} role="heading" aria-level={Math.min(6, level + 2)}>
+      {children}
+    </div>
+  );
 
-const starts = (line: string) =>
-  line.trim() === "" || [FENCE, HEADING, BULLET, NUMBERED].some((each) => each.test(line));
+const BLOCK: Components = {
+  h1: heading(1),
+  h2: heading(2),
+  h3: heading(3),
+  h4: heading(4),
+  h5: heading(5),
+  h6: heading(6),
+  // The window opens it in the browser (main/index.ts). Its address is its tooltip.
+  a: ({ href, children }) =>
+    href ? (
+      <a href={href} title={href} target="_blank" rel="noreferrer">
+        {children}
+      </a>
+    ) : (
+      <span>{children}</span>
+    ),
+  img: ({ src, alt }) =>
+    src ? (
+      <img src={src} alt={alt ?? ""} loading="lazy" referrerPolicy="no-referrer" />
+    ) : (
+      <span>{alt}</span>
+    ),
+  input: ({ checked }) => <TaskBox done={checked === true} />,
+  pre: ({ children }) => <pre tabIndex={0}>{children}</pre>,
+};
+const LINE: Components = { ...BLOCK, p: ({ children }) => <>{children}</> };
+/** Inside a button, which holds no link. */
+const UNLINKED: Components = { ...LINE, a: ({ children }) => <span>{children}</span> };
 
-export function Markdown({ text }: { text: string }) {
-  const lines = text.split("\n");
-  const blocks: ReactNode[] = [];
-  /** The run of lines from `at` that match, as items. */
-  const items = (at: number, kind: RegExp, group: number) => {
-    const found: string[] = [];
-    while (at + found.length < lines.length) {
-      const match = kind.exec(lines[at + found.length]);
-      if (match === null) break;
-      found.push(match[group]);
-    }
-    return found;
-  };
-  for (let at = 0; at < lines.length; ) {
-    const line = lines[at];
-    const key = at;
-    if (line.trim() === "") {
-      at += 1;
-    } else if (FENCE.test(line)) {
-      const end = lines.findIndex((each, n) => n > at && FENCE.test(each));
-      const to = end < 0 ? lines.length : end;
-      blocks.push(<pre key={key}>{lines.slice(at + 1, to).join("\n")}</pre>);
-      at = to + 1;
-    } else if (HEADING.test(line)) {
-      blocks.push(
-        <p key={key} className="md-title">
-          {inline(HEADING.exec(line)?.[1] ?? "")}
-        </p>,
-      );
-      at += 1;
-    } else if (BULLET.test(line)) {
-      const found = items(at, BULLET, 1);
-      blocks.push(
-        <ul key={key}>
-          {found.map((each, n) => (
-            <li key={n}>{inline(each)}</li>
-          ))}
-        </ul>,
-      );
-      at += found.length;
-    } else if (NUMBERED.test(line)) {
-      const found = items(at, NUMBERED, 2);
-      blocks.push(
-        <ol key={key} start={Number(NUMBERED.exec(line)?.[1] ?? 1)}>
-          {found.map((each, n) => (
-            <li key={n}>{inline(each)}</li>
-          ))}
-        </ol>,
-      );
-      at += found.length;
-    } else if (line.includes("|") && RULE.test(lines[at + 1] ?? "") && lines[at + 1].includes("-")) {
-      let to = at + 2;
-      while (to < lines.length && lines[to].includes("|")) to += 1;
-      blocks.push(
-        <table key={key}>
-          <thead>
-            <tr>
-              {cells(line).map((cell, n) => (
-                <th key={n}>{inline(cell)}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {lines.slice(at + 2, to).map((row, n) => (
-              <tr key={n}>
-                {cells(row).map((cell, m) => (
-                  <td key={m}>{inline(cell)}</td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>,
-      );
-      at = to;
-    } else {
-      let to = at + 1;
-      while (to < lines.length && !starts(lines[to])) to += 1;
-      blocks.push(<p key={key}>{inline(lines.slice(at, to).join("\n"))}</p>);
-      at = to;
-    }
-  }
-  return <div className="ui-markdown">{blocks}</div>;
+const address = (url: string, key: string) =>
+  (key === "src" ? isImageAddress(url) : isOutsideLink(url)) ? url : "";
+
+export function TaskBox({ done }: { done: boolean }) {
+  return <input type="checkbox" checked={done} disabled readOnly aria-label={done ? "Done" : "To do"} />;
 }
+
+export const Markdown = memo(function Markdown({
+  text,
+  inline = false,
+  links = true,
+  file = false,
+}: {
+  text: string;
+  /** Part of a line: bold, code, links and the like, with no element around it. */
+  inline?: boolean;
+  /** False inside a button. Only with `inline`. */
+  links?: boolean;
+  /** It is a file's text, where a line's end is a space. */
+  file?: boolean;
+}) {
+  if (inline) {
+    return (
+      <ReactMarkdown remarkPlugins={INLINE} components={links ? LINE : UNLINKED} urlTransform={address}>
+        {text}
+      </ReactMarkdown>
+    );
+  }
+  return (
+    <div className="ui-markdown">
+      <ReactMarkdown remarkPlugins={file ? FILE : TEXT} components={BLOCK} urlTransform={address}>
+        {text}
+      </ReactMarkdown>
+    </div>
+  );
+});

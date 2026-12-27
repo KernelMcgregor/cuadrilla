@@ -293,6 +293,15 @@ describe("MemoryView", () => {
     expect(screen.getByRole("region", { name: "use pnpm" })).toBeTruthy();
   });
 
+  it("draws an entry's Markdown, in the list too", async () => {
+    entries = [entry("tabs", { body: "Use **tabs**." })];
+    render(<MemoryView />);
+    const list = await entryList();
+    expect(within(list).getByText("tabs", { selector: "strong:not(.memory-title *)" })).toBeTruthy();
+    const detail = screen.getByRole("region", { name: "tabs" });
+    expect(within(detail).getByText("tabs", { selector: "p > strong" })).toBeTruthy();
+  });
+
   it("offers no other place for a private entry", async () => {
     entries = [entry("salary", { scope: "private" })];
     render(<MemoryView />);
