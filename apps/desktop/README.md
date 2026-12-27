@@ -369,7 +369,7 @@ command of the palette. Its sections are on the left; everything is saved as you
   computer stays awake while an agent works.
 - **Appearance:** [below](#appearance).
 - **Agents and models:** the folder's program, model and effort ([New chat](#new-chat)), and
-  its skills ([the Skills panel](#the-skills-panel)).
+  **Open Skills and tools**, the way to [that page](#skills-and-tools) of the Workflows view.
 - **Workflows:** **Open Workflows**, which closes Settings and shows the Workflows view.
 - **Chats:** when a chat in review moves to Done and when idle agents are archived, for this folder.
 - **Git and GitHub:** whether agents may change the status of the folder's GitHub issues.
@@ -1292,28 +1292,12 @@ title clashes with another entry's but whose body differs. The newest come first
 The view reads the listing when it opens, when the service starts, when the cards waiting
 change, and after each change. The command palette opens an entry here, or beside the main area.
 
-## The Skills panel
-
-The Skills panel (`src/renderer/skills/`), in Settings, shows a project's skill registry, as the service's
-`GET /api/skills` reads it from the project's, your user and the vendored skill folders
-([the skill registry](../../docs/configuration.md#skill-registry)). It lists the skills under
-their source (repo, user, or a vendored set), each with its trust and its usage in the project:
-
-- **Routed:** how many of the project's agents it was routed to, when they were created. An
-  agent without routing sees every skill and isn't counted.
-- **Invoked:** how many times the project's agents invoked it.
-
-Filter by text (name, description or tag) or by trust. A skill's name opens its description,
-file and size, paths, tags, a vendored skill's upstream and commit, and the frontmatter keys
-only Claude Code reads. Skills that could not be read are listed below, with the reason. The
-panel reads the registry when it opens, when you pick another project, and on **Refresh**.
-
 ## The Workflows panel
 
 The Workflows view (`src/renderer/workflows/`) shows and edits
 [workflow files](../../docs/workflows.md) and roles without editing them by hand. Its sidebar
-switches between **Workflows** and [**Roles**](#the-roles-page) and filters either by where they
-come from, with the counts: Built in, This repo or Mine. Under the workflows it lists the
+switches between **Workflows**, [**Roles**](#the-roles-page) and
+[**Skills**](#skills-and-tools), and filters the first two by where they come from, with the counts: Built in, This repo or Mine. Under the workflows it lists the
 folder's chats running one now, with the step each is on. The view opens on the library, a card
 for each workflow the lookup finds for the folder, and the files that could not be read.
 
@@ -1381,7 +1365,8 @@ workflow without steps can't be tried.
 The Roles page lists the [roles](../../docs/workflows.md#roles) an agent of the folder can start
 with, the lead first, and shows the one picked: its program and model, advisor, effort, when to
 use it, instructions, the files it may change, its tools and skills (`Read, Edit · skills:
-a11y-review`), the workflows that name it and its file.
+a11y-review`), the workflows that name it and its file. As you type there, it offers the skills of
+[Skills and tools](#skills-and-tools) that the service can give an agent.
 
 - **Save** writes a role of the repo or yours into its own file, changing only what you changed:
   the file's other keys and its comments stay. A built-in role is never written: **Save to**
@@ -1392,6 +1377,25 @@ a11y-review`), the workflows that name it and its file.
   refused. A duplicate keeps the keys the page does not show, but for those
   [a copied role may not carry](../../docs/workflows.md#copying-and-importing).
 - What you wrote and did not save stays, role by role, while the window's folder is open.
+
+### Skills and tools
+
+The Skills and tools page (`src/renderer/skills/`, `docs/design/` 36 and 37) shows what shapes the
+folder's agents, as the service's `GET /api/inventory` reads it from the disk
+([what it reads](../../docs/configuration.md#what-shapes-a-projects-agents)), a kind at a time:
+
+- **Skills**, under where they come from: this repo, another repo of the folder, you, or a Claude
+  Code plugin. Each has the harnesses that read it, and a warning when another skill has its name
+  or when the repo's agents on some harness miss it. A skill opens as a page
+  (`GET /api/inventory/skill`), where **Copy path** copies its file's path.
+- **Instructions**, such as `AGENTS.md`, and who reads each.
+- **Tools:** what each program can do by itself.
+- **MCP servers:** what each runs or connects to, and what it lets an agent use.
+- **Hooks:** when each runs, and what.
+- **Roles:** one opens on the [Roles page](#the-roles-page).
+
+**Search** looks through the kind that shows. Files that could not be read are listed with the
+reason. The page only reads, again each time you come back to the window.
 
 ## The preview
 

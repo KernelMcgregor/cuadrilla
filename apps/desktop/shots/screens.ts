@@ -6,8 +6,8 @@ import { expect, type ElectronApplication, type Locator, type Page } from "@play
 /** Which window a screen is shot in: the demo's OpenTicker at the moment of most screens
  *  (`main`), the same project later, when Number roll has opened its pull request (`later`),
  *  the same with nothing learned, spent or tracked (`empty`), the folder without Git
- *  (`no-git`), the folder of two repos (`two-repos`), or no folder at all (`welcome`). */
-export type Scene = "main" | "later" | "empty" | "no-git" | "two-repos" | "welcome";
+ *  (`no-git`), the folder of two repos (`two-repos`), the same with skills, hooks and MCP servers (`hands-on`), or no folder at all (`welcome`). */
+export type Scene = "main" | "later" | "empty" | "no-git" | "two-repos" | "hands-on" | "welcome";
 
 export interface Screen {
   /** The design image's name without `.png`, as in docs/design/. */
@@ -447,6 +447,12 @@ SCREENS.push(
   },
 );
 
+async function skillsAndTools(page: Page): Promise<void> {
+  await view(page, "Workflows");
+  await page.getByRole("group", { name: "Page" }).getByRole("button", { name: "Skills" }).click();
+  await expect(page.getByRole("region", { name: "Skills: This repo" })).toBeVisible();
+}
+
 /** A screen the app has nowhere to show yet, shot as the nearest screen it has: `near`'s
  *  scene and steps, marked missing with the issue that builds it. */
 function nearest(name: string, near: string, uses: string[], issue: number): Screen {
@@ -465,13 +471,32 @@ function nearest(name: string, near: string, uses: string[], issue: number): Scr
 // Hands-on to hands-off (M11), approved 2026-12-26.
 SCREENS.push(
   nearest("31-automation", "22-app-settings", ["settings"], 669),
-  nearest("32-ready-to-test", "07-tab-preview", ["preview", "chat"], 672),
+  nearest("32-ready-to-test", "07-tab-preview", ["preview", "chat"], 678),
   nearest("33-run-commands", "06-tab-terminal", ["terminal"], 676),
-  nearest("34-commit-choose", "05-tab-changes", ["changes"], 674),
+  nearest("34-commit-choose", "05-tab-changes", ["changes"], 672),
   nearest("35-open-pr", "09-tab-pull-request", ["pr", "chat"], 673),
-  nearest("36-skills-and-tools", "12-workflows-library", ["workflows", "skills"], 677),
-  nearest("37-skill-view", "14-workflow-roles", ["workflows", "skills"], 678),
-  nearest("38-skill-editor", "14-workflow-roles", ["workflows", "skills"], 678),
+  {
+    name: "36-skills-and-tools",
+    scene: "hands-on",
+    uses: ["workflows", "skills"],
+    show: async (page) => {
+      await skillsAndTools(page);
+      // The design has the pointer on this one.
+      await page.getByRole("region", { name: "Skills: This repo" }).getByRole("button", { name: /^release/ }).hover();
+    },
+  },
+  {
+    name: "37-skill-view",
+    scene: "hands-on",
+    uses: ["workflows", "skills"],
+    show: async (page) => {
+      await skillsAndTools(page);
+      await page.getByRole("button", { name: /^migrations/ }).click();
+      await expect(page.getByRole("heading", { name: "Migrations" })).toBeVisible();
+      await page.mouse.move(0, 0);
+    },
+  },
+  nearest("38-skill-editor", "14-workflow-roles", ["workflows", "skills"], 677),
   nearest("39-composer-profile", "25-new-chat-settings", ["chats"], 669),
 );
 

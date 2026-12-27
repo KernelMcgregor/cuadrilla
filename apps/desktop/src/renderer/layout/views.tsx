@@ -16,6 +16,7 @@ import { SourcePanel } from "../source/SourcePanel";
 import { TeamPanel } from "../team/TeamPanel";
 import { TerminalPanel } from "../terminal/TerminalPanel";
 import { UsageView } from "../usage/UsageView";
+import type { Page } from "../workflows/Side";
 import { WorkflowsPanel } from "../workflows/WorkflowsPanel";
 import type { Target } from "../palette/search";
 import type { SectionTitle } from "../settings/SettingsDialog";
@@ -34,10 +35,12 @@ export const VIEWS: Record<ViewId, { title: string; icon: IconName }> = {
   usage: { title: "Usage", icon: "usage" },
 };
 
-/** The workflow and the memory the palette opened last, for the view that shows each. */
+/** The workflow and the memory the palette opened last, for the view that shows each, and the
+ *  page of Workflows that Settings did. */
 export interface Opened {
   workflow?: Extract<Target, { kind: "workflow" }>;
   memory?: Extract<Target, { kind: "memory" }>;
+  page?: { page: Page };
 }
 
 /** What a view may ask of the window. */
@@ -60,7 +63,7 @@ export const TOOLS: Record<ToolId, (opened: Opened, actions: ViewActions) => Rea
     <IssuesPanel layout={issuesLayout} onLayout={showIssues} />
   ),
   memory: ({ memory }) => <MemoryView show={memory} />,
-  workflows: ({ workflow }) => <WorkflowsPanel show={workflow} />,
+  workflows: ({ workflow, page }) => <WorkflowsPanel show={workflow} go={page} />,
   usage: (_opened, { openSettings, startChat }) => (
     <UsageView onOpenSettings={openSettings} onStartChat={startChat} />
   ),

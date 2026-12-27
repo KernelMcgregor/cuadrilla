@@ -243,3 +243,16 @@ def test_the_passkeys_chat_works_in_both_repos(
     ]
     listed = chats("AlphaLox")["Sign in with passkeys"]["repos"]
     assert [(r["name"], r["branch"], r["added"], r["removed"]) for r in listed] == counts
+
+
+def test_ethera_has_the_designs_skills(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    made = demo(tmp_path, monkeypatch, "hands-on")
+    monkeypatch.setenv("HOME", made["user"])
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    found = get("/api/inventory?project=Ethera")
+    assert [row["name"] for row in found["skills"]] == [
+        *("migrations", "release", "api-style", "e2e"),
+        *("commit-message", "release", "superpowers:brainstorming"),
+    ]
+    assert (len(found["instructions"]), len(found["hooks"]), len(found["mcp_servers"])) == (3, 2, 2)
+    assert found["problems"] == []

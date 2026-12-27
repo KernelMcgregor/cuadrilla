@@ -14,7 +14,8 @@ describe("allowed", () => {
     expect(allowed("POST", "/api/overnight")).toBe(true);
     expect(allowed("POST", "/api/overnight/seen")).toBe(true);
     expect(allowed("POST", "/api/overnight/other")).toBe(false);
-    expect(allowed("GET", "/api/skills?project=my-app")).toBe(true);
+    expect(allowed("GET", "/api/inventory?project=my-app")).toBe(true);
+    expect(allowed("GET", "/api/inventory/skill?project=my-app&path=%2Fa%2FSKILL.md")).toBe(true);
     expect(allowed("GET", "/api/workflows")).toBe(true);
     expect(allowed("GET", "/api/workflows?project=my-app")).toBe(true);
     expect(allowed("GET", "/api/workflows/schema")).toBe(true);
@@ -76,8 +77,8 @@ describe("allowed", () => {
     expect(allowed("GET", "/api/agents")).toBe(false);
     expect(allowed("POST", "/api/ledger")).toBe(false);
     expect(allowed("GET", "/api/ledger/limit")).toBe(false);
-    expect(allowed("POST", "/api/skills?project=my-app")).toBe(false);
-    expect(allowed("GET", "/api/skills/check")).toBe(false);
+    expect(allowed("POST", "/api/inventory?project=my-app")).toBe(false);
+    expect(allowed("GET", "/api/inventory/other")).toBe(false);
     expect(allowed("POST", "/api/workflows")).toBe(false);
     expect(allowed("GET", "/api/workflows/save")).toBe(false);
     expect(allowed("POST", "/api/workflows/delete")).toBe(false);

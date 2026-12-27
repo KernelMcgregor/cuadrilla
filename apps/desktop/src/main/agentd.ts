@@ -34,7 +34,7 @@ const ROUTES: [Method, RegExp][] = [
   ["GET", /^\/api\/cost\?by=model(&since=\d{4}-\d{2}-\d{2})?$/],
   ["GET", new RegExp(`^/api/memory${QUERY}$`)],
   ["POST", /^\/api\/memory\/(add|edit|validate|move|delete)$/],
-  ["GET", new RegExp(`^/api/skills${QUERY}$`)],
+  ["GET", new RegExp(`^/api/inventory(/skill)?${QUERY}$`)],
   ["GET", new RegExp(`^/api/workflows${QUERY}$`)],
   ["GET", /^\/api\/workflows\/schema$/],
   ["POST", /^\/api\/workflows\/(check|save|convert|copy)$/],

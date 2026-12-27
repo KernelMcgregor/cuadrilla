@@ -277,6 +277,11 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
                     setSettings(null);
                     update((current) => showView(current, "workflows"));
                   },
+                  openSkills: () => {
+                    setSettings(null);
+                    setOpened((now) => ({ ...now, page: { page: "skills" } }));
+                    update((current) => showView(current, "workflows"));
+                  },
                 }}
                 onClose={() => setSettings(null)}
               />

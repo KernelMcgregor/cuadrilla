@@ -16,7 +16,6 @@ import { selectPlan } from "../src/renderer/plan/selection";
 import { PullPanel } from "../src/renderer/pr/PullPanel";
 import { ChatPanel } from "../src/renderer/chat/ChatPanel";
 import { selectAgent } from "../src/renderer/session/selection";
-import { SkillsPanel } from "../src/renderer/skills/SkillsPanel";
 import { WorkflowsPanel } from "../src/renderer/workflows/WorkflowsPanel";
 import "./fixtures/resize";
 import { fakeDictation } from "./fixtures/dictation";
@@ -165,7 +164,7 @@ describe("a panel opened before the service is up", () => {
   // What these show is tested with each panel; here, that they ask again.
   it.each<[string, string, () => ReactElement]>([
     ["Usage", "/api/ledger", () => <UsageView onOpenSettings={() => {}} onStartChat={() => {}} />],
-    ["Skills", "/api/skills", () => <SkillsPanel />],
+    ["Skills and tools", "/api/inventory", () => <WorkflowsPanel go={{ page: "skills" }} />],
     [
       "Plan",
       "/api/decisions/4/plan",

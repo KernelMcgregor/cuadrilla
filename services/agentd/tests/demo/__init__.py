@@ -19,8 +19,9 @@ week of the real clock, which the service's own idle rules read.
 The scenes (apps/desktop/shots/screens.ts): `main`, OpenTicker as most screens show it; `later`,
 the same once Number roll has finished and opened #68 (screen 9); `empty`, the same with nothing
 learned, spent or tracked (screens 26 to 28); `no-git`, the sales-forecast folder (screen 10);
-`two-repos`, AlphaLox, a folder of two repos (screens 29 and 30); `welcome`, no folder open
-(screen 21).
+`two-repos`, AlphaLox, a folder of two repos (screens 29 and 30); `hands-on`, Ethera, the same
+two repos with skills, hooks and MCP servers (screens 36 and 37, ethera.py); `welcome`, no
+folder open (screen 21).
 """
 
 from __future__ import annotations
@@ -32,7 +33,7 @@ from typing import Any
 
 from agentd.models import Project
 
-from . import agents, desktop, forge, repo, scenes
+from . import agents, desktop, ethera, forge, repo, scenes
 from .state import Seed, database
 
 
@@ -44,7 +45,7 @@ def moment(real: datetime | None = None) -> datetime:
     return day if day <= real else day - timedelta(days=7)
 
 
-SCENES = ("main", "later", "empty", "no-git", "two-repos", "welcome")
+SCENES = ("main", "later", "empty", "no-git", "two-repos", "hands-on", "welcome")
 
 
 def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> dict[str, Any]:
@@ -60,7 +61,10 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
         src / "openticker", now, agents.project(now), later=scene == "later"
     )
     sales = repo.sales_forecast(src / "sales-forecast", now)
-    alphalox = repo.alphalox(src / "AlphaLox", now)
+    named = "Ethera" if scene == "hands-on" else "AlphaLox"
+    alphalox = repo.alphalox(src / named, now)
+    if scene == "hands-on":
+        ethera.write_files(alphalox, user)
     for other in ("my-app", "openfleet"):
         (src / other).mkdir(parents=True)
     agents.user(user / ".agents")
@@ -87,8 +91,8 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
         store.add_project(project)
         scenes.no_git(Seed(store, project, now), sales)
         folder = sales
-    elif scene == "two-repos":
-        project = Project("AlphaLox", str(alphalox), "", "claude", ts_ago(now, 60 * 24 * 12))
+    elif scene in ("two-repos", "hands-on"):
+        project = Project(named, str(alphalox), "", "claude", ts_ago(now, 60 * 24 * 12))
         store.add_project(project)
         scenes.two_repos(Seed(store, project, now), alphalox)
         folder = alphalox

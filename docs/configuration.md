@@ -788,8 +788,7 @@ Each entry of the registry holds:
 A skill that cannot be read (no frontmatter, invalid YAML, no name or description, a name that
 differs from its folder) is left out and listed under `problems` with the reason.
 
-The desktop app's Settings, under Skills, show a project's registry, read fresh from these sources
-(`GET /api/skills?project=`), with each skill's usage in the project: how many of its agents
+`GET /api/skills?project=` gives a project's registry, read fresh from these sources, with each skill's usage in the project: how many of its agents
 it was routed to, and how many times its agents invoked it.
 
 ### Vendored sets
@@ -876,7 +875,7 @@ name, `user`, `plugin`, or `app` for an MCP server added in cuadrilla), its `fil
 
 | list | what it holds |
 |---|---|
-| `skills` | name, description and frontmatter; `files`, every folder that leads to it. A plugin's is named `plugin:skill` |
+| `skills` | name, description and frontmatter; `files`, every folder that leads to it; `routable`, whether a role can name it (the [registry](#skill-registry) has it). A plugin's is named `plugin:skill` |
 | `instructions` | `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.claude/rules/`, `.cursor/rules/`, Copilot's instructions and your own ones |
 | `hooks` | from each harness's settings: the event, the matcher, what it runs and whether it is `on`. OpenCode has none |
 | `mcp_servers` | its command or its URL's host, the names of its variables and headers, and whether it is `on`; `tools` when its configuration names them, else null |
@@ -884,6 +883,10 @@ name, `user`, `plugin`, or `app` for an MCP server added in cuadrilla), its `fil
 | `roles` | [roles](#roles), as on the Roles page |
 | `warnings` | `same_name`: different skills with one name. `one_harness`: a skill only in one harness's folder, with the harnesses that don't read it (`missing`) |
 | `problems` | files that could not be read, and why |
+
+`GET /api/inventory/skill?project=&path=` gives the text of a listed skill, below its frontmatter
+and without tokens of well-known formats. The desktop app shows it all in Workflows, under
+[Skills and tools](../apps/desktop/README.md#skills-and-tools).
 
 A server's arguments, its variable and header values, and the path and login of a URL can hold
 secrets, so none of them is listed. A hook's command is, cut when it is long and without tokens

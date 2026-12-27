@@ -752,8 +752,7 @@ def own_site(endpoint: Any) -> Any:
 
 
 def list_skills(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
-    """`?project=`: the project's skill registry with each skill's usage (core/skill_list.py),
-    for the IDE's Skills panel."""
+    """`?project=`: the project's skill registry with each skill's usage (core/skill_list.py)."""
     return orch.skill_list(required(dict(request.query_params), "project"))
 
 
@@ -761,6 +760,12 @@ def list_inventory(orch: Orchestrator, request: Request, body: dict) -> dict[str
     """`?project=`: every skill, instruction file, hook, MCP server, tool and role that shapes
     its agents (core/inventory.py), for the IDE's Skills and tools."""
     return orch.inventory(required(dict(request.query_params), "project"))
+
+
+def skill_text(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """`?project=&path=`: the text of a skill of the inventory, by its row's `path`."""
+    asked = dict(request.query_params)
+    return orch.skill_text(required(asked, "project"), required(asked, "path"))
 
 
 def set_weekly_limit(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
@@ -922,6 +927,7 @@ app = Starlette(
         Route("/api/overnight/seen", api(overnight_seen), methods=["POST"]),
         Route("/api/skills", own_site(api(list_skills))),
         Route("/api/inventory", own_site(api(list_inventory))),
+        Route("/api/inventory/skill", own_site(api(skill_text))),
         Route("/api/board/add", api(add_board_item), methods=["POST"]),
         Route("/api/board/dispatch", api(dispatch_board), methods=["POST"]),
         Route("/api/board/{item_id:int}", api(update_board_item), methods=["POST"]),
