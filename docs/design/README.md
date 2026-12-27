@@ -52,6 +52,25 @@ no line under it.
 | 29 | A folder with two repos: the repo switcher and a side-by-side diff | [29-source-two-repos.png](29-source-two-repos.png) |
 | 30 | A chat that works in two repos at once | [30-chat-two-repos.png](30-chat-two-repos.png) |
 
+## Added for hands-on to hands-off (M11)
+
+Approved by the owner on 2026-12-26 for M11 (Hands-on to hands-off). Ethera, a made-up project
+of two repos (backend and frontend), stands in for a project you work hands-on. A skill that
+changes a setting wins over the profile, labelled "Set by skill" with its line and a switch to
+let the profile win; the deny list and merging into unlisted branches never move.
+
+| # | Screen | Image |
+| --- | --- | --- |
+| 31 | Project settings › Automation: the presets, their settings, and a skill that overrides one | [31-automation.png](31-automation.png) |
+| 32 | Ready to test: the Preview starts, you try it and comment on the page | [32-ready-to-test.png](32-ready-to-test.png) |
+| 33 | Run commands: a terminal per repo, each with its port | [33-run-commands.png](33-run-commands.png) |
+| 34 | Changes: tick the files and hunks to commit | [34-commit-choose.png](34-commit-choose.png) |
+| 35 | Open PR: this branch into a base, one per repo | [35-open-pr.png](35-open-pr.png) |
+| 36 | Workflows › Skills and tools: every skill, where it lives, which harnesses read it | [36-skills-and-tools.png](36-skills-and-tools.png) |
+| 37 | A skill, rendered | [37-skill-view.png](37-skill-view.png) |
+| 38 | A skill in the writing editor, with a Markdown toggle | [38-skill-editor.png](38-skill-editor.png) |
+| 39 | The composer's settings, with a profile for this chat only | [39-composer-profile.png](39-composer-profile.png) |
+
 ## What they settle
 
 - **Chats.** A window is a folder and a chat is a task. A chat is Working, Waiting on you, In
