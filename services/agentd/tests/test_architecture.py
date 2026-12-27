@@ -68,6 +68,7 @@ LAYERS = {
     "preview": "domain",  # the desktop app's browser tools, signed for an agent's turn
     "issues": "domain",  # issue statuses that leads set, through the desktop app
     "repo_trees": "domain",  # owns its table: the worktrees of a folder's repositories
+    "run_commands": "domain",  # owns its table: what a project runs, found and confirmed
     "launch": "domain",  # a worktree's .claude/launch.json: its dev servers
     "store": "infra",
     "git": "infra",

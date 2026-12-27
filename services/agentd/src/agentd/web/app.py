@@ -49,7 +49,16 @@ from ..settings import (
     ROLE_MODELS,
     TIERS,
 )
-from . import automation_api, board_api, chat_api, code_api, live, memory_api, workflow_api
+from . import (
+    automation_api,
+    board_api,
+    chat_api,
+    code_api,
+    live,
+    memory_api,
+    run_api,
+    workflow_api,
+)
 
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
@@ -938,6 +947,7 @@ app = Starlette(
         *chat_api.ROUTES,
         *code_api.ROUTES,
         *memory_api.ROUTES,
+        *run_api.routes(own_site),
         *workflow_api.ROUTES,
     ],
     middleware=[Middleware(LocalOnly)],

@@ -12,6 +12,8 @@ export function terminalInfo(id: string, fields: Partial<TerminalInfo> = {}): Te
     kind: "shell",
     title: "zsh",
     agentName: "fix login",
+    repo: null,
+    command: null,
     where: "~/src/my-app/.orch/worktrees/fix-login-3f2a",
     busy: false,
     exited: false,
@@ -26,9 +28,11 @@ export function fakeTerminal(list: TerminalInfo[] = [], scrollback: Record<strin
   const changed = new Set<(list: TerminalInfo[]) => void>();
   const data = new Set<(id: string, chunk: string) => void>();
   const api = {
-    open: vi.fn(async (agentId: string, another = false) =>
+    open: vi.fn(async (agentId: string, another = false, _repo: string | null = null) =>
       terminalInfo(another ? "t-new" : "t-1", { agentId }),
     ),
+    run: vi.fn(async (_agentId: string) => {}),
+    restart: vi.fn(async (_id: string) => {}),
     takeOver: vi.fn(async (agentId: string) =>
       terminalInfo("t-9", { agentId, kind: "takeover", title: "fix login (take-over)" }),
     ),

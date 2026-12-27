@@ -145,6 +145,7 @@ services/agentd/src/agentd/
   web/             dashboard: one page and a JSON API
     app.py           the page and the JSON API, with the guards against other origins
     automation_api.py  the JSON API of the automation profiles
+    run_api.py       the JSON API of the run commands
     board_api.py     the JSON API of the board view across projects
     chat_api.py      the JSON API of a folder's chats: list, search, start, rename, mark done, snooze,
                      archive, delete, the record, the checklists, its pull requests
@@ -211,6 +212,7 @@ services/agentd/src/agentd/
     workflow_editor.py  workflow files for the IDE's editor: listing, checking, saving
     role_editor.py   roles for the IDE's Roles page: listing, saving in place or as a copy
     workflow_share.py  copying a workflow with its roles, and importing one or a subagent
+    run_commands.py  a project's run commands, and what a chat needs to run them
     devservers.py    dev servers per worktree: started on demand, stopped with the agent
     ports.py         the servers that run for each chat, and who holds a port
     state.py         backups of the state: making, listing and restoring them
@@ -241,6 +243,7 @@ services/agentd/src/agentd/
   memory_guard.py  hook that confines the `memory` key's file writes to the memory directory
   ownership_guard.py  hook that confines a worker's file writes to its owned paths
   plan_guard.py    hook that holds ExitPlanMode and hands the plan over for review
+  run_commands.py  what a project runs to be tried: found in its files, kept once confirmed
   launch.py        a worktree's `.claude/launch.json`: its dev servers
   devserver.py     dev server processes: a free port, a process group, `run/devservers.json`
   procstart.py     a process's start by the kernel (Linux), against a reused pid

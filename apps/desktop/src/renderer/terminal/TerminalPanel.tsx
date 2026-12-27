@@ -3,30 +3,30 @@
 // or the agent's conversation taken over; both kept in the main process), and the selected one in
 // xterm.js. A shell's agent can be taken over from here, and a take-over handed back. A terminal
 // that asked for attention (OSC 9 or 777) is marked until it is shown. Over it, a card per server
-// that runs on the chat's ports, to open in the browser or in the Preview tab.
+// that runs on the chat's ports, to open in the browser or in the Preview tab. The project's run
+// commands have one pill, and show side by side (RunPanes.tsx, docs/design/33).
 
-import "@xterm/xterm/css/xterm.css";
-
-import { FitAddon } from "@xterm/addon-fit";
-import { Terminal } from "@xterm/xterm";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { TerminalInfo } from "../../main/terminals";
 import { NoChat } from "../chats/NoChat";
 import { useOpenChat, type OpenChat } from "../chats/open";
 import { serverName } from "../chats/servers";
-import { DEFAULT_APPEARANCE, tokenColour, useAppearance, useDark } from "../design/appearance";
 import { Dot } from "../design/Badge";
 import { Button, IconButton } from "../design/Button";
-import { Menu } from "../design/Menu";
+import { Menu, type MenuItem } from "../design/Menu";
 import { Tab, Tabs } from "../design/Tabs";
-import { useReveal } from "../layout/reveal";
+import { useOpenSettings, useReveal } from "../layout/reveal";
+import { useRunCommands } from "../runs/runs";
 import type { ServerView } from "../tasks/state";
+import { useLiveState } from "../tasks/useLiveState";
+import { RunPanes } from "./RunPanes";
+import { TerminalView } from "./TerminalView";
 import {
   closeServerCard,
-  noteSelection,
   onSelectTerminal,
   openTerminal,
+  runsOf,
   selectedTerminal,
   selectTerminal,
   takeOverAgent,
@@ -55,8 +55,14 @@ export function TerminalPanel() {
   // The chat's own: those of its agents.
   const terminals =
     all?.filter((terminal) => chat?.team.some((agent) => agent.id === terminal.agentId)) ?? null;
-  const shown =
-    terminals?.find((terminal) => terminal.id === selected) ?? terminals?.at(-1) ?? null;
+  const shells = terminals?.filter((terminal) => terminal.kind !== "run") ?? [];
+  // The run commands, when they were picked or nothing else is open and they run.
+  const running =
+    chat !== null &&
+    (selected === runsOf(chat.id) || (shells.length === 0 && terminals?.length !== 0));
+  const shown = running
+    ? null
+    : (shells.find((terminal) => terminal.id === selected) ?? shells.at(-1) ?? null);
 
   // The shown terminal's notice has been seen.
   useEffect(() => {
@@ -66,18 +72,37 @@ export function TerminalPanel() {
   if (chat === null) return <NoChat>A chat's terminals show here.</NoChat>;
   if (terminals === null) return null;
   // Its opening and what went wrong with it are the chat's: they don't carry to another.
-  return <ChatTerminals key={chat.id} chat={chat} terminals={terminals} shown={shown} />;
+  return (
+    <ChatTerminals
+      key={chat.id}
+      chat={chat}
+      terminals={shells}
+      commands={terminals.filter((terminal) => terminal.kind === "run")}
+      running={running}
+      shown={shown}
+    />
+  );
 }
 
 function ChatTerminals({
   chat,
   terminals,
+  commands,
+  running,
   shown,
 }: {
   chat: OpenChat;
+  /** Its shells and take-overs. */
   terminals: TerminalInfo[];
+  /** The terminals of its run commands. */
+  commands: TerminalInfo[];
+  /** The run commands are in front, rather than `shown`. */
+  running: boolean;
   shown: TerminalInfo | null;
 }) {
+  const { starts } = useLiveState();
+  const { runs, error: unread } = useRunCommands(chat.project, starts);
+  const openSettings = useOpenSettings();
   // What failed, and the terminal in front then: it goes with it.
   const [error, setError] = useState<{ on: string | null; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -94,7 +119,13 @@ function ChatTerminals({
       setBusy(false);
     }
   }
-  const open = () => void run(() => openTerminal(chat.host, () => {}, terminals.length > 0));
+  const open = (repo: string | null = null) =>
+    void run(() => openTerminal(chat.host, () => {}, terminals.length > 0 || repo !== null, repo));
+  const showRuns = () => selectTerminal(runsOf(chat.id));
+  const hasRuns = commands.length > 0 || (runs !== null && runs.commands.length > 0);
+  // Until they are confirmed, they are offered where nothing else is, and in a shell's menu.
+  const pill = running || commands.length > 0 || (runs?.confirmed === true && hasRuns);
+  const alive = commands.some((terminal) => !terminal.exited);
 
   const problem = (error?.on === front ? error.text : null) ?? shown?.problem ?? null;
   const failed = problem !== null && (
@@ -104,17 +135,35 @@ function ChatTerminals({
   );
   return (
     <div className="terminals">
-      {shown === null ? (
+      {shown === null && !running ? (
         <div className="terminal-none">
-          <Button variant="primary" disabled={busy} onClick={open}>
+          <Button variant="primary" disabled={busy} onClick={() => open()}>
             Open a terminal
           </Button>
+          {hasRuns && <Button onClick={showRuns}>Run commands</Button>}
           {failed}
         </div>
       ) : (
         <>
           <div className="terminal-bar">
             <Tabs label="Terminals" className="terminal-pills">
+              {pill && (
+                <div className="terminal-pill" data-runs>
+                  <Tab selected={running} onClick={showRuns}>
+                    {alive && <Dot tone="working" role="img" aria-label="Running" />}
+                    <span className="terminal-name">Run commands</span>
+                  </Tab>
+                  {commands.length > 0 && (
+                    <IconButton
+                      icon="close"
+                      label="Stop the run commands"
+                      onClick={() => {
+                        for (const { id } of commands) void window.openfleet.terminal.close(id);
+                      }}
+                    />
+                  )}
+                </div>
+              )}
               {terminals.map((terminal, at) => (
                 <Pill
                   key={terminal.id}
@@ -125,11 +174,25 @@ function ChatTerminals({
                   owner={terminal.agentId === chat.host ? null : terminal.agentName}
                 />
               ))}
-              <Button variant="ghost" disabled={busy} onClick={open}>
-                + New terminal
-              </Button>
+              {chat.repos.length > 0 ? (
+                <Menu
+                  label="New terminal"
+                  text="+ New terminal"
+                  disabled={busy}
+                  items={[
+                    ...chat.repos.map(({ name }): MenuItem => [name, () => open(name)]),
+                    ["The whole folder", () => open()],
+                  ]}
+                />
+              ) : (
+                <Button variant="ghost" disabled={busy} onClick={() => open()}>
+                  + New terminal
+                </Button>
+              )}
             </Tabs>
-            {shown.kind === "takeover"
+            {shown === null ? (
+              <Button onClick={() => openSettings("Run commands")}>Edit run commands</Button>
+            ) : shown.kind === "takeover"
               ? !shown.exited && (
                   <Button onClick={() => void window.openfleet.terminal.handBack(shown.id)}>
                     Hand back
@@ -143,27 +206,38 @@ function ChatTerminals({
                         `Take over ${shown.agentName}`,
                         () => void run(() => takeOverAgent(shown.agentId, () => {})),
                       ],
+                      ...(hasRuns && !pill ? [["Run commands", showRuns] as MenuItem] : []),
                     ]}
                   />
                 )}
           </div>
           {failed}
-          <TerminalView key={shown.id} id={shown.id} />
+          {shown === null ? (
+            <RunPanes chat={chat} runs={runs} unread={unread} terminals={commands} />
+          ) : (
+            <TerminalView key={shown.id} id={shown.id} />
+          )}
         </>
       )}
-      <Servers chat={chat} />
-      <footer className="tab-foot">
-        <span>Opens in the worktree: {shown?.where ?? chat.worktree}</span>
-        <span className="tab-foot-end">⌃` toggles a terminal from any tab</span>
-      </footer>
+      {!running && (
+        <>
+          <Servers chat={chat} />
+          <footer className="tab-foot">
+            <span>Opens in the worktree: {shown?.where ?? chat.worktree}</span>
+            <span className="tab-foot-end">⌃` toggles a terminal from any tab</span>
+          </footer>
+        </>
+      )}
     </div>
   );
 }
 
-/** The terminal's title, numbered from the second of the same one on: `zsh`, `zsh 2`. */
+/** The terminal's title, with the repository it was opened in, numbered from the second of the
+ *  same one on: `zsh`, `zsh 2`, `zsh · backend`. */
 function named(terminals: readonly TerminalInfo[], at: number): string {
-  const { title } = terminals[at];
-  const before = terminals.slice(0, at).filter((other) => other.title === title).length;
+  const nameOf = ({ title, repo }: TerminalInfo) => (repo === null ? title : `${title} · ${repo}`);
+  const title = nameOf(terminals[at]);
+  const before = terminals.slice(0, at).filter((other) => nameOf(other) === title).length;
   return before === 0 ? title : `${title} ${before + 1}`;
 }
 
@@ -214,9 +288,10 @@ function Pill({
   );
 }
 
-/** A card per server that runs on the chat's ports, to open in your browser or a Preview tab. */
+/** A card per server that runs on the chat's ports, to open in your browser or a Preview tab; a
+ *  run command's port is in its own pane. */
 function Servers({ chat }: { chat: OpenChat }) {
-  const servers = useServerCards(chat.servers);
+  const servers = useServerCards(chat.servers.filter((server) => !server.run));
   if (servers.length === 0) return null;
   return (
     <ul className="terminal-servers" aria-label="Servers">
@@ -268,117 +343,4 @@ function Server({ chat, server }: { chat: OpenChat; server: ServerView }) {
       )}
     </article>
   );
-}
-
-/** The terminal's text beside the window's, as designed: 12.5 px at 13. */
-const TEXT = 12.5 / 13;
-
-/** xterm.js draws outside CSS: it is given the tokens' values. */
-function look() {
-  const root = getComputedStyle(document.documentElement);
-  const size = parseFloat(root.fontSize) || DEFAULT_APPEARANCE.textSize;
-  const text = tokenColour("--text");
-  const surface = tokenColour("--surface-side");
-  const red = tokenColour("--failed");
-  const green = tokenColour("--passed");
-  const yellow = tokenColour("--waiting");
-  const blue = tokenColour("--review");
-  const magenta = tokenColour("--merged");
-  return {
-    fontFamily: root.getPropertyValue("--font-code").trim() || "monospace",
-    fontSize: Math.round(size * TEXT * 10) / 10,
-    lineHeight: 1.25,
-    theme: {
-      background: surface,
-      foreground: text,
-      cursor: text,
-      cursorAccent: surface,
-      selectionBackground: tokenColour("--surface-selected"),
-      red,
-      green,
-      yellow,
-      blue,
-      magenta,
-      brightBlack: tokenColour("--text-muted"),
-      brightRed: red,
-      brightGreen: green,
-      brightYellow: yellow,
-      brightBlue: blue,
-      brightMagenta: magenta,
-    },
-  };
-}
-
-/** One terminal in xterm.js: what it showed so far, then what comes; keys go to its shell. */
-function TerminalView({ id }: { id: string }) {
-  const host = useRef<HTMLDivElement>(null);
-  const view = useRef<{ term: Terminal; fit: FitAddon } | null>(null);
-  const appearance = useAppearance();
-  const dark = useDark();
-
-  useEffect(() => {
-    const api = window.openfleet.terminal;
-    const term = new Terminal({
-      cursorBlink: true,
-      scrollback: 5000,
-      // The 16 ANSI colours are made for a dark background: on a light one they get darker.
-      minimumContrastRatio: 4.5,
-      ...look(),
-    });
-    const fit = new FitAddon();
-    view.current = { term, fit };
-    term.loadAddon(fit);
-    term.open(host.current!);
-    // Output pushed before the scrollback arrives is part of it: main appends each chunk to the
-    // scrollback and pushes it in one synchronous step, and its messages to this window keep
-    // their order, the reply to `attach` included.
-    let ready = false;
-    const stopData = api.onData((from, chunk) => {
-      if (from === id && ready) term.write(chunk);
-    });
-    let gone = false;
-    api.attach(id).then((scrollback) => {
-      if (gone) return;
-      term.write(scrollback);
-      ready = true;
-    });
-    const input = term.onData((data) => api.write(id, data));
-    const sized = term.onResize(({ cols, rows }) => api.resize(id, cols, rows));
-    // The selection stays noted when the view closes, for the Session composer to attach.
-    const selecting = term.onSelectionChange(() => noteSelection(id, term.getSelection()));
-    const refit = () => {
-      try {
-        fit.fit();
-      } catch {
-        // Not laid out yet.
-      }
-    };
-    refit();
-    api.resize(id, term.cols, term.rows);
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(refit);
-    observer?.observe(host.current!);
-    term.focus();
-    return () => {
-      gone = true;
-      observer?.disconnect();
-      stopData();
-      input.dispose();
-      sized.dispose();
-      selecting.dispose();
-      term.dispose();
-      view.current = null;
-    };
-  }, [id]);
-
-  useEffect(() => {
-    if (view.current === null) return;
-    Object.assign(view.current.term.options, look());
-    try {
-      view.current.fit.fit(); // another text size fits other columns
-    } catch {
-      // Not laid out yet.
-    }
-  }, [appearance, dark]);
-
-  return <div className="terminal-view" data-testid="terminal-view" ref={host} />;
 }

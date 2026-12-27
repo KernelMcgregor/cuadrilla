@@ -983,6 +983,31 @@ The service runs the command, with the service's environment, outside the agent'
 permission prompts: running this file's commands is the feature. Whoever can write a worktree,
 an agent included, can start a process this way, as they could with the project's own scripts.
 
+## Run commands
+
+What a project runs to be tried, such as `pnpm dev` in its front end and in its back end. The
+desktop app finds them in the project's files, you confirm or edit them in its Settings, and each
+chat runs them in its own worktree ([apps/desktop](../apps/desktop/README.md#run-commands),
+[ADR 0029](adr/0029-run-commands.md)). They are kept in `orch.db`, never in the repository.
+
+In each repository, the first of these that has something is what it is taken to run:
+
+| found in | the command |
+|---|---|
+| `.claude/launch.json` | each configuration, with its port |
+| `Procfile.dev` | each process |
+| `package.json` | the script `dev`, `develop`, `start` or `serve`, with the package manager of `packageManager` or the lockfile |
+| `Makefile` | the target `dev`, `run`, `start` or `serve` |
+| `manage.py`, or FastAPI or Flask in `pyproject.toml` | the framework's dev server, through `uv` or `poetry` when it has their lockfile |
+| `Procfile` | each process but `release` |
+| `docker-compose.yml`, `compose.yml` (or `.yaml`) | `docker compose up` |
+
+A command is a line for your shell. `$PORT` in it, and in its environment, is the port it gets: the
+one set for it while nothing listens there, else one of the chat's. Over HTTP:
+`GET /api/projects/<name>/run-commands`, and `POST` with
+`{"commands": [{"repo": "", "name": "web", "command": "pnpm dev", "port": 5173}]}`, or
+`{"commands": null}` to find them again.
+
 ## Ports per chat
 
 Each chat gets ten ports of its own, between 20000 and 31999, the first time an agent of it runs
@@ -996,6 +1021,7 @@ another is archived or deleted. Its agents' turns, its terminals in the desktop 
 | `PORT` | the first port of the range, which many dev servers take by themselves (a dev server of `launch.json`: the port it got) |
 | `ORCH_PORTS` | the whole range, such as `20000-20009` |
 | `ORCH_CHAT` | the chat's id |
+| `ORCH_RUN` | only for a [run command](#run-commands) of the project: its name |
 
 A server that ignores `PORT` still needs its port as an argument, such as `--port $PORT`.
 

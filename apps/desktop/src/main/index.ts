@@ -117,7 +117,7 @@ import {
   setupDeps,
   systemDeps,
 } from "./system";
-import { findAgent, type TerminalInfo, TerminalManager } from "./terminals";
+import { agentGone, findAgent, type TerminalInfo, TerminalManager } from "./terminals";
 import { chatOf, cliGitHub, keyedLinear, Trackers } from "./trackers";
 import { serveLinearKey, serveTrackers } from "./trackersIpc";
 
@@ -900,10 +900,27 @@ async function main(): Promise<void> {
   });
   // A new agent's worktree may not be there yet: it waits a little for it. The answer is a
   // value, as an error thrown in a handler reaches the renderer wrapped in Electron's words.
-  ipcMain.handle("terminal:open", async (_event, agentId: unknown, another: unknown) => {
+  ipcMain.handle("terminal:open", async (_event, agentId: unknown, another: unknown, repo: unknown) => {
     try {
       if (!isText(agentId)) throw new Error("terminal:open needs an agent");
-      return { ok: true, data: await terminals.open(agentId, another === true) };
+      return { ok: true, data: await terminals.open(agentId, another === true, isText(repo) ? repo : null) };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+  // The project's run commands: agentd says what they are, only once you confirmed them.
+  ipcMain.handle("terminal:run", async (_event, agentId: unknown) => {
+    try {
+      if (!isText(agentId)) throw new Error("terminal:run needs an agent");
+      return { ok: true, data: await terminals.run(agentId) };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+  ipcMain.handle("terminal:restart", async (_event, id: unknown) => {
+    try {
+      if (!isText(id)) throw new Error("terminal:restart needs a terminal");
+      return { ok: true, data: await terminals.restart(id) };
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
@@ -1192,6 +1209,7 @@ async function main(): Promise<void> {
     if (status.state === "running" && stopLive === null) {
       stopLive = agentd.live((state) => {
         liveState = state;
+        terminals.closeCommands((id) => agentGone(state, id));
         for (const window of windows.all()) {
           tell(window, "agentd:state", folderState(state, windows.folderOf(window)?.path ?? null));
         }

@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from .. import chat_ports, devserver, listeners
-from ..chat_ports import CHAT_ENV, USER, Server
+from ..chat_ports import CHAT_ENV, RUN_ENV, USER, Server
 from ..models import Agent
 from ..store import Store
 
@@ -69,11 +69,15 @@ def _of_chats(store: Store, listening: Iterable[tuple[int, int]]) -> list[Server
     table = listeners.processes()
     lines = {pid: listeners.lineage(pid, table) for _, pid in listening}
     marks = listeners.variables({each for line in lines.values() for each in line}, _MARKS)
-    owners: dict[int, tuple[str, str | None]] = {}
+    owners: dict[int, tuple[str, str | None, str | None]] = {}
     for pid, line in lines.items():
         mark = next((marks[each] for each in line if CHAT_ENV in marks.get(each, {})), None)
         if mark and mark[CHAT_ENV] in agents:
-            owners[pid] = (mark[CHAT_ENV], mark.get(AGENT_ENV, USER))
+            owners[pid] = (
+                mark[CHAT_ENV],
+                mark.get(AGENT_ENV, USER),
+                chat_ports.run_of(mark.get(RUN_ENV)),
+            )
     lost = [pid for pid in lines if pid not in owners]
     worktrees = {
         Path(agent.cwd).resolve(): agent.id for agent in agents.values() if agent.owns_worktree
@@ -82,23 +86,23 @@ def _of_chats(store: Store, listening: Iterable[tuple[int, int]]) -> list[Server
         path = Path(folder).resolve()
         agent_id = next((worktrees[at] for at in (path, *path.parents) if at in worktrees), None)
         if agent_id and (chat := chat_ports.chat_id(store, agent_id)):
-            owners[pid] = (chat, None)
+            owners[pid] = (chat, None, None)
     servers: dict[int, Server] = {}
     for port, pid in listening:
         if pid in owners and port not in servers:
-            chat, started_by = owners[pid]
+            chat, started_by, run = owners[pid]
             name = table[pid].name if pid in table else ""
-            servers[port] = Server(chat, port, pid, name, started_by)
+            servers[port] = Server(chat, port, pid, name, started_by, run=run)
     return list(servers.values())
 
 
-_MARKS = (CHAT_ENV, AGENT_ENV)
+_MARKS = (CHAT_ENV, AGENT_ENV, RUN_ENV)
 
 
 def running_servers(orch: Facade) -> list[dict[str, Any]]:
     """The servers that run for the chats, as of the last look, by port: {chat, project, port,
-    url, name, pid, started_by, since}; `name` is the program's, `started_by` an agent's id,
-    `user`, or null when it could not be told."""
+    url, name, pid, started_by, since, run}; `name` is the program's, `started_by` an agent's id,
+    `user`, or null when it could not be told; `run` the run command's name, or null."""
     projects = {agent.id: agent.project for agent in orch.store.list_agents()}
     return [
         {"chat": server.chat_id, "project": projects.get(server.chat_id), **server_view(server)}
@@ -114,6 +118,7 @@ def server_view(server: Server) -> dict[str, Any]:
         "pid": server.pid,
         "started_by": server.started_by,
         "since": server.since,
+        "run": server.run,
     }
 
 
