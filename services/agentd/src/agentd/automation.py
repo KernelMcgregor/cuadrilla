@@ -1,0 +1,407 @@
+"""Automation profiles (ADR 0026): how much agents do without the owner, per project.
+
+A profile is a preset (Hands-on, Review, Autopilot) and the dials changed from it. It decides
+when agents start and what happens around them; a workflow decides how they work, *done means*
+when a step is finished, and skills are followed, not enforced.
+
+It is kept only here, in the `automation_profiles` table, never in the repository: what the
+owner chose at three levels, each over the one before: their defaults, a project's profile, a
+chat's. A level holds only what was chosen there. Its preset sets every dial anew, over the
+levels before it too; its dials come on top. With nothing chosen anywhere it is Review.
+
+`resolve` gives each dial's effective value and where it comes from. On top of the owner's
+levels come the skills that set a dial (skills win, visibly), then overnight mode. Neither
+they nor a chat can add a branch to merge into. Whoever acts on a dial reads it once, as a
+step (or, outside a workflow with steps, a turn) starts, so a change applies from the next one.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Any
+
+from . import git, overnight, record
+from .store import Store
+
+HANDS_ON, REVIEW, AUTOPILOT, CUSTOM = "hands-on", "review", "autopilot", "custom"
+# Where an effective value comes from. DEFAULTS: a dial the owner changed in their defaults.
+PRESET, DEFAULTS, PROJECT, CHAT, SKILL, OVERNIGHT = (
+    "preset",
+    "defaults",
+    "project",
+    "chat",
+    "skill",
+    "overnight",
+)
+
+PERMISSIONS, PLAN_FIRST, PREVIEW = "permissions", "plan_first", "preview_autostart"
+COMMIT, PUSH, PULL_REQUEST, MERGE = "commit", "push", "pull_request", "merge"
+DONE_MEANS, TRIES = "done_means", "tries"
+MERGE_BRANCHES = "merge_branches"  # beside the dials: it makes no profile Custom
+
+# The dials with one value of a few, each value with its words for a line in a chat.
+CHOICES: dict[str, dict[Any, str]] = {
+    PERMISSIONS: {
+        "edit": "read and edit files",
+        "safe_commands": "edit files and run safe commands",
+        "all_but_denied": "everything but the deny list",
+    },
+    PLAN_FIRST: {"always": "always, and wait for you", "large": "for large tasks", "no": "no"},
+    PREVIEW: {True: "starts by itself", False: "starts when asked"},
+    COMMIT: {"you": "you", "step": "the agent, each step"},
+    PUSH: {"pr": "when the pull request opens", "commit": "every commit"},
+    PULL_REQUEST: {
+        "you": "you open it",
+        "draft": "a draft when done",
+        "ready": "ready when the checks pass",
+    },
+    MERGE: {
+        "never": "never by itself",
+        "listed": "into the listed branches when the checks and the review pass",
+    },
+}
+# The checks of `done_means`, in the order they are kept in.
+CHECKS = {
+    "tests": "tests",
+    "lint": "lint",
+    "types": "type check",
+    "build": "build",
+    "review": "a review agent",
+    "preview": "the Preview without errors",
+    "owner": "your OK",
+}
+TRIES_MAX = 10
+NAMES = {HANDS_ON: "Hands-on", REVIEW: "Review", AUTOPILOT: "Autopilot", CUSTOM: "Custom"}
+LABELS = {
+    PERMISSIONS: "agents may, without asking",
+    PLAN_FIRST: "plan first",
+    PREVIEW: "Preview",
+    COMMIT: "commit",
+    PUSH: "push",
+    PULL_REQUEST: "pull request",
+    MERGE: "merge",
+    DONE_MEANS: "done means",
+    TRIES: "tries",
+}
+DIALS = tuple(LABELS)
+
+PRESETS: dict[str, dict[str, Any]] = {
+    HANDS_ON: {
+        PERMISSIONS: "edit",
+        PLAN_FIRST: "always",
+        PREVIEW: True,
+        COMMIT: "you",
+        PUSH: "pr",
+        PULL_REQUEST: "you",
+        MERGE: "never",
+        DONE_MEANS: ["owner"],
+        TRIES: 1,
+    },
+    REVIEW: {
+        PERMISSIONS: "safe_commands",
+        PLAN_FIRST: "large",
+        PREVIEW: False,
+        COMMIT: "step",
+        PUSH: "pr",
+        PULL_REQUEST: "draft",
+        MERGE: "never",
+        DONE_MEANS: ["tests", "lint", "review"],
+        TRIES: 3,
+    },
+    AUTOPILOT: {
+        PERMISSIONS: "all_but_denied",
+        PLAN_FIRST: "no",
+        PREVIEW: False,
+        COMMIT: "step",
+        PUSH: "commit",
+        PULL_REQUEST: "ready",
+        MERGE: "listed",
+        DONE_MEANS: ["tests", "lint", "build", "review"],
+        TRIES: 5,
+    },
+}
+# What a skill may set: its Git steps and permission changes. Never the branches to merge into.
+SKILL_DIALS = (PERMISSIONS, COMMIT, PUSH, PULL_REQUEST, MERGE)
+KEEP: Any = object()  # `change`: leave this as it is
+
+
+def check_preset(value: Any) -> str:
+    """A preset the owner may pick. Raises ValueError."""
+    if not isinstance(value, str) or value not in PRESETS:
+        raise ValueError(f"preset must be one of: {', '.join(PRESETS)}")
+    return value
+
+
+def check_dial(name: str, value: Any) -> Any:
+    """A dial's value to store. Raises ValueError."""
+    if name not in LABELS:
+        raise ValueError(f"unknown dial '{name}' (use: {', '.join(DIALS)})")
+    if name == TRIES:
+        if type(value) is not int or not 1 <= value <= TRIES_MAX:
+            raise ValueError(f"{TRIES} must be a whole number from 1 to {TRIES_MAX}")
+        return value
+    if name == DONE_MEANS:
+        # Empty would make "when the checks pass" true of any work.
+        if (
+            not isinstance(value, list)
+            or not value
+            or not all(isinstance(each, str) and each in CHECKS for each in value)
+        ):
+            raise ValueError(f"{DONE_MEANS} must be a list of at least one of: {', '.join(CHECKS)}")
+        return [check for check in CHECKS if check in value]
+    if name == PREVIEW:
+        if not isinstance(value, bool):
+            raise ValueError(f"{PREVIEW} must be true or false")
+        return value
+    if not isinstance(value, str) or value not in CHOICES[name]:
+        raise ValueError(f"{name} must be one of: {', '.join(CHOICES[name])}")
+    return value
+
+
+def check_branches(value: Any) -> list[str]:
+    """The branches cuadrilla may merge into, by name. Raises ValueError."""
+    if not isinstance(value, list) or not all(git.valid_branch(each) for each in value):
+        raise ValueError(f"{MERGE_BRANCHES} must be a list of branch names, without patterns")
+    return list(dict.fromkeys(value))
+
+
+@dataclass(frozen=True)
+class Level:
+    """What the owner chose at one level; None: nothing, the level before it holds."""
+
+    preset: str | None = None
+    dials: dict[str, Any] = field(default_factory=dict)
+    merge_branches: list[str] | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "preset": self.preset,
+            "dials": self.dials,
+            MERGE_BRANCHES: self.merge_branches,
+        }
+
+
+@dataclass(frozen=True)
+class SkillDial:
+    """A dial that a skill of the project sets."""
+
+    dial: str
+    value: Any
+    skill: str
+
+
+@dataclass(frozen=True)
+class Profile:
+    """The effective profile. `preset`: what the owner's levels come to, CUSTOM once a dial
+    differs from `based_on`; what a skill or overnight mode sets does not count for it.
+    `dials`: {dial: {value, source}}, with `skill`, its name, when the source is SKILL."""
+
+    preset: str
+    based_on: str
+    dials: dict[str, dict[str, Any]]
+    merge_branches: dict[str, Any]
+
+    def value(self, dial: str) -> Any:
+        return self.dials[dial]["value"]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "preset": self.preset,
+            "based_on": self.based_on,
+            "dials": self.dials,
+            MERGE_BRANCHES: self.merge_branches,
+        }
+
+
+def _level(row: sqlite3.Row | None) -> Level:
+    """A stored level. What this version cannot read (a newer one wrote it) counts as
+    Hands-on's value, so that it never lets agents do more; an unknown dial is left out."""
+    if row is None:
+        return Level()
+    careful = PRESETS[HANDS_ON]
+    preset = row["preset"]
+    if preset is not None and preset not in PRESETS:
+        preset = HANDS_ON
+    dials = {}
+    for name, value in json.loads(row["dials"]).items():
+        if name not in LABELS:
+            continue
+        try:
+            dials[name] = check_dial(name, value)
+        except ValueError:
+            dials[name] = careful[name]
+    branches = None
+    if row[MERGE_BRANCHES] is not None:
+        try:
+            branches = check_branches(json.loads(row[MERGE_BRANCHES]))
+        except ValueError:
+            branches = []
+    return Level(preset, dials, branches)
+
+
+def _read(conn: sqlite3.Connection, project: str, chat_id: str) -> Level:
+    return _level(
+        conn.execute(
+            "SELECT preset, dials, merge_branches FROM automation_profiles"
+            " WHERE project = ? AND chat_id = ?",
+            (project, chat_id),
+        ).fetchone()
+    )
+
+
+def _levels(
+    conn: sqlite3.Connection, project: str | None, chat_id: str | None
+) -> list[tuple[str, Level]]:
+    """The owner's levels that apply, the weakest first."""
+    levels = [(DEFAULTS, _read(conn, "", ""))]
+    if project:
+        levels.append((PROJECT, _read(conn, project, "")))
+        if chat_id:
+            levels.append((CHAT, _read(conn, project, chat_id)))
+    return levels
+
+
+def combine(levels: Iterable[tuple[str, Level]]) -> Profile:
+    """The profile the owner's levels come to, the weakest given first."""
+    based_on = REVIEW
+    dials = {name: {"value": value, "source": PRESET} for name, value in PRESETS[REVIEW].items()}
+    branches: dict[str, Any] = {"value": [], "source": DEFAULTS}
+    for source, level in levels:
+        if level.preset is not None:
+            based_on = level.preset
+            dials = {
+                name: {"value": value, "source": PRESET}
+                for name, value in PRESETS[based_on].items()
+            }
+        for name, value in level.dials.items():
+            dials[name] = {"value": value, "source": source}
+        if level.merge_branches is not None:
+            branches = {"value": level.merge_branches, "source": source}
+    same = all(dials[name]["value"] == value for name, value in PRESETS[based_on].items())
+    return Profile(based_on if same else CUSTOM, based_on, dials, branches)
+
+
+def with_skills(profile: Profile, skills: Iterable[SkillDial]) -> Profile:
+    """The profile with the dials that skills set: the first skill to set a dial has it. Only
+    SKILL_DIALS; any other is left to the owner, as the branches to merge into are."""
+    dials = dict(profile.dials)
+    for each in skills:
+        if each.dial in SKILL_DIALS and dials[each.dial]["source"] != SKILL:
+            value = check_dial(each.dial, each.value)
+            dials[each.dial] = {"value": value, "source": SKILL, "skill": each.skill}
+    return Profile(profile.preset, profile.based_on, dials, profile.merge_branches)
+
+
+def resolve(
+    store: Store,
+    project: str | None = None,
+    chat_id: str | None = None,
+    skills: Iterable[SkillDial] = (),
+) -> Profile:
+    """The effective profile of the chat, of the project, or of the owner's defaults. While
+    overnight mode is on, no plan waits (overnight.py); every other dial holds."""
+    with store.connection() as conn:
+        levels = _levels(conn, project, chat_id)
+    profile = with_skills(combine(levels), skills)
+    if overnight.active(store):
+        profile.dials[PLAN_FIRST] = {"value": "no", "source": OVERNIGHT}
+    return profile
+
+
+def own(store: Store, project: str | None = None, chat_id: str | None = None) -> Level:
+    """What the owner chose at this level alone."""
+    with store.connection() as conn:
+        return _read(conn, project or "", chat_id or "")
+
+
+def words(dial: str, value: Any) -> str:
+    """A dial's value as the owner reads it."""
+    if dial == TRIES:
+        return str(value)
+    if dial == DONE_MEANS:
+        return ", ".join(CHECKS[check] for check in value)
+    return CHOICES[dial][value]
+
+
+def _line(before: Profile, after: Profile) -> str | None:
+    """The line a chat shows for a change of its profile; None when nothing changed."""
+    changed = [name for name in DIALS if before.value(name) != after.value(name)]
+    if not changed and before.preset == after.preset:
+        return None
+    text = f"Automation for this chat, from the next step: {NAMES[after.preset]}."
+    if after.preset == CUSTOM and changed:
+        said = "; ".join(f"{LABELS[name]}: {words(name, after.value(name))}" for name in changed)
+        text += f" Changed: {said}."
+    return text
+
+
+def change(
+    store: Store,
+    project: str | None = None,
+    chat_id: str | None = None,
+    *,
+    preset: Any = KEEP,
+    dials: dict[str, Any] | None = None,
+    merge_branches: Any = KEEP,
+) -> None:
+    """Change one level. `preset`: a preset, which takes back the dials changed at this level;
+    None: also the preset, so that the level before it holds. `dials`: {dial: value}, on top;
+    None takes one back. `merge_branches`: None takes the list back; not for a chat. A chat
+    shows a line when what applies in it changed. Raises ValueError, with nothing changed."""
+    if preset is not KEEP and preset is not None:
+        check_preset(preset)
+    given = {
+        name: None if value is None and name in LABELS else check_dial(name, value)
+        for name, value in (dials or {}).items()
+    }
+    if merge_branches is not KEEP:
+        if chat_id:
+            raise ValueError("the branches to merge into are the project's, not a chat's")
+        if merge_branches is not None:
+            merge_branches = check_branches(merge_branches)
+    with store.transaction() as conn:
+        before = combine(_levels(conn, project, chat_id))
+        old = _read(conn, project or "", chat_id or "")
+        chosen = old.preset if preset is KEEP else preset
+        kept = {**(old.dials if preset is KEEP else {}), **given}
+        usual = PRESETS[chosen] if chosen else {}
+        kept = {
+            name: value
+            for name, value in kept.items()
+            if value is not None and usual.get(name) != value
+        }
+        branches = old.merge_branches if merge_branches is KEEP else merge_branches
+        _write(conn, project or "", chat_id or "", Level(chosen, kept, branches))
+        if chat_id:
+            line = _line(before, combine(_levels(conn, project, chat_id)))
+            if line:
+                record.chat_note(conn, chat_id, line)
+
+
+def _write(conn: sqlite3.Connection, project: str, chat_id: str, level: Level) -> None:
+    if level == Level():
+        conn.execute(
+            "DELETE FROM automation_profiles WHERE project = ? AND chat_id = ?",
+            (project, chat_id),
+        )
+        return
+    branches = None if level.merge_branches is None else json.dumps(level.merge_branches)
+    conn.execute(
+        "INSERT INTO automation_profiles (project, chat_id, preset, dials, merge_branches,"
+        " updated_at) VALUES (?, ?, ?, ?, ?, ?)"
+        " ON CONFLICT(project, chat_id) DO UPDATE SET preset = excluded.preset,"
+        " dials = excluded.dials, merge_branches = excluded.merge_branches,"
+        " updated_at = excluded.updated_at",
+        (
+            project,
+            chat_id,
+            level.preset,
+            json.dumps(level.dials),
+            branches,
+            datetime.now(UTC).isoformat(timespec="seconds"),
+        ),
+    )

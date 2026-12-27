@@ -141,6 +141,7 @@ services/agentd/src/agentd/
   mcp_server.py    the MCP tools of the orchestrator and the leads
   web/             dashboard: one page and a JSON API
     app.py           the page and the JSON API, with the guards against other origins
+    automation_api.py  the JSON API of the automation profiles
     board_api.py     the JSON API of the board view across projects
     chat_api.py      the JSON API of a folder's chats: list, search, start, rename, mark done, snooze,
                      archive, delete, the record, the checklists
@@ -240,6 +241,7 @@ services/agentd/src/agentd/
   record.py        the full record of every chat, in one shape for every provider: writing, search,
                    and the summary a new session starts from
   edits.py         what a tool call changed in the files it wrote: the lines and the diff
+  automation.py    automation profiles: presets, dials, and where each effective value comes from
   chat_state.py    what is set on a chat: marked done, back to working, snoozed
   step_team.py     the agents a workflow's step may start (`sub_agents`)
   step_runs.py     the record of a chat's runs of a workflow with steps: pinned, a row per step

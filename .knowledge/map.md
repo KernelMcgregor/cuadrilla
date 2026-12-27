@@ -26,6 +26,8 @@ links. Paths are under `services/agentd/src/agentd/`; search for the symbol.
   `corrections` (`corrections.py`: the owner's corrections, a memory card on the second),
   `workflow_runs`, `step_runs`, `step_turns` (`step_runs.py`: a chat's runs of a workflow with
   steps, pinned, a row per step).
+- `automation_profiles` (`automation.py`): how much agents do without the owner, by level
+  (defaults, project, chat); `resolve` gives each dial's effective value and its source.
 - Schema changes are additive: new tables in `SCHEMA`, new columns in the `*_ADDED` lists.
 
 ## Agents talking today
