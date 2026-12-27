@@ -46,7 +46,7 @@ export interface Drafts {
   repos: RepoDraft[];
 }
 
-/** The state may change on the host while the chat is open. */
+/** Each read asks the host, so a busy chat's every step makes none: its commits show within this. */
 const READ_MS = 60_000;
 
 const pathOf = (project: string, chatId: string) => `${chatPath(project, chatId)}/pull-request`;
@@ -56,7 +56,6 @@ const pathOf = (project: string, chatId: string) => `${chatPath(project, chatId)
 function useDrafts(project: string, chat: ListedChat): Drafts | null {
   const [drafts, setDrafts] = useState<Drafts | null>(null);
   const changes = useChatChanges();
-  const key = `${chat.state}:${chat.last_activity ?? ""}`;
   useEffect(() => {
     let latest = 0;
     let gone = false;
@@ -78,7 +77,7 @@ function useDrafts(project: string, chat: ListedChat): Drafts | null {
       clearInterval(timer);
       window.removeEventListener("focus", read);
     };
-  }, [project, chat.id, key, changes]);
+  }, [project, chat.id, chat.state, changes]);
   return drafts;
 }
 
@@ -106,13 +105,15 @@ export function OpenPull({ chat, project }: { chat: ListedChat; project: string 
   const reveal = useReveal();
   const [asking, setAsking] = useState(false);
   if (drafts === null) return null;
+  const work = drafts.repos.some(hasWork);
   const pulls = drafts.repos.flatMap((repo) => pullOf(repo) ?? []);
   return (
     <>
-      {drafts.repos.some(hasWork) ? (
-        <Button onClick={() => setAsking(true)}>Open PR</Button>
-      ) : (
-        pulls.length > 0 && <Button onClick={() => reveal("pr")}>{said(pulls)}</Button>
+      {/* One button for both: the focus the dialog gives back stays when it becomes the number. */}
+      {(work || pulls.length > 0) && (
+        <Button onClick={() => (work ? setAsking(true) : reveal("pr"))}>
+          {work ? "Open PR" : said(pulls)}
+        </Button>
       )}
       {/* Outside the header, whose styles are for its own title, chips and buttons. */}
       {asking &&
@@ -153,7 +154,10 @@ function OpenPullDialog({
   const [opened, setOpened] = useState<Record<string, Pull>>({});
   const [sending, setSending] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  useEffect(() => input.current?.focus(), []);
+  // At first, and after a send that failed: a field that was disabled lost the focus.
+  useEffect(() => {
+    if (!sending) input.current?.focus();
+  }, [sending]);
 
   const repos = drafts.repos.filter((repo) => pullOf(repo) !== null || hasWork(repo));
   const several = repos.some((repo) => repo.name !== null);

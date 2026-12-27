@@ -113,6 +113,16 @@ def test_what_cannot_be_opened_says_why(
     assert "cannot be read" in only(orch, project, lead)["blocked"]
 
 
+def test_one_that_cannot_be_compared_blocks_only_itself(
+    orch: Orchestrator, project: str, chat: str, tree: Path, remote: Path, gh: dict[str, Any]
+) -> None:
+    git(tree, "checkout", "-q", "--orphan", "other")
+    git(tree, "commit", "-q", "--allow-empty", "-m", "Another start")
+    git(tree, "checkout", "-q", "-B", "orch/chat")
+    draft = only(orch, project, chat)
+    assert "no merge base" in draft["blocked"] and draft["files"] == 0
+
+
 # -- opening ----------------------------------------------------------------------------------
 
 

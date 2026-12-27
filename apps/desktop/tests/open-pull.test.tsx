@@ -138,7 +138,8 @@ describe("the dialog", () => {
       body: "Why.",
       draft: true,
     });
-    expect(await screen.findByRole("button", { name: "PR #7 · draft" })).toBeTruthy();
+    const button = await screen.findByRole("button", { name: "PR #7 · draft" });
+    expect(document.activeElement).toBe(button);
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
@@ -162,6 +163,7 @@ describe("the dialog", () => {
     await userEvent.click(dialog.getByRole("button", { name: "Open 2 pull requests" }));
     expect((await dialog.findByRole("alert")).textContent).toBe("the push was refused");
     expect(dialog.getByText("PR #7 · open")).toBeTruthy();
+    expect(document.activeElement).toBe(dialog.getByLabelText("Title")); // Escape still works
     await userEvent.click(dialog.getByRole("button", { name: "Open pull request" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(post.mock.calls.map(([body]) => body.repo)).toEqual(["backend", "frontend", "frontend"]);

@@ -154,12 +154,17 @@ def _draft(each: Delivery) -> dict[str, Any]:
             found = hosts.last_pull_request(each.tree, each.branch)
         except hosts.HostError as exc:
             blocked = blocked or str(exc)
+    changes = {"files": 0, "added": 0, "removed": 0}
+    try:
+        changes = _changes(each)
+    except git.GitError as exc:  # no commit in common with its base: only this one is blocked
+        blocked = blocked or str(exc)
     return {
         "name": each.name,
         "branch": each.branch,
         "base": _base(each, remote, branches),
         "branches": branches,
-        **_changes(each),
+        **changes,
         "commits": len(commits),
         "uncommitted": len(git_deliver.unsaved(each)),
         "pull_request": _view(found) if found else None,
