@@ -243,12 +243,7 @@ class _Chat:
     # -- ready and merge -------------------------------------------------------------------
 
     def _needs_ok(self) -> bool:
-        """Whether *done means* asks for the owner's OK, and these files have none."""
-        if done_means.OWNER not in self.profile[automation.DONE_MEANS]:
-            return False
-        work = done_means.work_of(self.store, self.lead, self.owner)
-        given = done_rounds.passed(self.store, self.lead.id, work) if work else set()
-        return not any(name == done_means.OWNER for name, *_ in given)
+        return done_check.needs_ok(self.store, self.lead, self.owner, self.profile)
 
     def _ready(self, drafts: list[tuple[Delivery, str]]) -> bool:
         """Take the drafts out of draft once the checks pass; whether they passed, or nothing
@@ -279,24 +274,20 @@ class _Chat:
         the work as it is; None: it does."""
         self._still()
         heads = self.heads()
-        wants = [
-            name
-            for name in self.profile[automation.DONE_MEANS]
-            if name not in (but, done_means.OWNER)
-        ]
-        outcome, why = done_check.prove(
+        why = done_check.unproven(
             self.store,
             self.lead,
             self.owner,
-            wants,
+            self.profile,
             lambda: steps.at_rest(self.store, self.lead.id) is None,
+            but,
         )
         self._still()
         if self.heads() != heads:
             raise Moved
         self.checked = heads
-        self.failed = outcome != done_rounds.PASSED
-        return (why or "its checks did not pass").rstrip(".") if self.failed else None
+        self.failed = why is not None
+        return why
 
     def _targets(self, now: dict[str, Any]) -> list[Delivery]:
         """What the profile merges: into a branch it lists, both as the step started and now."""

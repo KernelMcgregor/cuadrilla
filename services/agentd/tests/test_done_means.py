@@ -46,6 +46,7 @@ from agentd import (
     workflows,
 )
 from agentd.core import (
+    commands,
     done_check,
     done_means,
     done_preview,
@@ -695,7 +696,7 @@ def test_the_stop_hook_gives_a_failure_back_in_the_same_turn(
     assert stopping(orch, lead) is None
 
     end_turn(orch)
-    monkeypatch.setattr(step_check, "run_one", lambda *_: pytest.fail("it ran again"))
+    monkeypatch.setattr(commands, "run_one", lambda *_: pytest.fail("it ran again"))
     check(checking)
     assert commits(tree) == 1
 
@@ -751,6 +752,111 @@ def test_claude_gets_the_hook_beside_its_other_settings(
 
 
 # -- a merge ----------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("allowed", [False, True])
+def test_a_workflow_that_ends_in_a_merge_needs_the_profiles_checks_too(
+    orch: Orchestrator,
+    project: str,
+    tree: Path,
+    repo: Path,
+    checking: list[int],
+    monkeypatch: pytest.MonkeyPatch,
+    allowed: bool,
+) -> None:
+    committed(repo, ".agents/config.yaml", "checks: ['test -f fixed']\nallow_merge: true\n")
+    git(tree, "merge", "-q", "main")
+    means(orch, project, "tests", tries=1, merge="listed")
+    orch.set_automation_profile(project, merge_branches=["main"])
+    monkeypatch.setattr(launcher, "launch_check", lambda _: 1)
+    data = {**flow("one", BUILD, team=SHARED), "end": {"action": "merge"}}
+    lead = start(orch, project, data)
+    (tree / "login.py").write_text("x\n")
+    end_turn(orch)
+    check(checking)
+    answer(orch, lead, done_means.GO_ON)  # the step is done, and nothing is proven
+    if allowed:
+        (tree / "fixed").write_text("x\n")
+        git(tree, "add", "-A")
+        git(tree, "commit", "-qm", "fixed")
+    before = git(repo, "rev-parse", "main")
+    step_check.main(current(orch, lead).id)
+    assert (git(repo, "rev-parse", "main") != before) is allowed
+    if not allowed:
+        [asked] = decisions.listing(orch.store)
+        assert "`test -f fixed` failed" in asked.question
+
+
+# -- what ends the checks ---------------------------------------------------------------------
+
+
+def checked_now(orch: Orchestrator, project: str, tree: Path) -> str:
+    """A chat whose work is being checked."""
+    means(orch, project, "tests")
+    lead = chat(orch, project)
+    (tree / "login.py").write_text("x\n")
+    turn(orch, lead)
+    return lead
+
+
+def test_stopping_a_chat_ends_its_checks_and_nothing_follows(
+    orch: Orchestrator, project: str, tree: Path, repo: Path, checking: list[int]
+) -> None:
+    names(repo, "false")
+    lead = checked_now(orch, project, tree)
+    done_rounds.update(orch.store, checking[0], pid=None)  # no process to end
+    orch.stop(lead)
+    assert state(orch, project, lead) == "in_review"
+    check(checking)
+    assert orch.store.active_runs() == [] and decisions.listing(orch.store) == []
+    turn(orch, lead, "Go on")
+    assert len(checking) == 1
+
+
+def test_a_chat_is_not_archived_while_it_is_checked(
+    orch: Orchestrator, project: str, tree: Path, checking: list[int]
+) -> None:
+    lead = checked_now(orch, project, tree)
+    with pytest.raises(OrchestratorError, match="its work is being checked"):
+        orch.archive(lead, confirm=True)
+
+
+def test_checks_that_break_ask_the_owner_and_are_not_started_for_ever(
+    orch: Orchestrator,
+    project: str,
+    tree: Path,
+    checking: list[int],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    lead = checked_now(orch, project, tree)
+    monkeypatch.setattr(done_check, "run_checks", lambda *_: {}["gone"])
+    check(checking)
+    assert "could not be checked: KeyError('gone')" in card(orch, lead).question
+
+
+def test_a_process_that_keeps_dying_is_given_up(
+    orch: Orchestrator,
+    project: str,
+    tree: Path,
+    checking: list[int],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    lead = checked_now(orch, project, tree)
+    monkeypatch.setattr(lifecycle, "pid_alive", lambda pid: False)
+    monkeypatch.setattr(done_means, "pid_alive", lambda pid: False)
+    for _ in range(5):
+        orch.chat_list(project)
+    assert len(checking) == done_means.STARTS
+    assert "never ended" in card(orch, lead).question
+
+
+def test_a_stop_hook_that_was_ended_does_not_show_as_running(
+    orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lead = start(orch, project, flow("one", BUILD, team=SHARED))
+    done_rounds.begin(orch.store, lead, 1, done_rounds.HOOK, ["tests"], "{}", pid=1)
+    monkeypatch.setattr(done_means, "pid_alive", lambda pid: False)
+    assert orch.chat_checks(project, lead) is None
 
 
 def test_a_result_counts_only_for_the_files_it_was_made_on(

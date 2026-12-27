@@ -152,7 +152,8 @@ checks run after the lead's turn, in a process of their own (`core/done_means.py
   workflows whose next step is a review skip the review agent at the step before it.
 - **A result holds for the files it was made on.** It is kept with the id of their Git tree, the
   same before and after the commit. So a merge needs every check of the profile, whatever a step
-  skipped, on the very files that are merged: what is missing runs then. "Go on anyway" and
+  skipped, on the very files that are merged: what is missing runs then. That
+  holds for a workflow that ends in `merge` too, besides its own rules. "Go on anyway" and
   overnight mode's OK prove nothing. Your OK stands when only the base branch was merged in since.
 - **Claude Code's Stop hook** runs the commands as the turn ends, so that a failure goes back in
   the same turn, with its context. The issue had the hook written into the worktree and removed

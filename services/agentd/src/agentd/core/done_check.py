@@ -19,16 +19,28 @@ went on meanwhile is left alone, and checked after its next turn.
 from __future__ import annotations
 
 import os
+import signal
 import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from .. import copies, devserver, done_rounds, git, preview, record, rules, task_workflow
+from .. import (
+    automation,
+    copies,
+    devserver,
+    done_rounds,
+    git,
+    preview,
+    record,
+    rules,
+    task_workflow,
+)
 from ..done_rounds import Round
 from ..models import COMPACT, Agent
 from ..store import Store
-from . import done_means, done_preview, done_review, git_steps, lifecycle, step_check, steps
+from . import commands as runs
+from . import done_means, done_preview, done_review, git_steps, lifecycle, steps
 
 PASSES = 2  # times the checks start over because the files changed under them
 Check = dict[str, Any]
@@ -51,7 +63,7 @@ def commands(store: Store, lead: Agent, owner: Agent, wants: list[str]) -> list[
     if not set(wants) & set(done_means.COMMANDS):
         return []
     try:
-        found = step_check.commands_of(store, lead, owner, owner.cwd)
+        found = runs.commands_of(store, lead, owner, owner.cwd)
     except rules.RuleError as exc:
         note = f"Tests, lint and build are not checked: {exc}."
         return [_check(done_rounds.COMMAND, "Checks", done_rounds.UNCHECKED, note)]
@@ -132,7 +144,7 @@ def _run(
         show(check, done_rounds.RUNNING)
         if check["name"] == done_rounds.COMMAND:
             log = folder / f"check-{number}.log"
-            why = step_check.run_one(check["text"], check["cwd"], log)
+            why = runs.run_one(check["text"], check["cwd"], log)
             show(check, done_rounds.FAILED if why else done_rounds.PASSED, why, log=str(log))
         elif check["name"] == done_means.PREVIEW:
             show(check, *done_preview.check(store, owner))
@@ -189,6 +201,32 @@ def prove(
         note = "; ".join(str(each["note"]).rstrip(".") for each in unproven)
         return done_rounds.UNCHECKED, note
     return outcome, note
+
+
+def needs_ok(store: Store, lead: Agent, owner: Agent, profile: dict[str, Any]) -> bool:
+    """Whether *done means* in the kept profile asks for the owner's OK, and the work has none."""
+    if done_means.OWNER not in profile[automation.DONE_MEANS]:
+        return False
+    work = done_means.work_of(store, lead, owner)
+    given = done_rounds.passed(store, lead.id, work) if work else set()
+    return not any(name == done_means.OWNER for name, *_ in given)
+
+
+def unproven(
+    store: Store,
+    lead: Agent,
+    owner: Agent,
+    profile: dict[str, Any],
+    went_on: Callable[[], bool],
+    but: str = "",
+) -> str | None:
+    """Why what *done means* in the kept profile asks for, the owner's OK (needs_ok) and `but`
+    aside, does not hold for the work as it is; None: it does. As `prove`."""
+    wants = [name for name in profile[automation.DONE_MEANS] if name not in (but, done_means.OWNER)]
+    outcome, why = prove(store, lead, owner, wants, went_on)
+    if outcome == done_rounds.PASSED:
+        return None
+    return (why or "its checks did not pass").rstrip(".")
 
 
 def say(store: Store, found: Round, outcome: str, note: str | None, checks: list[Check]) -> None:
@@ -251,12 +289,21 @@ def check_round(store: Store, round_id: int) -> None:
         say(store, found, outcome, note, checks)
 
 
+def _stopped(signum: int, frame: object) -> None:
+    raise SystemExit(1)
+
+
 def main(round_id: int) -> None:
     os.environ.pop(devserver.TURN_ENV, None)
     preview.take_secret()  # the desktop's: no command gets it
     store = Store()
     launch = lifecycle.attach(store)
-    check_round(store, round_id)
+    signal.signal(signal.SIGTERM, _stopped)  # the owner's Stop: what a check runs ends with it
+    try:
+        check_round(store, round_id)
+    except Exception as exc:  # nobody foresaw it: the owner is asked, and it is not tried for ever
+        note = f"The work could not be checked: {exc!r}"
+        done_rounds.end(store, round_id, done_rounds.ERROR, note, [])
     found = done_rounds.get(store, round_id)
     if found is None:
         return

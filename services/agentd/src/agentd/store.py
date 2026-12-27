@@ -613,7 +613,7 @@ CREATE TABLE IF NOT EXISTS chat_deliveries (
 -- The checks of what a chat's profile says *done* means (done_rounds.py): a row per time they ran.
 -- run_id: the lead's turn whose work they judged. step_run: the workflow step's, NULL outside
 -- one. by: turn, hook (Claude Code's Stop hook) or delivery (core/git_deliver.py). attempt, tries:
--- which try of how many. work: the files they ran on, as one text. wants, checks: JSON. fix_run:
+-- which try of how many. starts: how often its process was started. work: the files they ran on, as one text. wants, checks: JSON. fix_run:
 -- the turn that got the failure. review_run: the review agent's turn. A table of its own, unknown
 -- to older code.
 CREATE TABLE IF NOT EXISTS done_rounds (
@@ -631,6 +631,7 @@ CREATE TABLE IF NOT EXISTS done_rounds (
     outcome TEXT,
     note TEXT,
     pid INTEGER,
+    starts INTEGER NOT NULL DEFAULT 1,
     fix_run INTEGER,
     review_run INTEGER,
     decision INTEGER,

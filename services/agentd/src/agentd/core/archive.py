@@ -20,6 +20,7 @@ from .. import (
     config,
     copies,
     decisions,
+    done_rounds,
     git,
     messages,
     notify,
@@ -163,6 +164,8 @@ def _held(orch: Facade, agent: Agent, undelivered: bool) -> Callable[[Any], str 
             ).fetchone()
             if row:
                 return f"{row['id']} works in its worktree"
+        if done_rounds.is_checked(conn, agent.id):
+            return "its work is being checked"
         if undelivered and agent.parent_id:
             for kid in notify.children(conn, agent.parent_id):
                 if kid.id == agent.id and kid.deliverable:

@@ -22,7 +22,7 @@ from home_guard import (  # noqa: F401  (no test reaches a real home: its hooks 
 )
 
 from agentd import chat_ports, config, desktop, providers, workflows
-from agentd.core import availability, dispatch, done_means, views
+from agentd.core import availability, dispatch, done_means, step_check, views
 from agentd.providers import agy, claude, codex, cursor, gemini, grok, locate, opencode
 from agentd.service import Orchestrator
 
@@ -55,6 +55,7 @@ def work_counts_as_done(request: pytest.FixtureRequest, monkeypatch: pytest.Monk
     if not getattr(request.module, "DONE_MEANS", False):
         monkeypatch.setenv("FAKE_WORK_DONE", "1")
         monkeypatch.setattr(done_means, "settled", lambda *_: True)
+        monkeypatch.setattr(step_check, "_unproven", lambda *_: None)  # a workflow's merge
 
 
 @pytest.fixture(autouse=True)

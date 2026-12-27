@@ -47,6 +47,7 @@ class Round:
     outcome: str | None
     note: str | None
     pid: int | None
+    starts: int
     fix_run: int | None
     review_run: int | None
     decision: int | None
@@ -112,6 +113,12 @@ def checking(store: Store) -> set[str]:
             "SELECT DISTINCT chat_id FROM done_rounds WHERE status = ? AND by = ?", (RUNNING, TURN)
         ).fetchall()
     return {row["chat_id"] for row in rows}
+
+
+def is_checked(conn: sqlite3.Connection, chat_id: str) -> bool:
+    """Whether the chat's work is checked now, after a turn."""
+    query = "SELECT 1 FROM done_rounds WHERE chat_id = ? AND status = ? AND by = ? LIMIT 1"
+    return conn.execute(query, (chat_id, RUNNING, TURN)).fetchone() is not None
 
 
 def begin(
@@ -184,7 +191,7 @@ def take_over(store: Store, found: Round, pid: int) -> bool:
     """Claim the checks of a process that is gone for the process `pid`."""
     with store.connection() as conn:
         cursor = conn.execute(
-            "UPDATE done_rounds SET pid = ? WHERE id = ? AND status = ? AND pid IS ?",
+            "UPDATE done_rounds SET pid = ?, starts = starts + 1 WHERE id = ? AND status = ? AND pid IS ?",
             (pid, found.id, RUNNING, found.pid),
         )
     return cursor.rowcount == 1

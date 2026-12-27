@@ -32,7 +32,7 @@ from test_step_runner import (  # noqa: F401  (turns are queued and never run)
 
 from agentd import approvals, record, step_runs, task_workflow
 from agentd import git as plumbing
-from agentd.core import done_review, git_deliver, git_steps, launcher, step_check, steps
+from agentd.core import commands, done_review, git_deliver, git_steps, launcher, step_check, steps
 from agentd.models import Ask, RunStatus
 from agentd.service import Orchestrator
 
@@ -382,7 +382,7 @@ def test_a_branch_taken_off_the_list_while_the_checks_run_is_not_merged_into(
     def meanwhile(*_: Any) -> None:
         orch.set_automation_profile(project, merge_branches=[])
 
-    monkeypatch.setattr(step_check, "run_one", meanwhile)
+    monkeypatch.setattr(commands, "run_one", meanwhile)
     lead = worked(orch, project, tree, delivering)
     assert git(repo, "rev-parse", "main") == before
     assert (
@@ -569,7 +569,7 @@ def test_a_chat_that_works_again_is_not_merged(
     merging(orch, project, repo, ["main"])
     before = git(repo, "rev-parse", "main")
     monkeypatch.setattr(
-        step_check,
+        commands,
         "run_one",
         lambda *_: orch.send(orch.chat_list(project)[0]["id"], "More") and None,
     )

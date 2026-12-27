@@ -24,6 +24,7 @@ NAME = "review"
 APPROVE = "APPROVE"
 POLL_SECONDS = 1.0
 REVIEW_SECONDS = 1800.0  # a review that takes longer is ended
+STOP_SECONDS = 60.0  # an earlier review has to end
 RECONCILE_EVERY = 10  # polls
 ASKED_CHARS = 8000  # of what the owner asked for, the latest of it
 
@@ -104,6 +105,7 @@ def _agent(store: Store, lead: Agent, owner: Agent, provider: str) -> Agent:
         None,
     )  # fmt: skip
     if mine is not None:
+        _free(store, mine)
         store.reseat(mine.id, provider, None, None)
         return store.get_agent(mine.id) or mine
     agent = Agent(
@@ -120,6 +122,18 @@ def _agent(store: Store, lead: Agent, owner: Agent, provider: str) -> Agent:
     with store.transaction() as conn:
         store.insert_agent(conn, agent)
     return agent
+
+
+def _free(store: Store, agent: Agent) -> None:
+    """End the review that a check process left behind when it died. Raises OrchestratorError."""
+    if not store.active_runs(agent.id):
+        return
+    launcher.stop_soon(store, agent.id)
+    until = time.monotonic() + STOP_SECONDS
+    while store.active_runs(agent.id):
+        if time.monotonic() >= until:
+            raise OrchestratorError("an earlier review still runs")
+        time.sleep(POLL_SECONDS)
 
 
 def request(store: Store, lead: Agent) -> str:

@@ -235,7 +235,13 @@ class Orchestrator:
         launcher.launch(self.store, run)
 
     stop = launcher.stop
-    stop_runs = launcher.stop_runs
+
+    def stop_runs(self, agent_id: str) -> list[int]:
+        """Stop every queued and running turn of an agent, and the checks of the work of a chat
+        it leads; the ids of the turns (launcher.stop_runs)."""
+        done_means.stop(self.store, self.agent(agent_id).id)
+        return launcher.stop_runs(self, agent_id)
+
     _kill = staticmethod(launcher._kill)
 
     def run_ended(self, run_id: int, agent_id: str, recheck: bool = False) -> None:

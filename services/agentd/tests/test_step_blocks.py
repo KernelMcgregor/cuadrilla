@@ -21,7 +21,7 @@ from test_step_runner import (
 )
 
 from agentd import decisions, mcp_server, record, runner, step_runs, task_workflow
-from agentd.core import archive, folders, inbox, launcher, step_check, steps
+from agentd.core import archive, commands, folders, inbox, launcher, step_check, steps
 from agentd.errors import OrchestratorError
 from agentd.models import Agent, RunStatus
 from agentd.service import Orchestrator
@@ -498,7 +498,7 @@ def test_a_branch_takes_a_rule_on_the_diff(
 
 def test_a_command_past_its_time_is_ended_with_what_it_started(tmp_path: Path) -> None:
     log = tmp_path / "out" / "check.log"
-    assert step_check.run_command("sleep 60 & echo $!; wait", str(tmp_path), log, 0.5) is None
+    assert commands.run_command("sleep 60 & echo $!; wait", str(tmp_path), log, 0.5) is None
     child = int(log.read_text())
     for _ in range(100):
         if subprocess.run(["ps", "-p", str(child)], capture_output=True).returncode:

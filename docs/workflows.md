@@ -627,7 +627,8 @@ needs:
 
 The names are `tests`, `lint`, `types`, `build` (any of them runs the project's `checks`),
 `review`, `preview` and `owner`. A step inside a parallel block takes no `done_means`: it is not
-checked by itself. A merge by the profile needs all the profile asks for, whatever a step skipped.
+checked by itself. A merge needs all the profile asks for, whatever a step skipped,
+also at a workflow's end.
 
 ### Rules
 

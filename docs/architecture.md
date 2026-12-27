@@ -171,6 +171,7 @@ services/agentd/src/agentd/
     step_parallel.py the agents of parallel steps, their worktrees, and joining their work
     made_agents.py   the agents a step's lead makes itself: their role and what they may do
     step_check.py    the process that runs the commands a loop or a parallel step is judged by
+    commands.py      running the commands that check a chat's work
     done_means.py    what *done* means for a chat's work: what to check after a turn, the tries,
                      what goes back to the lead and what asks the owner
     done_check.py    the process that runs those checks; done_review.py: the review agent;

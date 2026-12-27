@@ -5,7 +5,7 @@ moves the chat on (steps.drive). One that dies is started again by the next swee
 (steps.resume).
 
 The rules are checked in their order, until one fails. A command (`{command}`, and each of the
-project's `checks` for `checks_pass`) passes when it exits with 0 within COMMAND_SECONDS; one
+project's `checks` for `checks_pass`) passes when it exits with 0 within commands.COMMAND_SECONDS; one
 that cannot run has failed. Its output goes to a file of the task folder, which the next round's
 brief names. A rule that cannot be checked has failed.
 
@@ -15,44 +15,17 @@ For the workflow's end, the process also carries the end out once its rules pass
 
 from __future__ import annotations
 
-import contextlib
 import os
-import signal
-import subprocess
 import sys
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
-from .. import devserver, git, preview, repo_trees, rules, step_runs
+from .. import automation, devserver, preview, rules, step_runs
 from ..models import Agent
 from ..step_runs import StepRun, WorkflowRun
 from ..store import Store
-from . import lifecycle, step_end, steps
-
-COMMAND_SECONDS = 1800.0
-
-
-def run_command(command: str, cwd: str, log: Path, seconds: float) -> int | None:
-    """Run `command` with the shell in `cwd`, its output in `log`: its exit code, None when it
-    took longer than `seconds` and was ended. What it leaves running is ended too."""
-    log.parent.mkdir(parents=True, exist_ok=True)
-    with open(log, "w", encoding="utf-8") as out:
-        proc = subprocess.Popen(
-            ["/bin/sh", "-c", command],
-            cwd=cwd,
-            stdin=subprocess.DEVNULL,
-            stdout=out,
-            stderr=out,
-            start_new_session=True,
-        )
-        try:
-            return proc.wait(timeout=seconds)
-        except subprocess.TimeoutExpired:
-            return None
-        finally:
-            with contextlib.suppress(ProcessLookupError, PermissionError):
-                os.killpg(proc.pid, signal.SIGKILL)
-            proc.wait()
+from . import commands, done_check, lifecycle, step_end, steps
 
 
 def failure(
@@ -72,7 +45,8 @@ def failure(
             elif rule == rules.CHECKS:
                 lead = store.get_agent(run.chat_id)
                 why = _run_all(
-                    commands_of(store, lead, steps.worktree_of(store, run, step), cwd), logs
+                    commands.commands_of(store, lead, steps.worktree_of(store, run, step), cwd),
+                    logs,
                 )
             elif rule is not None:
                 why = changes.failure(condition)
@@ -88,65 +62,50 @@ def failure(
 def end(store: Store, run: WorkflowRun, step: StepRun) -> tuple[str | None, str | None]:
     """Check the end's rules, then carry it out: why it failed (None: it did not), and the note,
     which says why or what it did."""
+    merges = run.end["action"] == step_end.MERGE and not run.trial
+
+    def fails(at: str | dict[str, str] | None = None) -> str | None:
+        return failure(store, run, step, at) or (_unproven(store, run) if merges else None)
+
     try:
-        return None, step_end.carry_out(store, run, lambda at=None: failure(store, run, step, at))
+        if merges and (why := _without_ok(store, run)):
+            return why, why
+        return None, step_end.carry_out(store, run, fails)
     except step_end.EndError as exc:
         return str(exc), str(exc)
 
 
-def commands_of(
-    store: Store, lead: Agent | None, tree: Agent | None, cwd: str
-) -> list[tuple[str, str]]:
-    """The project's checks, as its default branch has them, each with where it runs (`tree`: the
-    agent whose worktree has the work). In a folder
-    of several repositories: those of each repository the work changed in
-    its worktree, and for one that names none the folder's own, in the workspace; while it changed
-    none, those of every repository that names some. Raises RuleError."""
-    project = store.get_project(lead.project) if lead and lead.project else None
-    if project is None:
-        raise rules.RuleError("the chat has no project")
-    owner = None if project.git else tree
-    trees = repo_trees.read(store, owner) if owner else []
-    if not owner or not trees:
-        return [(command, cwd) for command in rules.checks(project.path, project.git)]
-    try:
-        changed = [tree for tree in trees if repo_trees.touched(tree)]
-    except git.GitError as exc:
-        raise rules.RuleError(f"the changes cannot be read: {exc}") from None
-    found = []
-    for tree in changed or trees:
-        own, where = rules.settings(str(tree.repo))
-        shared = [] if own.checks else rules.settings(project.path, with_git=False)[0].checks
-        if changed and not own.checks and not shared:
-            raise rules.RuleError(
-                f"{tree.name} names no checks (`checks` in {where}), nor does the folder"
-            )
-        found += [(command, str(tree.path)) for command in own.checks]
-        found += [(command, cwd) for command in shared]
-    if not found:
-        raise rules.RuleError("no repository of the folder names checks, nor does the folder")
-    return list(dict.fromkeys(found))
+def _judged(store: Store, run: WorkflowRun) -> tuple[Agent, Agent, dict[str, Any]] | None:
+    """The chat's lead, the agent whose worktree has its work, and the profile a merge follows."""
+    lead = store.get_agent(run.chat_id)
+    owner = steps.worktree_of(store, run, None)
+    if lead is None or owner is None:
+        return None
+    return lead, owner, automation.resolve(store, lead.project, lead.id).kept()
 
 
-def _run_all(commands: list[tuple[str, str]], logs: Iterator[Path]) -> str | None:
+def _without_ok(store: Store, run: WorkflowRun) -> str | None:
+    """Why the owner's OK holds the merge; None: it does not. Asked before the base branch is
+    merged in, which the OK does not cover."""
+    judged = _judged(store, run)
+    if judged is None or not done_check.needs_ok(store, *judged):
+        return None
+    return "done also means your OK, which it does not have"
+
+
+def _unproven(store: Store, run: WorkflowRun) -> str | None:
+    """Why the work, as it would be merged, does not pass what the profile says *done* means."""
+    judged = _judged(store, run)
+    return done_check.unproven(store, *judged, lambda: False) if judged else None
+
+
+def _run_all(wanted: list[tuple[str, str]], logs: Iterator[Path]) -> str | None:
     """Run the commands, each in its directory, until one fails: which one and why; None: all
     passed."""
-    for command, cwd in commands:
-        if why := run_one(command, cwd, next(logs)):
+    for command, cwd in wanted:
+        if why := commands.run_one(command, cwd, next(logs)):
             return why
     return None
-
-
-def run_one(command: str, cwd: str, log: Path) -> str | None:
-    """Run the command in `cwd`, its output in `log`: why it failed; None: it passed."""
-    try:
-        code = run_command(command, cwd, log, COMMAND_SECONDS)
-    except OSError as exc:
-        return f"`{command}` could not run: {exc}"
-    if code == 0:
-        return None
-    how = f"took over {COMMAND_SECONDS / 60:g} minutes" if code is None else f"exit {code}"
-    return f"`{command}` failed ({how}), its output is in `{log}`"
 
 
 def main(step_run: int) -> None:

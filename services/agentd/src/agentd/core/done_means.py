@@ -30,8 +30,10 @@ what was asked. The same work is then asked about again, not checked again.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
+import signal
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -66,6 +68,7 @@ OK, GO_ON = "It is done", "Go on anyway"
 MORE, AGAIN = "Let it try again", "Check again"
 STOP = "Stop the workflow"
 QUESTION_CHARS = 480  # decisions.QUESTION_CHARS is the most
+STARTS = 3  # of one round's process, when it dies before it ends
 TAIL = 2000  # characters of a failed command's output that the lead is given
 
 
@@ -157,21 +160,55 @@ def rested(store: Store, lead: Agent, launch: Launch) -> bool:
 
 def settled(store: Store, lead: Agent, run_id: int, launch: Launch) -> bool:
     """Whether the work after the lead's turn `run_id` is done (module doc); moves it on when it
-    is not."""
+    is not. No for an archived chat, which nothing goes on in."""
+    if lead.id in store.archived():
+        return False
     found = done_rounds.of_turn(store, lead.id, run_id)
     if found is None:
         found = _begin(store, lead, run_id)
         if found is None:
             return True
     elif found.status == done_rounds.RUNNING:
-        if not pid_alive(found.pid) and done_rounds.take_over(store, found, os.getpid()):
+        if pid_alive(found.pid):
+            return False
+        if found.starts >= STARTS:  # the machine ends it, say: not for ever
+            note = f"The checks were started {found.starts} times and never ended"
+            done_rounds.end(store, found.id, done_rounds.ERROR, note, found.checks)
+        elif done_rounds.take_over(store, found, os.getpid()):
             _start(store, found)
-        return False
+            return False
+        found = done_rounds.get(store, found.id) or found
+    elif found.status == done_rounds.ASKED and _taken_back(store, found):
+        with store.transaction() as conn:
+            done_rounds.move(conn, found, done_rounds.ENDED)
+        found = done_rounds.get(store, found.id) or found
     if found.done:
         return True
     if found.status == done_rounds.ENDED:
         _follow(store, lead, found, launch)
     return False
+
+
+def _taken_back(store: Store, found: Round) -> bool:
+    """Whether the question of the round is gone without an answer, and the round not told."""
+    question = decisions.get(store, found.decision) if found.decision else None
+    return question is None or question.state == decisions.WITHDRAWN
+
+
+def stop(store: Store, chat_id: str) -> None:
+    """The owner stopped the chat: the checks of its work end, with what they run, and nothing
+    follows. Its next turn is checked again."""
+    for found in done_rounds.unsettled(store):
+        if found.chat_id != chat_id or found.status != done_rounds.RUNNING:
+            continue
+        run = store.get_run(found.review_run) if found.review_run else None
+        if not done_rounds.end(store, found.id, done_rounds.MOVED, None, []):
+            continue
+        if found.pid and found.pid != os.getpid():
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.kill(found.pid, signal.SIGTERM)
+        if run and run.status.active:
+            launcher.stop_soon(store, run.agent_id)
 
 
 def _begin(store: Store, lead: Agent, run_id: int) -> Round | None:
@@ -369,7 +406,11 @@ def prepare(
                 record.chat_note(conn, found.chat_id, note)
 
     def undo() -> None:
-        done_rounds.update(store, found.id, status=done_rounds.ASKED)
+        with store.transaction() as conn:
+            conn.execute(
+                "UPDATE done_rounds SET status = ? WHERE id = ? AND status = ?",
+                (done_rounds.ASKED, found.id, done_rounds.ANSWERED),
+            )
 
     if chosen == OK and OK in decision.options:
         checks = [
@@ -428,7 +469,17 @@ def view(store: Store, chat_id: str) -> dict[str, Any] | None:
     note}], started_at, ended_at}; None: none ran. `state`: running, passed, failed, waiting (on
     you) or let (you let it go on)."""
     rounds = done_rounds.of_chat(store, chat_id)
-    shown = [each for each in rounds if each.outcome != done_rounds.MOVED]
+    shown = [
+        each
+        for each in rounds
+        if each.outcome != done_rounds.MOVED
+        # A Stop hook whose turn was stopped ends without a word.
+        and not (
+            each.by == done_rounds.HOOK
+            and each.status == done_rounds.RUNNING
+            and not pid_alive(each.pid)
+        )
+    ]
     if not shown:
         return None
     last = shown[-1]
