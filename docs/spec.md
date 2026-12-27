@@ -124,7 +124,8 @@ version of the product. The detailed plan is the
     deny list, and neither a skill nor a chat adds a branch to merge into. cuadrilla commits,
     pushes, opens and merges itself, so these are the same with every program, and each shows in
     the chat with its result; no workflow, skill or chat gets work merged by it into a branch that
-    is not on your list. Each agent program gets the nearest of its own permission
+    is not on your list. Under every profile you can also commit the files and hunks you choose
+    yourself, on the chat's branch; the rest stays in its worktree. Each agent program gets the nearest of its own permission
     settings; a turn that would ask for approval stops and asks in the Inbox, where the program
     allows that ([ADR 0028](adr/0028-permissions-per-harness.md)). Profiles are kept only
     on your Mac, never in the repo. Overnight mode (item 25) is a temporary switch over them.
@@ -145,7 +146,8 @@ version of the product. The detailed plan is the
 3. A central lead checks the work before it reaches you.
 4. The strong model goes where decisions are made, the cheaper model where most tokens go.
 5. Teams are assembled per task, scaled to the task.
-6. A shared worktree has owners; the lead owns shared files and every commit.
+6. A shared worktree has owners; the lead owns shared files and every commit but yours
+   and cuadrilla's own (item 26).
 7. You can see and step into everything.
 8. Config lives in the repo and keeps working in plain Claude Code. How far you let agents go is
    yours, not the repo's: automation profiles stay on your Mac (item 26).

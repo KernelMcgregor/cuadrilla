@@ -1016,6 +1016,19 @@ convenient from scripts:
   removes it, and its old name stays deleted until that one is reverted too. A
   folder without Git undoes a file of the chat's copy instead
   (`POST /api/projects/<name>/chats/<id>/undo`).
+- `GET /api/agents/<id>/code/uncommitted`: what is not committed in the chat's worktree, whatever
+  its base: `repos`, each with its `name` (`null` when the project is one repository), `branch` and
+  `files`, and a `message` drafted from the chat. A file is as in `changes`, with a `version` and
+  `secret`, true for a new file whose name says that it holds one (`.env`).
+  `…/code/uncommitted/patch?path=<path>` has one file's `hunks`, numbered by `index`, and `splits`,
+  whether some of them can be committed without the others. A new, deleted or binary file, one that
+  a Git filter changes (Git LFS) and one too long to show go whole.
+  `POST /api/agents/<id>/code/commit` with
+  `{"message": "Fix the login", "files": [{"path": "src/app.ts", "version": "…", "hunks": [0, 2]}]}`
+  commits those hunks, or without `hunks` the whole file, on the chat's branch:
+  `{commit, branch, repo, files}`. The files are of one repository; the rest stays in the worktree,
+  and what was staged of other files stays staged. The project's hooks run. A file that changed since its
+  `version` was read is refused, and then nothing is committed.
 
 ## Upgrading
 

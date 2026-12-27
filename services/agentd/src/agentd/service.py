@@ -58,6 +58,7 @@ from .core import (
 from .core import archive as archiving
 from .core import automation as automation_ops
 from .core import code_view as code_views
+from .core import commit_files as commit_ops
 from .core import devservers as dev_server_ops
 from .core import inventory as inventories
 from .core import ledger as ledgers
@@ -785,6 +786,12 @@ class Orchestrator:
     code_tree = code_views.code_tree
     code_file = code_views.code_file
     revert_file = code_views.revert_file
+
+    # -- committing the files and hunks the owner chooses (core/commit_files.py) ------
+
+    code_uncommitted = commit_ops.code_uncommitted
+    code_hunks = commit_ops.code_hunks
+    commit_files = commit_ops.commit_files
 
     # -- memory: user, project and private entries (core/memories.py) --------
 
