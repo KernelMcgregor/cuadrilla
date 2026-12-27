@@ -21,7 +21,7 @@ the same once Number roll has finished and opened #68 (screen 9); `empty`, the s
 learned, spent or tracked (screens 26 to 28); `no-git`, the sales-forecast folder (screen 10);
 `two-repos`, AlphaLox, a folder of two repos (screens 29 and 30); `hands-on`, Ethera, a folder of
 two repos whose work you commit yourself (screen 34), with skills, hooks and MCP servers (screens
-36 and 37, ethera.py); `welcome`, no folder open (screen 21).
+36 to 38, ethera.py); `welcome`, no folder open (screen 21).
 """
 
 from __future__ import annotations

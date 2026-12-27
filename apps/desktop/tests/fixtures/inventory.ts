@@ -12,6 +12,7 @@ export const skill = (file: string, fields: Partial<SkillRow> = {}): SkillRow =>
     files: [file],
     harnesses: ["claude"],
     routable: true,
+    editable: !file.startsWith("~"),
     ...fields,
   };
 };

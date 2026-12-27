@@ -591,7 +591,7 @@ def test_the_route_of_a_skills_text(orch: Orchestrator, project: str) -> None:
     client = TestClient(app, base_url="http://localhost")
     asked = {"project": project, "path": str(path)}
     reply = client.get("/api/inventory/skill", params=asked)
-    assert reply.json() == {"text": "Do it.\n"}
+    assert reply.json()["text"] == "Do it.\n"
     assert client.get("/api/inventory/skill", params={"project": project}).status_code == 400
     evil = {"origin": "http://evil.test"}
     assert client.get("/api/inventory/skill", params=asked, headers=evil).status_code == 403

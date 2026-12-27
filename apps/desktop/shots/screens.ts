@@ -545,7 +545,21 @@ SCREENS.push(
       await page.mouse.move(0, 0);
     },
   },
-  nearest("38-skill-editor", "14-workflow-roles", ["workflows", "skills"], 677),
+  {
+    name: "38-skill-editor",
+    scene: "hands-on",
+    uses: ["workflows", "skills"],
+    show: async (page) => {
+      await skillsAndTools(page);
+      // Screen 37 leaves it open: from the list again, whichever was shot before.
+      const back = page.getByRole("button", { name: "All skills" });
+      if (await back.isVisible()) await back.click();
+      await page.getByRole("button", { name: /^migrations/ }).click();
+      await page.getByRole("button", { name: "Edit", exact: true }).click();
+      await expect(page.getByRole("toolbar", { name: "Formatting" })).toBeVisible();
+      await page.mouse.move(0, 0);
+    },
+  },
   {
     name: "39-composer-profile",
     scene: "main",

@@ -1428,14 +1428,16 @@ a11y-review`), the workflows that name it and its file. As you type there, it of
 
 ### Skills and tools
 
-The Skills and tools page (`src/renderer/skills/`, `docs/design/` 36 and 37) shows what shapes the
+The Skills and tools page (`src/renderer/skills/`, `docs/design/` 36 to 38) shows what shapes the
 folder's agents, as the service's `GET /api/inventory` reads it from the disk
 ([what it reads](../../docs/configuration.md#what-shapes-a-projects-agents)), a kind at a time:
 
 - **Skills**, under where they come from: this repo, another repo of the folder, you, or a Claude
   Code plugin. Each has the harnesses that read it, and a warning when another skill has its name
   or when the repo's agents on some harness miss it. A skill opens as a page
-  (`GET /api/inventory/skill`), where **Copy path** copies its file's path.
+  (`GET /api/inventory/skill`), where **Copy path** copies its file's path and **Edit** opens it in
+  the [skill editor](#the-skill-editor). A plugin's skill and one of yours are only read:
+  **Copy to this project** makes a copy to edit. **New skill** makes one in `.claude/skills/`.
 - **Instructions**, such as `AGENTS.md`, and who reads each.
 - **Tools:** what each program can do by itself.
 - **MCP servers:** what each runs or connects to, and what it lets an agent use.
@@ -1443,7 +1445,20 @@ folder's agents, as the service's `GET /api/inventory` reads it from the disk
 - **Roles:** one opens on the [Roles page](#the-roles-page).
 
 **Search** looks through the kind that shows. Files that could not be read are listed with the
-reason. The page only reads, again each time you come back to the window.
+reason. All of it is read again each time you come back to the window.
+
+#### The skill editor
+
+A skill's name and description are fields; its text is edited as it will look (**Writing**,
+[MDXEditor](https://mdxeditor.dev), loaded only then) or as **Markdown**. **Save** writes plain
+Markdown to the same `SKILL.md`: the blocks you didn't touch, and the frontmatter's other keys and
+comments, keep the file's own characters (`putBack.ts` and the service's `core/skill_editor.py`). A
+new name renames the skill's folder too, since agents want the two the same.
+
+HTML shows as text. A text with something Writing can't hold, such as an image or a paragraph after
+a list inside a list's item, opens as Markdown. A skill that holds a token of a well-known format
+can't be edited here, as the app never shows one, and a file that changed since you opened it is not
+written over. What you didn't save stays until you press **Cancel** or close the folder.
 
 ## The preview
 

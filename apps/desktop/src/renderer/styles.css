@@ -4115,9 +4115,13 @@ button.skill-row:hover {
 
 .skill-page > header > .ui-button {
   height: 28px;
-  margin-left: auto;
+  margin-left: -2px;
   padding: 0 11px;
   font-size: var(--text-small);
+}
+
+.skill-page > header > :not(.ui-button) + .ui-button {
+  margin-left: auto;
 }
 
 .skill-said {
@@ -4169,6 +4173,340 @@ button.skill-row:hover {
 
 .skill-said .ui-markdown th {
   font-weight: var(--weight-strong);
+}
+
+/* A skill being edited (screen 38). */
+.skill-edit {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 19px 28px 18px;
+}
+
+.skill-edit > .error {
+  margin: 0;
+}
+
+.skill-fields {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 12px;
+}
+
+.skill-fields .ui-field {
+  align-content: start;
+  gap: 6px;
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.skill-fields .ui-field-error {
+  color: var(--failed);
+  font-weight: var(--weight-normal);
+}
+
+.skill-fields input {
+  height: 33px;
+  padding: 0 10px;
+  border-radius: var(--radius-row);
+  font-size: var(--text-md);
+  font-weight: var(--weight-normal);
+}
+
+.skill-fields > :first-child input {
+  font-family: var(--font-code);
+}
+
+.skill-box {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+}
+
+.skill-box > .ui-segmented {
+  position: absolute;
+  z-index: 1;
+  top: 5px;
+  right: 8px;
+}
+
+.skill-box > .ui-segmented > button {
+  height: 27px;
+  padding: 0 11px;
+  font-size: var(--text-small);
+}
+
+.skill-box > textarea {
+  flex: 1;
+  margin-top: 39px;
+  padding: 18px;
+  resize: none;
+  border: 0;
+  border-top: 1px solid var(--line-strong);
+  border-radius: 0;
+  font-family: var(--font-code);
+  font-size: var(--text-sm);
+  line-height: 20px;
+}
+
+.skill-box::before {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 39px;
+  background: var(--surface-side);
+  content: "";
+}
+
+/* MDXEditor's own colours and type, in the app's: in the text, and in the box its menus open in. */
+.skill-writing:is(.mdxeditor, .mdxeditor-popup-container) {
+  --accentBase: var(--surface);
+  --accentBgSubtle: var(--surface-hover);
+  --accentBg: var(--surface-hover);
+  --accentBgHover: var(--surface-hover);
+  --accentBgActive: var(--surface-selected);
+  --accentLine: var(--line);
+  --accentBorder: var(--line-strong);
+  --accentBorderHover: var(--line-strong);
+  --accentSolid: var(--accent);
+  --accentSolidHover: var(--accent);
+  --accentText: var(--accent);
+  --accentTextContrast: var(--text);
+  --basePageBg: var(--surface);
+  --baseBase: var(--surface);
+  --baseBgSubtle: var(--surface);
+  --baseBg: var(--surface-hover);
+  --baseBgHover: var(--surface-hover);
+  --baseBgActive: var(--surface-selected);
+  --baseLine: var(--line);
+  --baseBorder: var(--line-strong);
+  --baseBorderHover: var(--line-strong);
+  --baseSolid: var(--text-faint);
+  --baseSolidHover: var(--text-muted);
+  --baseText: var(--text);
+  --baseTextContrast: var(--text);
+  --font-body: var(--font-ui);
+  --font-mono: var(--font-code);
+  --text-sm: inherit;
+  --text-xs: inherit;
+}
+
+.skill-writing.mdxeditor-popup-container button[type="reset"] {
+  border-color: var(--line-strong);
+  background: var(--surface-control);
+  color: var(--text);
+}
+
+.skill-box > .skill-writing {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.skill-tools {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  box-sizing: border-box;
+  height: 40px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.skill-tools > button {
+  width: 28px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-avatar);
+  background: none;
+  font-size: var(--text-small);
+}
+
+.skill-tools > button b {
+  font-weight: var(--weight-strong);
+}
+
+/* Drawn small by the font. */
+.skill-glyph {
+  font-size: var(--text-lg);
+  line-height: 1;
+}
+
+.skill-tools > button:is(:hover, [aria-pressed="true"]) {
+  background: var(--surface-selected);
+}
+
+.skill-writing .mdxeditor-root-contenteditable {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.skill-writing .ui-markdown {
+  box-sizing: border-box;
+  align-content: start;
+  gap: 9px;
+  min-height: 100%;
+  padding: 18px max(18px, 100% - 742px) 18px 18px;
+  color: var(--text);
+  font-size: var(--text-md);
+  line-height: 20px;
+}
+
+.skill-box .skill-writing .ui-markdown:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+.skill-writing .ui-markdown :is(h1, h2, h3, h4, h5, h6) {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-strong);
+}
+
+.skill-writing .ui-markdown h1 {
+  font-size: var(--text-heading);
+  line-height: 26px;
+}
+
+.skill-writing .ui-markdown h2 {
+  margin-top: 9px;
+  font-size: var(--text-lg);
+}
+
+.skill-writing .ui-markdown :is(ul, ol) {
+  gap: 1px;
+}
+
+.skill-writing .ui-markdown :not(pre) > code {
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-said);
+  font-size: var(--text-sm);
+}
+
+.skill-writing .ui-markdown li {
+  margin: 0;
+}
+
+.skill-writing .ui-markdown code span {
+  padding: 0;
+  background: none;
+  font: inherit;
+}
+
+/* A table looks as on the skill's page; its tools lie around it, over nothing, while you are at it. */
+.skill-box .skill-writing table {
+  position: relative;
+  table-layout: auto;
+  width: auto;
+  min-width: min(560px, 100%);
+  height: auto;
+  border: 0;
+  font-family: inherit;
+  font-size: var(--text-small);
+}
+
+.skill-box .skill-writing table > colgroup > col:is(:first-child, :last-child) {
+  width: 0;
+}
+
+.skill-box .skill-writing table > :is(thead, tfoot) > tr > th:is(:first-child, :last-child),
+.skill-box .skill-writing table > tbody > tr > [data-tool-cell="true"] {
+  width: 0;
+}
+
+.skill-box .skill-writing table > :is(thead, tfoot) > tr > th,
+.skill-box .skill-writing table > tbody > tr > [data-tool-cell="true"] {
+  position: relative;
+  height: 0;
+  padding: 0;
+  border: 0;
+  line-height: 0;
+}
+
+.skill-box .skill-writing .ui-markdown table > tbody > tr > :is(th, td):not([data-tool-cell="true"]) {
+  padding: 6px 8px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.skill-box .skill-writing .ui-markdown table > tbody > tr > th:not([data-tool-cell="true"]) {
+  border-bottom-color: var(--line-strong);
+  font-weight: var(--weight-strong);
+}
+
+.skill-box .skill-writing .ui-markdown table > tbody > tr:last-child > td:not([data-tool-cell="true"]) {
+  border-bottom: 0;
+}
+
+.skill-box .skill-writing table > * > tr > :is(th, td) > button {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+}
+
+.skill-box .skill-writing table > * > tr > :is(th, td) > button svg {
+  width: 14px;
+  height: 14px;
+}
+
+.skill-box .skill-writing table:not(:hover, :focus-within) > * > tr > :is(th, td) > button:not([data-state="open"]) {
+  opacity: 0;
+}
+
+.skill-box .skill-writing table > thead > tr > th > button {
+  bottom: -4px;
+  left: calc(50% - 8px);
+}
+
+.skill-box .skill-writing table > thead > tr > th:last-child > button {
+  left: 2px;
+}
+
+.skill-box .skill-writing table > tbody > tr > [data-tool-cell="true"]:first-child > button {
+  top: calc(50% - 8px);
+  right: 0;
+}
+
+.skill-box .skill-writing table > tbody > tr > [data-tool-cell="true"]:last-child > button {
+  top: calc(50% - 8px);
+  left: 2px;
+}
+
+.skill-box .skill-writing table > tfoot > tr > th > button {
+  top: 0;
+  left: calc(50% - 8px);
+}
+
+.skill-code {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  resize: none;
+  background: var(--surface-bar);
+  font-family: var(--font-code);
+  font-size: var(--text-fine);
+  line-height: 20px;
+  white-space: pre;
+  field-sizing: content;
 }
 
 /* The skills offered under a role's Tools and skills. */

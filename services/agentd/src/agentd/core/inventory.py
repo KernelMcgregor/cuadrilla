@@ -1,7 +1,7 @@
 """What shapes the agents of a project, as the IDE's Skills and tools shows it: the files each
 harness reads (inventory.py), with cuadrilla's own roles and the MCP servers added in it. Read
 from the disk each time and never stored, so a file added outside the app is there too. The
-facade binds inventory and skill_text."""
+facade binds inventory."""
 
 from __future__ import annotations
 
@@ -10,7 +10,6 @@ from typing import Any, Protocol
 
 from .. import capabilities, skill_routing, skills
 from .. import inventory as files
-from ..errors import OrchestratorError
 from ..models import Project
 from .folders import repositories
 
@@ -29,7 +28,7 @@ def inventory(orch: Facade, project: str) -> dict[str, Any]:
     """{project, harnesses, skills, instructions, hooks, mcp_servers, tools, roles, warnings,
     problems} (docs/configuration.md#what-shapes-a-projects-agents)."""
     found = orch.project(project)
-    listing = _files(found)
+    listing = listed(found)
     named = skill_routing.routable(skills.scan(Path(found.path)))
     for row in listing["skills"]:
         row["routable"] = row["name"] in named
@@ -43,19 +42,16 @@ def inventory(orch: Facade, project: str) -> dict[str, Any]:
     }
 
 
-def skill_text(orch: Facade, project: str, path: str) -> dict[str, str]:
-    """{text}: what a skill of the listing says, below its frontmatter. `path` is its row's; no
-    other file is read."""
-    if all(row["path"] != path for row in _files(orch.project(project))["skills"]):
-        raise OrchestratorError(f"no skill of {project} at {path}")
-    try:
-        return {"text": files.skill_body(Path(path))}
-    except (OSError, ValueError) as exc:
-        raise OrchestratorError(f"the skill can't be read: {exc}") from None
-
-
-def _files(found: Project) -> dict[str, Any]:
-    return files.read(Path(found.path), [Path(repo["path"] or "") for repo in repositories(found)])
+def listed(found: Project) -> dict[str, Any]:
+    """The listing of the project's files. A skill's `editable`: it is the project's own, and no
+    link leads it out of the project (core/skill_editor.py)."""
+    roots = [Path(found.path), *(Path(repo["path"] or "") for repo in repositories(found))]
+    listing = files.read(roots[0], roots[1:])
+    homes = [root.resolve() for root in roots]
+    for row in listing["skills"]:
+        real = Path(row["path"]).resolve()
+        row["editable"] = row["source"]["kind"] == "repo" and any(map(real.is_relative_to, homes))
+    return listing
 
 
 def _server(entry: dict[str, Any]) -> dict[str, Any]:

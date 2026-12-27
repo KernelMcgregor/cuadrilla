@@ -863,7 +863,7 @@ registry.
 
 `GET /api/inventory?project=` lists what each harness finds on its own for a project: skills,
 instruction files, hooks, MCP servers, built-in tools and roles. It is read from the disk on each
-call and never stored, so a file added outside cuadrilla shows up. It only lists: what an agent
+call and never stored, so a file added outside cuadrilla shows up. What an agent
 loads of it is still decided by its [loadout](#loadout), and routing uses the
 [skill registry](#skill-registry).
 
@@ -876,7 +876,7 @@ name, `user`, `plugin`, or `app` for an MCP server added in cuadrilla), its `fil
 
 | list | what it holds |
 |---|---|
-| `skills` | name, description and frontmatter; `files`, every folder that leads to it; `routable`, whether a role can name it (the [registry](#skill-registry) has it). A plugin's is named `plugin:skill` |
+| `skills` | name, description and frontmatter; `files`, every folder that leads to it; `routable`, whether a role can name it (the [registry](#skill-registry) has it); `editable`, whether it is the project's own. A plugin's is named `plugin:skill` |
 | `instructions` | `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.claude/rules/`, `.cursor/rules/`, Copilot's instructions and your own ones |
 | `hooks` | from each harness's settings: the event, the matcher, what it runs and whether it is `on`. OpenCode has none |
 | `mcp_servers` | its command or its URL's host, the names of its variables and headers, and whether it is `on`; `tools` when its configuration names them, else null |
@@ -885,8 +885,12 @@ name, `user`, `plugin`, or `app` for an MCP server added in cuadrilla), its `fil
 | `warnings` | `same_name`: different skills with one name. `one_harness`: a skill only in one harness's folder, with the harnesses that don't read it (`missing`) |
 | `problems` | files that could not be read, and why |
 
-`GET /api/inventory/skill?project=&path=` gives the text of a listed skill, below its frontmatter
-and without tokens of well-known formats. The desktop app shows it all in Workflows, under
+`GET /api/inventory/skill?project=&path=` gives a listed skill's name, description and text, below
+its frontmatter and without tokens of well-known formats (`locked` when it holds one), and the
+file's `version`. `POST /api/inventory/skill/save` writes a skill of the project, or a new one
+without a `path`, and refuses when the `version` is no longer the file's;
+`POST /api/inventory/skill/copy` copies a plugin's skill or one of yours into the project's folder
+that the same harnesses read. The desktop app shows it all in Workflows, under
 [Skills and tools](../apps/desktop/README.md#skills-and-tools).
 
 A server's arguments, its variable and header values, and the path and login of a URL can hold

@@ -763,9 +763,25 @@ def list_inventory(orch: Orchestrator, request: Request, body: dict) -> dict[str
 
 
 def skill_text(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
-    """`?project=&path=`: the text of a skill of the inventory, by its row's `path`."""
+    """`?project=&path=`: a skill of the inventory, by its row's `path`, to show and to edit."""
     asked = dict(request.query_params)
     return orch.skill_text(required(asked, "project"), required(asked, "path"))
+
+
+def save_skill(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """`project`, `path` (none: a new skill), `name`, `description`, `text`, and the `version`
+    the skill was read with: {path}."""
+    return orch.skill_save(
+        required(body, "project"),
+        body.get("path") or None,
+        *(body.get(key) for key in ("name", "description", "text")),
+        version=body.get("version"),
+    )
+
+
+def copy_skill(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """Copy the skill at `path`, a plugin's or yours, into `project`: {path}."""
+    return orch.skill_copy(required(body, "project"), required(body, "path"))
 
 
 def set_weekly_limit(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
@@ -928,6 +944,8 @@ app = Starlette(
         Route("/api/skills", own_site(api(list_skills))),
         Route("/api/inventory", own_site(api(list_inventory))),
         Route("/api/inventory/skill", own_site(api(skill_text))),
+        Route("/api/inventory/skill/save", api(save_skill), methods=["POST"]),
+        Route("/api/inventory/skill/copy", api(copy_skill), methods=["POST"]),
         Route("/api/board/add", api(add_board_item), methods=["POST"]),
         Route("/api/board/dispatch", api(dispatch_board), methods=["POST"]),
         Route("/api/board/{item_id:int}", api(update_board_item), methods=["POST"]),

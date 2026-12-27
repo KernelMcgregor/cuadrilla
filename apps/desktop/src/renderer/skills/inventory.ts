@@ -34,6 +34,19 @@ export interface SkillRow extends Placed {
   files: string[];
   /** A role can name it: the service can hand it to an agent. */
   routable: boolean;
+  /** It is the project's own: Edit writes its file. Any other is only read. */
+  editable: boolean;
+}
+
+/** A skill's file as the service reads it, to show and to edit. */
+export interface SkillText {
+  name: string;
+  description: string;
+  text: string;
+  /** Of the file, so that a save writes over nothing you have not seen. */
+  version: string;
+  /** It holds a token, which `text` leaves out: it can't be edited here. */
+  locked: boolean;
 }
 
 export interface HookRow extends Placed {
