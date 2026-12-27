@@ -29,7 +29,9 @@ others after it:
      (auto_pick.run_ended);
   8. in a chat that runs a workflow with steps, the next move of its run (steps.run_ended):
      after the notifications, so that a sub-agent's result has reached the lead first;
-  9. the desktop notification (desktop.turn_ended).
+  9. in a chat at rest that runs no workflow (any more), the Git steps of its automation profile
+     (git_steps.turn_done);
+  10. the desktop notification (desktop.turn_ended).
   A step that fails is printed and the next still runs: run_ended never raises.
 
 A runner that is killed outright runs neither; the reconcile of some later process finds the
@@ -44,7 +46,7 @@ import sys
 from .. import desktop, notify, record
 from ..models import Run
 from ..store import Store
-from . import auto_pick, compaction, corrections, launcher, memories, steps
+from . import auto_pick, compaction, corrections, git_steps, launcher, memories, steps
 from .compaction import Launch
 
 
@@ -98,6 +100,11 @@ def run_ended(
         steps.run_ended(store, agent_id, launch)
     except Exception as exc:
         print(f"moving the workflow of {agent_id} on failed: {exc!r}", file=sys.stderr)
+    try:
+        if not compacted and (lead := steps.at_rest(store, agent_id)):
+            git_steps.turn_done(store, lead)
+    except Exception as exc:
+        print(f"the Git steps of the chat of {agent_id} failed: {exc!r}", file=sys.stderr)
     desktop.turn_ended(store, run_id, agent_id)  # never raises
 
 

@@ -28,6 +28,8 @@ links. Paths are under `services/agentd/src/agentd/`; search for the symbol.
   steps, pinned, a row per step).
 - `automation_profiles` (`automation.py`): how much agents do without the owner, by level
   (defaults, project, chat); `resolve` gives each dial's effective value and its source.
+  `core/git_steps.py` commits after a step or a turn by it, and starts `core/git_deliver.py`, which
+  pushes, opens the pull request and merges.
 - Schema changes are additive: new tables in `SCHEMA`, new columns in the `*_ADDED` lists.
 
 ## Agents talking today

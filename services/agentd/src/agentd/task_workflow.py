@@ -15,7 +15,18 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import loadout, messages, overnight, repo_trees, roles, step_runs, step_team, workflows
+from . import (
+    automation,
+    config,
+    loadout,
+    messages,
+    overnight,
+    repo_trees,
+    roles,
+    step_runs,
+    step_team,
+    workflows,
+)
 from .models import Agent
 from .store import Store
 
@@ -58,6 +69,21 @@ def lead_of(store: Store, agent: Agent) -> Agent | None:
             return current
         seen.add(current.id)
         current = store.get_agent(current.parent_id) if current.parent_id else None
+    return None
+
+
+def chat_lead(store: Store, agent_id: str) -> Agent | None:
+    """The lead of the chat the agent is in: the top of its project's tree, started for one task
+    (core/chats.leads); None: it is in no chat."""
+    current, seen = store.get_agent(agent_id), {agent_id}
+    while current and current.parent_id and current.parent_id not in seen:
+        above = store.get_agent(current.parent_id)
+        if above is None or above.project != current.project:
+            break
+        seen.add(above.id)
+        current = above
+    if current and current.project and leads_task(current) and is_lead(store, current):
+        return current
     return None
 
 
@@ -232,6 +258,41 @@ def finish_of(store: Store, agent: Agent) -> Finish:
     return Finish.of(workflow.finish) if workflow else Finish()
 
 
+def profile_opens(store: Store, lead: Agent) -> bool:
+    """Whether the chat's pull request and merge are its automation profile's
+    (core/git_deliver.py): not while its workflow says it opens none (`finish.pr: false`, an end
+    that delivers nothing), nor in a try of a workflow or a run the owner stopped, nor while its
+    lead asks before it opens one itself (`gates.pr`)."""
+    if (run := step_runs.latest(store, lead.id)) is not None:
+        delivers = run.end["action"] in ("pull_request", "merge")
+        return run.status == step_runs.DONE and delivers and not run.trial
+    try:
+        workflow = workflow_of(store, lead)
+    except workflows.WorkflowError:
+        return False
+    if workflow is None or not Finish.of(workflow.finish).pr:
+        return False
+    return not in_effect(store, Gates.of(workflow.gates)).pr
+
+
+OWNER_COMMITS = (
+    "none, the owner commits this work: leave every change uncommitted, unless they ask you to"
+    " commit"
+)
+
+
+def owner_commits(store: Store, lead: Agent, workflow: workflows.Workflow) -> bool:
+    """Whether the chat's profile leaves its commits to the owner. Work that is joined by its
+    commits (worktrees of their own) is committed all the same."""
+    chat = chat_lead(store, lead.id)
+    if chat != lead or Finish.of(workflow.finish).commits != LEAD_COMMITS:
+        return False
+    if not (lead.owns_worktree or shares(store, lead, workflow)):
+        return False
+    profile = automation.resolve(store, lead.project, lead.id)
+    return profile.value(automation.COMMIT) == "you"
+
+
 def commits_refused(store: Store, agent: Agent) -> bool:
     """Whether the agent may not commit: its task's lead commits (`finish.commits: lead`)
     and it works in the lead's checkout or in one of the task's shared worktrees
@@ -351,12 +412,21 @@ def brief(store: Store, agent: Agent) -> str:
         pr = "this task opens none: report the checked work instead"
     elif gates.pr:
         pr = "before you open one, ask the user with request_decision and wait for the approval"
+    elif chat_lead(store, agent.id) == agent:
+        dial = automation.resolve(store, agent.project, agent.id).value(automation.PULL_REQUEST)
+        pr = (
+            "none, the owner opens it: report the checked work"
+            if dial == "you"
+            else f"open none yourself: {config.PROJECT_NAME} opens it once the task is done"
+        )
     else:
         pr = "open it when the work is checked, without asking"
     commits = (
         "none, this folder is not a Git repository: leave the task's work in your copy of it,"
         " and the user applies it to the folder"
         if not with_git
+        else OWNER_COMMITS
+        if owner_commits(store, agent, workflow)
         else lead_commits(store, agent, workflow)
         if finish.commits == LEAD_COMMITS
         else "each agent commits its own work"
@@ -416,6 +486,7 @@ def step_brief(
             f"## Workflow `{run.workflow}`\n"
             f"- Its run has ended ({run.status}): do what the owner asks. Open no pull request"
             " and merge nothing unless they ask."
+            + (f"\n- Commits: {OWNER_COMMITS}." if owner_commits(store, lead, workflow) else "")
         )
     definition = run.definition_of(step)
     if "agent" not in definition:
@@ -430,6 +501,8 @@ def step_brief(
     commits = (
         "none, this folder is not a Git repository: leave the work in your copy of it"
         if not with_git
+        else OWNER_COMMITS
+        if owner_commits(store, lead, workflow)
         else lead_commits(store, lead, workflow)
         if Finish.of(workflow.finish).commits == LEAD_COMMITS
         else "each agent commits its own work"

@@ -208,6 +208,13 @@ class Profile:
     def value(self, dial: str) -> Any:
         return self.dials[dial]["value"]
 
+    def kept(self) -> dict[str, Any]:
+        """The values alone, as JSON keeps them for the step that starts now."""
+        return {
+            **{name: each["value"] for name, each in self.dials.items()},
+            MERGE_BRANCHES: self.merge_branches["value"],
+        }
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "preset": self.preset,

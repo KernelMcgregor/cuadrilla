@@ -594,6 +594,14 @@ CREATE TABLE IF NOT EXISTS automation_profiles (
     updated_at TEXT NOT NULL,
     PRIMARY KEY (project, chat_id)
 );
+
+-- What a chat's last delivery by its automation profile came to (core/git_deliver.py). state:
+-- JSON, the commits it had and the dials it followed; the same again has nothing to do. A table of
+-- its own, unknown to older code.
+CREATE TABLE IF NOT EXISTS chat_deliveries (
+    chat_id TEXT PRIMARY KEY,
+    state TEXT NOT NULL
+);
 """
 
 ANYONE = object()  # withdraw_queued/replace_queued: whoever queued the run
@@ -616,6 +624,9 @@ RUN_META_ADDED = (
     # 1: a message the owner typed in the app or the dashboard. 0: anything else without a
     # sender too (the command line and `cuadrilla chat`, which agents use; a decision's answer).
     ("typed", "INTEGER NOT NULL DEFAULT 0"),
+    # The automation profile as a chat's lead's turn started, JSON (automation.Profile.kept),
+    # which the Git steps after the turn follow (core/git_steps.py); NULL: not recorded.
+    ("profile", "TEXT"),
 )
 # agents columns added after its first version, in the order of SCHEMA's CREATE TABLE (a
 # rebuild copies the rows with SELECT *): effort, provider_sessions (Store.move_provider),
@@ -898,6 +909,7 @@ class RunMeta:
     memory: str | None = None  # JSON: the memory entries it was given (runner.memory_section)
     ending: int = 0  # 1: a lead's runner has its answer and is ending the turn
     typed: int = 0  # the owner typed it in the app or the dashboard
+    profile: str | None = None  # JSON: the automation profile as it started (git_steps.note)
     known: bool = True  # False: queued by code from before run metadata
 
     @classmethod
@@ -1395,6 +1407,7 @@ class Store:
             conn.execute("DELETE FROM corrections WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM chat_states WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM automation_profiles WHERE chat_id = ?", (agent_id,))
+            conn.execute("DELETE FROM chat_deliveries WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM chat_ports WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM chat_servers WHERE chat_id = ?", (agent_id,))
             conn.execute(
@@ -1712,6 +1725,14 @@ class Store:
         with self._conn() as conn:
             conn.execute(
                 "UPDATE run_meta SET memory = ? WHERE run_id = ?", (json.dumps(entries), run_id)
+            )
+
+    def set_run_profile(self, run_id: int, data: dict[str, Any]) -> None:
+        """Record the automation profile the run's turn started with (a run without a run_meta
+        row, queued by older code, keeps none)."""
+        with self._conn() as conn:
+            conn.execute(
+                "UPDATE run_meta SET profile = ? WHERE run_id = ?", (json.dumps(data), run_id)
             )
 
     def memory_given(self, project: str | None) -> dict[tuple[str, str], int]:
