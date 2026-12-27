@@ -1,0 +1,183 @@
+// Automation profiles (ADR 0026) as the service keeps them (`/api/automation`): the preset and
+// the dials that hold for the owner's defaults, a project or a chat, and how to change them. Every
+// screen that shows one reads it again when one was changed in this window, and when the window
+// gets the focus: another window may have changed the defaults.
+
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import { problem } from "../chats/api";
+import type { Choice } from "../chats/ChatSettings";
+
+export const PRESETS = ["hands-on", "review", "autopilot"] as const;
+export type Preset = (typeof PRESETS)[number];
+/** Custom: a dial differs from the preset it is based on. */
+export type Shown = Preset | "custom";
+
+export const PRESET_NAMES: Record<Shown, string> = {
+  "hands-on": "Hands-on",
+  review: "Review",
+  autopilot: "Autopilot",
+  custom: "Custom",
+};
+
+export interface Profile {
+  preset: Shown;
+  basedOn: Preset;
+  /** Each dial's value, and where it comes from (`overnight`: overnight mode holds it). */
+  dials: Record<string, { value: unknown; source: string }>;
+  /** The branches cuadrilla may merge into. */
+  branches: string[];
+}
+
+/** Whose profile: the owner's defaults (neither), a project's, or a chat's. */
+export interface Level {
+  project?: string;
+  chat?: string;
+}
+
+export interface Changes {
+  /** null: the level before it holds again. */
+  preset?: Preset | null;
+  dials?: Record<string, unknown>;
+  merge_branches?: string[];
+}
+
+const isPreset = (value: unknown): value is Preset => PRESETS.includes(value as Preset);
+
+export function asProfile(raw: unknown): Profile | null {
+  const body = raw as {
+    preset?: unknown;
+    based_on?: unknown;
+    dials?: unknown;
+    merge_branches?: { value?: unknown };
+  } | null;
+  if (typeof body !== "object" || body === null) return null;
+  if (!isPreset(body.based_on) || !(isPreset(body.preset) || body.preset === "custom")) return null;
+  if (typeof body.dials !== "object" || body.dials === null) return null;
+  const branches = body.merge_branches?.value;
+  return {
+    preset: body.preset,
+    basedOn: body.based_on,
+    dials: body.dials as Profile["dials"],
+    branches: Array.isArray(branches) ? (branches as string[]) : [],
+  };
+}
+
+const listeners = new Set<() => void>();
+
+const pathOf = ({ project, chat }: Level) => {
+  const query = new URLSearchParams({
+    ...(project !== undefined && { project }),
+    ...(chat !== undefined && { chat }),
+  }).toString();
+  return `/api/automation${query === "" ? "" : `?${query}`}`;
+};
+
+/** The change as it will read once the service has it; its preset is the service's to say. */
+const withChanges = (profile: Profile, { preset, dials, merge_branches }: Changes): Profile => ({
+  ...profile,
+  ...(preset && { preset, basedOn: preset }),
+  dials: {
+    ...profile.dials,
+    ...Object.fromEntries(
+      Object.entries(dials ?? {}).map(([name, value]) => [
+        name,
+        { value, source: profile.dials[name]?.source ?? "" },
+      ]),
+    ),
+  },
+  branches: merge_branches ?? profile.branches,
+});
+
+/** The profile at a level; null until it is read, for no level, and from an older service.
+ *  It is read again with each of the service's `starts` (useLiveState). */
+export function useProfile(
+  level: Level | null,
+  starts: number,
+): {
+  profile: Profile | null;
+  /** Why it could not be read or changed. */
+  error: string | null;
+  change(changes: Changes): Promise<void>;
+} {
+  const path = level === null ? null : pathOf(level);
+  const [kept, setKept] = useState<{ path: string; profile: Profile | null } | null>(null);
+  const [unread, setUnread] = useState<string | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
+  /** The last read or change: an answer to one before it is out of date. */
+  const latest = useRef(0);
+
+  const read = useCallback(async () => {
+    if (path === null) return;
+    const ticket = ++latest.current;
+    try {
+      const profile = asProfile(await window.openfleet.agentd.call("GET", path));
+      if (ticket !== latest.current) return;
+      setKept({ path, profile });
+      setUnread(null);
+    } catch (failure) {
+      if (ticket === latest.current) setUnread(problem(failure));
+    }
+  }, [path]);
+
+  useEffect(() => {
+    setRefused(null);
+    const again = () => void read();
+    again();
+    listeners.add(again);
+    window.addEventListener("focus", again);
+    return () => {
+      latest.current += 1;
+      listeners.delete(again);
+      window.removeEventListener("focus", again);
+    };
+  }, [read, starts]);
+
+  async function change(changes: Changes) {
+    latest.current += 1;
+    setRefused(null);
+    setKept((now) =>
+      now === null || now.profile === null
+        ? now
+        : { ...now, profile: withChanges(now.profile, changes) },
+    );
+    try {
+      await window.openfleet.agentd.call("POST", "/api/automation", { ...level, ...changes });
+    } catch (failure) {
+      setRefused(problem(failure));
+    }
+    for (const listener of listeners) listener();
+  }
+
+  return {
+    profile: kept !== null && kept.path === path ? kept.profile : null,
+    error: refused ?? unread,
+    change,
+  };
+}
+
+/** The Profile row of a chat's settings. `project`: what the chat has unless it picks another,
+ *  which `pick` gets as null. */
+export function profileChoice(
+  project: Profile,
+  shown: Shown,
+  pick: (preset: Preset | null) => void,
+): Choice {
+  const offered: readonly Shown[] = project.preset === "custom" ? ["custom", ...PRESETS] : PRESETS;
+  return {
+    label: "Profile",
+    value: PRESET_NAMES[shown],
+    note: "this chat only",
+    groups: [
+      {
+        title: "Profiles",
+        options: offered.map((each) => ({
+          key: each,
+          text: PRESET_NAMES[each],
+          chosen: each === shown,
+          pick: () => pick(each === project.preset || each === "custom" ? null : each),
+        })),
+      },
+    ],
+  };
+}

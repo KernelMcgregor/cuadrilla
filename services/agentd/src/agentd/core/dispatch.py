@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from .. import (
+    automation,
     config,
     git,
     ownership_guard,
@@ -630,6 +631,7 @@ def spawn(orch: Facade, project_name: str, task: str, **options: Any) -> tuple[A
     sender = options.pop("sender", None)
     notify_mode = options.pop("notify", "each")
     trial = options.pop("trial", False)
+    profile = options.pop("profile", None)
     orch._check_notify(notify_mode)
     if options.pop("role_schema", False) and output_schema is None:
         # Resolved before the agent exists, so a broken schema leaves no agent behind.
@@ -638,6 +640,8 @@ def spawn(orch: Facade, project_name: str, task: str, **options: Any) -> tuple[A
         task_roles = task_workflow.roles_dir(orch.store, parent) if parent else None
         output_schema = orch.role_schema(options.get("role") or "worker", path, task_roles)
     agent = orch.create_agent(project_name, **options)
+    if profile is not None:  # before its first turn, which reads it as it starts
+        automation.start(orch.store, agent.project, agent.id, profile)
     step = None
     workflow = stepped(orch, agent)
     if trial and workflow is None:  # its end is what a trial holds back (core/step_end.py)

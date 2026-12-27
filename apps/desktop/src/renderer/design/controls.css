@@ -296,6 +296,40 @@
   color: var(--text);
 }
 
+/* Switch: on or off, its knob drawn. */
+.ui-switch {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-start;
+  box-sizing: border-box;
+  width: 32px;
+  height: 18px;
+  min-height: 0;
+  padding: 2px;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--mark);
+}
+
+.ui-switch::before {
+  width: 14px;
+  height: 14px;
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  content: "";
+}
+
+.ui-switch:hover:enabled {
+  background: var(--text-faint);
+}
+
+.ui-switch[aria-checked="true"],
+.ui-switch[aria-checked="true"]:hover:enabled {
+  justify-content: flex-end;
+  background: var(--accent);
+}
+
 /* Badge */
 .ui-badge {
   display: inline-flex;
@@ -687,8 +721,8 @@
 }
 
 .ui-dialog[data-size="window"] {
-  width: min(900px, calc(100vw - 32px));
-  height: min(620px, calc(100vh - 32px));
+  width: min(980px, calc(100vw - 32px));
+  height: min(780px, calc(100vh - 32px));
   padding: 0;
   overflow: hidden;
   border: 0;

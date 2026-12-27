@@ -66,6 +66,8 @@ What a level stores:
 - **A change applies from the next step.** Whoever acts on a dial reads the profile once, as the
   step starts (a turn, outside a workflow with steps). A change to a chat's profile shows as a
   line in the chat, unless nothing that applies there changed.
+- **A chat can start with a preset of its own** (`profile` when it starts), kept before its first
+  turn, which reads it. Nothing changed in the chat, so it shows no line.
 - **A value this version cannot read** counts as Hands-on's, so a database from a newer version
   never lets agents do more.
 - **The API:** `GET /api/automation?project=&chat=` and `POST /api/automation`, with `project` and

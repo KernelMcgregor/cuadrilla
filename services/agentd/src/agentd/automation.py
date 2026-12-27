@@ -389,6 +389,13 @@ def change(
                 record.chat_note(conn, chat_id, line)
 
 
+def start(store: Store, project: str, chat_id: str, preset: str) -> None:
+    """The preset a new chat starts with, for it alone, before its first turn. Nothing changed in
+    the chat, so it shows no line. Raises ValueError."""
+    with store.transaction() as conn:
+        _write(conn, project, chat_id, Level(check_preset(preset)))
+
+
 def _write(conn: sqlite3.Connection, project: str, chat_id: str, level: Level) -> None:
     if level == Level():
         conn.execute(

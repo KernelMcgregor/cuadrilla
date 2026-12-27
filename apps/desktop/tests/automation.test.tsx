@@ -1,0 +1,178 @@
+// @vitest-environment jsdom
+// The automation profile: its page in Settings, its badge in the top bar, and its row in an open
+// chat's composer.
+
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+import { AutomationSettings } from "../src/renderer/automation/AutomationSettings";
+import { ProfileBadge } from "../src/renderer/automation/ProfileBadge";
+import { LeadModel } from "../src/renderer/session/LeadModel";
+import { SettingsDialog } from "../src/renderer/settings/SettingsDialog";
+import { agent, live } from "./fixtures/live";
+import { profile } from "./fixtures/profile";
+
+const PROJECT = "/api/automation?project=my-app";
+const CHAT = `${PROJECT}&chat=lead-1a2b`;
+/** What the service has, by path; a change is answered by `onPost`. */
+let kept: Record<string, unknown>;
+let onPost: (body: Record<string, unknown>) => void;
+const call = vi.fn(async (method: string, path: string, body?: unknown): Promise<unknown> => {
+  if (method === "POST") return onPost(body as Record<string, unknown>);
+  return kept[path];
+});
+const posted = () => call.mock.calls.filter(([method]) => method === "POST").map((each) => each[2]);
+
+beforeEach(() => {
+  kept = { [PROJECT]: profile("review"), "/api/automation": profile("review") };
+  onPost = () => {};
+  call.mockClear();
+  window.openfleet = {
+    service: {
+      status: async () => ({ state: "running" }),
+      onStatus: () => () => {},
+    },
+    agentd: { call, current: async () => live([agent("lead-1a2b")]), onState: () => () => {} },
+  } as unknown as typeof window.openfleet;
+});
+afterEach(cleanup);
+
+const card = (name: string) => screen.findByRole("button", { name: new RegExp(`^${name}`) });
+const row = (name: string) => within(screen.getByRole("group", { name }));
+const pressed = (group: string) =>
+  row(group)
+    .getAllByRole("button")
+    .filter((button) => button.getAttribute("aria-pressed") === "true")
+    .map((button) => button.textContent);
+
+it("shows the preset and its dials in words", async () => {
+  render(<AutomationSettings project="my-app" />);
+  expect((await card("Review")).getAttribute("aria-pressed")).toBe("true");
+  expect(pressed("Agents may")).toEqual(["Edit and safe commands"]);
+  expect(pressed("Plan first")).toEqual(["Large tasks"]);
+  expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("false");
+  expect(pressed("Pull request")).toEqual(["Draft when done"]);
+  expect(pressed("Tries before asking you")).toEqual(["3"]);
+  const checks = within(screen.getByRole("list", { name: "Done means" })).getAllByRole("listitem");
+  expect(checks.map((each) => each.textContent)).toEqual(["Tests", "Lint", "Review agent"]);
+});
+
+it("says that it loads, then why it could not", async () => {
+  let fail = (_: Error) => {};
+  call.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)));
+  render(<AutomationSettings project="my-app" />);
+  expect(screen.getByText("Loading the profile…")).toBeTruthy();
+  fail(new Error("the service did not answer"));
+  expect((await screen.findByRole("alert")).textContent).toBe("the service did not answer");
+  expect(screen.queryByText("Loading the profile…")).toBeNull();
+});
+
+it("picks a preset for the project, and the badge follows", async () => {
+  onPost = () => (kept[PROJECT] = profile("hands-on"));
+  const open = vi.fn();
+  render(
+    <>
+      <ProfileBadge project="my-app" starts={0} onOpen={open} />
+      <AutomationSettings project="my-app" />
+    </>,
+  );
+  await screen.findByRole("button", { name: "Automation: Review" });
+  await userEvent.click(await card("Hands-on"));
+  expect(posted()).toEqual([{ project: "my-app", preset: "hands-on" }]);
+  await userEvent.click(await screen.findByRole("button", { name: "Automation: Hands-on" }));
+  expect(open).toHaveBeenCalled();
+});
+
+it("is Custom once a dial changes, on the card it is based on", async () => {
+  onPost = () => (kept[PROJECT] = profile("review", { commit: "you" }));
+  render(<AutomationSettings project="my-app" />);
+  await card("Review");
+  await userEvent.click(row("Commit").getByRole("button", { name: "You choose" }));
+  expect(posted()).toEqual([{ project: "my-app", dials: { commit: "you" } }]);
+  await waitFor(async () => expect((await card("Review")).textContent).toContain("Custom"));
+  expect(pressed("Profile")).toEqual([]);
+});
+
+it("goes back to what is kept when the service refuses a change, and says why", async () => {
+  onPost = () => {
+    throw new Error("the database is locked");
+  };
+  render(<AutomationSettings project="my-app" />);
+  await card("Review");
+  await userEvent.click(screen.getByRole("switch"));
+  expect((await screen.findByRole("alert")).textContent).toBe("the database is locked");
+  await waitFor(() => expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("false"));
+});
+
+it("adds and removes the checks of done, never the last one", async () => {
+  kept[PROJECT] = profile("hands-on");
+  onPost = ({ dials }) => (kept[PROJECT] = profile("hands-on", dials as Record<string, unknown>));
+  render(<AutomationSettings project="my-app" />);
+  await card("Hands-on");
+  expect(screen.queryByRole("button", { name: /^Remove/ })).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Add a check" }));
+  await userEvent.click(screen.getByRole("menuitem", { name: "Tests" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Remove Your OK" }));
+  expect(posted()).toEqual([
+    { project: "my-app", dials: { done_means: ["owner", "tests"] } },
+    { project: "my-app", dials: { done_means: ["tests"] } },
+  ]);
+});
+
+it("lists the branches to merge into only where it merges", async () => {
+  render(<AutomationSettings project="my-app" />);
+  await card("Review");
+  expect(screen.queryByLabelText("Branch to merge into")).toBeNull();
+  cleanup();
+
+  kept[PROJECT] = profile("autopilot", {}, { branches: ["next"] });
+  render(<AutomationSettings project="my-app" />);
+  await userEvent.type(await screen.findByLabelText("Branch to merge into"), "develop{Enter}");
+  await userEvent.click(screen.getByRole("button", { name: "Remove next" }));
+  expect(posted()[0]).toEqual({ project: "my-app", merge_branches: ["next", "develop"] });
+});
+
+it("says that overnight mode holds a dial, which can't be changed meanwhile", async () => {
+  kept[PROJECT] = profile("review", {}, { overnight: true });
+  render(<AutomationSettings project="my-app" />);
+  expect(await screen.findByText("Set by overnight mode")).toBeTruthy();
+  expect(row("Plan first").getByRole<HTMLButtonElement>("button", { name: "Always" }).disabled).toBe(true);
+  expect(row("Commit").getByRole<HTMLButtonElement>("button", { name: "Each step" }).disabled).toBe(false);
+});
+
+it("has the project's page and your defaults in Settings, and Escape closes only a menu", async () => {
+  const close = vi.fn();
+  render(<SettingsDialog section="Automation" actions={{ openWorkflows() {} }} onClose={close} />);
+  await card("Review");
+  expect(screen.getByRole("heading", { name: "my-app" })).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "Add a check" }));
+  await userEvent.keyboard("{Escape}");
+  expect(screen.queryByRole("menu")).toBeNull();
+  expect(close).not.toHaveBeenCalled();
+
+  await userEvent.click(screen.getByRole("button", { name: "Automation defaults" }));
+  await userEvent.click(await card("Autopilot"));
+  expect(posted()).toEqual([{ preset: "autopilot" }]);
+});
+
+it("changes an open chat's profile, and goes back to the project's", async () => {
+  kept[CHAT] = profile("review");
+  onPost = ({ preset }) => (kept[CHAT] = profile((preset as "autopilot" | null) ?? "review"));
+  const state = live([agent("lead-1a2b")]);
+  render(<LeadModel agent={state.projects[0].agents[0]} state={state} starts={0} />);
+  const pick = async (name: string) => {
+    await userEvent.click(await screen.findByRole("button", { name: /^Profile/ }));
+    await userEvent.click(screen.getByRole("menuitemradio", { name }));
+  };
+  await userEvent.click(await screen.findByRole("button", { name: /^Runs with: / }));
+  await pick("Autopilot");
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: /^Profile/ }).textContent).toContain("Autopilot"),
+  );
+  await pick("Review");
+  expect(posted()).toEqual([
+    { project: "my-app", chat: "lead-1a2b", preset: "autopilot" },
+    { project: "my-app", chat: "lead-1a2b", preset: null },
+  ]);
+});
