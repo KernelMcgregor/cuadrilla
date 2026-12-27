@@ -397,7 +397,7 @@ Keep awake and the notifications are yours, for every folder. The page can turn 
 
 ### Automation
 
-How much agents do without you in this project ([ADR 0026](../../docs/adr/0026-automation-profiles.md)),
+How much agents do without you in this project ([docs/automation.md](../../docs/automation.md)),
 in `src/renderer/automation/`, over `GET` and `POST /api/automation`. The presets are cards:
 **Hands-on**, **Review** (where a project starts) and **Autopilot**. Under them is a row per dial;
 changing one makes the profile **Custom**, said on the card it is based on, and picking a card

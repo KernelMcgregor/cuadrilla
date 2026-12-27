@@ -38,7 +38,7 @@ Every answer overnight mode gives is recorded as its own: a decision it closed h
 `answered_by: overnight`. Those answers are never offered as memories, and never reused as your
 answers to the same question later ([agents.md](agents.md)).
 
-What agents may do without asking stays as the project's automation profile says
+What agents may do without asking stays as the project's [automation profile](automation.md) says
 ([providers.md](providers.md#permissions)). When an agent asks for your approval, overnight mode
 answers *Don't allow it*, and the agent goes on without it. It never switches a program into a
 mode that allows more.

@@ -923,7 +923,7 @@ continues its last conversation on the new provider, or starts one there; nothin
 over between providers. `cuadrilla chat` always runs Claude Code. All of it, with the
 availability check: [providers.md](providers.md).
 
-What agents may do without asking comes from the project's automation profile, in three levels:
+What agents may do without asking comes from the project's [automation profile](automation.md), in three levels:
 read and edit files; edit files and run safe commands (the default); everything but the deny list.
 Each program gets the nearest of its own settings, and an action that needs your approval stops
 the turn and asks in the Inbox where the program allows that

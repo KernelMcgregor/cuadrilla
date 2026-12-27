@@ -133,6 +133,7 @@ Owners working alone may still run `pnpm lint` and `pnpm test` from the root.
 - `docs/desktop.md`: background service, notifications, `cuadrilla app`, launcher, menu bar.
 - `docs/board.md`: the task board.
 - `docs/plans.md`: plan review: plan mode, the required sections, the answers.
+- `docs/automation.md`: automation profiles: the presets, done means, the hands-on loop, skills.
 - `docs/overnight.md`: overnight mode: what it skips, what still holds, the morning summary.
 - `docs/workflows.md`: workflows: writing one, the presets, steps, roles, lookup, validation.
 - `docs/state.md`: backup and restore of the state, moving a home.
