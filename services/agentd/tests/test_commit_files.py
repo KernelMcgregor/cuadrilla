@@ -200,6 +200,34 @@ def test_hunks_keep_line_endings_and_a_missing_last_newline(
     assert git.feed(base, git.own_env(), "show", "HEAD:raw.txt") == (base / "raw.txt").read_bytes()
 
 
+def test_the_one_hunk_of_a_new_file_is_the_whole_file(
+    orch: Orchestrator, agent_id: str, base: Path
+) -> None:
+    (base / "new.txt").write_text("a\nb\n")
+    run_git(base, "add", "new.txt")
+    with pytest.raises(OrchestratorError, match="only be committed whole"):
+        orch.commit_files(agent_id, "m", pick(orch, agent_id, new=[0, 1]))
+    orch.commit_files(agent_id, "New", pick(orch, agent_id, new=[0]))
+    assert shown(base, "new.txt") == "a\nb\n" and status(base) == []
+
+
+def test_a_lock_taken_after_the_commit_is_left_alone(
+    orch: Orchestrator, agent_id: str, base: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (base / "app.txt").write_text(text(l3="x"))
+    files = pick(orch, agent_id, "app.txt")
+    real = os.replace
+
+    def then_another(source: Any, target: Any) -> None:
+        real(source, target)
+        if str(source).endswith("index.lock"):
+            Path(source).touch()
+
+    monkeypatch.setattr(os, "replace", then_another)
+    orch.commit_files(agent_id, "m", files)
+    assert Path(run_git(base, "rev-parse", "--absolute-git-dir").strip(), "index.lock").exists()
+
+
 def test_a_mode_change_goes_with_the_whole_file_only(
     orch: Orchestrator, agent_id: str, base: Path
 ) -> None:

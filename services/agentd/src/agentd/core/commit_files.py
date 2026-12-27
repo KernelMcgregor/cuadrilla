@@ -235,13 +235,17 @@ def _chosen(files: Any) -> dict[str, tuple[str, list[int] | None]]:
 def _choose_hunks(tree: Worktree, head: str, path: str, row: dict[str, Any], picked: list[int]):
     """Put the file with only these hunks in the index; its mode stays HEAD's. False: they are
     all of them, so the file is taken whole."""
+    if row["untracked"]:  # shown as one hunk (code_hunks), which is all of it
+        if picked != [0]:
+            raise OrchestratorError(f"{path} can only be committed whole")
+        return False
     patch, cut = _patch(tree, head, path)
     found = git.hunks(patch)
     if picked[0] < 0 or picked[-1] >= len(found):
         raise OrchestratorError(f"{path} has no such hunk: {AGAIN}")
     if len(picked) == len(found) and not cut:
         return False
-    if row["untracked"] or not _splits(tree, row, path, cut):
+    if not _splits(tree, row, path, cut):
         raise OrchestratorError(f"{path} can only be committed whole")
     entry = git.tree_entry(tree.root, head, path, tree.env)
     if entry is None:

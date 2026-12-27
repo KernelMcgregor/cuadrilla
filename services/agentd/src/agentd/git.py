@@ -343,7 +343,11 @@ def commit_chosen(
     try:
         os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o666))
     except FileExistsError:
-        raise GitError("another git command is running in this worktree: try again") from None
+        raise GitError(
+            "another git command is running in this worktree: try again. If none is, one was cut"
+            f" short and left {lock}, which can be deleted"
+        ) from None
+    held = True
     try:
         _ready(worktree, branch, env)
         with head_index(worktree, env) as scratch:
@@ -372,6 +376,7 @@ def commit_chosen(
                 feed(worktree, own, "reset", "--quiet", *listed, data=files)
                 shutil.copy2(scratch, lock)
                 os.replace(lock, index)
+                held = False  # from here on such a lock is someone else's
             except (GitError, OSError) as exc:
                 raise GitError(
                     f"committed as {head[:12]}, but the worktree's index was not updated"
@@ -379,7 +384,8 @@ def commit_chosen(
                 ) from None
             return head, files.count(b"\0")
     finally:
-        lock.unlink(missing_ok=True)
+        if held:
+            lock.unlink(missing_ok=True)
 
 
 def is_ancestor(repo: str | Path, commit: str, tip: str) -> bool:

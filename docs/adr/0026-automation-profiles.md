@@ -99,8 +99,8 @@ cuadrilla takes them itself, so they are the same with every program (`core/git_
 
 ## A commit of what you choose (#672)
 
-You can commit from the app under every profile (`core/commit_files.py`), so Hands-on does not
-send you to a terminal.
+You can commit on the chat's branch under every profile (`core/commit_files.py`), so Hands-on does
+not have to send you to a terminal. The service side is built; its screens follow #666.
 
 - **What you choose from** is what differs from the branch's last commit, not from the chat's
   base as in Changes: files, and in a changed text file its hunks. The message is drafted as
@@ -108,7 +108,8 @@ send you to a terminal.
 - **What you don't choose stays** in the worktree. With `commit: step`, the next step's commit
   takes it.
 - **Nothing is committed that you have not seen.** A file that changed since, or a branch that
-  moved, is refused. So an agent may be at work meanwhile.
+  moved, is refused. So an agent may be at work meanwhile; while
+  the project's hooks run, its own `git add` and commits are refused, as during any `git commit`.
 - **A new file whose name says that it holds a secret** is marked, not refused: cuadrilla leaves it
   out of its own commits, but here you decide.
 - **In a folder of several repositories** each gets a commit of its own.
