@@ -199,6 +199,17 @@ def move(conn: sqlite3.Connection, found: Round, status: str, **values: Any) -> 
     return _set(conn, found.id, {"status": status, **values}, found.status)
 
 
+def tried(store: Store, found: Round) -> bool:
+    """The owner tried the work of the round that passed and it looks good; False when the round
+    was started again meanwhile, for other work."""
+    with store.connection() as conn:
+        cursor = conn.execute(
+            "UPDATE done_rounds SET tried_at = ? WHERE id = ? AND status = ? AND work = ?",
+            (now(), found.id, ENDED, found.work),
+        )
+    return cursor.rowcount == 1
+
+
 def take_over(store: Store, found: Round, pid: int) -> bool:
     """Claim the checks of a process that is gone for the process `pid`."""
     with store.connection() as conn:

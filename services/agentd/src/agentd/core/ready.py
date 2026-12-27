@@ -17,8 +17,10 @@ from typing import Any, Protocol
 from .. import automation, chat_state, devserver, done_rounds
 from ..errors import OrchestratorError
 from ..models import Agent, RunStatus
-from ..store import Store, now
+from ..store import Store
 from . import access, done_means, git_steps, steps
+
+WENT_ON = "The chat went on: try its work again once it is ready."
 
 
 class Facade(Protocol):
@@ -49,7 +51,7 @@ def ready_to_test(orch: Facade) -> list[dict[str, Any]]:
             continue
         mark = marks.get(lead.id)
         asked = each.status == done_rounds.ASKED
-        if not asked and mark is not None and mark.mark == chat_state.DONE:
+        if mark is not None and mark.mark == chat_state.DONE:
             continue
         profile = automation.resolve(store, lead.project, lead.id)
         preview = profile.value(automation.PREVIEW) is True
@@ -96,11 +98,11 @@ def looks_good(orch: Facade, project_name: str, chat_id: str, round_id: int) -> 
         or entry["round"] != round_id
         or found is None
     ):
-        raise OrchestratorError("The chat went on: try its work again once it is ready.")
+        raise OrchestratorError(WENT_ON)
     if found.status == done_rounds.ASKED and found.decision is not None:
         orch.answer_decision(found.decision, done_means.OK)
-    else:
-        done_rounds.update(orch.store, found.id, tried_at=now())
+    elif not done_rounds.tried(orch.store, found):
+        raise OrchestratorError(WENT_ON)
     return {"chat_id": chat_id}
 
 

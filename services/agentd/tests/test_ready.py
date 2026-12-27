@@ -159,6 +159,26 @@ def test_work_that_passed_is_ready_only_where_the_preview_starts_by_itself(
     assert orch.ready_to_test() == []
 
 
+def test_your_ok_is_for_the_work_you_tried_not_for_what_came_since(
+    orch: Orchestrator, project: str, tree: Path, repo: Path, checking: list[int]
+) -> None:
+    names(repo, "true")
+    means(orch, project, "tests", preview_autostart=True)
+    lead = chat(orch, project)
+    (tree / "login.py").write_text("x\n")
+    turn(orch, lead)
+    check(checking)
+    old = done_rounds.of_chat(orch.store, lead)[-1]
+    worker = orch.create_agent(project, role="worker", parent_id=lead)
+    orch.send(worker.id, "Make this blue")
+    (tree / "login.py").write_text("blue\n")
+    end_turn(orch)
+    assert not done_rounds.tried(orch.store, old)
+    check(checking)
+    assert not done_rounds.tried(orch.store, old)
+    assert only(orch)["round"] == old.id
+
+
 def test_a_failure_is_not_ready_to_test(
     orch: Orchestrator, project: str, tree: Path, repo: Path, checking: list[int]
 ) -> None:
