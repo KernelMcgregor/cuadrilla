@@ -26,7 +26,7 @@ export interface UncommittedRepo {
 export interface UncommittedList {
   /** A commit's message, drafted from the chat. */
   message: string;
-  /** Those with something to commit. */
+  /** Those with something to commit; without files when the list was full before it. */
   repos: UncommittedRepo[];
 }
 
@@ -67,7 +67,7 @@ export function asUncommitted(raw: unknown): UncommittedList | null {
   });
   return {
     message: typeof list.message === "string" ? list.message : "",
-    repos: repos.filter((repo) => repo.files.length > 0),
+    repos: repos.filter((repo) => repo.files.length > 0 || repo.truncated),
   };
 }
 
@@ -170,6 +170,7 @@ const same = (a: UncommittedList | null, b: UncommittedList | null) =>
   JSON.stringify(a) === JSON.stringify(b);
 
 interface ReadHunks {
+  owner: string;
   /** The list they were read for. */
   of: UncommittedList;
   read?: FileHunks;
@@ -210,18 +211,22 @@ export function useUncommitted(
   const files = list?.repos.flatMap((repo) => repo.files) ?? [];
 
   // Nothing says when the service commits a turn's work, just after the turn, or when you change a
-  // file yourself: while there is something to choose from, it is asked for again.
+  // file yourself: while the tab shows a chat at rest, it is asked for again. So are hunks that
+  // could not be read.
   const working = useRef(false);
-  const waiting = files.length > 0;
+  const failed = useRef(false);
+  const [again, setAgain] = useState(0);
   useEffect(() => {
-    if (!waiting) return;
+    if (list === null) return;
     let current = true;
     const timer = setInterval(() => {
-      if (working.current) return;
+      if (working.current || document.hidden) return;
+      if (failed.current) setAgain((count) => count + 1);
       window.openfleet.agentd
         .call("GET", `${code}/uncommitted`)
         .then((raw) => {
-          if (current && !working.current && !same(asUncommitted(raw), list)) void refresh();
+          const now = asUncommitted(raw);
+          if (current && !working.current && now !== null && !same(now, list)) void refresh();
         })
         .catch(() => {}); // the next read of the changes says why
     }, FOLLOW_MS);
@@ -229,7 +234,7 @@ export function useUncommitted(
       current = false;
       clearInterval(timer);
     };
-  }, [waiting, list, code, refresh]);
+  }, [list, code, refresh]);
 
   const [picks, setPicks] = useDraft<Record<string, Pick>>(`commit-picks:${owner}`, {});
   const [written, setWritten] = useDraft<Message | null>(`commit-message:${owner}`, null);
@@ -247,12 +252,13 @@ export function useUncommitted(
   useEffect(() => {
     if (list === null) return;
     if (asked.current.of !== list) asked.current = { of: list, paths: new Set() };
+    failed.current = false;
     for (const path of needed) {
       if (asked.current.paths.has(path)) continue;
       asked.current.paths.add(path);
-      const keep = (read: Omit<ReadHunks, "of">) => {
+      const keep = (read: Omit<ReadHunks, "of" | "owner">) => {
         if (asked.current.of !== list) return;
-        setHunks((last) => new Map(last).set(path, { of: list, ...read }));
+        setHunks((last) => new Map(last).set(path, { owner, of: list, ...read }));
       };
       window.openfleet.agentd
         .call("GET", `${code}/uncommitted/patch?${new URLSearchParams({ path })}`)
@@ -261,16 +267,26 @@ export function useUncommitted(
           if (read === null) throw new Error("The service sent no changes of this file");
           keep({ read });
         })
-        .catch((failure) => keep({ error: problem(failure) }));
+        .catch((failure) => {
+          keep({ error: problem(failure) });
+          if (asked.current.of !== list) return;
+          asked.current.paths.delete(path);
+          failed.current = true;
+        });
     }
-  }, [list, needed.join("\0"), code]);
+  }, [list, needed.join("\0"), code, owner, again]);
+  // Another agent's worktree may have a file of the same path.
+  const hunksAt = (path: string) => {
+    const read = hunks.get(path);
+    return read?.owner === owner ? read : undefined;
+  };
 
-  const ticksOf = (file: UncommittedFile) => ticked(file, picks[file.path], hunks.get(file.path)?.read);
+  const ticksOf = (file: UncommittedFile) => ticked(file, picks[file.path], hunksAt(file.path)?.read);
   const message = written ?? splitMessage(list?.message ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fresh = needed.every((path) => {
-    const read = hunks.get(path);
+    const read = hunksAt(path);
     return read?.of === list && (read.read !== undefined || !Array.isArray(picks[path]));
   });
   const any = files.some((file) => ticksOf(file).file !== "none");
@@ -289,7 +305,7 @@ export function useUncommitted(
           const { file: how, ticks } = ticksOf(file);
           if (how === "none") return [];
           // The version you saw: that of the hunks, when they were read for this list.
-          const seen = hunks.get(file.path);
+          const seen = hunksAt(file.path);
           const version = (seen?.of === list && seen.read?.version) || file.version;
           const some = ticks.flatMap((on, index) => (on ? [index] : []));
           return [{ path: file.path, version, ...(how === "some" && { hunks: some }) }];
@@ -297,6 +313,9 @@ export function useUncommitted(
         if (chosen.length === 0) continue;
         at = repo.name;
         await window.openfleet.agentd.call("POST", `${code}/commit`, { message: text, files: chosen });
+        // What was taken whole is done with: a later file there starts as any other.
+        const whole = new Set(chosen.filter((each) => !("hunks" in each)).map((each) => each.path));
+        setPicks((last) => Object.fromEntries(Object.entries(last).filter(([path]) => !whole.has(path))));
       }
       setWritten(null);
     } catch (failure) {
@@ -317,11 +336,11 @@ export function useUncommitted(
     list,
     reading: wanted && own === null,
     unread: own?.error ?? null,
-    hunksOf: (path) => hunks.get(path) ?? {},
+    hunksOf: (path) => hunksAt(path) ?? {},
     ticksOf,
     toggle: (file) => toggle(file.path, ticksOf(file).file !== "all"),
     toggleHunk: (file, index) => {
-      const read = hunks.get(file.path)?.read;
+      const read = hunksAt(file.path)?.read;
       if (read) toggle(file.path, togglingHunk(ticksOf(file).ticks, read, index));
     },
     message,

@@ -254,6 +254,35 @@ describe("choosing what to commit", () => {
     expect(screen.queryByRole("checkbox")).toBeNull();
   });
 
+  it("asks again for hunks that could not be read", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const good = hunks["src/app.ts"];
+    delete hunks["src/app.ts"];
+    render(<Tab />);
+    expect((await screen.findByRole("alert")).textContent).toContain("no changes of this file");
+    hunks["src/app.ts"] = good;
+    await act(() => vi.advanceTimersByTimeAsync(FOLLOW_MS));
+    expect(await screen.findByRole("checkbox", { name: "Commit hunk 3" })).toBeTruthy();
+  });
+
+  it("forgets a tick once its file is committed whole", async () => {
+    repos = [{ name: null, files: [file(".env", { status: "A", secret: true })] }];
+    hunks[".env"] = of(".env", [hunk(0, "+KEY=1")]);
+    render(<Tab />);
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Commit .env" }));
+    await ready();
+    repos = [{ name: null, files: [file(".env", { status: "A", secret: true, version: "v2" })] }];
+    await userEvent.click(button());
+    await waitFor(() => expect(tick(".env").checked).toBe(false));
+  });
+
+  it("names a repository whose files no longer fit in the list", async () => {
+    repos.push({ name: "docs", files: [], truncated: true });
+    render(<Tab />);
+    expect(await screen.findByRole("region", { name: "docs" })).toBeTruthy();
+    expect(screen.getByText("Too many files to list these too.")).toBeTruthy();
+  });
+
   it("shows the changes when what is not committed can't be read, and says why", async () => {
     const real = call.getMockImplementation()!;
     call.mockImplementation(async (method: string, path: string, body?: unknown) => {

@@ -87,7 +87,11 @@ export function CommitRows({
           })}
         </ul>
         {repo.truncated && (
-          <p className="placeholder">Only the first {repo.files.length} files are listed.</p>
+          <p className="placeholder">
+            {repo.files.length === 0
+              ? "Too many files to list these too."
+              : `Only the first ${repo.files.length} files are listed.`}
+          </p>
         )}
       </section>
     );
