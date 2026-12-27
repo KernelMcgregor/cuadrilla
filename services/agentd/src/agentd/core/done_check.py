@@ -66,7 +66,7 @@ def commands(store: Store, lead: Agent, owner: Agent, wants: list[str]) -> list[
         found = runs.commands_of(store, lead, owner, owner.cwd)
     except rules.RuleError as exc:
         note = f"Tests, lint and build are not checked: {exc}."
-        return [_check(done_rounds.COMMAND, "Checks", done_rounds.UNCHECKED, note)]
+        return [_check(done_rounds.COMMAND, "The project's checks", done_rounds.UNCHECKED, note)]
     return [_check(done_rounds.COMMAND, command, cwd=cwd) for command, cwd in found]
 
 

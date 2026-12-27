@@ -53,6 +53,11 @@ test("changes two of a folder's repositories in one chat", async () => {
     ];
     await startChat(page, `Add a login\n${writes.join("\n")}`);
 
+    // The service checks the work and commits it before the chat is in review.
+    const chats = page.getByRole("region", { name: "Chats", exact: true });
+    await expect(
+      chats.getByRole("list", { name: "In review" }).getByRole("listitem").first(),
+    ).toBeVisible({ timeout: 90_000 });
     await page.getByRole("tab", { name: /^Changes/ }).click();
     const files = page.getByRole("region", { name: "Changed files" });
     await expect(files.getByRole("region", { name: "frontend · src" })).toBeVisible({ timeout: 60_000 });

@@ -26,7 +26,7 @@ export function CheckList({ checks: { attempt, tries, checks } }: { checks: Chec
                 {mark === "failed" && <Icon name="close" size="sm" />}
               </span>
               <span className="text">
-                {check.name === "command" ? <code>{checkName(check)}</code> : checkName(check)}
+                {check.name === "command" && check.state !== "unchecked" ? <code>{checkName(check)}</code> : checkName(check)}
                 {said !== undefined && <span className="under">{said}</span>}
               </span>
             </li>

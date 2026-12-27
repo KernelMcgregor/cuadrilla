@@ -4,7 +4,7 @@
 export interface Check {
   /** command, review, preview or owner. */
   name: string;
-  /** The command. */
+  /** The command; of one that is unchecked, what is missing in words. */
   text: string;
   /** pending, running, passed, failed, error, unchecked or waiting (on you). */
   state: string;
