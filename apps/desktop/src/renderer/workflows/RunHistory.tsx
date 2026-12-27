@@ -51,7 +51,7 @@ export function RunHistory({
       .then((raw) => {
         if (ticket !== latest.current) return;
         const found = asRuns(raw);
-        if (found === null) throw new Error("agentd sent no runs");
+        if (found === null) throw new Error("The service sent no runs");
         setRuns(found);
         setError(null);
       })

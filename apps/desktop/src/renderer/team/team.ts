@@ -274,7 +274,7 @@ export async function readMessages(
     [...new Set(leads)].map(async (id) => {
       const path = `/api/teams/${encodeURIComponent(id)}/messages`;
       const found = asMessages(await window.openfleet.agentd.call("GET", path));
-      if (found === null) throw new Error("agentd sent no messages");
+      if (found === null) throw new Error("The service sent no messages");
       return found;
     }),
   );

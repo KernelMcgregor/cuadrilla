@@ -685,7 +685,7 @@ async function main(): Promise<void> {
     now: Date.now,
     async spawn(body) {
       const reply = (await agentd.call("POST", "/api/agents", body)) as { agent_id?: unknown };
-      if (!isText(reply?.agent_id)) throw new Error("agentd gave no agent id");
+      if (!isText(reply?.agent_id)) throw new Error("The service gave no agent id");
       return { agent_id: reply.agent_id };
     },
   };

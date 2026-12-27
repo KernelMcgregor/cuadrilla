@@ -91,7 +91,7 @@ export function RolesPage({
       const query = project ? `?${new URLSearchParams({ project })}` : "";
       const next = asRoleList(await window.openfleet.agentd.call("GET", `/api/roles${query}`));
       if (ticket !== latest.current) return;
-      if (next === null) throw new Error("agentd sent no list of roles");
+      if (next === null) throw new Error("The service sent no list of roles");
       setList(next);
       setLoadError(null);
     } catch (failure) {

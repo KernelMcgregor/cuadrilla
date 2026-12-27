@@ -135,6 +135,14 @@ export class SseParser {
   }
 }
 
+/** What a failed reply without a message of agentd's own means. Every route the IDE calls is one
+ *  agentd has, and agentd gives its reason in JSON, so a bare 404 is a service from before the
+ *  route: one left running through an update, which the app uses as it finds it (service.ts). */
+const failed = (status: number) =>
+  status === 404
+    ? "The service is older than this app. Restart the service, then try again."
+    : "The service had an error. Try again.";
+
 const CALL_TIMEOUT_MS = 30_000;
 const RETRY_MS = 2000;
 const MAX_RETRY_MS = 30_000;
@@ -163,9 +171,9 @@ export class AgentdClient {
     } | null;
     const argv = reply?.argv;
     if (!Array.isArray(argv) || !argv.every((arg) => typeof arg === "string")) {
-      throw new Error("agentd gave no command to run");
+      throw new Error("The service gave no command to run");
     }
-    if (typeof reply?.cwd !== "string") throw new Error("agentd gave no directory");
+    if (typeof reply?.cwd !== "string") throw new Error("The service gave no directory");
     return { argv, cwd: reply.cwd };
   }
 
@@ -204,17 +212,17 @@ export class AgentdClient {
     try {
       response = await this.deps.fetch(this.baseUrl + path, init);
     } catch {
-      throw new Error("agentd is not reachable");
+      throw new Error("The service can't be reached.");
     }
     let data: unknown = null;
     try {
       data = await response.json();
     } catch {
-      // Not JSON: only the status says what happened.
+      // Not JSON: only the status says what happened (`failed`).
     }
     if (!response.ok) {
       const error = (data as { error?: unknown } | null)?.error;
-      throw new Error(typeof error === "string" ? error : `agentd answered ${response.status}`);
+      throw new Error(typeof error === "string" ? error : failed(response.status));
     }
     return data;
   }
@@ -309,7 +317,7 @@ export class AgentdClient {
       try {
         const { path, headers } = target();
         const response = await this.deps.fetch(this.baseUrl + path, { headers, signal });
-        if (!response.ok || response.body === null) throw new Error(`HTTP ${response.status}`);
+        if (!response.ok || response.body === null) throw new Error("the stream did not open");
         const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
         const parser = new SseParser();
         for (;;) {

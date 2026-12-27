@@ -1177,7 +1177,9 @@ request. One merged elsewhere and never cleaned up is not counted. What a chat's
 keeps no date, so a period leaves it out, while the average of a merged chat has it.
 
 Before the first turn of any chat the view keeps its frame: the week's or month's figures at zero
-and the chart without bars, with **Start a chat** in it.
+and the chart without bars, with **Start a chat** in it. Usage needs no Git: a folder without it, or
+with several repositories, has the same view. When it can't be read, the view says so, why, and what
+to do. A service still running from before an update may lack what the view reads; restart it.
 
 "n/a" means no turn reported a cost, and `*` marks turns without one. Spend is shown here, not
 in the status bar (ADR 0015).

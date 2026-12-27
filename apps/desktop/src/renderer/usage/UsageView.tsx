@@ -145,7 +145,7 @@ export function UsageView({
               </Button>
             }
           >
-            {error}
+            Usage couldn&rsquo;t be loaded. {error}
           </Empty>
         ) : ledger === null ? (
           <p className="placeholder">Reading the spend…</p>

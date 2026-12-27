@@ -124,9 +124,9 @@ describe("the check", () => {
   );
 
   it.each<[{ status: number; body?: string } | Error, string]>([
-    [{ status: 500, body: "oops" }, "GitHub answered HTTP 500"],
-    [{ status: 403, body: '{"message": "API rate limit exceeded"}' }, "GitHub answered HTTP 403"],
-    [{ status: 302 }, "GitHub answered with a redirect (HTTP 302)"],
+    [{ status: 500, body: "oops" }, "GitHub couldn't answer; try again later"],
+    [{ status: 403, body: '{"message": "API rate limit exceeded"}' }, "GitHub couldn't answer; try again later"],
+    [{ status: 302 }, "GitHub couldn't answer; try again later"],
     [{ status: 200, body: "<html>not json</html>" }, "GitHub's answer was not understood"],
     [{ status: 200, body: '{"name": "v0.2.0"}' }, "GitHub's answer was not understood"],
     [{ status: 200, body: '{"tag_name": "latest"}' }, "GitHub's answer was not understood"],
@@ -135,7 +135,7 @@ describe("the check", () => {
       { status: 200, body: `{"tag_name": "v0.2.0", "pad": "${"x".repeat(READ_LIMIT)}"}` },
       `GitHub's answer was not understood: it is larger than ${READ_LIMIT} bytes`,
     ],
-    [new Error("The operation was aborted due to timeout"), "could not reach GitHub: The operation"],
+    [new Error("The operation was aborted due to timeout"), "GitHub can't be reached"],
   ])("fails with a one-line reason: %j", async (answer, reason) => {
     await expect(checkRelease(fakeGitHub(answer).deps, "0.1.0")).rejects.toThrow(reason);
   });
@@ -165,7 +165,7 @@ describe("the checker", () => {
     const checker = new ReleaseChecker(fakeGitHub(new Error("offline")).deps, "0.2.0");
     expect(await checker.check()).toEqual({
       state: "error",
-      error: "could not reach GitHub: offline",
+      error: "GitHub can't be reached",
     });
   });
 });
