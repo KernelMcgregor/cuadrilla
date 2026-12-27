@@ -22,10 +22,26 @@ describe("Markdown", () => {
   it("draws headings under the view's own, lists in lists, and fences", () => {
     const drawn = block("## Plan\n- one\n  1. **two**\n\n3. three\n\n```ts\nconst a = `b`;\n\n- c\n```");
     const title = drawn.querySelector('[role="heading"]')!;
-    expect([title.textContent, title.getAttribute("aria-level")]).toEqual(["Plan", "4"]);
+    expect([title.textContent, title.getAttribute("aria-level")]).toEqual(["Plan", "3"]);
     expect(drawn.querySelector("ul ol strong")?.textContent).toBe("two");
     expect(drawn.querySelector(":scope > ol")?.getAttribute("start")).toBe("3");
     expect(drawn.querySelector("pre")?.textContent).toBe("const a = `b`;\n\n- c\n");
+  });
+
+  it("skips no level in the outline, whichever the text starts with", () => {
+    const drawn = block("## a\n\n#### b\n\n### c\n\n# d\n\n## e");
+    const levels = [...drawn.querySelectorAll('[role="heading"]')].map((each) => [
+      each.textContent,
+      each.getAttribute("aria-level"),
+      each.getAttribute("data-level"),
+    ]);
+    expect(levels).toEqual([
+      ["a", "3", "2"],
+      ["b", "4", "4"],
+      ["c", "4", "3"],
+      ["d", "3", "1"],
+      ["e", "4", "2"],
+    ]);
   });
 
   it("draws a table, each column to its side", () => {

@@ -32,19 +32,43 @@ function remarkInline(this: { data(): object }) {
   (data.micromarkExtensions ??= []).push({ disable: { null: BLOCKS } });
 }
 
+interface Node {
+  type: string;
+  depth?: number;
+  children?: Node[];
+  data?: { hProperties?: object };
+}
+
+/** Says how deep each heading is among the text's own, from 3, under the view's: a text may start
+ *  with `##` or go from `#` to `###`, and a screen reader's outline skips no level. */
+function remarkOutline() {
+  return (tree: Node) => {
+    const above: number[] = [];
+    const visit = (node: Node) => {
+      if (node.type === "heading" && node.depth !== undefined) {
+        while (above.length > 0 && above[above.length - 1] >= node.depth) above.pop();
+        above.push(node.depth);
+        node.data = { ...node.data, hProperties: { ariaLevel: Math.min(6, 2 + above.length) } };
+      }
+      node.children?.forEach(visit);
+    };
+    visit(tree);
+  };
+}
+
 type Plugins = NonNullable<Options["remarkPlugins"]>;
 /** A line's end is what the element around it makes of one (`white-space`). */
 const INLINE: Plugins = [remarkGfm, remarkInline];
 /** As GitHub draws a comment: a line's end is one. */
-const TEXT: Plugins = [remarkGfm, remarkBreaks];
+const TEXT: Plugins = [remarkGfm, remarkBreaks, remarkOutline];
 /** As GitHub draws a file: a line's end is a space. */
-const FILE: Plugins = [remarkGfm];
+const FILE: Plugins = [remarkGfm, remarkOutline];
 
 /** A heading under those of the view, whose styles for `h3` and the like must not reach it. */
 const heading =
   (level: number): Components["h1"] =>
-  ({ children }) => (
-    <div className="md-title" data-level={level} role="heading" aria-level={Math.min(6, level + 2)}>
+  ({ children, "aria-level": depth }) => (
+    <div className="md-title" data-level={level} role="heading" aria-level={depth ?? 3}>
       {children}
     </div>
   );
