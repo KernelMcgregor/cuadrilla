@@ -584,12 +584,14 @@ def execute(
                 )
             return
         if event.kind == ASK and event.ask:
-            known = event.ask in allowed
+            # Once the turn stops, nothing more of it runs.
+            known = event.ask in allowed and refused is None
             if event.ask.id is not None:  # the CLI waits for the answer
                 tell(child, provider.answer_ask(event.ask, known), more=True)
-            # One that refuses by itself although the owner allowed it is not asked for again.
             if not known:
                 refused = refused or event.ask
+            elif event.ask.id is None:  # not asked again: the answer would change nothing
+                store.add_event(run.id, agent.id, "info", STILL_REFUSED)
             return
         if event.kind == "context":
             context = event.usage
@@ -818,6 +820,7 @@ SESSION_LOST = (
 )
 
 
+STILL_REFUSED = "the program refused this although the owner allowed it in this chat"
 ASKED_GRACE_SECONDS = 10.0  # a CLI that was refused what it asked for ends its turn in this time
 
 

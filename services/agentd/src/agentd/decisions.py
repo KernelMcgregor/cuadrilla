@@ -41,6 +41,7 @@ from .store import Store, now
 from .textfmt import fit_line
 
 OPEN, ANSWERED, WITHDRAWN = "open", "answered", "withdrawn"
+PERMISSION = "permission"  # the kind of a request for approval (approvals.py)
 QUESTION_CHARS = 500
 OPTION_CHARS = 100
 MAX_OPTIONS = 6
@@ -93,7 +94,7 @@ class Decision:
 
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
-        if self.kind == "permission":  # its question shows it, without its secrets
+        if self.kind == PERMISSION:  # its question shows it, without its secrets
             data["candidate"] = None
         return data
 
@@ -250,7 +251,7 @@ def announce(store: Store, decision_id: int) -> Decision:
     where = decision.project or desktop.display_name(store, decision.agent_id)
     several = len(decision.questions)
     more = f" (and {several - 1} more)" if several > 1 else ""
-    text = f"Decision needed ({where}): {decision.question}{more}"
+    text = f"Decision needed ({where}): {fit_line(decision.question, QUESTION_CHARS)}{more}"
     desktop.show(store, text, decision.agent_id, decision.id)
     return decision
 

@@ -3,7 +3,8 @@
 a decision of kind KIND asks in the Inbox instead.
 
 What the owner allows is allowed in that chat: the same command, file or page, for each of its
-agents. The deny list (permissions.py) is never asked about: the program refuses it by itself.
+agents. For OpenCode and Gemini CLI, which look at each command of a list by itself, that
+includes each part of it. The deny list (permissions.py) is never asked about: the program refuses it by itself.
 Overnight mode answers DENY, so it never raises what agents may do.
 
 `level` is what an agent may do: its chat's profile (automation.py), read once per step of a
@@ -19,10 +20,10 @@ from .models import Agent, Ask
 from .redact import redact
 from .store import Store, chat_of, subtree_sql
 
-KIND = "permission"
+KIND = decisions.PERMISSION
 ALLOW = "Allow it in this chat"
 DENY = "Don't allow it"
-SHOWN = 3000  # characters of a request that the card shows
+BRIEF = 500  # characters of a request in the turn's own answer; the card has all of it
 WORDS = {
     "command": "run this command",
     "file_path": "change this file",
@@ -87,13 +88,10 @@ def _asked(decision: decisions.Decision) -> Ask:
 
 
 def words(ask: Ask) -> str:
-    """What the agent would do, as the card asks it."""
+    """What the agent would do, as the card asks it: in full, as that is what gets allowed."""
     given = ask.input if isinstance(ask.input, dict) else {}
     doing = next((said for key, said in WORDS.items() if given.get(key) == ask.what), None)
-    text = redact(ask.what)
-    if len(text) > SHOWN:
-        text = f"{text[:SHOWN]}\n(and {len(text) - SHOWN} more characters)"
-    return f"May it {doing or f'use {ask.tool}'}?\n{text}"
+    return f"May it {doing or f'use {ask.tool}'}?\n{redact(ask.what)}"
 
 
 def ask(store: Store, agent: Agent, request: Ask) -> decisions.Decision:
@@ -113,8 +111,10 @@ def ask(store: Store, agent: Agent, request: Ask) -> decisions.Decision:
 
 def stopped(decision: decisions.Decision) -> str:
     """The answer of a turn that stopped to ask, for its lead and its chat."""
+    asked = decision.question
+    asked = asked if len(asked) <= BRIEF else f"{asked[:BRIEF]}…"
     return (
-        f"Stopped to ask the owner (decision #{decision.id}): {decision.question}\n"
+        f"Stopped to ask the owner (decision #{decision.id}): {asked}\n"
         "Nothing of it was done. The agent goes on once the owner has answered."
     )
 

@@ -304,6 +304,24 @@ def test_a_program_that_does_not_stop_is_ended(
     assert run.status is RunStatus.DONE and len(waiting(orch)) == 1
 
 
+def test_a_program_that_still_refuses_what_was_allowed_is_not_asked_about_again(
+    orch: Orchestrator, fakes: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    agent = orch.create_agent(fakes, role="worker", provider="opencode")
+    turn(orch, agent.id, "RUN echo a # b*")
+    (asked,) = waiting(orch)
+    orch.answer_decision(asked["id"], "1")
+    turn(orch, agent.id)
+    with orch.store.connection() as conn:  # as if it had allowed another spelling
+        conn.execute(
+            "UPDATE decisions SET candidate = json_set(candidate, '$.command', json('false'))"
+        )
+    run = turn(orch, agent.id, "RUN echo a # b*")
+    assert "-> ask" in run.result and waiting(orch) == []
+    logged = [event.text for event in orch.store.events(agent.id)]
+    assert runner.STILL_REFUSED in logged
+
+
 def test_the_deny_list_is_refused_without_asking_on_autopilot(
     orch: Orchestrator, fakes: str
 ) -> None:
@@ -333,13 +351,12 @@ def test_only_the_same_request_in_the_same_chat_is_allowed(orch: Orchestrator, f
         assert Ask.of("Bash", {"command": "npm test -- --all"}) not in allowed
 
 
-def test_a_card_hides_secrets_and_says_what_it_leaves_out() -> None:
+def test_a_card_hides_secrets_and_shows_the_whole_request() -> None:
     secret = "ghp_" + "a" * 36
     shown = approvals.words(Ask.of("Bash", {"command": f"GH_TOKEN={secret} gh pr list"}))
     assert secret not in shown and "gh pr list" in shown
-    assert approvals.words(Ask.of("Bash", {"command": "x" * 4000})).endswith(
-        "(and 1000 more characters)"
-    )
+    long = "x" * 9000 + " && make deploy"  # what is allowed is shown to its end
+    assert approvals.words(Ask.of("Bash", {"command": long})).endswith(" && make deploy")
     assert approvals.words(Ask.of("Edit", {"file_path": "/etc/hosts"})).startswith(
         "May it change this file?"
     )

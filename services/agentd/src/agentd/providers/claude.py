@@ -50,7 +50,8 @@ DEFAULT_PERMISSION = "auto"
 PLAN_PERMISSION = "plan"  # a planning turn (plans.py), whatever the agent's own mode
 # `claude -p` offers no ExitPlanMode unless a host answers permission prompts (verified with
 # Claude Code 2.1.330), so a planning turn names one: `stdio`, the stream-json control
-# protocol. The runner closes stdin after the prompt, so a prompt that does come up fails
+# protocol. The runner closes stdin after a planning turn's prompt (another turn's stays open for
+# the answers, Invocation.asks), so a prompt that does come up fails
 # with "Stream closed" and the call is refused; plan_guard refuses ExitPlanMode before that.
 PLAN_PROMPT_TOOL = "stdio"
 # What an agent may do without asking (RunContext.may) as the CLI's options. The CLI's deny rules

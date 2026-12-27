@@ -523,12 +523,14 @@ These are refused at every level, and no chat or skill can change that:
 - `gh repo delete` and `gh repo archive`;
 - publishing a package: `npm`, `pnpm`, `yarn`, `bun`, `cargo` and `uv publish`, `twine upload`,
   `gem push`;
-- deleting `/` or your home folder, and formatting or overwriting a disk.
+- deleting `/` or your home folder by name, and formatting or overwriting a disk.
 
-Claude Code, OpenCode, Gemini CLI, Antigravity CLI and Grok Build get all of it. Cursor gets the
+Claude Code, OpenCode, Gemini CLI, Antigravity CLI and Grok Build get all of it (Antigravity CLI doesn't
+document whether it holds in its freest mode, so it never runs in that one). Cursor gets the
 commands without arguments, and Codex none: their sandboxes stay on instead. The list looks at
-the command an agent runs, so a script that does one of these things is not seen. It guards
-against accidents and is no sandbox.
+the command an agent runs, in its usual spelling. It doesn't see a script that does one of these
+things, and it misses other spellings: `rm -rf /*`, `git push origin :branch`, flags run together
+as in `-uf`, or a call through `bash -c`. It guards against accidents and is no sandbox.
 
 ### When an agent needs your approval
 
@@ -536,12 +538,14 @@ Agents run with nobody at the terminal. When Claude Code, OpenCode or Gemini CLI
 stops and the Inbox asks you, with the command, file or page:
 
 - **Allow it in this chat**: the agent does it and goes on. The same request doesn't ask again in
-  that chat.
+  that chat: the same command, or any change to the same file. OpenCode and Gemini CLI look at each
+  command of a list (`a && b`) by itself, so each of them is allowed.
 - **Don't allow it**: the agent goes on without it. Any other answer refuses too, and the agent
   gets your words.
 
-A workflow's step waits meanwhile. Only you can answer: `cuadrilla decide` refuses inside an agent's
-turn. [Overnight mode](overnight.md) answers *Don't allow it*, so it never raises what agents may
+A workflow's step waits meanwhile. The answer is yours to give: `cuadrilla decide` refuses inside
+an agent's turn. That too guards against accidents: agents run as you, and one that may run any
+command could reach the service another way. [Overnight mode](overnight.md) answers *Don't allow it*, so it never raises what agents may
 do. OpenCode and Gemini CLI ask this way for shell commands only.
 
 ## Availability

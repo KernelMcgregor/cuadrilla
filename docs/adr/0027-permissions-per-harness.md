@@ -40,7 +40,10 @@ What happens at a request for approval:
   refuse with a text of their own, on which the runner ends the turn. If a program doesn't stop,
   the runner ends it after 10 seconds, so a turn never hangs.
 - **Allowed means in that chat, and only the same request:** the same command, file or page. It
-  is kept as the answered decision. Only the owner can give it, not an agent's turn.
+  is kept as the answered decision. OpenCode and Gemini CLI match each command of a list by itself,
+  so there each part is allowed too. The command line refuses an answer from an agent's turn, as
+  it does for a workflow's step; the service can't tell an agent that calls it directly from the
+  owner.
 - **Overnight mode refuses.** It keeps what agents may do as it is ([ADR 0018](0018-overnight-mode.md)),
   and the agent goes on instead of waiting until morning.
 - **Read once per step** (table `step_permissions`), else once per turn, as ADR 0026 says.
@@ -52,5 +55,7 @@ What happens at a request for approval:
   them in the chat.
 - Codex, Cursor, Antigravity CLI and Grok Build refuse without a question in the Inbox. That needs
   their refusals to be seen in a real run first.
-- The deny list reads commands, not what a script does. It is no sandbox.
+- The deny list reads commands in their usual spelling, not what a script does. It is no sandbox.
+- On Review, what Claude Code's `auto` check blocks is refused and the turn goes on, as before; it
+  asks only where the CLI itself would show a prompt.
 - Factory Droid has no provider yet; its levels are named in the documentation.
