@@ -28,6 +28,9 @@ links. Paths are under `services/agentd/src/agentd/`; search for the symbol.
   steps, pinned, a row per step).
 - `automation_profiles` (`automation.py`): how much agents do without the owner, by level
   (defaults, project, chat); `resolve` gives each dial's effective value and its source.
+- `approvals.py`: what an agent may do without asking (`level`, pinned per step in
+  `step_permissions`), and the decisions of kind `permission` a stopped turn asks the owner;
+  `permissions.py`: the levels and the deny list, which each provider turns into its options.
 - Schema changes are additive: new tables in `SCHEMA`, new columns in the `*_ADDED` lists.
 
 ## Agents talking today

@@ -25,9 +25,10 @@ import json
 import os
 import re
 import subprocess
+from pathlib import Path
 from typing import Any
 
-from .. import config
+from .. import config, permissions
 from . import kit
 from .base import (
     TOOL_DONE,
@@ -49,6 +50,8 @@ PERMISSIONS = (DEFAULT_PERMISSION, "yolo")
 # `default`: edits in the worktree (the mode) and shell commands, web requests and MCP tools
 # (the setting) run without asking; the user's own ask and deny rules still apply.
 DEFAULT_SETTINGS = {"toolPermission": "always-proceed"}
+# Only edits in the worktree: a command that would ask is skipped.
+EDIT_SETTINGS = {"toolPermission": "request-review"}
 MODEL_LIST_TIMEOUT = 15
 # Every process of the CLI may update it; agents run several at once.
 NO_UPDATE = {"AGY_CLI_DISABLE_AUTO_UPDATE": "true"}
@@ -74,6 +77,33 @@ LOST_CONVERSATION = ("not found", "unknown", "invalid", "does not exist", "no su
 def user_message(prompt: str) -> str:
     """The stdin of a turn: the prompt as the one `user` event of a stream-json input."""
     return json.dumps({"event": "user", "message": {"content": prompt}}) + "\n"
+
+
+def user_rules(notes: list[str]) -> dict[str, Any]:
+    """The `permissions` of the user's own settings: a turn's `--settings` may replace them
+    whole, so they go in with the turn's."""
+    path = Path.home() / ".gemini" / "antigravity-cli" / "settings.json"
+    try:
+        rules = json.loads(path.read_text(encoding="utf-8")).get("permissions")
+    except FileNotFoundError:
+        return {}
+    except OSError, ValueError, AttributeError:
+        notes.append(f"the permission rules of {path} may not hold: it could not be read")
+        return {}
+    return rules if isinstance(rules, dict) else {}
+
+
+def turn_settings(ctx: RunContext, notes: list[str]) -> dict[str, Any]:
+    """The turn's `--settings` in the default mode: the nearest `toolPermission`, and the deny
+    list beside the user's own rules. `always-proceed` is the most a turn gets: whether deny
+    rules hold with `--dangerously-skip-permissions` is not documented."""
+    if ctx.may is None:
+        return DEFAULT_SETTINGS
+    rules = user_rules(notes)
+    own = rules.get("deny") if isinstance(rules.get("deny"), list) else []
+    denied = [f"command(regex:^{permissions.expression(each)}$)" for each in permissions.DENIED]
+    chosen = EDIT_SETTINGS if ctx.may == permissions.EDIT else DEFAULT_SETTINGS
+    return {**chosen, "permissions": {**rules, "deny": [*own, *denied]}}
 
 
 def request_model_list() -> str:
@@ -162,11 +192,12 @@ class AgyProvider:
                 f"Antigravity CLI takes the permission mode {' or '.join(PERMISSIONS)}, not"
                 f" {permission!r}"
             )
+        notes: list[str] = []
         argv = [EXECUTABLE, "--input-format", "stream-json", "--output-format", "stream-json"]
         # A prompt is never read as a command of the CLI, which would end the turn.
         argv += ["--disable-slash-commands", "--mode", "accept-edits"]
         if permission == DEFAULT_PERMISSION:
-            argv += ["--settings", json.dumps(DEFAULT_SETTINGS)]
+            argv += ["--settings", json.dumps(turn_settings(ctx, notes))]
         else:
             argv.append("--dangerously-skip-permissions")
         if agent.session_id:
@@ -185,6 +216,7 @@ class AgyProvider:
             argv=[*argv, *extra_argv],
             stdin=user_message(prompt),
             env={**extra_env, **NO_UPDATE},
+            notes=notes,
         )
 
     @staticmethod

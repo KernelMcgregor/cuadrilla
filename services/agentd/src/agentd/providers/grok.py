@@ -19,7 +19,8 @@ agent has a configuration folder:
   `grok --resume` finds an agent's session in the user's own list too.
 
 In the `default` permission mode the turn runs in `dontAsk`: what no allow rule covers is
-refused without asking. The rules allow reads, shell commands, edits in the agent's worktree
+refused without asking. The rules allow reads, shell commands (not on
+    a profile that only lets it edit), edits in the agent's worktree
 and the folders it may write, and the `orch` tools the agent may call.
 
 The facts about the CLI were read from docs.grok.com/build and from the reference the published
@@ -40,7 +41,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
-from .. import config
+from .. import config, permissions
 from . import kit
 from .base import (
     TOOL_DONE,
@@ -171,7 +172,9 @@ def rule_path(path: str) -> str:
 def allow_rules(ctx: RunContext) -> list[str]:
     """The default mode's allow rules: reads, shell commands, edits in the agent's worktree and
     the folders it may write, and the `orch` tools of the agent (all of them for a lead)."""
-    rules = ["Read", "Grep", "Bash"]
+    rules = ["Read", "Grep"]
+    if ctx.may != permissions.EDIT:
+        rules.append("Bash")
     for folder in [ctx.agent.cwd, *ctx.writable_dirs]:
         rules += [f"Edit({rule_path(folder)})", f"Write({rule_path(folder)})"]
     if ctx.mcp:
@@ -272,7 +275,8 @@ class GrokProvider:
 
     def invocation(self, ctx: RunContext) -> Invocation:
         agent = ctx.agent
-        permission = agent.permission or DEFAULT_PERMISSION
+        free = ctx.may == permissions.ALL_BUT_DENIED  # its deny rules still hold then
+        permission = agent.permission or (ALWAYS_APPROVE if free else DEFAULT_PERMISSION)
         if permission not in PERMISSIONS:
             raise ValueError(
                 f"Grok Build takes the permission mode {' or '.join(PERMISSIONS)}, not"
@@ -296,6 +300,10 @@ class GrokProvider:
             argv += ["--permission-mode", "dontAsk"]
             for rule in allow_rules(ctx):
                 argv += ["--allow", rule]
+        if ctx.may:
+            for denied in permissions.DENIED:
+                for form in permissions.forms(denied):
+                    argv += ["--deny", f"Bash({form})"]
         if ctx.model:
             argv += ["--model", ctx.model]
         if ctx.effort:

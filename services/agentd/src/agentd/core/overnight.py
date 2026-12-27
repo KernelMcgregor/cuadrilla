@@ -1,11 +1,12 @@
 """Overnight mode at work (overnight.py): what the service's tick does while it is on, and once
 its time is up.
 
-While it is on, `tick` approves the plan reviews that wait and answers the questions with the
-agent's own best guess (overnight.guess), each recorded as overnight mode's answer; gates pass
-in core/steps.py, which `tick` drives on through steps.resume. Memory cards, and the waits of a
-step's cap, a failed step or a workflow's end, stay for the owner. Once its time is up, `tick`
-ends it and writes the morning summary, once.
+While it is on, `tick` approves the plan reviews that wait, answers the questions with the
+agent's own best guess (overnight.guess) and refuses what an agent asks approval for
+(approvals.py), each recorded as overnight mode's answer; gates pass in core/steps.py, which
+`tick` drives on through steps.resume. Memory cards, and the waits of a step's cap, a failed
+step or a workflow's end, stay for the owner. Once its time is up, `tick` ends it and writes the
+morning summary, once.
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ from __future__ import annotations
 import sys
 from typing import Any, Protocol
 
-from .. import decisions, overnight, plans, step_runs
+from .. import approvals, decisions, overnight, plans, step_runs
 from ..errors import OrchestratorError
 from ..store import Store
 from . import memories, steps
@@ -55,11 +56,14 @@ def tick(orch: Facade, launch: Launch) -> overnight.Window | None:
 
 def answer(orch: Facade, decision: decisions.Decision) -> bool:
     """Answer one open decision as overnight mode, when it is one it answers: a plan review
-    (approved) or a question (overnight.guess). False when it leaves it to the owner."""
+    (approved), a request for approval (refused) or a question (overnight.guess). False when it
+    leaves it to the owner."""
     if decision.kind in (memories.KIND, step_runs.KIND):
         return False  # a memory card; a gate passes in core/steps.py, other waits stay
     if decision.kind == plans.KIND:
         given: Any = plans.APPROVE
+    elif decision.kind == approvals.KIND:
+        given = approvals.DENY  # what agents may do stays as the profile says
     elif decision.kind is None:
         guesses = [overnight.guess(question) for question in decision.questions]
         given = guesses if len(guesses) > 1 else guesses[0]

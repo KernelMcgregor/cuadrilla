@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field, fields
 from enum import StrEnum
@@ -297,6 +298,34 @@ class ToolCall:
     edits: list[FileEdit] = field(default_factory=list)  # the files it wrote, once it succeeded
 
 
+# Event kind of a request for the owner's approval (`ask`): the program would ask, and nobody is
+# there. The runner answers it from what the owner allowed (approvals.py) or stops the turn.
+ASK = "ask"
+
+
+@dataclass(frozen=True)
+class Ask:
+    """What a program asks approval for: its tool, and what it would do with it (the command, the
+    file, the address, else the tool's arguments as JSON). Two are the same request when both
+    agree."""
+
+    tool: str
+    what: str
+    command: bool = field(default=False, compare=False)  # `what` is a shell command
+    # How the program names the request it waits for an answer to; None: it refused by itself.
+    id: str | None = field(default=None, compare=False)
+    input: Any = field(default=None, compare=False)  # as the program gave it
+
+    @classmethod
+    def of(cls, tool: str, given: Any, request: str | None = None) -> Ask:
+        named = given if isinstance(given, dict) else {}
+        for key in ("command", "file_path", "notebook_path", "url"):
+            if isinstance(named.get(key), str):
+                return cls(tool, named[key], key == "command", request, given)
+        shown = {key: value for key, value in named.items() if key != "description"} or given
+        return cls(tool, json.dumps(shown, sort_keys=True, default=str), False, request, given)
+
+
 # Event kind of a tool call that ended without an error: `call` has the outcome. It goes in
 # the chat's record only, not in the agent's log.
 TOOL_DONE = "tool_done"
@@ -348,6 +377,7 @@ class Event:
     mcp: dict[str, str] | None = None
     call: ToolCall | None = None  # on tool, tool_result and tool_done events
     checklist: Checklist | None = None  # on checklist events
+    ask: Ask | None = None  # on ask events
     id: int = 0
     run_id: int = 0
     agent_id: str = ""

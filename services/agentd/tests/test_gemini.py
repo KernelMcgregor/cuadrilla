@@ -396,7 +396,8 @@ def test_a_turn_and_its_resumed_turn(orch, gemini_turns: str) -> None:
     (seen,) = gemini_runs(config.run_dir(first.id))
     assert "--resume" not in seen["argv"]
     assert seen["prompt"].endswith("\n\n---\n\nhello TOOL TOKENS 1000")  # the role opens it
-    assert seen["mode"] == "0o600" and seen["policies"] == {"policy.toml": gemini.SHELL_POLICY}
+    assert seen["mode"] == "0o600"
+    assert seen["policies"]["policy.toml"].startswith(gemini.SHELL_POLICY)
     assert seen["settings"]["mcpServers"]["orch"]["env"]["ORCH_AGENT_ID"] == agent.id
     folder = config.agent_files_dir(agent.id) / gemini.FILES_DIR
     assert list(folder.iterdir()) == []  # the files go with the turn

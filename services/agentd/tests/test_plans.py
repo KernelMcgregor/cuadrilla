@@ -211,7 +211,8 @@ def test_approve_starts_a_fresh_session_that_executes_the_plan(
     argv = argv_of(run)
     assert "--resume" not in argv and "--session-id" in argv  # a new session
     assert option(argv, "--permission-mode") == "auto"
-    assert "--permission-prompt-tool" not in argv
+    deny = json.loads(option(argv, "--settings"))["permissions"]["deny"]
+    assert "ExitPlanMode" in deny  # it plans no more
     assert str(path) in run.prompt and "Link the plan" in run.prompt
     assert orch.agent(lead_id).plan_state is None
     assert decisions.get(orch.store, decision.id).answer == plans.APPROVE

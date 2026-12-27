@@ -915,20 +915,12 @@ continues its last conversation on the new provider, or starts one there; nothin
 over between providers. `cuadrilla chat` always runs Claude Code. All of it, with the
 availability check: [providers.md](providers.md).
 
-Claude agents run with `--permission-mode auto`, Codex agents in the `workspace-write`
-sandbox. OpenCode agents run in its `default` mode: a request that would ask for approval is
-rejected and the turn goes on; `auto` (`opencode run --auto`) approves such requests instead.
-OpenCode has no sandbox: only its own tools are held back, by the loadout's rules. Cursor agents
-run in its sandbox (`default`), or without it and with every request approved (`force`). Gemini
-CLI agents may edit files and run shell commands, and any other request that would ask for
-approval is rejected (`default`), or every request is approved (`yolo`); it has no sandbox unless
-your own Gemini settings turn one on. Antigravity CLI agents may edit files in the worktree and
-run shell commands, web requests and MCP tools, below your own permission rules, and any other
-action that would ask is skipped (`default`), or every action is approved (`yolo`); it has no
-sandbox unless your own settings turn one on. Grok Build agents may read, run shell commands and
-edit files in their worktree, and any other request is refused without asking (`default`),
-or every request is approved (`always-approve`); it has no sandbox unless your own Grok
-settings turn one on.
+What agents may do without asking comes from the project's automation profile, in three levels:
+read and edit files; edit files and run safe commands (the default); everything but the deny list.
+Each program gets the nearest of its own settings, and an action that needs your approval stops
+the turn and asks in the Inbox where the program allows that
+([providers.md](providers.md#permissions)). OpenCode, Gemini CLI, Antigravity CLI and Grok Build have
+no sandbox unless your own settings turn one on; Codex and Cursor agents always run in theirs.
 `cuadrilla spawn --permission <mode>` sets another mode for one agent.
 
 A new agent CLI can be added by implementing the `Provider` protocol

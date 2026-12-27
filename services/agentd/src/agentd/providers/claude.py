@@ -14,9 +14,9 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from .. import commit_guard, config, memory_guard, ownership_guard, plan_guard
+from .. import commit_guard, config, memory_guard, ownership_guard, permissions, plan_guard
 from ..loadout import Loadout
-from ..models import Agent, Event, Usage
+from ..models import ASK, Agent, Ask, Event, Usage
 from . import kit
 from .base import (
     NOTIFICATION_RESULT,
@@ -53,6 +53,18 @@ PLAN_PERMISSION = "plan"  # a planning turn (plans.py), whatever the agent's own
 # protocol. The runner closes stdin after the prompt, so a prompt that does come up fails
 # with "Stream closed" and the call is refused; plan_guard refuses ExitPlanMode before that.
 PLAN_PROMPT_TOOL = "stdio"
+# What an agent may do without asking (RunContext.may) as the CLI's options. The CLI's deny rules
+# hold in every mode, also without its permission checks (verified with Claude Code 2.1.330).
+MODES = {
+    permissions.EDIT: ("--permission-mode", "acceptEdits"),
+    permissions.SAFE_COMMANDS: ("--permission-mode", "auto"),
+    permissions.ALL_BUT_DENIED: ("--dangerously-skip-permissions",),
+}
+# With a host for its permission prompts the CLI offers its own questions and plan mode too.
+# Agents ask with `request_decision`, and plan only in plan review, where a hook holds
+# ExitPlanMode.
+QUESTION_TOOL = "AskUserQuestion"
+PLAN_TOOLS = ("EnterPlanMode", "ExitPlanMode")
 
 # The file a memory write renders for plain Claude Code sessions: memory.RULES, which this
 # layer cannot import (a test keeps the two the same). An agent's turn leaves it out.
@@ -329,6 +341,12 @@ def skill_settings(hidden: Sequence[str]) -> dict:
     }
 
 
+def deny_rules(planning: bool) -> list[str]:
+    """The turn's deny rules: the deny list (permissions.py) and the tools nobody answers."""
+    listed = [f"Bash({form})" for each in permissions.DENIED for form in permissions.forms(each)]
+    return [*listed, QUESTION_TOOL, *(() if planning else PLAN_TOOLS)]
+
+
 def memory_rules_settings() -> dict:
     """`--settings` that leave the memory rules file (MEMORY_RULES) out of an agent's turn: its
     Memory section lists the same entries, with docs/adr/0006-memory-precedence.md applied in
@@ -377,6 +395,7 @@ def loadout_flags(
     no_commit: bool = False,
     memory_rules: bool = True,
     task_list: bool = False,
+    denied: Sequence[str] = (),
 ) -> list[str]:
     """CLI flags for a loadout. Needed on every turn: `--resume` does not remember them.
 
@@ -390,6 +409,7 @@ def loadout_flags(
     `memory_rules`: False for an agent's turn, which leaves the memory rules file out
     (memory_rules_settings); `cuadrilla chat` keeps it.
     `task_list`: add TASK_TOOLS to a restricted tool list, for an agent's checklist.
+    `denied`: permission rules that refuse, in the same settings (deny_rules).
     """
     if owned is not None and canary is None:
         raise ValueError("owned paths are enforced by hooks: a canary must prove they run")
@@ -415,6 +435,9 @@ def loadout_flags(
         settings = agent_settings(canary, guards, plans_directory)
     if hidden_skills:
         settings |= skill_settings(hidden_skills)
+    if denied:
+        hidden = settings.get("permissions", {}).get("deny", [])
+        settings["permissions"] = {"deny": [*denied, *hidden]}
     if not memory_rules:
         settings |= memory_rules_settings()
     if settings:
@@ -478,9 +501,12 @@ class ClaudeProvider:
             argv += ["--resume", agent.session_id]
         else:
             argv += ["--session-id", str(uuid.uuid4()), "--name", agent.id]
-        permission = PLAN_PERMISSION if ctx.planning else agent.permission or DEFAULT_PERMISSION
-        argv += ["--permission-mode", permission]
-        if ctx.planning:
+        if ctx.planning or agent.permission or ctx.may is None:
+            permission = PLAN_PERMISSION if ctx.planning else agent.permission
+            argv += ["--permission-mode", permission or DEFAULT_PERMISSION]
+        else:
+            argv += MODES[ctx.may]
+        if ctx.planning or ctx.may:
             argv += ["--permission-prompt-tool", PLAN_PROMPT_TOOL]
         # Named at random: nothing else in the session can know it in advance.
         owned = ownership(agent)
@@ -502,6 +528,7 @@ class ClaudeProvider:
             ctx.no_commit,
             memory_rules=False,
             task_list=True,
+            denied=deny_rules(bool(ctx.planning)) if ctx.may else (),
         )
         if ctx.model:
             argv += ["--model", ctx.model]
@@ -535,7 +562,7 @@ class ClaudeProvider:
             argv += ["--json-schema", json.dumps(ctx.output_schema)]
         own_env = TASK_TOOLS_ENV if ctx.loadout.tools is None else {}
         stdin = ctx.prompt
-        if canary:  # read only once the runner has seen the canary
+        if canary or ctx.may:  # read only once the runner has seen the canary; or it may ask
             argv += ["--input-format", "stream-json"]
             stdin = stream_json_prompt(ctx.prompt)
         return Invocation(
@@ -545,7 +572,20 @@ class ClaudeProvider:
             env={**extra_env, **own_env, **(NO_BACKGROUND_ENV if ctx.lead else {})},
             unset_env=PARENT_SESSION_ENV,
             private_files=private_files,
+            # Plan mode itself refuses what changes something, and the planning goes on.
+            asks=ctx.may is not None and not ctx.planning,
         )
+
+    @staticmethod
+    def answer_ask(ask: Ask, allowed: bool) -> str:
+        """The answer to a `can_use_tool` request (seen with Claude Code 2.1.330): allowed, the
+        tool runs with its input as it was; refused with `interrupt`, the CLI ends the turn at
+        once with an error result, which has the turn's cost, and the session can be resumed."""
+        reply: dict[str, Any] = {"behavior": "allow", "updatedInput": ask.input}
+        if not allowed:
+            reply = {"behavior": "deny", "message": ASKED, "interrupt": True}
+        response = {"subtype": "success", "request_id": ask.id, "response": reply}
+        return json.dumps({"type": "control_response", "response": response}) + "\n"
 
     def stream(self) -> Stream:
         return Stream()
@@ -572,6 +612,7 @@ class ClaudeProvider:
         return f"/compact {words}" if words else "/compact"
 
 
+ASKED = "The owner is asked first; the turn stops here."
 SHELL_TOOL = "Bash"
 EDIT_TOOLS = {  # tool -> the name of its path in the input
     "Edit": "file_path",
@@ -598,6 +639,12 @@ class Stream(kit.JsonLines):
             return [session]
         if kind == "system" and data.get("subtype") == "compact_boundary":
             return self._compaction(data)
+        if kind == "control_request":
+            # Any other request of the CLI's gets a refusal too: it would wait for its answer.
+            asked = data.get("request")
+            asked = asked if isinstance(asked, dict) else {}
+            tool = str(asked.get("tool_name") or asked.get("subtype"))
+            return [Event(ASK, ask=Ask.of(tool, asked.get("input"), data.get("request_id")))]
         if kind == "assistant":
             return [*self._context(data), *self._content(data), *self._tasks(data)]
         if kind == "user":

@@ -122,7 +122,9 @@ version of the product. The detailed plan is the
     override its project's profile; a change made mid-chat applies from the next step and shows as
     a line in the chat. A skill that says otherwise wins over a dial, visibly, but never over the
     deny list, and neither a skill nor a chat adds a branch to merge into. Profiles are kept only
-    on your Mac, never in the repo. Overnight mode (item 25) is a temporary switch over them.
+    on your Mac, never in the repo. Each agent program gets the nearest of its own permission
+    settings; a turn that would ask for approval stops and asks in the Inbox, where the program
+    allows that ([ADR 0027](adr/0027-permissions-per-harness.md)). Overnight mode (item 25) is a temporary switch over them.
 
 ## Principles
 
