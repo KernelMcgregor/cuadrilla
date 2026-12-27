@@ -58,6 +58,16 @@ it("shows the preset and its dials in words", async () => {
   expect(checks.map((each) => each.textContent)).toEqual(["Tests", "Lint", "Review agent"]);
 });
 
+it("says that it loads, then why it could not", async () => {
+  let fail = (_: Error) => {};
+  call.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)));
+  render(<AutomationSettings project="my-app" />);
+  expect(screen.getByText("Loading the profile…")).toBeTruthy();
+  fail(new Error("the service did not answer"));
+  expect((await screen.findByRole("alert")).textContent).toBe("the service did not answer");
+  expect(screen.queryByText("Loading the profile…")).toBeNull();
+});
+
 it("picks a preset for the project, and the badge follows", async () => {
   onPost = () => (kept[PROJECT] = profile("hands-on"));
   const open = vi.fn();

@@ -73,7 +73,9 @@ export function AutomationSettings({ project }: { project?: string }) {
       {error}
     </p>
   );
-  if (profile === null) return <div>{problem}</div>;
+  if (profile === null) {
+    return problem || <p className="placeholder">Loading the profile…</p>;
+  }
 
   const value = (dial: string) => profile.dials[dial]?.value;
   const set = (dial: string, next: unknown) => void change({ dials: { [dial]: next } });
