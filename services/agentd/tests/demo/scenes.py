@@ -20,7 +20,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
-from agentd import automation, copies
+from agentd import automation, copies, run_commands
 
 from . import files, repo
 from .state import Seed
@@ -910,7 +910,7 @@ def two_repos(seed: Seed, folder: Path) -> None:
 
 
 def hands_on(seed: Seed, folder: Path) -> None:
-    """Ethera's chats (screen 34): Invoice export to CSV has finished its work in both repos and
+    """Ethera's chats (screens 33 and 34): Invoice export to CSV has finished its work in both repos and
     committed none of it, since the project is worked hands-on; and the rest of its list."""
     home = Path(seed.store.path).parent
     places = home / "worktrees" / seed.project.name
@@ -938,6 +938,12 @@ def hands_on(seed: Seed, folder: Path) -> None:
         frontend={"start": starts["frontend"], "added": 82, "removed": 5},
     )
     automation.change(seed.store, seed.project.name, preset="hands-on")
+    ports = {"backend": 3001, "frontend": 5173}
+    run_commands.confirm(
+        seed.store,
+        seed.project,
+        [{"repo": n, "name": n, "command": "pnpm dev", "port": port} for n, port in ports.items()],
+    )
     for id_, name, minutes, done in [
         ("billing-seats", "Team seats on the billing page", 60, False),
         ("trial-banner", "Fix the trial banner on mobile", 180, False),

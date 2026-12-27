@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { changeAppearance, DEFAULT_APPEARANCE } from "../src/renderer/design/appearance";
 import type { ServiceStatus } from "../src/main/service";
-import { RevealContext } from "../src/renderer/layout/reveal";
+import { OpenSettingsContext, RevealContext } from "../src/renderer/layout/reveal";
 import { selectAgent } from "../src/renderer/session/selection";
 import type { ServerView } from "../src/renderer/tasks/state";
 import { selectTerminal, terminalSelection } from "../src/renderer/terminal/selection";
@@ -125,6 +125,7 @@ function bridge(fake: ReturnType<typeof fakeTerminal>, state: unknown = CHATS) {
 
 beforeEach(() => {
   selectAgent("fix-login-3f2a");
+  selectTerminal("");
   xterm.instances.length = 0;
   bridge(fakeTerminal());
 });
@@ -395,5 +396,124 @@ describe("Take-over in the Terminal panel", () => {
       "could not hand back: agentd is not reachable",
     );
     expect(screen.queryByRole("button", { name: "Hand back" })).toBeNull();
+  });
+});
+
+describe("Run commands in the Terminal panel", () => {
+  const LEAD = "fix-login-3f2a";
+  const ran = (id: string, name: string, fields: object = {}) =>
+    terminalInfo(id, { kind: "run", title: name, command: "pnpm dev", busy: true, ...fields });
+  const found = ["backend", "frontend"].map((name) => ({
+    repo: name,
+    name,
+    command: "pnpm dev",
+    port: null,
+  }));
+
+  /** The service's run commands, as they are confirmed. */
+  function withRuns(confirmed: boolean, commands: unknown[] = found) {
+    const kept = { confirmed, commands, detected: commands, repos: ["", "backend", "frontend"] };
+    const call = vi.fn(async (method: string, _path: string, _body?: unknown) => {
+      if (method === "POST") kept.confirmed = true;
+      return { ...kept };
+    });
+    window.openfleet.agentd.call = call as unknown as typeof window.openfleet.agentd.call;
+    return call;
+  }
+
+  it("lists what was found, and runs it only once confirmed", async () => {
+    const call = withRuns(false);
+    render(inChat(<TerminalPanel />));
+    await userEvent.click(await screen.findByRole("button", { name: "Run commands" }));
+    expect(screen.getAllByRole("term").map((each) => each.textContent)).toEqual([
+      "backend",
+      "frontend",
+    ]);
+    expect(terminal.api.run).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Confirm and run" }));
+    expect(call).toHaveBeenCalledWith("POST", "/api/projects/my-app/run-commands", {
+      commands: found,
+    });
+    expect(terminal.api.run).toHaveBeenCalledWith(LEAD);
+  });
+
+  it("does not run what could not be confirmed, and says why", async () => {
+    const call = withRuns(false);
+    render(inChat(<TerminalPanel />));
+    await userEvent.click(await screen.findByRole("button", { name: "Run commands" }));
+    call.mockRejectedValueOnce(new Error("my-app has no repository backend."));
+    await userEvent.click(screen.getByRole("button", { name: "Confirm and run" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("my-app has no repository backend.");
+    expect(terminal.api.run).not.toHaveBeenCalled();
+  });
+
+  it("shows a pane per command, with its port and Restart", async () => {
+    const server = {
+      chat: LEAD, project: "my-app", port: 3001, url: "http://localhost:3001", name: "node", pid: 7,
+      started_by: "user", since: null, run: "backend",
+    };
+    bridge(
+      fakeTerminal([ran("t-1", "backend"), ran("t-2", "frontend", { exited: true, exitCode: 1 })]),
+      { ...CHATS, servers: [server] },
+    );
+    withRuns(true);
+    const reveal = vi.fn();
+    render(<RevealContext.Provider value={reveal}>{inChat(<TerminalPanel />)}</RevealContext.Provider>);
+
+    const backend = within(await screen.findByRole("region", { name: "backend" }));
+    expect(backend.getByLabelText("Running")).toBeTruthy();
+    const frontend = within(screen.getByRole("region", { name: "frontend" }));
+    expect(frontend.getByLabelText("Ended")).toBeTruthy();
+    expect(frontend.queryByRole("button", { name: /^:/ })).toBeNull();
+    // Its port is in its pane, not on a card too.
+    expect(screen.queryByRole("list", { name: "Servers" })).toBeNull();
+
+    await userEvent.click(backend.getByRole("button", { name: ":3001" }));
+    expect(preview.calls.at(-1)).toEqual({
+      name: "open",
+      args: ["/work/my-app/.orch/worktrees/fix-login-3f2a", "http://localhost:3001"],
+    });
+    await waitFor(() => expect(reveal).toHaveBeenCalledWith("preview"));
+
+    terminal.api.restart.mockRejectedValueOnce(new Error("backend did not end"));
+    await userEvent.click(backend.getByRole("button", { name: "Restart" }));
+    expect(terminal.api.restart).toHaveBeenCalledWith("t-1");
+    expect((await backend.findByRole("alert")).textContent).toBe("backend did not end");
+  });
+
+  it("goes between them and the shells, and stops them all", async () => {
+    bridge(fakeTerminal([ran("t-1", "backend"), ran("t-2", "frontend"), terminalInfo("t-3", { repo: "backend" })]));
+    withRuns(true);
+    selectTerminal("t-3");
+    render(inChat(<TerminalPanel />));
+    expect((await screen.findByRole("tab", { name: "zsh · backend" })).getAttribute("aria-selected")).toBe("true");
+    await userEvent.click(screen.getByRole("tab", { name: /Run commands/ }));
+    expect(screen.getByRole("region", { name: "backend" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Stop the run commands" }));
+    expect(terminal.api.close.mock.calls.flat()).toEqual(["t-1", "t-2"]);
+  });
+
+  it("offers one confirmed since the others started", async () => {
+    bridge(fakeTerminal([ran("t-1", "backend")]));
+    withRuns(true);
+    render(inChat(<TerminalPanel />));
+    const frontend = within(await screen.findByRole("region", { name: "frontend" }));
+    await userEvent.click(frontend.getByRole("button", { name: "Run" }));
+    expect(terminal.api.run).toHaveBeenCalledWith(LEAD);
+  });
+
+  it("opens Settings to edit them", async () => {
+    bridge(fakeTerminal([ran("t-1", "backend")]));
+    const open = vi.fn();
+    render(<OpenSettingsContext.Provider value={open}>{inChat(<TerminalPanel />)}</OpenSettingsContext.Provider>);
+    await userEvent.click(await screen.findByRole("button", { name: "Edit run commands" }));
+    expect(open).toHaveBeenCalledWith("Run commands");
+  });
+
+  it("leaves a project that runs nothing its terminals only", async () => {
+    withRuns(false, []);
+    render(inChat(<TerminalPanel />));
+    await screen.findByRole("button", { name: "Open a terminal" });
+    expect(screen.queryByRole("button", { name: "Run commands" })).toBeNull();
   });
 });

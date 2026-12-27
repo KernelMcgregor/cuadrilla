@@ -83,6 +83,7 @@ def _procfile(name: str) -> Callable[[Path, Path], Found]:
 
 LOCKFILES = (
     ("pnpm-lock.yaml", "pnpm"),
+    ("pnpm-workspace.yaml", "pnpm"),
     ("yarn.lock", "yarn"),
     ("bun.lock", "bun"),
     ("bun.lockb", "bun"),

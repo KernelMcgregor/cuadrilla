@@ -121,6 +121,26 @@ VITE = """\
 14:31:40 [vite] hmr update /src/Ticker.ts\\033[0m
 """
 
+# The same in Ethera's repositories (screen 33), by the name of the folder it runs in.
+RUNS = {
+    "backend": """\
+\\033[90m> api@2.4.0 dev
+> tsx watch src/server.ts\\033[0m
+
+\\033[32mListening on http://localhost:%s\\033[0m
+\\033[90mGET /invoices 200 18ms
+GET /invoices/export.csv 200 41ms\\033[0m
+""",
+    "frontend": """\
+\\033[90m> web@2.4.0 dev
+> vite\\033[0m
+
+\\033[32mVITE v7.1.2 ready in 380 ms\\033[0m
+➜ Local: http://localhost:%s/
+\\033[90m14:02:11 [vite] hmr update /src/InvoiceList.tsx\\033[0m
+""",
+}
+
 
 # The shell of the Terminal tab (screen 6): bash, with the design's prompt and nothing to set
 # up on its first start.
@@ -194,11 +214,15 @@ def programs(bin_: Path, page: Path) -> None:
         (bin_ / name).write_text(script)
         (bin_ / name).chmod(0o755)
     # The dev server is a real one on the chat's port, so that the app finds it.
+    said = "\n".join(f"  {name}) printf '{text}' \"$PORT\";;" for name, text in RUNS.items())
     pnpm = f"""\
 #!/bin/sh
 if [ "$1" != "dev" ]; then echo "pnpm: only dev in the demo"; exit 1; fi
 "{sys.executable}" -m http.server "$PORT" --bind 127.0.0.1 --directory "{page}" >/dev/null 2>&1 &
-printf '{VITE}' "$PORT"
+case "$(basename "$PWD")" in
+{said}
+  *) printf '{VITE}' "$PORT";;
+esac
 wait
 """
     # What the design's third terminal runs.
