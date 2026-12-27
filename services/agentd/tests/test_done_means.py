@@ -136,9 +136,11 @@ def test_changed_work_is_checked_and_committed_once_it_passes(
     turn(orch, lead)
     assert len(checking) == 1
     assert state(orch, project, lead) == "working"
+    assert orch.checking() == [lead]  # in the live state, so that its end is news there
     assert commits(tree) == 0
 
     check(checking)
+    assert orch.checking() == []
     assert commits(tree) == 1
     assert "Checked, and it passed: `test -f login.py`, `true`." in said(orch, lead)
     assert state(orch, project, lead) == "in_review"

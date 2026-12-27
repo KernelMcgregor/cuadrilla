@@ -228,6 +228,9 @@ def state(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
         ],
         # The open ones, oldest first: the header count and the decisions dialog.
         "decisions": orch.list_decisions(),
+        # The chats whose work is checked now: no turn of theirs runs, so without them nothing here
+        # would change, and no page would read its chats again, when the checks end.
+        "checking": orch.checking(),
         # Overnight mode: on, until, and the morning summary not put away (core/overnight.py).
         "overnight": orch.overnight(),
         # The servers that run for the chats (watch_servers), for the Terminal and the Preview.

@@ -110,6 +110,11 @@ def title_of(message: str) -> str:
     return cut.rstrip(" ,.;:") + "…"
 
 
+def checking(orch: Facade) -> list[str]:
+    """The chats whose work a process judges, joins or checks now: they work, with no turn."""
+    return sorted(step_runs.checking(orch.store) | done_rounds.checking(orch.store))
+
+
 def leads(store: Store, agents: list[Agent]) -> list[Agent]:
     """The leads of the chats among a project's agents (archived ones included), in their
     order: a lead started for one task, below no other agent of the project."""
@@ -142,7 +147,7 @@ class _Reader:
             for decision in decisions.listing(self.store)
             if decision.kind != memories.KIND
         }
-        self.checking = step_runs.checking(self.store) | done_rounds.checking(self.store)
+        self.checking = set(checking(orch))
         self.set = chat_state.read(self.store)
         self.trees = repo_trees.of_project(self.store, project.name)
         self.ports = chat_ports.ranges(self.store)

@@ -950,6 +950,7 @@ class Orchestrator:
     chat_checklists = chats.chat_checklists
     chat_run = run_view.chat_run
     chat_checks = run_view.chat_checks
+    checking = chats.checking
     gate_file = run_view.gate_file
     workflow_runs = run_view.workflow_runs
     start_chat = chats.start_chat
