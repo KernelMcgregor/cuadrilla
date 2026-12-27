@@ -98,6 +98,8 @@ const api = {
     /** Make a folder of this name in one chosen in the system's picker, and open it. */
     create: (name: string, withGit: boolean): Promise<OpenResult> =>
       ipcRenderer.invoke("folder:create", name, withGit),
+    /** Open System Settings where macOS lets the app read a folder. */
+    openPrivacy: (): Promise<void> => ipcRenderer.invoke("folder:openPrivacy"),
     /** The folder's files, by their paths in it (src/main/files.ts). */
     files: (): Promise<FileList> => invoke("folder:files"),
     /** The text of one of them; a thrown error says why it can't be shown. */

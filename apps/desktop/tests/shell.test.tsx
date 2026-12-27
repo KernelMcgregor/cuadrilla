@@ -698,6 +698,26 @@ describe("the tabs that apply", () => {
     expect(await screen.findByRole("button", { name: "Initialize Git" })).toBeTruthy();
   });
 
+  it("says so when the folder can't be read, and never that it has no Git", async () => {
+    current = live([]);
+    Object.assign((current as LiveState).projects[0], {
+      base_branch: "",
+      git: false,
+      repos: [],
+      refused: true,
+    });
+    window.openfleet.git.head = async () => null;
+    const openPrivacy = vi.fn(async () => {});
+    window.openfleet.folder.openPrivacy = openPrivacy;
+    await renderApp();
+    await userEvent.click(view("Source control"));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/can't read this folder/);
+    expect(screen.queryByRole("button", { name: "Initialize Git" })).toBeNull();
+    expect(screen.queryByText("not a Git repository")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Open Privacy & Security" }));
+    expect(openPrivacy).toHaveBeenCalledOnce();
+  });
+
   it("shows Source control, not Initialize Git, in a folder that holds repositories", async () => {
     window.openfleet.git.head = async () => ({ branch: null, toPush: null, remote: true });
     const across = (changed: boolean) => {

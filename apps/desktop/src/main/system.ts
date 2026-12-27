@@ -4,9 +4,9 @@
 import { execFile, spawn as spawnProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, realpathSync } from "node:fs";
-import { access, lstat, mkdir, readFile, readlink, realpath, rmdir, stat, symlink, writeFile } from "node:fs/promises";
+import { access, lstat, mkdir, readdir, readFile, readlink, realpath, rmdir, stat, symlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 
 import type { AgentdDeps } from "./agentd";
 import type { SetupDeps } from "./bundle";
@@ -148,6 +148,19 @@ export const setupDeps: SetupDeps = {
     } catch {
       return false;
     }
+  },
+  async digest(dir) {
+    const entries = await readdir(dir, { recursive: true, withFileTypes: true });
+    const files = entries
+      .filter((entry) => entry.isFile())
+      .map((entry) => join(entry.parentPath, entry.name))
+      .sort();
+    const hash = createHash("sha256");
+    for (const file of files) {
+      const content = createHash("sha256").update(await readFile(file)).digest("hex");
+      hash.update(`${relative(dir, file)}\0${content}\n`);
+    }
+    return hash.digest("hex");
   },
   run(spec) {
     return new Promise((resolve) => {

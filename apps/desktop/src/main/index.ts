@@ -1108,6 +1108,12 @@ async function main(): Promise<void> {
     if (parent === null) return { state: "cancelled" };
     return showFolder(from, await cloneRepository(newFolderDeps, source, parent));
   });
+  // Where macOS lets an app read a folder it was refused (NoGit.tsx).
+  ipcMain.handle("folder:openPrivacy", () =>
+    shell.openExternal(
+      "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders",
+    ),
+  );
   ipcMain.handle(
     "folder:create",
     async (event, name: unknown, withGit: unknown): Promise<OpenResult> => {

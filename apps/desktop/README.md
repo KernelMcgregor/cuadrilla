@@ -163,18 +163,19 @@ its PATH, after the login shell's folders and Homebrew's, so a `gh` or `glab` yo
 yourself is used, and the bundled one only when there is none. The service, the agents and the
 terminals the app starts get the same PATH. The About panel names both, with their licence.
 
-**The first launch** (`src/main/bundle.ts`). Before it starts a service, the packaged app runs
-the bundled `uv sync --frozen --no-dev --no-editable` on `Resources/agentd`. uv's environment,
-Python and cache go into `~/Library/Application Support/cuadrilla/` (`venv/`, `python/`,
-`cache/`). uv uses its own Python 3.14, never the machine's, and none of the user's uv settings.
-The status bar shows **Setting up** meanwhile, and a failure shows uv's last line as the
-problem (a setup still running after 15 minutes is stopped and is a failure); the next launch
-tries again. `venv.json` records the app's version and the lock's
-digest, so a later launch of the same app reuses the environment, and a new version syncs it
-again. The service then runs as `<support>/venv/bin/python -m agentd web`, in the support
-folder. The bundle itself is never written to.
+**The first launch** (`src/main/bundle.ts`). Before it starts a service, the packaged app runs the
+bundled `uv sync --frozen --no-dev --no-editable --reinstall-package agentd` on `Resources/agentd`.
+uv's environment, Python and cache go into `~/Library/Application Support/cuadrilla/` (`venv/`,
+`python/`, `cache/`). uv uses its own Python 3.14, never the machine's, and none of the user's uv
+settings. The status bar shows **Setting up** meanwhile, and a failure shows uv's last line as the
+problem (a setup still running after 15 minutes is stopped and is a failure); the next launch tries
+again. `venv.json` records the app's version and a digest of `Resources/agentd`, so a later launch
+of the same build reuses the environment, and another build syncs it again, also one of the same
+version. The service then runs as `<support>/venv/bin/python -m agentd web`, in the support folder.
+The bundle itself is never written to.
 
-A service already running on the port for the same home is used as it is, without a setup.
+A service already running on the port for the same home is used as it is, without a setup: one the
+app didn't start itself runs its old code until you restart it.
 The packaged app uses the real home and port 8787 unless `ORCH_HOME` and
 `OPENFLEET_SERVICE_PORT` say otherwise ([The service](#the-service)). Never open a packaged
 build while developing: it would use them.
@@ -805,6 +806,9 @@ branch of its own; the service says why not while a chat's turn runs. The projec
 and the view shows it. The top bar says "not a Git repository", and a chat's Chat tab has a line
 over the conversation with **Initialize Git** and **Apply to folder**, which writes the chat's
 changes to the folder and asks first when that would overwrite what changed there meanwhile.
+
+In a folder macOS doesn't let cuadrilla read, the view says so in place of all this, with a button
+to System Settings › Privacy & Security: what the folder holds is then not known.
 
 Fetch is `git fetch --prune`. Pull is `git pull --ff-only`: when your branch and the remote's have
 both moved on, it stops and says so, since a merge or a rebase is yours to choose. Push is

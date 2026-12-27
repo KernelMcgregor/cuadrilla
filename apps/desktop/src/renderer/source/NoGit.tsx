@@ -16,11 +16,15 @@ import { childRepos, type LiveState } from "../tasks/state";
 import { gitChanged } from "./changed";
 
 /** A folder without Git has no branches and no pull requests (ADR 0015): its project, or null.
- *  One that holds repositories isn't one (ADR 0019). */
+ *  One that holds repositories isn't one (ADR 0019), nor is one that can't be read. */
 export const withoutGit = (state: LiveState | null) =>
   state?.projects.find(
-    (project) => project.git === false && childRepos(project).length === 0,
+    (project) => project.git === false && !project.refused && childRepos(project).length === 0,
   ) ?? null;
+
+/** Whether the system refuses to let cuadrilla read the folder: what it holds is not known. */
+export const isRefused = (state: LiveState | null) =>
+  state?.projects.some((project) => project.refused) ?? false;
 
 /** Makes the project's folder a repository; `error`: why the service did not. */
 function useInitialize(project: string | null) {
@@ -60,6 +64,24 @@ export function NoGit({ project }: { project: string | null }) {
       }
     >
       Branches, changes and pull requests show here once this folder has Git.
+    </Empty>
+  );
+}
+
+/** The same place in a folder the system does not let cuadrilla read: never "no Git". */
+export function Refused() {
+  return (
+    <Empty
+      icon="source"
+      failed
+      action={
+        <Button variant="primary" onClick={() => void window.openfleet.folder.openPrivacy()}>
+          Open Privacy & Security
+        </Button>
+      }
+    >
+      cuadrilla can't read this folder. Allow it under Files and Folders in System Settings ›
+      Privacy & Security, then open cuadrilla again.
     </Empty>
   );
 }

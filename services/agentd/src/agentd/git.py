@@ -91,7 +91,8 @@ def repository_of(folder: str | Path) -> Path | None:
 def repositories_in(folder: str | Path) -> list[Path]:
     """The repositories one level down in a folder that is in none itself, by name, as VS Code
     finds them (ADR 0019): its directories with a `.git`, a directory or, for a worktree or a
-    submodule, a file. Reads the disk only; none in a folder that is gone or can't be read."""
+    submodule, a file. Reads the disk only; none in a folder that is gone or
+    can't be read (`refused` tells)."""
     try:
         names = sorted(os.listdir(folder))
     except OSError:
@@ -101,6 +102,18 @@ def repositories_in(folder: str | Path) -> list[Path]:
         for name in names
         if name != "node_modules" and os.path.exists(Path(folder, name, ".git"))
     ]
+
+
+def refused(folder: str | Path) -> bool:
+    """Whether the system doesn't let this process list the folder: its permissions, or macOS's
+    privacy settings. What it holds is then not known, which is not the same as nothing."""
+    try:
+        with os.scandir(folder):
+            return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
 
 
 def head_branch(repo: str | Path) -> str | None:

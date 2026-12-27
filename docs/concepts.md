@@ -75,7 +75,9 @@ folder itself, as they do in a repository's main checkout: there nothing is copi
 A folder that is in no repository but holds some one level down (`my-app/frontend`,
 `my-app/backend`) is a project of those repositories
 ([ADR 0019](adr/0019-folder-with-several-repos.md)). They are found whenever the project is read,
-so one you clone into it later is there too.
+so one you clone into it later is there too. A folder the system doesn't let cuadrilla read (on
+macOS, one not allowed under Files and Folders in System Settings › Privacy & Security) is said to
+be unreadable, not to have no Git.
 
 One chat can change any of them ([ADR 0024](adr/0024-chats-across-repositories.md)). Its first turn
 makes a workspace with the folder's shape: a worktree of each repository, all on a branch of the same

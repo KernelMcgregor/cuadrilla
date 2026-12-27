@@ -180,6 +180,8 @@ def state(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
                 "git": project.git,
                 # Its repositories, found on the disk: {name, path, branch} (ADR 0019).
                 "repos": orch.project_repositories(project),
+                # The system refuses to let it be read: `repos` is then not known, not none.
+                "refused": orch.project_refused(project),
                 "agents": [a for a in agents if a["project"] == project.name],
             }
             for project in orch.projects()

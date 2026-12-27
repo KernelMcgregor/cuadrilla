@@ -125,7 +125,9 @@ class Orchestrator:
     def project_note(self, project: Project) -> str | None:
         """What a person should know about a project right after registering it."""
         notes = [availability.default_note(project.default_provider)]
-        if not project.git and (repos := folders.repositories(project)):
+        if self.project_refused(project):
+            notes.append(folders.UNREADABLE.format(folder=project.path))
+        elif not project.git and (repos := folders.repositories(project)):
             held = "a Git repository" if len(repos) == 1 else f"{len(repos)} Git repositories"
             notes.append(
                 f"This folder holds {held}: {', '.join(str(repo['name']) for repo in repos)}. Each"
@@ -899,6 +901,7 @@ class Orchestrator:
     apply_chat = folders.apply_chat
     initialize_git = folders.initialize_git
     project_repositories = folders.project_repositories
+    project_refused = folders.project_refused
     settle_chats = chats.settle_chats  # auto_done when it is due
     clear_worktrees = chats.clear_worktrees
     tidy_worktrees = chats.tidy_worktrees  # clear_worktrees when due, in a process
