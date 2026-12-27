@@ -12,6 +12,7 @@ import {
   ChevronRight,
   Columns2,
   Ellipsis,
+  Eye,
   File,
   FileText,
   Folder,
@@ -37,12 +38,14 @@ import {
   Undo2,
   User,
   X,
+  Zap,
 } from "lucide-react";
 
 import { Bars, Branches, Merge, Note, Steps, Target } from "./drawings";
 
 const ICONS = {
   add: Plus,
+  autopilot: Zap,
   back: ArrowLeft,
   branch: Split,
   chats: MessageSquare,
@@ -73,6 +76,7 @@ const ICONS = {
   rename: Pencil,
   repeat: RotateCcw,
   restore: ArchiveRestore,
+  review: Eye,
   run: Play,
   search: Search,
   send: ArrowUp,

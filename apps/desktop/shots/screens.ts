@@ -464,7 +464,23 @@ function nearest(name: string, near: string, uses: string[], issue: number): Scr
 
 // Hands-on to hands-off (M11), approved 2026-12-26.
 SCREENS.push(
-  nearest("31-automation", "22-app-settings", ["settings"], 669),
+  {
+    name: "31-automation",
+    scene: "main",
+    uses: ["settings", "automation"],
+    // On OpenTicker: the design's project, Ethera, is not in the demo.
+    show: async (page) => {
+      await views(page).getByRole("button", { name: "Settings" }).click();
+      const dialog = page.getByRole("dialog", { name: "Settings" });
+      await dialog.getByRole("button", { name: "Automation", exact: true }).click();
+      const card = dialog.getByRole("button", { name: /^Hands-on/ });
+      await card.click();
+      await expect(page.getByRole("button", { name: "Automation: Hands-on" })).toBeAttached();
+      await card.blur();
+      await page.mouse.move(0, 0);
+    },
+    changes: true,
+  },
   nearest("32-ready-to-test", "07-tab-preview", ["preview", "chat"], 672),
   nearest("33-run-commands", "06-tab-terminal", ["terminal"], 676),
   nearest("34-commit-choose", "05-tab-changes", ["changes"], 674),
@@ -472,7 +488,12 @@ SCREENS.push(
   nearest("36-skills-and-tools", "12-workflows-library", ["workflows", "skills"], 677),
   nearest("37-skill-view", "14-workflow-roles", ["workflows", "skills"], 678),
   nearest("38-skill-editor", "14-workflow-roles", ["workflows", "skills"], 678),
-  nearest("39-composer-profile", "25-new-chat-settings", ["chats"], 669),
+  {
+    name: "39-composer-profile",
+    scene: "main",
+    uses: ["chats", "automation"],
+    show: newChat,
+  },
 );
 
 /** The screens a change to these files (paths from the repo's root) can alter: every screen

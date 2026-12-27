@@ -1,6 +1,6 @@
 // New chat (ADR 0013, ADR 0015): the Chats view's main area as a chat app's first screen, where a
 // folder opens. A large composer: attach a file of the folder, dictate, send, and one settings
-// button (ChatSettings.tsx) for the model with its program and the effort (ADR 0014: the folder's
+// button (ChatSettings.tsx) for the chat's automation profile (the folder's by default), the model with its program and the effort (ADR 0014: the folder's
 // by default, and only programs installed and signed in), a workflow (Auto: the folder's default,
 // else the one the lead picks) and, in a Git folder, the branch to start from.
 // Send starts a chat with the message (`POST /api/projects/<name>/chats`) and opens it. Below, the
@@ -12,6 +12,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 
 import type { ListedIssue } from "../../main/trackers";
 import { issueLabel } from "../../main/issueRules";
+import { type Preset, profileChoice, useProfile } from "../automation/automation";
 import { Button, IconButton } from "../design/Button";
 import { Icon } from "../design/Icon";
 import { Menu } from "../design/Menu";
@@ -69,6 +70,8 @@ export function NewChat({
   const [program, setProgram] = useDraft("new-chat:program", "");
   const [model, setModel] = useDraft("new-chat:model", "");
   const [effort, setEffort] = useDraft("new-chat:effort", "");
+  // The automation profile of this chat alone: null, the folder's.
+  const [ownProfile, setOwnProfile] = useDraft<Preset | null>("new-chat:profile", null);
   const [workflows, setWorkflows] = useState<WorkflowChoice[]>([]);
   const [branches, setBranches] = useState<string[]>([]);
   // Why the workflows or the branches could not be read.
@@ -86,6 +89,7 @@ export function NewChat({
   const name = project?.name;
   const git = project !== undefined && project.git !== false;
   const base = project?.base_branch ?? "";
+  const { profile } = useProfile(name === undefined ? null : { project: name }, starts);
 
   // Only programs that can run here are offered; a choice that no longer can is dropped, with
   // its model and effort, which belong to it.
@@ -216,9 +220,11 @@ export function NewChat({
         ...((picked !== "" || pickedModel !== "" || pickedEffort !== "") && { provider: runsOn }),
         ...(pickedModel !== "" && { model: pickedModel }),
         ...(pickedEffort !== "" && { effort: pickedEffort }),
+        ...(profile !== null && ownProfile !== null && { profile: ownProfile }),
       });
       setText("");
       setAttachments([]);
+      setOwnProfile(null);
       selectAgent(id);
       reveal("chat");
     } catch (failure) {
@@ -385,6 +391,9 @@ export function NewChat({
           <span className="new-chat-end">
             <ChatSettings
               summary={[...runsWith, workflowChoice.value].filter(Boolean).join(" · ")}
+              profile={
+                profile && profileChoice(profile, ownProfile ?? profile.preset, setOwnProfile)
+              }
               model={programs.length > 0 ? modelChoice : null}
               effort={
                 efforts.length > 0

@@ -390,9 +390,11 @@ describe("commands", () => {
       "Show TerminalCtrl+`",
       // No chat is open: no Plan.
       "Show Pull request",
+      "Settings: automation",
       "Settings: general",
       "Settings: appearanceCtrl+,",
       "Settings: agents and models",
+      "Settings: automation defaults",
       "Settings: workflows",
       "Settings: chats",
       "Settings: Git and GitHub",

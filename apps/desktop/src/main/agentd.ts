@@ -35,6 +35,8 @@ const ROUTES: [Method, RegExp][] = [
   ["GET", new RegExp(`^/api/memory${QUERY}$`)],
   ["POST", /^\/api\/memory\/(add|edit|validate|move|delete)$/],
   ["GET", new RegExp(`^/api/skills${QUERY}$`)],
+  ["GET", new RegExp(`^/api/automation${QUERY}$`)],
+  ["POST", /^\/api\/automation$/],
   ["GET", new RegExp(`^/api/workflows${QUERY}$`)],
   ["GET", /^\/api\/workflows\/schema$/],
   ["POST", /^\/api\/workflows\/(check|save|convert|copy)$/],
