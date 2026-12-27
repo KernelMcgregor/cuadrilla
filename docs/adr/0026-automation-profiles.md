@@ -161,6 +161,29 @@ checks run after the lead's turn, in a process of their own (`core/done_means.py
   after a crash, and the project's own settings stay as they are. The check after the turn is the
   one that counts, so a session without hooks is checked too.
 
+## Ready to test (#678)
+
+Working hands-on is a loop: a change is ready, you try it, you say what is off, the same agents
+change the same branch. `core/ready.py` says which chats are at that point, in the live state.
+
+- **When.** Nobody of the chat is at work, and its work either only waits for your OK (`owner` in
+  *done means*), or passed the rest of *done means* where `preview_autostart` is on. It is not a
+  state of its own: such a chat is Waiting on you, or In review.
+- **The Preview starts by itself** with `preview_autostart`: the desktop app runs the confirmed run
+  commands in the chat's worktree, once per change, and opens the first page that one of them serves,
+  behind what you look at. After the next change it loads that page again. Commands that still run
+  are left alone: a server that does not watch its files needs **Restart**.
+- **Not at launch.** What got ready before the app started waits until you open its chat, or a launch
+  would start the servers of every chat.
+- **A comment may go to a worker,** the one that owns the element's file. A turn of any agent of the
+  chat takes the question back, and once the chat is at rest its work is checked and asked about
+  again. Before, only the lead's turns did that.
+- **It ends** with **Looks good**, which is your OK, with a pull request you open (**Open PR**), or
+  when you mark the chat done. A commit alone does not end it, as it may be one of several. In a
+  running workflow a pull request does not either: your OK would end its step.
+- **Nothing is committed or pushed meanwhile** in Hands-on, by its other dials. After **Looks good**
+  the app shows Changes, where you commit.
+
 ## Consequences
 
 - #679 finds what skills set.

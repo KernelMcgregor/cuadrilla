@@ -11,18 +11,21 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import type { PreviewTab } from "../../main/previews";
 import { NoChat } from "../chats/NoChat";
-import { useOpenChat, type OpenChat } from "../chats/open";
+import { useChatRows, useOpenChat, type OpenChat } from "../chats/open";
 import { serverName, serverOf } from "../chats/servers";
 import { Button, IconButton } from "../design/Button";
 import { Icon } from "../design/Icon";
 import { Menu, type MenuItem } from "../design/Menu";
 import { Tab, Tabs } from "../design/Tabs";
 import { ownerOf } from "../pr/review";
+import { useReveal } from "../layout/reveal";
+import { selectAgent, writeIn } from "../session/selection";
 import type { LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { DEVICES } from "./devices";
 import { PickBox, type Pick } from "./PickBox";
 import { PreviewDrawer, usePreviewLog } from "./PreviewDrawer";
+import { ReadyBar, readyOf } from "./ReadyBar";
 import { chatTabs } from "./shown";
 import { usePreviewTabs } from "./usePreviewTabs";
 
@@ -94,6 +97,9 @@ export function PreviewPanel() {
 function ChatPreview({ chat }: { chat: OpenChat }) {
   const preview = window.openfleet.preview;
   const { state } = useLiveState();
+  const reveal = useReveal();
+  const ready = readyOf(state, chat.id);
+  const row = useChatRows().find((each) => each.id === chat.id);
   const worktrees = useMemo(() => worktreesOf(chat), [chat]);
   const agents = useMemo(() => agentsOf(chat), [chat]);
   // An agent the live state no longer has (archived, say) is shown by its id.
@@ -243,6 +249,20 @@ function ChatPreview({ chat }: { chat: OpenChat }) {
 
   return (
     <div className="preview">
+      {ready !== null && (
+        <ReadyBar
+          ready={ready}
+          state={state}
+          row={row}
+          project={chat.project}
+          onAsk={() => {
+            selectAgent(chat.id);
+            writeIn(chat.id);
+            reveal("chat");
+          }}
+          onShow={reveal}
+        />
+      )}
       {tabs.length > 1 && (
         <Tabs className="preview-tabs" label="Preview tabs">
           {tabs.map((tab) => (
@@ -345,6 +365,7 @@ function ChatPreview({ chat }: { chat: OpenChat }) {
           <PickBox
             key={asking.element.screenshot ?? asking.element.selector}
             pick={asking}
+            trying={ready !== null}
             area={{
               width: viewport.current?.clientWidth ?? 0,
               height: viewport.current?.clientHeight ?? 0,
@@ -354,7 +375,8 @@ function ChatPreview({ chat }: { chat: OpenChat }) {
         )}
       </div>
       {active !== null && drawer && <PreviewDrawer key={active.id} tab={active.id} log={log} />}
-      {active !== null && (server !== null || active.owner !== null) && (
+      {/* Ready to test says what runs, over the page. */}
+      {ready === null && active !== null && (server !== null || active.owner !== null) && (
         <footer className="tab-foot">
           <span>
             {[

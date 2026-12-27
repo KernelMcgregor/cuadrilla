@@ -1553,6 +1553,20 @@ The highlight is Chromium's own inspector, driven through the tab's `webContents
 selection. What it says of the element comes from the page, so the main process checks and
 trims it, and the message gives it to the agent as code.
 
+### Ready to test
+
+When a chat's change waits for you to try it ([ADR 0026](../../docs/adr/0026-automation-profiles.md#ready-to-test-678),
+`docs/design/32`), its row says **Ready to test**, and a bar over the conversation and the Preview
+says where it runs (`ReadyBar.tsx`).
+
+- **The Preview starts by itself** when the profile says so (`src/main/readyPreviews.ts`): the
+  [run commands](#run-commands), then the page of the first that serves one. After the next change
+  the page loads again. A change from before the app started waits until you open its chat. While the
+  run commands are not confirmed, nothing starts, and the bar has **Run commands**, to confirm them.
+- **Something is off** puts the cursor in the chat's composer. You can also
+  [pick an element](#selecting-an-element) and comment on it. The same agents change the same branch.
+- **Looks good** is your OK. Where the commits are yours, the Changes tab shows next.
+
 ### Agents in the preview
 
 Agents use the preview through the browser tools ([packages/browser-tools](../../packages/browser-tools/README.md),

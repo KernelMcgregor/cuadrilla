@@ -53,6 +53,7 @@ class Round:
     decision: int | None
     started_at: str
     ended_at: str | None
+    tried_at: str | None = None
 
     @classmethod
     def of(cls, row: sqlite3.Row) -> Round:
@@ -119,6 +120,17 @@ def is_checked(conn: sqlite3.Connection, chat_id: str) -> bool:
     """Whether the chat's work is checked now, after a turn."""
     query = "SELECT 1 FROM done_rounds WHERE chat_id = ? AND status = ? AND by = ? LIMIT 1"
     return conn.execute(query, (chat_id, RUNNING, TURN)).fetchone() is not None
+
+
+def to_try(store: Store) -> list[Round]:
+    """The latest round after a turn of each chat, where the work only waits for the owner's OK, or
+    passed and they have not said yet that it looks good."""
+    return _find(
+        store,
+        "id IN (SELECT MAX(id) FROM done_rounds WHERE by = ? GROUP BY chat_id)"
+        " AND ((status = ? AND outcome = ?) OR (status = ? AND outcome = ? AND tried_at IS NULL))",
+        TURN, ASKED, NEEDS_OK, ENDED, PASSED,
+    )  # fmt: skip
 
 
 def begin(

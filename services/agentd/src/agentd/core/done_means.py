@@ -24,6 +24,9 @@ by itself, whose joined work the next step that is checked answers for.
 With Claude Code the project's commands also run in a Stop hook (core/done_stop.py), which gives
 a failure back in the same turn. What it found is not run again after the turn.
 
+A turn of another agent of the chat, that the owner wrote to, say, changes the work with no turn of
+the lead's: the round after the lead's last turn is then checked again.
+
 The tries count from the owner's last word: a message of theirs starts them anew, and takes back
 what was asked. The same work is then asked about again, not checked again.
 """
@@ -182,6 +185,12 @@ def settled(store: Store, lead: Agent, run_id: int, launch: Launch) -> bool:
         with store.transaction() as conn:
             done_rounds.move(conn, found, done_rounds.ENDED)
         found = done_rounds.get(store, found.id) or found
+    elif found.status == done_rounds.WITHDRAWN or (
+        found.done and found.step_run is None and _team_worked(store, lead, found)
+    ):
+        found = _again(store, lead, found)
+        if found is None:
+            return True
     if found.done:
         return True
     if found.status == done_rounds.ENDED:
@@ -193,6 +202,42 @@ def _taken_back(store: Store, found: Round) -> bool:
     """Whether the question of the round is gone without an answer, and the round not told."""
     question = decisions.get(store, found.decision) if found.decision else None
     return question is None or question.state == decisions.WITHDRAWN
+
+
+def _team_worked(store: Store, lead: Agent, found: Round) -> bool:
+    """Whether a turn of an agent below the lead ended since the round did."""
+    below = access.descendants(store.list_agents(lead.project), lead.id)
+    since = found.ended_at or found.started_at
+    return any(
+        run.ended_at is not None and run.ended_at >= since
+        for agent_id in below
+        for run in store.runs_of(agent_id)
+    )
+
+
+def _again(store: Store, lead: Agent, found: Round) -> Round | None:
+    """The round, once more, after a turn that was not the lead's: its checks run again when the
+    work changed, else it stands as it was, and what it asked is asked again. None: the work is
+    gone, so there is nothing to check."""
+    owner = git_steps.tree_of(store, lead)
+    work = work_of(store, lead, owner) if owner else None
+    values: dict[str, Any] = {"decision": None}
+    if work == found.work:
+        if found.done:
+            return found
+        status = done_rounds.ENDED
+    elif work is None:
+        return None
+    else:
+        status = done_rounds.RUNNING
+        values |= {"work": work, "outcome": None, "note": None, "checks": [], "attempt": 1}
+        values |= {"starts": 1, "ended_at": None, "tried_at": None, "pid": os.getpid()}
+    with store.transaction() as conn:
+        moved = done_rounds.move(conn, found, status, **values)
+    found = done_rounds.get(store, found.id) or found
+    if moved and status == done_rounds.RUNNING:
+        _start(store, found)
+    return found
 
 
 def stop(store: Store, chat_id: str) -> None:
@@ -366,16 +411,19 @@ def _ask(store: Store, lead: Agent, found: Round) -> None:
 
 
 def turn_starts(store: Store, agent: Agent) -> None:
-    """As a turn of the agent starts: what its chat was asked about its work is taken back, as
-    the work changes now. It is asked again after the turn."""
-    rounds = done_rounds.of_chat(store, agent.id)
+    """As a turn of an agent of a chat starts: what the owner was asked about the chat's work is
+    taken back, as the work changes now. It is asked again after the turn."""
+    lead = task_workflow.chat_lead(store, agent.id)
+    if lead is None:
+        return
+    rounds = done_rounds.of_chat(store, lead.id)
     last = next((each for each in reversed(rounds) if each.by == done_rounds.TURN), None)
     if last is None or last.status != done_rounds.ASKED:
         return
     with store.transaction() as conn:
         if not done_rounds.move(conn, last, done_rounds.WITHDRAWN):
             return
-    decisions.withdraw_kind(store, agent.id, KIND, "the chat went on")
+    decisions.withdraw_kind(store, lead.id, KIND, "the chat went on")
 
 
 # -- the owner's answer ---------------------------------------------------------------------

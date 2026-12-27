@@ -910,8 +910,9 @@ def two_repos(seed: Seed, folder: Path) -> None:
 
 
 def hands_on(seed: Seed, folder: Path) -> None:
-    """Ethera's chats (screens 33 and 34): Invoice export to CSV has finished its work in both repos and
-    committed none of it, since the project is worked hands-on; and the rest of its list."""
+    """Ethera's chats (screens 32 to 34): Invoice export to CSV has finished its work in both repos and
+    committed none of it, since the project is worked hands-on, so it is ready to test; and the rest
+    of its list."""
     home = Path(seed.store.path).parent
     places = home / "worktrees" / seed.project.name
     root, branch = places / "invoice-csv", "chat/invoice-csv"
@@ -922,7 +923,7 @@ def hands_on(seed: Seed, folder: Path) -> None:
     chat = seed.agent(
         "invoice-csv", "lead", "lead", "claude", "opus", root, 40, branch="", title=title
     )
-    run = seed.run(chat, ask, 40, 1, cost=0.9, model=OPUS, tokens=20000)
+    run = seed.run(chat, ask, 40, 0, cost=0.9, model=OPUS, tokens=20000)
     seed.record(chat, chat, run, 40, "message", "user", ask)
     for name in ("backend", "frontend"):
         worker = seed.agent(
@@ -937,6 +938,7 @@ def hands_on(seed: Seed, folder: Path) -> None:
         backend={"start": starts["backend"], "added": 103, "removed": 2},
         frontend={"start": starts["frontend"], "added": 82, "removed": 5},
     )
+    seed.ready(chat, run, 0)
     automation.change(seed.store, seed.project.name, preset="hands-on")
     ports = {"backend": 3001, "frontend": 5173}
     run_commands.confirm(

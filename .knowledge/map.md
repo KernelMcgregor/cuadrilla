@@ -31,7 +31,8 @@ links. Paths are under `services/agentd/src/agentd/`; search for the symbol.
   `core/git_steps.py` commits after a step or a turn by it, and starts `core/git_deliver.py`, which
   pushes, opens the pull request and merges. Both only once `core/done_means.py` says that the
   work is done: `core/done_check.py` runs the checks, `done_rounds` (`done_rounds.py`) keeps each
-  result with the Git tree it was made on. `core/open_pr.py` opens one when the owner asks.
+  result with the Git tree it was made on. `core/ready.py` says which chats are ready to test, whose
+  Preview the desktop app starts (`main/readyPreviews.ts`). `core/open_pr.py` opens one when the owner asks.
 - `approvals.py`: what an agent may do without asking (`level`, pinned per step in
   `step_permissions`), and the decisions of kind `permission` a stopped turn asks the owner;
   `permissions.py`: the levels and the deny list, which each provider turns into its options.

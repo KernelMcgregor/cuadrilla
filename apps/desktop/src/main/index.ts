@@ -117,6 +117,7 @@ import {
   setupDeps,
   systemDeps,
 } from "./system";
+import { ReadyPreviews, servesPage } from "./readyPreviews";
 import { agentGone, findAgent, type TerminalInfo, TerminalManager } from "./terminals";
 import { chatOf, cliGitHub, keyedLinear, Trackers } from "./trackers";
 import { serveLinearKey, serveTrackers } from "./trackersIpc";
@@ -1001,6 +1002,31 @@ async function main(): Promise<void> {
   preview("hide", (tabs) => tabs.hide());
   preview("external", (_tabs, url) => shell.openExternal(localPage(url)));
 
+  // A chat that is ready to test: its run commands and its page (readyPreviews.ts).
+  const readyPreviews = new ReadyPreviews({
+    state: () => liveState,
+    run: (id) => terminals.run(id),
+    previews: (id) => {
+      const folder = folderOfAgent(liveState, id);
+      return folder === null || windows.windowOf(folder) === null ? null : previews.of(folder);
+    },
+    isPage: servesPage,
+    wait: (ms) => new Promise((done) => setTimeout(done, ms)),
+    startedAt: Date.now(),
+  });
+  ipcMain.handle("preview:start", async (event, chatId: unknown) => {
+    try {
+      const folder = folderOf(event.sender)?.path;
+      if (!isText(chatId) || folder === undefined || folderOfAgent(liveState, chatId) !== folder) {
+        throw new Error("preview:start needs a chat of the window's folder");
+      }
+      await readyPreviews.start(chatId);
+      return { ok: true, data: null };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
   const openWindow = (): BrowserWindow => {
     const opened = createWindow();
     windows.add(opened);
@@ -1210,6 +1236,7 @@ async function main(): Promise<void> {
       stopLive = agentd.live((state) => {
         liveState = state;
         terminals.closeCommands((id) => agentGone(state, id));
+        readyPreviews.update();
         for (const window of windows.all()) {
           tell(window, "agentd:state", folderState(state, windows.folderOf(window)?.path ?? null));
         }

@@ -47,6 +47,7 @@ from .core import (
     memories,
     open_pr,
     reads,
+    ready,
     role_editor,
     run_view,
     skill_editor,
@@ -951,6 +952,8 @@ class Orchestrator:
     chat_run = run_view.chat_run
     chat_checks = run_view.chat_checks
     checking = chats.checking
+    ready_to_test = ready.ready_to_test
+    looks_good = ready.looks_good
     gate_file = run_view.gate_file
     workflow_runs = run_view.workflow_runs
     start_chat = chats.start_chat

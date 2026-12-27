@@ -1,7 +1,7 @@
 // The Chat tab (ADR 0013, ADR 0015): the conversation of the chat the agent picked in the sidebar
 // is in, from the chat's record. While its agents work, the Progress panel is beside it; picking an
 // agent there, in the Team tab or in the bar this opens (Showing) shows that agent's conversation
-// alone. In review, a bar over it says so. The composer sends follow-ups to the lead. The chat's
+// alone. In review, or ready to test, a bar over it says so. The composer sends follow-ups to the lead. The chat's
 // header is over the tabs (chats/ChatHeader.tsx); an agent outside any chat shows as its card,
 // with its actions.
 //
@@ -24,9 +24,10 @@ import { Announce, PAUSE_MS } from "../design/Announce";
 import { Button } from "../design/Button";
 import type { TabId } from "../layout/model";
 import { useReveal } from "../layout/reveal";
+import { ReadyBar, readyOf } from "../preview/ReadyBar";
 import { Composer } from "../session/Composer";
 import { LeadModel } from "../session/LeadModel";
-import { onSelectAgent, selectAgent, selectedAgent } from "../session/selection";
+import { onSelectAgent, selectAgent, selectedAgent, takeWriting } from "../session/selection";
 import type { AgentView, LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { MemberCard } from "../team/MemberCard";
@@ -349,6 +350,7 @@ function Conversation({
       ? { files: opened.changes.total ?? opened.changes.files.length, ...total }
       : null;
   const reviewing = chat.state === "in_review" && !chat.archived;
+  const ready = chat.archived ? null : readyOf(state, chat.id);
   const inRepos = chat.repos ?? [];
   const named = inRepos.map((repo) => repo.name);
   const pulls = pullsOf(
@@ -389,6 +391,9 @@ function Conversation({
   const box = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLOListElement>(null);
   const pinned = useRef(true);
+  useEffect(() => {
+    if (takeWriting(chat.id)) box.current?.focus();
+  }, [chat.id]);
   const size = `${showing}:${shown.length}:${entries.at(-1)?.id ?? 0}`;
   useLayoutEffect(() => {
     if (log.current && pinned.current) log.current.scrollTop = log.current.scrollHeight;
@@ -409,6 +414,11 @@ function Conversation({
   function showOnly(id: string | null) {
     pinned.current = true;
     setShowing(id);
+  }
+
+  function ask() {
+    showOnly(null);
+    box.current?.focus();
   }
 
   // While something is under way: the workflow, or an agent's steps. A chat of one agent without
@@ -443,16 +453,18 @@ function Conversation({
           onShow={showOnly}
         />
       )}
-      {reviewing && (
-        <ReviewBar
-          chat={chat}
+      {ready !== null && (
+        <ReadyBar
+          ready={ready}
+          state={state}
+          row={chat}
           project={project}
-          pulls={pulls}
-          onAsk={() => {
-            showOnly(null);
-            box.current?.focus();
-          }}
+          onAsk={ask}
+          onShow={show}
         />
+      )}
+      {reviewing && ready === null && (
+        <ReviewBar chat={chat} project={project} pulls={pulls} onAsk={ask} />
       )}
       {strip !== null && one === undefined && (
         <RunStrip

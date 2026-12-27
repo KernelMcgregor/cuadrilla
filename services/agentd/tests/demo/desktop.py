@@ -187,6 +187,77 @@ TICKER_PAGE = (
 )
 
 
+# The page of Ethera's front end (screen 32), whose button names its component and its line too.
+INVOICES = (("INV-1042 · Northwind", "Dec 22", "$4,200.00", "Paid"),
+            ("INV-1041 · Acme Labs", "Dec 20", "$1,180.00", "Due"),
+            ("INV-1040 · Globex", "Dec 18", "$860.00", "Paid"),
+            ("INV-1039 · Initech", "Dec 15", "$2,450.00", "Overdue"))  # fmt: skip
+INVOICES_PAGE = (
+    """\
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Ethera</title>
+<link rel="icon" href="data:,">
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f1f1f3;
+         color: #18181b; font: 13px Inter, system-ui, sans-serif; }
+  .card { width: 540px; background: #fff; border-radius: 10px; overflow: hidden;
+          box-shadow: 0 12px 32px rgba(0, 0, 0, .15); }
+  header { display: flex; align-items: center; justify-content: space-between; height: 55px;
+           padding: 0 16px; font-weight: 600; }
+  button { height: 30px; padding: 0 11px; border: 1px solid #e1e1e6; border-radius: 7px;
+           background: #fff; font: inherit; font-weight: 400; }
+  .row { display: grid; grid-template-columns: 204px 90px 122px 1fr; align-items: center;
+         height: 41px; padding: 0 16px; border-top: 1px solid #ececf0; }
+  .day { color: #71717a; }
+  .sum { text-align: right; font-family: ui-monospace, monospace; }
+  .state { justify-self: end; padding: 1px 8px; border-radius: 9px; font-size: 12px; }
+  .Paid { background: #dcfce7; color: #166534; }
+  .Due { background: #fef3c7; color: #92400e; }
+  .Overdue { background: #fee2e2; color: #991b1b; }
+</style></head>
+<body><div class="card"><header>Invoices
+<button data-source="src/InvoiceList.tsx:58">Export CSV</button></header>
+"""
+    + "".join(
+        f'<div class="row"><span>{name}</span><span class="day">{day}</span>'
+        f'<span class="sum">{amount}</span><span class="state {state}">{state}</span></div>\n'
+        for name, day, amount, state in INVOICES
+    )
+    + """\
+</div>
+<script>
+  function ExportButton() {}
+  document.querySelector("button").__reactFiber$demo = { type: ExportButton, return: null };
+</script></body></html>
+"""
+)
+
+# What Ethera's `pnpm dev` runs: the front end gives its page under /invoices, the back end no page.
+ETHERA_SERVER = """\
+import pathlib, sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+port, page = int(sys.argv[1]), sys.argv[2] and pathlib.Path(sys.argv[2]).read_bytes()
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if page and self.path == "/":
+            self.send_response(302)
+            self.send_header("Location", "/invoices")
+            self.end_headers()
+            return
+        self.send_response(200 if page else 404)
+        kind = "text/html; charset=utf-8" if page else "application/json"
+        self.send_header("Content-Type", kind)
+        self.end_headers()
+        self.wfile.write(page or b"{}")
+
+
+ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
+"""
+
+
 def shell(user: Path) -> None:
     (user / ".bashrc").write_text(BASHRC)
     (user / ".bash_profile").write_text(". ~/.bashrc\n")
@@ -195,6 +266,9 @@ def shell(user: Path) -> None:
 def site(root: Path) -> Path:
     root.mkdir(parents=True)
     (root / "index.html").write_text(TICKER_PAGE)
+    # Beside it, not in it: the site's server gives all it holds.
+    (root.parent / "invoices.html").write_text(INVOICES_PAGE)
+    (root.parent / "ethera_server.py").write_text(ETHERA_SERVER)
     return root
 
 
@@ -215,10 +289,16 @@ def programs(bin_: Path, page: Path) -> None:
         (bin_ / name).chmod(0o755)
     # The dev server is a real one on the chat's port, so that the app finds it.
     said = "\n".join(f"  {name}) printf '{text}' \"$PORT\";;" for name, text in RUNS.items())
+    ethera = f'"{sys.executable}" -I "{page.parent / "ethera_server.py"}" "$PORT"'
     pnpm = f"""\
 #!/bin/sh
 if [ "$1" != "dev" ]; then echo "pnpm: only dev in the demo"; exit 1; fi
-"{sys.executable}" -m http.server "$PORT" --bind 127.0.0.1 --directory "{page}" >/dev/null 2>&1 &
+case "$(basename "$PWD")" in
+  backend) {ethera} "" >/dev/null 2>&1 & ;;
+  frontend) {ethera} "{page.parent / "invoices.html"}" >/dev/null 2>&1 & ;;
+  *) "{sys.executable}" -m http.server "$PORT" --bind 127.0.0.1 --directory "{page}" \\
+       >/dev/null 2>&1 & ;;
+esac
 case "$(basename "$PWD")" in
 {said}
   *) printf '{VITE}' "$PORT";;

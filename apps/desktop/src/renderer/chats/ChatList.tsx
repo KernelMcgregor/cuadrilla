@@ -13,6 +13,7 @@ import { Button } from "../design/Button";
 import { List, ListRow } from "../design/List";
 import { Menu, type MenuItem } from "../design/Menu";
 import { useReveal } from "../layout/reveal";
+import { readyOf } from "../preview/ReadyBar";
 import { mac, shortcut } from "../palette/keys";
 import { selectAgent, useSelectedAgent } from "../session/selection";
 import { childRepos, type AgentView, type LiveState } from "../tasks/state";
@@ -427,6 +428,7 @@ function ChatRow({
         repos === 0
           ? null
           : { total: repos, pulls: pulls.flatMap(({ number, repo }) => (repo ? [{ number, repo }] : [])) },
+        readyOf(state, chat.id) !== null,
       );
 
   const items: MenuItem[] = [];

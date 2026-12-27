@@ -17,14 +17,20 @@ export interface Pick {
   to: { id: string; name: string };
 }
 
-// The design's sizes (screen 7); the width and height are the box's in styles.css.
-const WIDTH = 322;
-const HEIGHT = 88;
-/** Between the element and the box, and between the box and the page's edge. */
-const GAP = 69;
-const EDGE = 12;
-/** How far the box starts above the element beside it. */
-const LIFT = 6;
+/** The box's place; the width and height are its in styles.css. */
+interface Sizes {
+  width: number;
+  height: number;
+  /** Between the element and the box, and between the box and the page's edge. */
+  gap: number;
+  edge: number;
+  /** How far the box starts above the element beside it. */
+  lift: number;
+}
+
+// The design's (screen 7), and those of a chat that is ready to test (screen 32).
+export const ASKING: Sizes = { width: 322, height: 88, gap: 69, edge: 12, lift: 6 };
+export const TRYING: Sizes = { width: 258, height: 107, gap: 30, edge: 1, lift: 20 };
 
 const between = (least: number, value: number, most: number) =>
   Math.max(least, Math.min(value, most));
@@ -33,20 +39,21 @@ const between = (least: number, value: number, most: number) =>
 export function boxPlace(
   box: { x: number; y: number; width: number; height: number },
   area: { width: number; height: number },
+  { width, height, gap, edge, lift }: Sizes = ASKING,
 ): { left: number; top: number } {
-  const most = Math.max(EDGE, area.width - WIDTH - EDGE);
+  const most = Math.max(edge, area.width - width - edge);
   const right = box.x + box.width;
-  if (right + EDGE <= most) {
+  if (right + edge <= most) {
     return {
-      left: Math.min(right + GAP, most),
-      top: between(EDGE, box.y - LIFT, Math.max(EDGE, area.height - HEIGHT - EDGE)),
+      left: Math.min(right + gap, most),
+      top: between(edge, box.y - lift, Math.max(edge, area.height - height - edge)),
     };
   }
-  const under = box.y + box.height + EDGE;
-  const fits = under + HEIGHT + EDGE <= area.height;
+  const under = box.y + box.height + edge;
+  const fits = under + height + edge <= area.height;
   return {
-    left: between(EDGE, box.x, most),
-    top: fits ? under : Math.max(EDGE, box.y - HEIGHT - EDGE),
+    left: between(edge, box.x, most),
+    top: fits ? under : Math.max(edge, box.y - height - edge),
   };
 }
 
@@ -58,10 +65,13 @@ export function elementName({ components, source, tag, selector }: PickedElement
 
 export function PickBox({
   pick,
+  trying = false,
   area,
   onClose,
 }: {
   pick: Pick;
+  /** The chat is ready to test: the box is a comment on what you try. */
+  trying?: boolean;
   /** The size of the page's place in the window. */
   area: { width: number; height: number };
   onClose(): void;
@@ -130,7 +140,8 @@ export function PickBox({
         className="preview-ask"
         role="dialog"
         aria-label="Change this element"
-        style={boxPlace(box, area)}
+        data-trying={trying}
+        style={boxPlace(box, area, trying ? TRYING : ASKING)}
         onSubmit={(event) => {
           event.preventDefault();
           void send();
@@ -155,9 +166,20 @@ export function PickBox({
           disabled={busy}
           onChange={(event) => setText(event.target.value)}
         />
-        <Button type="submit" variant="primary" disabled={busy}>
-          Send to {to.name}
-        </Button>
+        {trying ? (
+          <div className="preview-ask-actions">
+            <Button type="submit" variant="primary" disabled={busy} title={`Send to ${to.name}`}>
+              Send
+            </Button>
+            <Button variant="ghost" onClick={onClose}>
+              Cancel
+            </Button>
+          </div>
+        ) : (
+          <Button type="submit" variant="primary" disabled={busy}>
+            Send to {to.name}
+          </Button>
+        )}
         {error !== null && (
           <p className="error" role="alert">
             {error}

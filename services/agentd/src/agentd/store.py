@@ -757,6 +757,9 @@ AGENT_REPOS_ADDED = (
 # chat_servers columns added after its first version. run: the name of the project's run command
 # that started it (run_commands.py), NULL for any other server.
 CHAT_SERVERS_ADDED = (("run", "TEXT"),)
+# done_rounds columns added after its first version. tried_at: when the owner tried the work and said
+# that it looks good, where nothing asked them for their OK (core/ready.py).
+DONE_ROUNDS_ADDED = (("tried_at", "TEXT"),)
 # run_usage columns added after its first version.
 RUN_USAGE_ADDED = (
     ("session_id", "TEXT"),
@@ -812,7 +815,7 @@ def known_schema() -> dict[str, set[str]]:
         added += (("notices", NOTICES_ADDED), ("agents", AGENTS_ADDED))
         added += (("chat_record", CHAT_RECORD_ADDED), ("step_runs", STEP_RUNS_ADDED))
         added += (("workflow_runs", WORKFLOW_RUNS_ADDED), ("agent_repos", AGENT_REPOS_ADDED))
-        added += (("chat_servers", CHAT_SERVERS_ADDED),)
+        added += (("chat_servers", CHAT_SERVERS_ADDED), ("done_rounds", DONE_ROUNDS_ADDED))
         for table, columns in (*added, ("decisions", DECISIONS_ADDED)):
             present = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
             for name, ddl in columns:
@@ -1022,6 +1025,7 @@ class Store:
                 ("workflow_runs", WORKFLOW_RUNS_ADDED),
                 ("agent_repos", AGENT_REPOS_ADDED),
                 ("chat_servers", CHAT_SERVERS_ADDED),
+                ("done_rounds", DONE_ROUNDS_ADDED),
             ):
                 present = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
                 for name, ddl in added:

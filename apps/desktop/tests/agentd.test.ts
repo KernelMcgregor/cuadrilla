@@ -72,7 +72,7 @@ describe("allowed", () => {
     expect(allowed("POST", "/api/projects/my%20app/init-git")).toBe(true);
     expect(allowed("GET", "/api/projects/my-app/init-git")).toBe(false);
     expect(allowed("POST", "/api/settings")).toBe(true);
-    for (const action of ["rename", "done", "working", "snooze", "archive", "delete", "undo", "apply"]) {
+    for (const action of ["rename", "done", "looks-good", "working", "snooze", "archive", "delete", "undo", "apply"]) {
       expect(allowed("POST", `/api/projects/my-app/chats/fix-login-3f2a/${action}`)).toBe(true);
     }
     expect(allowed("POST", "/api/agents/fix-login-3f2a/restore")).toBe(true);

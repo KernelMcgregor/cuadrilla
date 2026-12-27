@@ -54,4 +54,6 @@ What runs them:
 - With the app closed, nothing of this runs.
 - Two servers of a project that must find each other need fixed ports, or a proxy that reads them:
   a second chat gets other ports, and no command is told those of the others.
-- Starting them when a chat is ready to test, by the profile's `preview_autostart`, is #678.
+- They also start by themselves when a chat is ready to test, where the profile's
+  `preview_autostart` says so ([ADR 0026](0026-automation-profiles.md#ready-to-test-678)): only the
+  confirmed ones, as ever.

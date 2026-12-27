@@ -8,6 +8,7 @@ import { useState } from "react";
 import { agentsOf, PICKING } from "../chat/record";
 import { Button } from "../design/Button";
 import { useOpenWorkflow } from "../layout/reveal";
+import { readyOf } from "../preview/ReadyBar";
 import type { AgentView, LiveState } from "../tasks/state";
 import { AgentMarks, useAgentActions } from "../team/AgentActions";
 import { shownName } from "../team/team";
@@ -49,7 +50,7 @@ export function ChatHeader({
     chat.workflow === null && PICKING,
     chat.state === "in_review" || chat.state === "done"
       ? "finished"
-      : chat.state === "waiting"
+      : chat.state === "waiting" && readyOf(state, chat.id) === null
         ? "waiting on you"
         : !running && workers > 0 && `${workers} ${workers === 1 ? "worker" : "workers"}`,
   ].filter(Boolean);
