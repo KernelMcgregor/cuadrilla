@@ -19,6 +19,8 @@ export interface Screen {
   show: (page: Page, context: Context) => Promise<void>;
   /** Why the shot can't show the screen yet, if it can't: the app has nowhere to go. */
   missing?: string;
+  /** The screen it is shot as, meanwhile: its shot of the same run is this one's too. */
+  like?: string;
   /** It changes the project, so it is shot after the scene's screens that show it as it was. */
   changes?: true;
 }
@@ -457,6 +459,7 @@ function nearest(name: string, near: string, uses: string[], issue: number): Scr
     scene: like.scene,
     uses,
     show: like.show,
+    like: near,
     missing: `shot as ${near} until #${issue} builds it`,
     ...(like.changes ? { changes: true as const } : {}),
   };
