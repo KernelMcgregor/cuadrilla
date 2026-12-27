@@ -11,7 +11,9 @@ levels before it too; its dials come on top. With nothing chosen anywhere it is 
 
 `resolve` gives each dial's effective value and where it comes from. On top of the owner's
 levels come the skills that set a dial (skills win, visibly), then overnight mode. Neither
-they nor a chat can add a branch to merge into. Whoever acts on a dial reads it once, as a
+they nor a chat can add a branch to merge into. What a skill sets is a conflict only where the
+owner's levels say otherwise; "Profile wins", kept per project, dial and skill in
+`skill_overrules`, gives that dial back to the owner. Whoever acts on a dial reads it once, as a
 step (or, outside a workflow with steps, a turn) starts, so a change applies from the next one.
 """
 
@@ -19,12 +21,13 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Iterable
+from collections.abc import Iterable, Set
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from . import git, overnight, permissions, record
+from . import git, overnight, permissions, record, skill_lines
+from .skill_lines import SkillDial
 from .store import Store
 
 HANDS_ON, REVIEW, AUTOPILOT, CUSTOM = "hands-on", "review", "autopilot", "custom"
@@ -126,6 +129,13 @@ PRESETS: dict[str, dict[str, Any]] = {
 }
 # What a skill may set: its Git steps and permission changes. Never the branches to merge into.
 SKILL_DIALS = (PERMISSIONS, COMMIT, PUSH, PULL_REQUEST, MERGE)
+MATTERS = {  # what each is about, as an agent is told
+    PERMISSIONS: "running commands without asking",
+    COMMIT: "who commits",
+    PUSH: "when to push",
+    PULL_REQUEST: "who opens the pull request",
+    MERGE: "merging",
+}
 KEEP: Any = object()  # `change`: leave this as it is
 
 
@@ -186,12 +196,24 @@ class Level:
 
 
 @dataclass(frozen=True)
-class SkillDial:
-    """A dial that a skill of the project sets."""
+class Conflict:
+    """A skill that says otherwise than the owner's levels. `profile`: the owner's value;
+    `profile_wins`: the owner said that it holds here."""
 
-    dial: str
-    value: Any
-    skill: str
+    said: SkillDial
+    profile: Any
+    profile_wins: bool
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "dial": self.said.dial,
+            "value": self.said.value,
+            "profile": self.profile,
+            "skill": self.said.skill,
+            "file": self.said.file,
+            "line": self.said.line,
+            "profile_wins": self.profile_wins,
+        }
 
 
 @dataclass(frozen=True)
@@ -204,6 +226,7 @@ class Profile:
     based_on: str
     dials: dict[str, dict[str, Any]]
     merge_branches: dict[str, Any]
+    conflicts: tuple[Conflict, ...] = ()
 
     def value(self, dial: str) -> Any:
         return self.dials[dial]["value"]
@@ -221,6 +244,7 @@ class Profile:
             "based_on": self.based_on,
             "dials": self.dials,
             MERGE_BRANCHES: self.merge_branches,
+            "conflicts": [each.to_dict() for each in self.conflicts],
         }
 
 
@@ -292,28 +316,75 @@ def combine(levels: Iterable[tuple[str, Level]]) -> Profile:
     return Profile(based_on if same else CUSTOM, based_on, dials, branches)
 
 
-def with_skills(profile: Profile, skills: Iterable[SkillDial]) -> Profile:
-    """The profile with the dials that skills set: the first skill to set a dial has it. Only
-    SKILL_DIALS; any other is left to the owner, as the branches to merge into are."""
+def with_skills(
+    profile: Profile,
+    skills: Iterable[SkillDial],
+    overruled: Set[tuple[str, str]] = frozenset(),
+) -> Profile:
+    """The owner's profile with the dials that skills set otherwise: the first skill to do so has
+    the dial, but for those `overruled`, (dial, file). Only SKILL_DIALS; any other is left to the
+    owner, as the branches to merge into are."""
     dials = dict(profile.dials)
+    conflicts = []
     for each in skills:
-        if each.dial in SKILL_DIALS and dials[each.dial]["source"] != SKILL:
-            value = check_dial(each.dial, each.value)
+        if each.dial not in SKILL_DIALS or each.agrees(profile.value(each.dial)):
+            continue
+        value = check_dial(each.dial, each.value)
+        wins = (each.dial, each.file) in overruled
+        conflicts.append(Conflict(each, profile.value(each.dial), wins))
+        if not wins and dials[each.dial]["source"] != SKILL:
             dials[each.dial] = {"value": value, "source": SKILL, "skill": each.skill}
-    return Profile(profile.preset, profile.based_on, dials, profile.merge_branches)
+    return Profile(
+        profile.preset, profile.based_on, dials, profile.merge_branches, tuple(conflicts)
+    )
+
+
+def skills_of(store: Store, project: str | None) -> list[SkillDial]:
+    """What the project's skills say, read from the owner's checkout."""
+    found = store.get_project(project) if project else None
+    return skill_lines.of_project(found) if found else []
+
+
+def _overruled(conn: sqlite3.Connection, project: str | None) -> frozenset[tuple[str, str]]:
+    rows = conn.execute(
+        "SELECT dial, file FROM skill_overrules WHERE project = ?", (project or "",)
+    )
+    return frozenset((row["dial"], row["file"]) for row in rows)
+
+
+def overrule(store: Store, project: str, dial: str, file: str, wins: bool) -> None:
+    """Whether the owner's profile wins over what the skill at `file` says on the dial, in this
+    project. Raises ValueError for a skill that says nothing on it."""
+    said = {(each.dial, each.file) for each in skills_of(store, project)}
+    if wins and (dial, file) not in said:
+        raise ValueError(f"no skill at '{file}' says anything on '{dial}'")
+    with store.connection() as conn:
+        if wins:
+            conn.execute(
+                "INSERT OR IGNORE INTO skill_overrules (project, dial, file) VALUES (?, ?, ?)",
+                (project, dial, file),
+            )
+        else:
+            conn.execute(
+                "DELETE FROM skill_overrules WHERE project = ? AND dial = ? AND file = ?",
+                (project, dial, file),
+            )
 
 
 def resolve(
     store: Store,
     project: str | None = None,
     chat_id: str | None = None,
-    skills: Iterable[SkillDial] = (),
+    skills: Iterable[SkillDial] | None = None,
 ) -> Profile:
-    """The effective profile of the chat, of the project, or of the owner's defaults. While
-    overnight mode is on, no plan waits (overnight.py); every other dial holds."""
+    """The effective profile of the chat, of the project, or of the owner's defaults. `skills`:
+    what the project's say, read now when not given. While overnight mode is on, no plan waits
+    (overnight.py); every other dial holds."""
+    said = skills_of(store, project) if skills is None else skills
     with store.connection() as conn:
         levels = _levels(conn, project, chat_id)
-    profile = with_skills(combine(levels), skills)
+        overruled = _overruled(conn, project)
+    profile = with_skills(combine(levels), said, overruled)
     if overnight.active(store):
         profile.dials[PLAN_FIRST] = {"value": "no", "source": OVERNIGHT}
     return profile
@@ -332,6 +403,15 @@ def words(dial: str, value: Any) -> str:
     if dial == DONE_MEANS:
         return ", ".join(CHECKS[check] for check in value)
     return CHOICES[dial][value]
+
+
+def _set_by_skills(profile: Profile) -> str:
+    """The dials that skills set, in words; "" for none."""
+    return "; ".join(
+        f"{LABELS[name]}: {words(name, each['value'])} (`{each['skill']}`)"
+        for name, each in profile.dials.items()
+        if each["source"] == SKILL
+    )
 
 
 def _line(before: Profile, after: Profile) -> str | None:
@@ -370,6 +450,7 @@ def change(
             raise ValueError("the branches to merge into are the project's, not a chat's")
         if merge_branches is not None:
             merge_branches = check_branches(merge_branches)
+    skills = skills_of(store, project) if chat_id else []
     with store.transaction() as conn:
         before = combine(_levels(conn, project, chat_id))
         old = _read(conn, project or "", chat_id or "")
@@ -384,16 +465,23 @@ def change(
         branches = old.merge_branches if merge_branches is KEEP else merge_branches
         _write(conn, project or "", chat_id or "", Level(chosen, kept, branches))
         if chat_id:
-            line = _line(before, combine(_levels(conn, project, chat_id)))
-            if line:
-                record.chat_note(conn, chat_id, line)
+            after = combine(_levels(conn, project, chat_id))
+            if line := _line(before, after):
+                said = _set_by_skills(with_skills(after, skills, _overruled(conn, project)))
+                record.chat_note(conn, chat_id, f"{line} Set by skill: {said}." if said else line)
 
 
 def start(store: Store, project: str, chat_id: str, preset: str) -> None:
     """The preset a new chat starts with, for it alone, before its first turn. Nothing changed in
-    the chat, so it shows no line. Raises ValueError."""
+    the chat, so it shows no line but for what a skill sets over it. Raises ValueError."""
+    skills = skills_of(store, project)
     with store.transaction() as conn:
         _write(conn, project, chat_id, Level(check_preset(preset)))
+        profile = combine(_levels(conn, project, chat_id))
+        if said := _set_by_skills(with_skills(profile, skills, _overruled(conn, project))):
+            record.chat_note(
+                conn, chat_id, f"Automation for this chat: {NAMES[preset]}. Set by skill: {said}."
+            )
 
 
 def _write(conn: sqlite3.Connection, project: str, chat_id: str, level: Level) -> None:

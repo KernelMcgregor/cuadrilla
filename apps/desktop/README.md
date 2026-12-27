@@ -406,6 +406,9 @@ takes the changes back.
 - **Merge**, on **Into listed branches**, has the list of branches: with none, nothing is merged.
 - **Done means** has the checks a step needs. **Add a check** adds one; point at one to remove it.
   The last one stays, or any work would be done.
+- A dial that a skill of the project sets says **Set by skill**, with the skill's line under it. It
+  can't be changed until you turn on **Profile wins** there, which holds for this project
+  ([how skills are read](../../docs/adr/0026-automation-profiles.md#when-a-skill-says-otherwise-679)).
 - **Plan first** says **Set by overnight mode** while that is on, and can't be changed until it ends.
 
 A chat may have a profile of its own: the **Profile** row of [New chat](#new-chat)'s settings, and
@@ -1452,8 +1455,9 @@ folder's agents, as the service's `GET /api/inventory` reads it from the disk
 ([what it reads](../../docs/configuration.md#what-shapes-a-projects-agents)), a kind at a time:
 
 - **Skills**, under where they come from: this repo, another repo of the folder, you, or a Claude
-  Code plugin. Each has the harnesses that read it, and a warning when another skill has its name
-  or when the repo's agents on some harness miss it. A skill opens as a page
+  Code plugin. Each has the harnesses that read it, and a warning when it does
+  otherwise than your [automation profile](#automation), when another skill has its name, or when
+  the repo's agents on some harness miss it. A skill opens as a page
   (`GET /api/inventory/skill`), where **Copy path** copies its file's path and **Edit** opens it in
   the [skill editor](#the-skill-editor). A plugin's skill and one of yours are only read:
   **Copy to this project** makes a copy to edit. **New skill** makes one in `.claude/skills/`.

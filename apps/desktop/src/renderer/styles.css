@@ -942,6 +942,10 @@ body {
 
 .automation-control > .ui-badge {
   margin-left: auto;
+  padding: 1px 7px;
+  border: 0;
+  background: var(--surface-waiting-strong);
+  font-weight: var(--weight-strong);
 }
 
 .automation-control > .ui-segmented {
@@ -958,7 +962,57 @@ body {
 
 .automation-extra {
   grid-column: 2;
-  padding-top: 8px;
+}
+
+.automation-extra > * {
+  margin-top: 10px;
+}
+
+.automation-extra:empty {
+  display: none;
+}
+
+/* The skill's choice holds: it is to be read, not faded as one that waits. */
+.automation-row[data-by-skill] .ui-segmented > button {
+  opacity: 1;
+}
+
+.automation-skill {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-waiting);
+  border-radius: var(--radius-row);
+  background: var(--surface-waiting);
+  color: var(--waiting);
+  font-size: var(--text-sm);
+}
+
+.automation-skill:last-child {
+  margin-bottom: -3px;
+}
+
+.automation-skill > .ui-icon {
+  flex: none;
+}
+
+.automation-skill > p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.automation-skill q {
+  font-family: var(--font-code);
+  quotes: '"' '"';
+}
+
+.automation-skill > span {
+  flex: none;
+  color: var(--text);
 }
 
 .automation-chips {

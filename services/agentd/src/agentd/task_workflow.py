@@ -377,6 +377,23 @@ def workflow_of(store: Store, agent: Agent) -> workflows.Workflow | None:
 
 
 def brief(store: Store, agent: Agent) -> str:
+    """The system prompt section on the agent's task's workflow (`_brief`), and in a chat the
+    skills that the owner's profile wins over: the agents read them too."""
+    text = _brief(store, agent)
+    lead = lead_of(store, agent) if text else None
+    chat = chat_lead(store, lead.id) if lead else None
+    if chat is None:
+        return text
+    lines = [
+        f"- Skills: do not follow the `{each.said.skill}` skill on"
+        f" {automation.MATTERS[each.said.dial]}. The owner's settings hold instead."
+        for each in automation.resolve(store, chat.project, chat.id).conflicts
+        if each.profile_wins
+    ]
+    return "\n".join([text, *lines])
+
+
+def _brief(store: Store, agent: Agent) -> str:
     """The system prompt section on the agent's task's workflow: for its lead the gates and
     the finish; for the task's other agents how they ask (member_questions) and, for one that
     may not commit (commits_refused), that rule; "" for an agent in no task. Raises

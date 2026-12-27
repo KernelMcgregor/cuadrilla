@@ -594,6 +594,15 @@ CREATE TABLE IF NOT EXISTS automation_profiles (
     updated_at TEXT NOT NULL,
     PRIMARY KEY (project, chat_id)
 );
+-- Where the owner's automation profile wins over a skill of the project (automation.py): on this
+-- dial, over the skill at this file (from the project's folder). No row: the skill wins. A table
+-- of its own, unknown to older code.
+CREATE TABLE IF NOT EXISTS skill_overrules (
+    project TEXT NOT NULL,
+    dial TEXT NOT NULL,
+    file TEXT NOT NULL,
+    PRIMARY KEY (project, dial, file)
+);
 -- The commands each project runs to be tried (run_commands.py), once the owner confirmed them: JSON
 -- [{repo, name, command, port}]. A table of its own, unknown to older code.
 CREATE TABLE IF NOT EXISTS run_commands (
@@ -1270,6 +1279,7 @@ class Store:
             conn.execute("DELETE FROM settings WHERE scope = ?", (name,))
             conn.execute("DELETE FROM budgets WHERE scope = ?", (name,))
             conn.execute("DELETE FROM automation_profiles WHERE project = ?", (name,))
+            conn.execute("DELETE FROM skill_overrules WHERE project = ?", (name,))
             conn.execute("DELETE FROM run_commands WHERE project = ?", (name,))
             conn.execute("DELETE FROM chat_merges WHERE project = ?", (name,))
             conn.execute("DELETE FROM projects WHERE name = ?", (name,))

@@ -58,7 +58,7 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
     user, home, bin_ = dir_ / "user", dir_ / "home", dir_ / "bin"
     src = user / "src"
     openticker = repo.openticker(
-        src / "openticker", now, agents.project(now), later=scene == "later"
+        src / "openticker", now, agents.project(now) | ethera.RELEASE_SKILL, later=scene == "later"
     )
     sales = repo.sales_forecast(src / "sales-forecast", now)
     alphalox = repo.alphalox(src / "AlphaLox", now)

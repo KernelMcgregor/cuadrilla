@@ -141,6 +141,41 @@ it("says that overnight mode holds a dial, which can't be changed meanwhile", as
   expect(row("Commit").getByRole<HTMLButtonElement>("button", { name: "Each step" }).disabled).toBe(false);
 });
 
+it("shows what a skill sets with its line, and lets the profile win", async () => {
+  const release = (profile_wins: boolean) => ({
+    dial: "pull_request",
+    value: "ready",
+    skill: "release",
+    file: ".claude/skills/release/SKILL.md",
+    line: "When the tests pass, open a pull request into next.",
+    profile_wins,
+  });
+  kept[PROJECT] = profile("hands-on", {}, { conflicts: [release(false)] });
+  onPost = ({ profile_wins }) => {
+    const { on } = profile_wins as { on: boolean };
+    kept[PROJECT] = profile("hands-on", {}, { conflicts: [release(on)] });
+  };
+  render(<AutomationSettings project="my-app" />);
+  expect(await screen.findByText("Set by skill: release")).toBeTruthy();
+  expect(screen.getByText(release(false).line)).toBeTruthy();
+  expect(pressed("Pull request")).toEqual(["Ready when checks pass"]);
+  const click = () => row("Pull request").getByRole<HTMLButtonElement>("button", { name: "You click" });
+  expect(click().disabled).toBe(true);
+  expect(row("Commit").getByRole<HTMLButtonElement>("button", { name: "Each step" }).disabled).toBe(false);
+
+  await userEvent.click(screen.getByRole("switch", { name: /profile wins over the release skill/ }));
+  expect(posted()).toEqual([
+    {
+      project: "my-app",
+      profile_wins: { dial: "pull_request", file: release(true).file, on: true },
+    },
+  ]);
+  await waitFor(() => expect(pressed("Pull request")).toEqual(["You click"]));
+  expect(click().disabled).toBe(false);
+  expect(screen.queryByText("Set by skill: release")).toBeNull();
+  expect(screen.getByText(release(true).line)).toBeTruthy();
+});
+
 it("has the project's page and your defaults in Settings, and Escape closes only a menu", async () => {
   const close = vi.fn();
   render(<SettingsDialog section="Automation" actions={{ openWorkflows() {}, openSkills() {} }} onClose={close} />);

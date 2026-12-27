@@ -36,9 +36,18 @@ def skill(folder: str, name: str, description: str, text: str = "") -> dict[str,
 
 
 RELEASE = "Cut a release: bump the version, update the changelog, open the PR into next."
+RELEASE_STEPS = """\
+# Release
+
+1. Bump the version
+2. Update the changelog
+3. When the tests pass, open a pull request into `next`.
+"""
+# Also a skill of OpenTicker, for the Automation page (screen 31).
+RELEASE_SKILL = skill(".claude/skills", "release", RELEASE, RELEASE_STEPS)
 
 FOLDER = {
-    **skill(".claude/skills", "release", RELEASE),
+    **RELEASE_SKILL,
     **skill(".agents/skills", "api-style", "How this API names routes, errors and pagination."),
     **skill(
         ".claude/skills",

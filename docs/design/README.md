@@ -63,7 +63,7 @@ Where screens 22 and 31 differ, 31 wins: the Settings window's size, and its sec
 groups, the project's and those of all projects, with no line at the foot. The app has a few more
 sections than 31 draws: Automation defaults, Workflows, Chats and Advanced. The project's profile
 is in the top bar of every screen, not only of 31 to 39. Screen 31 is shot on OpenTicker, with
-Hands-on as the preset sets it: what a skill sets shows there from #679 on.
+Hands-on as the preset sets it and a `release` skill as Ethera's.
 
 Screen 32 leaves out the page-size menu of screen 7; the app keeps it, so that a change can be tried
 at a phone's size. Its chat is under Waiting on you, as the chat's state is (ADR 0015).

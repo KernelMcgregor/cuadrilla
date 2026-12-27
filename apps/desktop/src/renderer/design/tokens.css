@@ -46,6 +46,7 @@
   --surface-hover: light-dark(#f4f4f6, #232328);
   --surface-selected: light-dark(#ededf0, #2b2b31);
   --surface-waiting: light-dark(#fff8eb, #2e2416);
+  --surface-waiting-strong: light-dark(#fff1d6, #362914);
   /* What you said, and what an agent does right now. */
   --surface-said: light-dark(#f4f4f5, #232328);
   --surface-live: light-dark(#f6f6f7, #1f1f24);

@@ -89,7 +89,9 @@ export interface Harness {
 
 export type Warning =
   | { kind: "same_name"; name: string; files: string[] }
-  | { kind: "one_harness"; name: string; files: string[]; missing: string[] };
+  | { kind: "one_harness"; name: string; files: string[]; missing: string[] }
+  /** It says otherwise than the project's automation profile: both values of the dial. */
+  | { kind: "profile"; name: string; files: string[]; dial: string; value: string; profile: string };
 
 export interface Problem {
   file: string | null;
@@ -191,6 +193,38 @@ export const placeOf = (skill: SkillRow) =>
     ? (skill.source.plugin ?? "").split("@")[0]
     : folderOf(skill.file);
 
+/** What a skill sets on a dial of the automation profile, and what the profile says there. */
+const SKILL_DOES: Record<string, Record<string, string>> = {
+  permissions: {
+    edit: "Asks before it runs commands",
+    safe_commands: "Runs commands without asking",
+    all_but_denied: "Runs any command without asking",
+  },
+  commit: { you: "Leaves the commits to you", step: "Commits by itself" },
+  push: { pr: "Holds back pushes", commit: "Pushes every commit" },
+  pull_request: {
+    you: "Leaves the pull request to you",
+    draft: "Opens a pull request",
+    ready: "Opens a pull request",
+  },
+  merge: { never: "Never merges", listed: "Merges by itself" },
+};
+const PROFILE_SAYS: Record<string, Record<string, string>> = {
+  permissions: {
+    edit: "agents only read and edit",
+    safe_commands: "agents run safe commands",
+    all_but_denied: "agents run everything but the deny list",
+  },
+  commit: { you: "you commit", step: "agents commit each step" },
+  push: { pr: "agents push when the PR opens", commit: "agents push every commit" },
+  pull_request: {
+    you: "you open PRs",
+    draft: "PRs open as drafts",
+    ready: "PRs open when checks pass",
+  },
+  merge: { never: "agents never merge", listed: "agents merge into listed branches" },
+};
+
 /** What to know of a skill before you count on it. */
 export function warningsOf(skill: SkillRow, inventory: Inventory): string[] {
   const said: string[] = [];
@@ -202,6 +236,10 @@ export function warningsOf(skill: SkillRow, inventory: Inventory): string[] {
       );
       const text = sameName(skill, others);
       if (text !== null) said.push(text);
+    } else if (warning.kind === "profile") {
+      const does = SKILL_DOES[warning.dial]?.[warning.value];
+      const yours = PROFILE_SAYS[warning.dial]?.[warning.profile];
+      if (does && yours) said.push(`${does}; your profile says ${yours}`);
     } else if (skill.source.kind === "repo") {
       // One of yours is for the programs you use: its badges say which. The repo's is the team's.
       const missing = warning.missing.map((id) => harnessName(inventory.harnesses, id));
