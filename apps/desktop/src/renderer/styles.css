@@ -61,6 +61,20 @@ body {
   text-overflow: ellipsis;
 }
 
+.topbar .profile-badge {
+  flex: none;
+  box-sizing: border-box;
+  height: 20px;
+  min-height: 0;
+  padding: 0 7px;
+  border-color: var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+}
+
 .topbar .to-push {
   flex: none;
   font-size: var(--text-sm);
@@ -695,7 +709,7 @@ body {
   font-size: var(--text-sm);
 }
 
-/* Settings: its sections beside the open one (docs/design/22). */
+/* Settings: its sections beside the open one (docs/design/22, and 31 for its size and groups). */
 .settings {
   display: grid;
   grid-template-columns: 231px minmax(0, 1fr);
@@ -713,10 +727,28 @@ body {
 }
 
 .settings > nav > h2 {
-  margin: 0 0 13.3px;
+  margin: 0 0 17px;
   padding: 0 10px;
   font-size: var(--text-lg);
   line-height: 18px;
+}
+
+.settings > nav > h3 {
+  margin: 0 0 7px;
+  padding: 0 10px;
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+  letter-spacing: 0.05em;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.settings > nav > .ui-list + h3 {
+  margin-top: 14px;
 }
 
 .settings > nav > .ui-list {
@@ -745,13 +777,6 @@ body {
   flex-direction: column;
 }
 
-.settings-foot {
-  margin: auto 0 0;
-  padding: 16px 10px 0;
-  color: var(--text-faint);
-  font-size: var(--text-fine);
-}
-
 .settings-header {
   display: flex;
   align-items: center;
@@ -763,6 +788,15 @@ body {
   margin: 0;
   font-size: var(--text-xl);
   line-height: 26px;
+}
+
+.settings-header > span {
+  flex: 1;
+  margin-left: 10px;
+  overflow: hidden;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .settings-header > .ui-icon-button {
@@ -810,6 +844,204 @@ body {
   gap: var(--space-4);
   padding-top: 14px;
   border-top: 1px solid var(--line-soft);
+}
+
+/* Settings > Automation (docs/design/31): the presets as cards, then a row per dial. */
+.automation {
+  padding-top: 12px;
+}
+
+.automation > .error {
+  margin: 0 0 12px;
+}
+
+.automation-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.automation-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 8px;
+  box-sizing: border-box;
+  min-height: 104px;
+  padding: 12px 15px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-box);
+  background: var(--surface);
+  text-align: left;
+  white-space: normal;
+}
+
+/* The border's second pixel takes none of the text's room. */
+.automation-card[aria-pressed="true"] {
+  padding: 11px 14px 9px;
+  border: 2px solid var(--accent);
+  background: var(--surface);
+}
+
+.automation-card-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 18px;
+  font-size: var(--text-box);
+  font-weight: var(--weight-strong);
+}
+
+.automation-card-name > .ui-badge {
+  margin-left: auto;
+}
+
+.automation-card-mark {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-left: auto;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.automation-card-mark > .ui-icon {
+  width: 10px;
+  height: 10px;
+  stroke-width: 3;
+}
+
+.automation-card-about {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-normal);
+  line-height: 17.5px;
+}
+
+.automation-row {
+  display: grid;
+  grid-template-columns: 166px minmax(0, 1fr);
+  gap: 0 20px;
+  align-items: center;
+  padding: 9px 0;
+  border-top: 1px solid var(--line-soft);
+}
+
+.automation-row > h3 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-normal);
+  line-height: 19px;
+}
+
+.automation-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.automation-control > .ui-badge {
+  margin-left: auto;
+}
+
+.automation-control > .ui-segmented {
+  border-radius: var(--radius-row);
+}
+
+.automation-control > .ui-segmented > button {
+  height: 27.5px;
+  min-height: 0;
+  padding: 0 12px;
+  border-left: 0;
+  font-size: var(--text-sm);
+}
+
+.automation-extra {
+  grid-column: 2;
+  padding-top: 8px;
+}
+
+.automation-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.automation-chips > li {
+  position: relative;
+  padding: 0 7px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--surface-selected);
+  font-size: var(--text-xs);
+  line-height: 18px;
+}
+
+/* Over the chip's end, so that pointing at one moves nothing. */
+.automation-chips .ui-icon-button {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--surface-selected);
+  opacity: 0;
+}
+
+.automation-chips > li:hover .ui-icon-button,
+.automation-chips .ui-icon-button:focus-visible {
+  opacity: 1;
+}
+
+.automation-chips .ui-icon {
+  width: 11px;
+  height: 11px;
+}
+
+.automation-add > .ui-menu > .ui-button {
+  height: 18px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-normal);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.automation-add .ui-menu-items {
+  right: auto;
+  left: 0;
+}
+
+.automation-branches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.automation-branches :is(input, .ui-button) {
+  height: 28px;
+  min-height: 0;
+  font-size: var(--text-sm);
+}
+
+.automation-branches input {
+  width: 14em;
 }
 
 .limit-form {
@@ -1062,6 +1294,13 @@ body {
   box-shadow: var(--shadow-menu);
 }
 
+/* In an open chat the composer is at the window's foot. */
+.chat-settings[data-above="true"] > .chat-settings-panel {
+  top: auto;
+  right: 0;
+  bottom: calc(100% + 6px);
+}
+
 .chat-settings-row {
   display: flex;
   flex: none;
@@ -1075,6 +1314,12 @@ body {
   background: none;
   font-size: var(--text-small);
   text-align: left;
+}
+
+.chat-settings-row[data-row="Profile"] {
+  min-height: 38px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--line-soft);
 }
 
 div.chat-settings-row {

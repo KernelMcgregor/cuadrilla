@@ -283,9 +283,11 @@ test("every screen passes axe in both themes and shows the focus", async () => {
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     const settings = page.getByRole("dialog", { name: "Settings" });
     for (const section of [
+      "Automation",
       "General",
       "Appearance",
       "Agents and models",
+      "Automation defaults",
       "Workflows",
       "Chats",
       "Git and GitHub",
@@ -294,7 +296,7 @@ test("every screen passes axe in both themes and shows the focus", async () => {
       "Usage and limits",
       "Advanced",
     ]) {
-      await settings.getByRole("button", { name: new RegExp(`^${section}`) }).click();
+      await settings.getByRole("button", { name: section, exact: true }).click();
       await check(`Settings: ${section}`);
     }
   } finally {

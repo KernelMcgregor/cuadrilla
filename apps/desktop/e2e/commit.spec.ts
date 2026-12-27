@@ -36,7 +36,6 @@ test("commits the files you tick, and leaves the others", async () => {
       timeout: 60_000,
     });
     await openFolder(app, page, folder);
-    // Its page in the settings comes with #669.
     const service = `http://127.0.0.1:${port}`;
     const set = await fetch(`${service}/api/automation`, {
       method: "POST",

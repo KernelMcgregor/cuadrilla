@@ -193,7 +193,8 @@ wait for it. Remove the command with `sudo rm /usr/local/bin/cuadrilla`.
 The window has fixed parts ([ADR 0013](../../docs/adr/0013-folder-window-chat-task.md),
 [ADR 0015](../../docs/adr/0015-reviewed-design.md)), in `src/renderer/layout/`:
 
-- **Top bar:** the project, its branch, the commits to push, the field that opens the
+- **Top bar:** the project, its branch, its [automation profile](#automation), which opens the
+  profile's page, the commits to push, the field that opens the
   [command palette](#the-command-palette), the switch of
   [overnight mode](../../docs/overnight.md) (`src/renderer/overnight/`), and the
   [Inbox](#the-inbox). The overnight switch says until when it is on; under it, a time
@@ -361,15 +362,18 @@ share `chats/NoChat.tsx` while no chat is open.
 
 Settings (`src/renderer/settings/`) opens from the gear at the foot of the left bar, with ⌘,
 (Ctrl+, elsewhere) or **Settings…** in the app menu (the File menu elsewhere), or a "Settings:"
-command of the palette. Its sections are on the left; everything is saved as you go, as
-`docs/design/22` draws it.
+command of the palette. Its sections are on the left, the open project's before those of all
+projects; everything is saved as you go, as `docs/design/22` and `31` draw it.
 
+- **Automation**, under the project's name: [below](#automation).
 - **General:** overnight mode, the same switch as the top bar's (`POST /api/overnight`; what it
   skips and what still holds: [docs/overnight.md](../../docs/overnight.md)), and whether the
   computer stays awake while an agent works.
 - **Appearance:** [below](#appearance).
 - **Agents and models:** the folder's program, model and effort ([New chat](#new-chat)), and
   its skills ([the Skills panel](#the-skills-panel)).
+- **Automation defaults:** your own [automation profile](#automation), which every project
+  without one of its own follows.
 - **Workflows:** **Open Workflows**, which closes Settings and shows the Workflows view.
 - **Chats:** when a chat in review moves to Done and when idle agents are archived, for this folder.
 - **Git and GitHub:** whether agents may change the status of the folder's GitHub issues.
@@ -382,6 +386,23 @@ command of the palette. Its sections are on the left; everything is saved as you
 
 Keep awake and the notifications are yours, for every folder. The page can turn only those two
 (`POST /api/settings/switch`, `allowedBody` in `src/main/agentd.ts`).
+
+### Automation
+
+How much agents do without you in this project ([ADR 0026](../../docs/adr/0026-automation-profiles.md)),
+in `src/renderer/automation/`, over `GET` and `POST /api/automation`. The presets are cards:
+**Hands-on**, **Review** (where a project starts) and **Autopilot**. Under them is a row per dial;
+changing one makes the profile **Custom**, said on the card it is based on, and picking a card
+takes the changes back.
+
+- **Merge**, on **Into listed branches**, has the list of branches: with none, nothing is merged.
+- **Done means** has the checks a step needs. **Add a check** adds one; point at one to remove it.
+  The last one stays, or any work would be done.
+- **Plan first** says **Set by overnight mode** while that is on, and can't be changed until it ends.
+
+A chat may have a profile of its own: the **Profile** row of [New chat](#new-chat)'s settings, and
+of the button in an open chat's composer. A change in an open chat counts from its next step, and
+shows as a line in the chat.
 
 ### Appearance
 
@@ -462,6 +483,8 @@ wrote stays until you send it.
 - **Settings** (`chats/ChatSettings.tsx`): one button that says what the chat runs with, such as
   "Opus 5.5 · High · Auto". It opens a small panel with a row for each; a row with more to choose
   from opens its list in the same panel, and a long list scrolls there, never the page.
+  - **Profile:** the [automation profile](#automation) of this chat only. It starts as the
+    project's.
   - **Model** (`chats/models.ts`): every model of the programs installed and signed in, under its
     program. It starts as the folder's: its program (else the first that can run), and the model
     the folder sets for it, else yours, else the program's own (**Default**, and the button names
@@ -476,7 +499,7 @@ wrote stays until you send it.
     base branch first. The agents' own `orch/` branches are not offered.
 
   Nothing is sent unless you change it. A model or an effort goes with its program, as `provider`,
-  `model` and `effort`.
+  `model` and `effort`; a profile, as `profile`.
 - **Issue cards** under the composer: the three open issues changed last that no chat works on
   yet, from the folder's [issue sources](#issue-trackers). Pick one to start from it, with or
   without words of your own. Its title and body go into the message as untrusted data, and the

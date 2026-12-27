@@ -319,6 +319,30 @@ describe("in a folder of several repositories", () => {
     ]);
   });
 
+  it("keeps two files of the same path in two repositories apart", async () => {
+    repos = [
+      { name: "backend", files: [file("backend/src/index.ts")] },
+      { name: "frontend", files: [file("frontend/src/index.ts")] },
+    ];
+    hunks = {
+      "backend/src/index.ts": of("backend/src/index.ts", [KEEP, LOG]),
+      "frontend/src/index.ts": of("frontend/src/index.ts", [LAST]),
+    };
+    render(<Tab git={false} />);
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Commit hunk 2" }));
+    const front = screen.getByRole("region", { name: "frontend" });
+    expect((within(front).getByRole("checkbox") as HTMLInputElement).indeterminate).toBe(false);
+    await userEvent.click(within(front).getByRole("button", { name: /index\.ts/ }));
+    expect(await screen.findByRole("region", { name: "Hunk 1 of 1" })).toBeTruthy();
+    await ready("Commit to both repos");
+    await userEvent.click(button("Commit to both repos"));
+    await waitFor(() => expect(sent()).toHaveLength(2));
+    expect(sent().flatMap(({ files }) => files)).toEqual([
+      { path: "backend/src/index.ts", version: "v1 backend/src/index.ts", hunks: [0] },
+      { path: "frontend/src/index.ts", version: "v1 frontend/src/index.ts" },
+    ]);
+  });
+
   it("names the repository that refused, after the first was committed", async () => {
     commit.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error("git did not commit: lint"));
     render(<Tab git={false} />);
