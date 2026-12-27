@@ -20,13 +20,27 @@ export const PRESET_NAMES: Record<Shown, string> = {
   custom: "Custom",
 };
 
+/** A skill of the project that says otherwise than the profile (docs/design/31). */
+export interface Conflict {
+  dial: string;
+  skill: string;
+  /** The skill's, from the project's folder. */
+  file: string;
+  /** What it says, in its own words. */
+  line: string;
+  /** You said that the profile holds here. */
+  profile_wins: boolean;
+}
+
 export interface Profile {
   preset: Shown;
   basedOn: Preset;
-  /** Each dial's value, and where it comes from (`overnight`: overnight mode holds it). */
-  dials: Record<string, { value: unknown; source: string }>;
+  /** Each dial's value, and where it comes from (`overnight`: overnight mode holds it;
+   *  `skill`: the one named does). */
+  dials: Record<string, { value: unknown; source: string; skill?: string }>;
   /** The branches cuadrilla may merge into. */
   branches: string[];
+  conflicts: Conflict[];
 }
 
 /** Whose profile: the owner's defaults (neither), a project's, or a chat's. */
@@ -40,6 +54,8 @@ export interface Changes {
   preset?: Preset | null;
   dials?: Record<string, unknown>;
   merge_branches?: string[];
+  /** Whether the project's profile wins over what the skill at `file` says on the dial. */
+  profile_wins?: { dial: string; file: string; on: boolean };
 }
 
 const isPreset = (value: unknown): value is Preset => PRESETS.includes(value as Preset);
@@ -50,6 +66,7 @@ export function asProfile(raw: unknown): Profile | null {
     based_on?: unknown;
     dials?: unknown;
     merge_branches?: { value?: unknown };
+    conflicts?: unknown;
   } | null;
   if (typeof body !== "object" || body === null) return null;
   if (!isPreset(body.based_on) || !(isPreset(body.preset) || body.preset === "custom")) return null;
@@ -60,6 +77,7 @@ export function asProfile(raw: unknown): Profile | null {
     basedOn: body.based_on,
     dials: body.dials as Profile["dials"],
     branches: Array.isArray(branches) ? (branches as string[]) : [],
+    conflicts: Array.isArray(body.conflicts) ? (body.conflicts as Conflict[]) : [],
   };
 }
 
@@ -74,7 +92,10 @@ const pathOf = ({ project, chat }: Level) => {
 };
 
 /** The change as it will read once the service has it; its preset is the service's to say. */
-const withChanges = (profile: Profile, { preset, dials, merge_branches }: Changes): Profile => ({
+const withChanges = (
+  profile: Profile,
+  { preset, dials, merge_branches, profile_wins }: Changes,
+): Profile => ({
   ...profile,
   ...(preset && { preset, basedOn: preset }),
   dials: {
@@ -87,6 +108,11 @@ const withChanges = (profile: Profile, { preset, dials, merge_branches }: Change
     ),
   },
   branches: merge_branches ?? profile.branches,
+  conflicts: profile.conflicts.map((each) =>
+    each.dial === profile_wins?.dial && each.file === profile_wins.file
+      ? { ...each, profile_wins: profile_wins.on }
+      : each,
+  ),
 });
 
 /** The profile at a level; null until it is read, for no level, and from an older service.

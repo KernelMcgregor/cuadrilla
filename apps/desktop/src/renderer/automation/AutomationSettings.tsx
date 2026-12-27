@@ -1,6 +1,7 @@
 // Settings > Automation (docs/design/31): a project's profile, or with no project the owner's
 // defaults, which every project without a profile of its own follows. The presets as cards, and
-// under them each dial. A dial that differs from its preset makes the profile Custom.
+// under them each dial. A dial that differs from its preset makes the profile Custom. Where a skill
+// of the project says otherwise, it wins, with its line and a switch to let the profile win.
 
 import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 
@@ -11,7 +12,7 @@ import { Menu } from "../design/Menu";
 import { Segmented } from "../design/Segmented";
 import { Switch } from "../design/Switch";
 import { useLiveState } from "../tasks/useLiveState";
-import { PRESET_NAMES, PRESETS, useProfile, type Preset } from "./automation";
+import { PRESET_NAMES, PRESETS, useProfile, type Conflict, type Preset } from "./automation";
 
 const CARDS: Record<Preset, { icon: IconName; about: string }> = {
   "hands-on": {
@@ -80,17 +81,38 @@ export function AutomationSettings({ project }: { project?: string }) {
   const value = (dial: string) => profile.dials[dial]?.value;
   const set = (dial: string, next: unknown) => void change({ dials: { [dial]: next } });
   const choice = (title: string, dial: string, options: Options, extra?: ReactNode) => {
-    const overnight = profile.dials[dial]?.source === "overnight";
+    const { source, skill } = profile.dials[dial] ?? {};
+    const overnight = source === "overnight";
+    const bySkill = source === "skill";
+    const conflicts = profile.conflicts.filter((each) => each.dial === dial);
     return (
-      <Row title={title} extra={extra}>
+      <Row
+        title={title}
+        extra={
+          <>
+            {extra}
+            {conflicts.map((each) => (
+              <SkillSays
+                key={each.file}
+                conflict={each}
+                title={title}
+                disabled={!running}
+                onChange={(on) => void change({ profile_wins: { dial, file: each.file, on } })}
+              />
+            ))}
+          </>
+        }
+        bySkill={bySkill}
+      >
         <Segmented
           label={title}
           options={options}
           value={String(value(dial))}
-          disabled={!running || overnight}
+          disabled={!running || overnight || bySkill}
           onChange={(next) => set(dial, next)}
         />
         {overnight && <Badge tone="waiting">Set by overnight mode</Badge>}
+        {bySkill && <Badge tone="waiting">Set by skill: {skill}</Badge>}
       </Row>
     );
   };
@@ -200,13 +222,52 @@ function keepOpen(event: KeyboardEvent<HTMLElement>) {
   }
 }
 
-function Row({ title, extra, children }: { title: string; extra?: ReactNode; children: ReactNode }) {
+function Row({
+  title,
+  extra,
+  bySkill = false,
+  children,
+}: {
+  title: string;
+  extra?: ReactNode;
+  bySkill?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <section className="automation-row">
+    <section className="automation-row" data-by-skill={bySkill || undefined}>
       <h3>{title}</h3>
       <div className="automation-control">{children}</div>
       {extra && <div className="automation-extra">{extra}</div>}
     </section>
+  );
+}
+
+/** What a skill says otherwise than the profile, and which of the two wins. */
+function SkillSays({
+  conflict,
+  title,
+  disabled,
+  onChange,
+}: {
+  conflict: Conflict;
+  title: string;
+  disabled: boolean;
+  onChange(on: boolean): void;
+}) {
+  return (
+    <div className="automation-skill">
+      <Icon name="warning" size="sm" />
+      <p title={conflict.file}>
+        <strong>{conflict.skill}</strong> skill: <q>{conflict.line}</q>
+      </p>
+      <span aria-hidden="true">Profile wins</span>
+      <Switch
+        label={`${title}: profile wins over the ${conflict.skill} skill`}
+        on={conflict.profile_wins}
+        disabled={disabled}
+        onChange={onChange}
+      />
+    </div>
   );
 }
 

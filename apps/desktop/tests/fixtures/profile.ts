@@ -1,5 +1,9 @@
 // An automation profile as `/api/automation` sends it, cut to what the app reads.
 
+import type { Conflict as Shown, Profile } from "../../src/renderer/automation/automation";
+
+type Conflict = Shown & { value: unknown };
+
 const PRESETS = {
   "hands-on": {
     permissions: "edit",
@@ -39,19 +43,27 @@ const PRESETS = {
 export function profile(
   basedOn: keyof typeof PRESETS,
   changed: Record<string, unknown> = {},
-  { branches = [], overnight = false }: { branches?: string[]; overnight?: boolean } = {},
+  {
+    branches = [],
+    overnight = false,
+    conflicts = [],
+  }: { branches?: string[]; overnight?: boolean; conflicts?: Conflict[] } = {},
 ) {
-  const dials = Object.fromEntries(
+  const dials: Profile["dials"] = Object.fromEntries(
     Object.entries({ ...PRESETS[basedOn], ...changed }).map(([name, value]) => [
       name,
       { value, source: name in changed ? "project" : "preset" },
     ]),
   );
   if (overnight) dials.plan_first = { value: "no", source: "overnight" };
+  for (const { dial, value, skill, profile_wins } of conflicts) {
+    if (!profile_wins) dials[dial] = { value, source: "skill", skill };
+  }
   return {
     preset: Object.keys(changed).length > 0 ? "custom" : basedOn,
     based_on: basedOn,
     dials,
     merge_branches: { value: branches, source: "project" },
+    conflicts,
   };
 }

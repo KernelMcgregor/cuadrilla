@@ -8,15 +8,18 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Protocol
 
-from .. import capabilities, skill_routing, skills
+from .. import automation, capabilities, skill_routing, skills
 from .. import inventory as files
 from ..models import Project
+from ..store import Store
 from .folders import repositories
 
 ROLE = ("name", "origin", "file", "description", "tools", "skills", "used_by")
 
 
 class Facade(Protocol):
+    store: Store
+
     def project(self, name: str) -> Project: ...
 
     def role_list(self, project: str | None) -> dict[str, Any]: ...
@@ -35,6 +38,19 @@ def inventory(orch: Facade, project: str) -> dict[str, Any]:
     roles = orch.role_list(found.name)
     listing["mcp_servers"] += [_server(entry) for entry in orch.mcp_list(found.name)]
     listing["problems"] += [{"file": None, "reason": reason} for reason in roles["problems"]]
+    # Where a skill wins over the project's automation profile; not where the owner settled it.
+    listing["warnings"][:0] = [
+        {
+            "kind": "profile",
+            "name": each.said.skill,
+            "files": [each.said.file],
+            "dial": each.said.dial,
+            "value": each.said.value,
+            "profile": each.profile,
+        }
+        for each in automation.resolve(orch.store, found.name).conflicts
+        if not each.profile_wins
+    ]
     return {
         "project": found.name,
         **listing,

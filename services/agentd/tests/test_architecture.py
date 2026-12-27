@@ -55,6 +55,7 @@ LAYERS = {
     "mcp": "domain",  # MCP servers added in cuadrilla: entries, checks, what is shown
     "skills": "domain",  # the skill registry: every skill an agent could be routed
     "harness_files": "domain",  # what each harness reads: folders, files, built-in tools
+    "skill_lines": "domain",  # what skills say on an automation profile's dials
     "inventory": "domain",  # what shapes a project's agents, read from those files
     "skill_routing": "domain",  # the skills of each agent's slice, out of the registry
     "workflows": "domain",  # workflow files: format, lookup and validation
