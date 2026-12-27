@@ -447,6 +447,34 @@ SCREENS.push(
   },
 );
 
+/** A screen the app has nowhere to show yet, shot as the nearest screen it has: `near`'s
+ *  scene and steps, marked missing with the issue that builds it. */
+function nearest(name: string, near: string, uses: string[], issue: number): Screen {
+  const like = SCREENS.find((screen) => screen.name === near);
+  if (!like) throw new Error(`no screen ${near}`);
+  return {
+    name,
+    scene: like.scene,
+    uses,
+    show: like.show,
+    missing: `shot as ${near} until #${issue} builds it`,
+    ...(like.changes ? { changes: true as const } : {}),
+  };
+}
+
+// Hands-on to hands-off (M11), approved 2026-12-26.
+SCREENS.push(
+  nearest("31-automation", "22-app-settings", ["settings"], 669),
+  nearest("32-ready-to-test", "07-tab-preview", ["preview", "chat"], 672),
+  nearest("33-run-commands", "06-tab-terminal", ["terminal"], 676),
+  nearest("34-commit-choose", "05-tab-changes", ["changes"], 674),
+  nearest("35-open-pr", "09-tab-pull-request", ["pr", "chat"], 673),
+  nearest("36-skills-and-tools", "12-workflows-library", ["workflows", "skills"], 677),
+  nearest("37-skill-view", "14-workflow-roles", ["workflows", "skills"], 678),
+  nearest("38-skill-editor", "14-workflow-roles", ["workflows", "skills"], 678),
+  nearest("39-composer-profile", "25-new-chat-settings", ["chats"], 669),
+);
+
 /** The screens a change to these files (paths from the repo's root) can alter: every screen
  *  for a shared renderer file, none for a change outside the renderer. */
 export function changedScreens(files: string[]): Screen[] {
