@@ -19,9 +19,9 @@ week of the real clock, which the service's own idle rules read.
 The scenes (apps/desktop/shots/screens.ts): `main`, OpenTicker as most screens show it; `later`,
 the same once Number roll has finished and opened #68 (screen 9); `empty`, the same with nothing
 learned, spent or tracked (screens 26 to 28); `no-git`, the sales-forecast folder (screen 10);
-`two-repos`, AlphaLox, a folder of two repos (screens 29 and 30); `hands-on`, Ethera, the same
-two repos with skills, hooks and MCP servers (screens 36 and 37, ethera.py); `welcome`, no
-folder open (screen 21).
+`two-repos`, AlphaLox, a folder of two repos (screens 29 and 30); `hands-on`, Ethera, a folder of
+two repos whose work you commit yourself (screen 34), with skills, hooks and MCP servers (screens
+36 and 37, ethera.py); `welcome`, no folder open (screen 21).
 """
 
 from __future__ import annotations
@@ -31,7 +31,6 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from agentd import automation
 from agentd.models import Project
 
 from . import agents, desktop, ethera, forge, repo, scenes
@@ -62,10 +61,10 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
         src / "openticker", now, agents.project(now), later=scene == "later"
     )
     sales = repo.sales_forecast(src / "sales-forecast", now)
-    named = "Ethera" if scene == "hands-on" else "AlphaLox"
-    alphalox = repo.alphalox(src / named, now)
+    alphalox = repo.alphalox(src / "AlphaLox", now)
+    hands_on = repo.ethera(src / "Ethera", now)
     if scene == "hands-on":
-        ethera.write_files(alphalox, user)
+        ethera.write_files(hands_on, user)
     for other in ("my-app", "openfleet"):
         (src / other).mkdir(parents=True)
     agents.user(user / ".agents")
@@ -92,13 +91,16 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
         store.add_project(project)
         scenes.no_git(Seed(store, project, now), sales)
         folder = sales
-    elif scene in ("two-repos", "hands-on"):
-        project = Project(named, str(alphalox), "", "claude", ts_ago(now, 60 * 24 * 12))
+    elif scene == "two-repos":
+        project = Project("AlphaLox", str(alphalox), "", "claude", ts_ago(now, 60 * 24 * 12))
         store.add_project(project)
         scenes.two_repos(Seed(store, project, now), alphalox)
-        if scene == "hands-on":
-            automation.change(store, project.name, None, preset="hands-on")
         folder = alphalox
+    elif scene == "hands-on":
+        project = Project("Ethera", str(hands_on), "", "claude", ts_ago(now, 60 * 24 * 12))
+        store.add_project(project)
+        scenes.hands_on(Seed(store, project, now), hands_on)
+        folder = hands_on
     else:
         project = Project(
             "OpenTicker", str(openticker), "main", "claude", ts_ago(now, 60 * 24 * 30)

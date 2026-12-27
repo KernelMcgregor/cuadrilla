@@ -8,8 +8,10 @@
 // without Git, what the chat changed in its copy, where one file can be undone and the changes
 // applied to the folder (core/folders.py). In a folder of several repositories (ADR 0024) it is
 // both: each repository's files, reverted in it, and the folder's other files, which are applied.
+// While something is not committed and no agent is at work, its files and hunks are ticked and
+// committed here instead (CommitPanel.tsx, screen 34), with the files already committed below.
 
-import { Fragment, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { Fragment, useContext, useEffect, useRef, useState } from "react";
 
 import { type DiffFile, splitDiff } from "../../main/diff";
 import { chatPath, problem } from "../chats/api";
@@ -18,14 +20,12 @@ import { useOpenChat, type OpenChat } from "../chats/open";
 import { Avatar } from "../design/Avatar";
 import { Badge } from "../design/Badge";
 import { Button } from "../design/Button";
-import { Counts } from "../design/Counts";
-import { DiffTable } from "../design/DiffTable";
 import { Icon } from "../design/Icon";
 import { List, ListRow } from "../design/List";
-import { Menu } from "../design/Menu";
+import { Menu, type MenuItem } from "../design/Menu";
 import { Segmented } from "../design/Segmented";
 import { agentOfFile, looks, members } from "../team/team";
-import { askMessage, lineKey, lineMessage, lineNumber } from "./ask";
+import { askMessage } from "./ask";
 import {
   branchLine,
   byCommit,
@@ -38,7 +38,10 @@ import {
   useEveryOwner,
   written,
 } from "./changes";
+import { CommitForm, CommitRows, Hunks } from "./CommitPanel";
+import { Lines, Meta, type Send, SendForm, useSend } from "./parts";
 import { openChange, usePicked } from "./selection";
+import { useUncommitted } from "./uncommitted";
 
 export function ChangesPanel() {
   const chat = useOpenChat();
@@ -53,17 +56,34 @@ export function ChangesPanel() {
 }
 
 function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; owner: string }) {
-  const { changes, commits, error, refresh } = open;
+  const { commits, error, refresh } = open;
   const picked = usePicked(chat.id).path;
+  const repos = open.changes?.repos ?? [];
+  // Whether the file is in a repository's worktree: reverted there, not applied to the folder.
+  const inGit = (each: string) => chat.git || repoOf(each, repos) !== null;
+  // What an agent at work has not committed is still being written: it is chosen from once the
+  // chat is at rest.
+  const atRest = !chat.team.some((each) => ["running", "waiting"].includes(each.status));
+  const choosing = useUncommitted(
+    owner,
+    atRest && (chat.git || repos.length > 0),
+    open.changes,
+    picked,
+    refresh,
+  );
+  // The tab opens once it is known which of its looks applies.
+  const opened = useRef(false);
+  if (open.changes !== null && !choosing.reading) opened.current = true;
+  const changes = opened.current ? open.changes : null;
+  const toCommit = choosing.list?.repos.flatMap((repo) => repo.files) ?? [];
+  const choose = toCommit.length > 0;
   const folders = byFolder(changes?.files ?? []);
-  const path = picked ?? folders[0]?.[1][0].path ?? null;
-  const file = changes?.files.find((each) => each.path === path) ?? null;
+  const path = picked ?? toCommit[0]?.path ?? folders[0]?.[1][0].path ?? null;
+  const uncommitted = toCommit.find((each) => each.path === path) ?? null;
+  const file = uncommitted ?? changes?.files.find((each) => each.path === path) ?? null;
   const copy = useCopy(chat, owner, refresh);
   // The copy is the lead's.
   const inCopy = !chat.git && owner === chat.id;
-  const repos = changes?.repos ?? [];
-  // Whether the file is in a repository's worktree: reverted there, not applied to the folder.
-  const inGit = (each: string) => chat.git || repoOf(each, repos) !== null;
   const loose = changes?.files.filter((each) => !inGit(each.path)).length ?? 0;
   // Before its first turn has made it, there is no worktree to read.
   const starting =
@@ -76,15 +96,23 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
   const send = useSend(of, nameOf(of));
   const [group, setGroup] = useState<Group>("file");
   const every = useEveryOwner(chat, owner, changes, group === "agent");
-  /** `place`: the agent whose worktree they are in. */
-  const rows = (label: string, files: readonly ChangedFile[], place: string) => (
+  // Beside what is to be committed: what the branch has already, and the folder's other files.
+  const others = changes?.files.filter(({ path: each }) => !toCommit.some((f) => f.path === each)) ?? [];
+  const rest = (
+    [
+      ["Committed", others.filter((each) => inGit(each.path))],
+      ["Other files", others.filter((each) => !inGit(each.path))],
+    ] as const
+  ).filter(([, files]) => files.length > 0);
+  /** `place`: the agent whose worktree they are in. `whole`: named with their folder. */
+  const rows = (label: string, files: readonly ChangedFile[], place: string, whole = false) => (
     <List label={label}>
       {files.map((each) => {
         const by = agentOfFile(each.path, place, chat.team);
         return (
           <ListRow
             key={each.path}
-            title={each.path.split("/").at(-1) ?? each.path}
+            title={whole ? written(each.path, repos) : (each.path.split("/").at(-1) ?? each.path)}
             leading={<Icon name="document" size="sm" />}
             selected={place === owner && each.path === path}
             meta={
@@ -110,19 +138,21 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
   useEffect(() => forget(), [path, owner, forget]);
 
   return (
-    <div className="changes">
+    <div className="changes" data-choosing={choose || undefined}>
       <section className="changes-files" aria-label="Changed files">
-        <Segmented<Group>
-          label="Group the files"
-          options={
-            chat.git || chat.repos.length > 0
-              ? GROUPS
-              : GROUPS.filter(([value]) => value !== "commit")
-          }
-          value={group}
-          onChange={setGroup}
-        />
-        {chat.owners.length > 1 && group !== "agent" && (
+        {!choose && (
+          <Segmented<Group>
+            label="Group the files"
+            options={
+              chat.git || chat.repos.length > 0
+                ? GROUPS
+                : GROUPS.filter(([value]) => value !== "commit")
+            }
+            value={group}
+            onChange={setGroup}
+          />
+        )}
+        {chat.owners.length > 1 && (choose || group !== "agent") && (
           <label className="changes-owner">
             Changes of{" "}
             <select value={owner} onChange={(event) => openChange(chat.id, null, event.target.value)}>
@@ -139,6 +169,11 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
             {error}
           </p>
         )}
+        {choosing.unread !== null && (
+          <p className="error" role="alert">
+            {choosing.unread}
+          </p>
+        )}
         {changes !== null && changes.unreadable.length > 0 && (
           <p className="error" role="alert">
             Git can&rsquo;t read {changes.unreadable.join(", ")}.
@@ -148,7 +183,22 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
           <>
             <Limits changes={changes} />
             <div className="changes-list">
-              {group === "file" &&
+              {choose && (
+                <>
+                  <CommitRows
+                    of={choosing}
+                    path={path}
+                    onPick={(each) => openChange(chat.id, each, owner)}
+                  />
+                  {rest.map(([label, files]) => (
+                    <section key={label} aria-label={label}>
+                      <h3>{label}</h3>
+                      {rows(label, files, owner, true)}
+                    </section>
+                  ))}
+                </>
+              )}
+              {!choose && group === "file" &&
                 folders.map(([folder, files]) => {
                   const label = written(folder, repos) || "Top folder";
                   return (
@@ -158,7 +208,7 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
                     </section>
                   );
                 })}
-              {group === "agent" &&
+              {!choose && group === "agent" &&
                 byAgent(chat, every).map(({ id, lists }) => (
                   <section key={id} aria-label={nameOf(id)}>
                     <h3>{nameOf(id)}</h3>
@@ -173,7 +223,7 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
                     )}
                   </section>
                 ))}
-              {group === "commit" &&
+              {!choose && group === "commit" &&
                 (commits === null ? (
                   <p className="placeholder">The commits could not be read.</p>
                 ) : (
@@ -194,7 +244,11 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
                 ))}
             </div>
             <footer>
-              <p className="changes-branch">{branchLine(changes, commits)}</p>
+              {choose ? (
+                <CommitForm of={choosing} />
+              ) : (
+                <p className="changes-branch">{branchLine(changes, commits)}</p>
+              )}
               {inCopy && (chat.repos.length === 0 || loose > 0) && (
                 <Apply copy={copy} none={loose === 0} />
               )}
@@ -243,7 +297,7 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
           <>
             <header>
               <code className="path">{written(file.path, repos)}</code>
-              {several && <Badge>{nameOf(of)}</Badge>}
+              {several && uncommitted === null && <Badge>{nameOf(of)}</Badge>}
               <Meta file={file} />
               <span className="changes-actions">
                 <Menu
@@ -253,7 +307,15 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
                       Split <span className="opens" aria-hidden>▾</span>
                     </>
                   }
-                  items={VIEWS.map(([value, text]) => [text, () => setView(value), value === view])}
+                  items={[
+                    ...VIEWS.map(
+                      ([value, text]): MenuItem => [text, () => setView(value), value === view],
+                    ),
+                    // The design of the ticks has no button for it.
+                    ...(uncommitted !== null && !copy.busy
+                      ? [["Revert file", () => copy.undo(file.path, true)] satisfies MenuItem]
+                      : []),
+                  ]}
                 />
                 <Button
                   aria-expanded={asking !== null}
@@ -261,7 +323,7 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
                 >
                   Ask for a change
                 </Button>
-                {(inCopy || inGit(file.path)) && (
+                {uncommitted === null && (inCopy || inGit(file.path)) && (
                   <Button
                     disabled={copy.busy}
                     onClick={() => copy.undo(file.path, inGit(file.path))}
@@ -287,14 +349,24 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
                 }
               />
             )}
-            <Diff
-              key={`${owner}:${file.path}`}
-              owner={owner}
-              file={file}
-              changes={changes}
-              send={send}
-              split={view === "split"}
-            />
+            {uncommitted !== null ? (
+              <Hunks
+                key={`${owner}:${file.path}`}
+                of={choosing}
+                file={uncommitted}
+                send={send}
+                split={view === "split"}
+              />
+            ) : (
+              <Diff
+                key={`${owner}:${file.path}`}
+                owner={owner}
+                file={file}
+                changes={changes}
+                send={send}
+                split={view === "split"}
+              />
+            )}
           </>
         )}
       </section>
@@ -356,8 +428,6 @@ const VIEWS = [
   ["split", "Split"],
 ] as const;
 
-const STATUS: Record<string, string> = { D: "deleted", T: "type changed" };
-
 type Group = "file" | "agent" | "commit";
 
 const GROUPS = [
@@ -365,23 +435,6 @@ const GROUPS = [
   ["agent", "By agent"],
   ["commit", "By commit"],
 ] as const;
-
-function Meta({ file }: { file: ChangedFile }) {
-  return (
-    <>
-      {file.submodule && <Badge>submodule</Badge>}
-      {STATUS[file.status] && <Badge>{STATUS[file.status]}</Badge>}
-      {file.binary ? (
-        <Badge>binary</Badge>
-      ) : file.too_large ? (
-        <Badge>large</Badge>
-      ) : (
-        file.added !== null &&
-        file.removed !== null && <Counts added={file.added} removed={file.removed} />
-      )}
-    </>
-  );
-}
 
 interface Patch {
   file: DiffFile | null;
@@ -416,8 +469,6 @@ function Diff({
 }) {
   const [patch, setPatch] = useState<Patch | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // The line being commented on, by its key, and the comment.
-  const [note, setNote] = useState<{ key: string; draft: string } | null>(null);
   useEffect(() => {
     let current = true;
     const query = new URLSearchParams({ path: file.path });
@@ -450,125 +501,10 @@ function Diff({
       {lines.length === 0 ? (
         <p className="pane-state">No changes to its lines.</p>
       ) : (
-        <DiffTable
-          label={`Changes to ${file.path}`}
-          lines={lines}
-          split={split}
-          onPick={(line) =>
-            setNote((last) =>
-              last?.key === lineKey(line) ? null : { key: lineKey(line), draft: "" },
-            )
-          }
-          under={(line, index) =>
-            note?.key === lineKey(line) && (
-              <SendForm
-                label={`Your comment on line ${lineNumber(line)}`}
-                about={`on line ${lineNumber(line)}`}
-                to={send.to}
-                draft={note.draft}
-                busy={send.busy}
-                onDraft={(draft) => setNote({ ...note, draft })}
-                onCancel={() => setNote(null)}
-                onSend={() =>
-                  void send.send(lineMessage(file.path, lines, index, note.draft)).then((sent) => {
-                    if (sent) setNote(null);
-                  })
-                }
-              />
-            )
-          }
-        />
+        <Lines label={`Changes to ${file.path}`} path={file.path} lines={lines} send={send} split={split} />
       )}
       {patch.truncated && <p className="placeholder">The diff is cut short here.</p>}
     </>
-  );
-}
-
-interface Send {
-  /** The name of the agent it goes to. */
-  to: string;
-  busy: boolean;
-  /** Why the last message was not sent. */
-  error: string | null;
-  /** Whether it was sent. */
-  send(message: string): Promise<boolean>;
-  /** Clear `error`. */
-  forget(): void;
-}
-
-/** Messages to the agent the file is of. */
-function useSend(owner: string, to: string): Send {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const working = useRef(false);
-  async function send(message: string) {
-    if (working.current) return false;
-    working.current = true;
-    setBusy(true);
-    setError(null);
-    try {
-      const path = `/api/agents/${encodeURIComponent(owner)}/messages`;
-      await window.openfleet.agentd.call("POST", path, { message });
-      return true;
-    } catch (failure) {
-      setError(problem(failure));
-      return false;
-    } finally {
-      working.current = false;
-      setBusy(false);
-    }
-  }
-  const forget = useCallback(() => setError(null), []);
-  return { to, busy, error, send, forget };
-}
-
-/** A message to write and send: a change asked of a file, or a comment on a line. */
-function SendForm({
-  label,
-  about,
-  to,
-  draft,
-  busy,
-  onDraft,
-  onSend,
-  onCancel,
-}: {
-  label: string;
-  /** What it is on, after "You": "on line 49". */
-  about: string;
-  to: string;
-  draft: string;
-  busy: boolean;
-  onDraft(draft: string): void;
-  onSend(): void;
-  onCancel(): void;
-}) {
-  return (
-    <form
-      className="changes-ask"
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSend();
-      }}
-    >
-      <span className="changes-about">You · {about}</span>
-      <textarea
-        aria-label={label}
-        rows={1}
-        value={draft}
-        disabled={busy}
-        autoFocus
-        onChange={(event) => onDraft(event.target.value)}
-      />
-      <span className="changes-send">
-        <Button type="submit" variant="primary" disabled={busy || draft.trim() === ""}>
-          Send to {to}
-        </Button>
-        <Button variant="ghost" disabled={busy} onClick={onCancel}>
-          Cancel
-        </Button>
-      </span>
-    </form>
   );
 }
 

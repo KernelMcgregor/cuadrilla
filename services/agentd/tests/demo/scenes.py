@@ -20,7 +20,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
-from agentd import copies
+from agentd import automation, copies
 
 from . import files, repo
 from .state import Seed
@@ -906,4 +906,59 @@ def two_repos(seed: Seed, folder: Path) -> None:
                     ),
                 )
         if state == "done":
+            seed.done(lead, minutes)
+
+
+def hands_on(seed: Seed, folder: Path) -> None:
+    """Ethera's chats (screen 34): Invoice export to CSV has finished its work in both repos and
+    committed none of it, since the project is worked hands-on; and the rest of its list."""
+    home = Path(seed.store.path).parent
+    places = home / "worktrees" / seed.project.name
+    root, branch = places / "invoice-csv", "chat/invoice-csv"
+    copy = copies.Copy(root, home / "snapshots" / seed.project.name / "invoice-csv")
+    copies.make(copy, folder, ("backend", "frontend"))
+    starts = repo.workspace(folder, root, branch)
+    title, ask = "Invoice export to CSV", "Export the filtered invoices to CSV"
+    chat = seed.agent(
+        "invoice-csv", "lead", "lead", "claude", "opus", root, 40, branch="", title=title
+    )
+    run = seed.run(chat, ask, 40, 1, cost=0.9, model=OPUS, tokens=20000)
+    seed.record(chat, chat, run, 40, "message", "user", ask)
+    for name in ("backend", "frontend"):
+        worker = seed.agent(
+            f"invoice-csv-{name}", name, "worker", "claude", "sonnet", root, 38, parent=chat
+        )
+        seed.run(worker, f"The {name}.", 38, 4, cost=0.4, model=SONNET, tokens=9000, sender=chat)
+    repo.write(root / "backend", files.ETHERA_BACKEND_CHANGED)
+    repo.write(root / "frontend", files.ETHERA_FRONTEND_CHANGED)
+    seed.repos(
+        chat,
+        branch,
+        backend={"start": starts["backend"], "added": 103, "removed": 2},
+        frontend={"start": starts["frontend"], "added": 82, "removed": 5},
+    )
+    automation.change(seed.store, seed.project.name, preset="hands-on")
+    for id_, name, minutes, done in [
+        ("billing-seats", "Team seats on the billing page", 60, False),
+        ("trial-banner", "Fix the trial banner on mobile", 180, False),
+        ("stripe-retries", "Stripe webhook retries", 60 * 24, False),
+        ("audit-log", "Audit log for admins", 60 * 48, False),
+        ("rename-team", "Rename workspace to team", 60 * 72, True),
+        ("slow-signup", "Why is signup slow?", 60 * 24 * 4, True),
+    ]:
+        lead = seed.agent(
+            id_,
+            "lead",
+            "lead",
+            "claude",
+            "sonnet",
+            places / id_,
+            minutes + 10,
+            branch="",
+            title=name,
+        )
+        seed.repos(id_, f"chat/{id_}")
+        run = seed.run(lead, f"{name}.", minutes + 10, minutes, cost=0.2, model=SONNET, tokens=6000)
+        seed.record(lead, lead, run, minutes + 10, "message", "user", f"{name}.")
+        if done:
             seed.done(lead, minutes)

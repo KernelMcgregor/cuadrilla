@@ -6,7 +6,8 @@ import { expect, type ElectronApplication, type Locator, type Page } from "@play
 /** Which window a screen is shot in: the demo's OpenTicker at the moment of most screens
  *  (`main`), the same project later, when Number roll has opened its pull request (`later`),
  *  the same with nothing learned, spent or tracked (`empty`), the folder without Git
- *  (`no-git`), the folder of two repos (`two-repos`), the same with skills, hooks and MCP servers (`hands-on`), or no folder at all (`welcome`). */
+ *  (`no-git`), the folder of two repos (`two-repos`), one worked hands-on, with skills, hooks
+ *  and MCP servers (`hands-on`), or no folder at all (`welcome`). */
 export type Scene = "main" | "later" | "empty" | "no-git" | "two-repos" | "hands-on" | "welcome";
 
 export interface Screen {
@@ -494,7 +495,22 @@ SCREENS.push(
   },
   nearest("32-ready-to-test", "01-chat-busy", ["preview", "chat"], 678),
   nearest("33-run-commands", "01-chat-busy", ["terminal"], 676),
-  nearest("34-commit-choose", "05-tab-changes", ["changes"], 672),
+  {
+    name: "34-commit-choose",
+    scene: "hands-on",
+    uses: ["changes"],
+    show: async (page) => {
+      await tab(page, "Invoice export to CSV", /^Changes/);
+      await page.getByRole("button", { name: /InvoiceList\.tsx/ }).click();
+      await page.getByRole("checkbox", { name: "Commit src/debug/mockInvoices.ts" }).click();
+      await page.getByRole("checkbox", { name: "Commit hunk 3" }).click();
+      // The draft has a first line only; the design's has been written on.
+      const more = page.getByRole("textbox", { name: "Commit description" });
+      await more.fill("Adds GET /invoices/export.csv with the list's filters, and an Export CSV button.");
+      await more.blur();
+      await page.mouse.move(0, 0);
+    },
+  },
   {
     name: "35-open-pr",
     scene: "two-repos",

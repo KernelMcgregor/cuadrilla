@@ -166,10 +166,22 @@ def alphalox(root: Path, now: datetime) -> Path:
 
 
 def workspace(folder: Path, root: Path, branch: str) -> dict[str, str]:
-    """The worktree of each of AlphaLox's repos in the workspace `root`, on `branch`: {name: the
+    """The worktree of each of the folder's two repos in the workspace `root`, on `branch`: {name: the
     commit it starts at}."""
     starts = {}
     for name in ("backend", "frontend"):
         starts[name] = git(folder / name, "rev-parse", "HEAD")
         git(folder / name, "worktree", "add", "-q", "-b", branch, str(root / name), "HEAD")
     return starts
+
+
+def ethera(root: Path, now: datetime) -> Path:
+    """Ethera, a folder of two repos, backend and frontend, each on main and pushed."""
+    for name, tree in (("backend", files.ETHERA_BACKEND), ("frontend", files.ETHERA_FRONTEND)):
+        each = root / name
+        each.mkdir(parents=True)
+        git(each, "init", "-q", "-b", "main")
+        commit(each, "Start", tree, now - timedelta(days=12))
+        git(each, "remote", "add", "origin", f"git@github.com:ethera/{name}.git")
+        track(each, "main")
+    return root
