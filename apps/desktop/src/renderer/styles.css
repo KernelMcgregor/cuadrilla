@@ -9506,8 +9506,20 @@ button.member-name:focus-visible {
   margin: 7px 0;
 }
 
-.commit-hunk[data-off] > .diff-table {
-  opacity: 0.5;
+/* Unticked: paler, and still readable. */
+.commit-hunk[data-off] > .diff-table .text,
+.commit-hunk[data-off] > .diff-table .sign {
+  color: var(--text-faint);
+}
+
+.commit-hunk[data-off] > .diff-table .line[data-kind="add"],
+.commit-hunk[data-off] > .diff-table[data-split] .line td[data-kind="add"] {
+  background: color-mix(in srgb, var(--diff-add) 50%, var(--surface));
+}
+
+.commit-hunk[data-off] > .diff-table .line[data-kind="del"],
+.commit-hunk[data-off] > .diff-table[data-split] .line td[data-kind="del"] {
+  background: color-mix(in srgb, var(--diff-del) 50%, var(--surface));
 }
 
 /* A host's problem with Sign in to GitHub or GitLab (forge/SignIn.tsx). */
