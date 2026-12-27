@@ -166,6 +166,9 @@ class RunContext:
     # The task's workflow has its lead commit and the agent shares the lead's worktree
     # (task_workflow.commits_refused): its commits are refused, on a provider that can.
     no_commit: bool = False
+    # The command of a hook that runs as the turn ends, and may have it go on (core/done_stop.py);
+    # Claude Code runs it, other providers ignore it.
+    stop_hook: tuple[str, ...] = ()
     # What the agent may do without asking (permissions.py), from its chat's automation profile:
     # the provider gives its program the mode nearest to it, unless the agent has one of its own
     # (Agent.permission), and in either case the deny list. None: the provider's default mode

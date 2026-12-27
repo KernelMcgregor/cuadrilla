@@ -30,6 +30,7 @@ from .. import (
     checklists,
     copies,
     decisions,
+    done_rounds,
     git,
     record,
     repo_trees,
@@ -43,7 +44,7 @@ from ..errors import NeedsConfirmation, OrchestratorError
 from ..models import Agent, Project, Run
 from ..store import Store
 from ..timeline import AgentRuns
-from . import access, auto_pick, folders, launcher, memories, ports, steps, worktrees
+from . import access, auto_pick, folders, launcher, lifecycle, memories, ports, steps, worktrees
 from .archive import due
 from .dispatch import LEAD_ROLE
 
@@ -141,7 +142,7 @@ class _Reader:
             for decision in decisions.listing(self.store)
             if decision.kind != memories.KIND
         }
-        self.checking = step_runs.checking(self.store)
+        self.checking = step_runs.checking(self.store) | done_rounds.checking(self.store)
         self.set = chat_state.read(self.store)
         self.trees = repo_trees.of_project(self.store, project.name)
         self.ports = chat_ports.ranges(self.store)
@@ -288,6 +289,7 @@ def chat_list(
     orch.store.reconcile()
     auto_pick.resume(orch.store, orch._launch)  # a chat on Auto whose pick turn a crash left
     steps.resume(orch.store, orch._launch)  # what a crash or a sleep left of a workflow's run
+    lifecycle.resume_checks(orch.store, orch._launch)  # and of the checks of a chat's work
     orch.settle_chats()
     orch.tidy_worktrees()
     reader = _Reader(orch, project)

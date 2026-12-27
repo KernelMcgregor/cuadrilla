@@ -6140,6 +6140,15 @@ button.skill-row:hover {
   background: var(--mark);
 }
 
+.chat .checklist [data-state="failed"] {
+  color: var(--text);
+}
+
+.chat .checklist [data-state="failed"] > .mark {
+  background: var(--failed);
+  color: var(--on-accent);
+}
+
 .chat .checklist .under {
   display: block;
   margin-top: 2px;
@@ -6153,6 +6162,43 @@ button.skill-row:hover {
   gap: 6px;
   margin-top: 13px;
   color: var(--text-muted);
+}
+
+/* The checks of the chat's work: among the panel's cards, or in the card of the step at work. */
+.chat .progress .checks {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+}
+
+.chat .checks h4 {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-small);
+  font-weight: var(--weight-strong);
+}
+
+.chat .checks h4 span {
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--text-muted);
+  font-size: var(--text-fine);
+  font-weight: var(--weight-normal);
+}
+
+.chat .checks .checklist {
+  margin: 7px 0 2px;
+}
+
+.chat .checks code {
+  font-size: var(--text-fine);
+}
+
+.chat .run-card > .checks {
+  margin-top: 6px;
 }
 
 .chat .progress section > code + code {

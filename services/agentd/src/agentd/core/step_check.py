@@ -71,7 +71,9 @@ def failure(
                 why = _run_all([(condition[rule], cwd)], logs)
             elif rule == rules.CHECKS:
                 lead = store.get_agent(run.chat_id)
-                why = _run_all(_checks(store, lead, steps.worktree_of(store, run, step), cwd), logs)
+                why = _run_all(
+                    commands_of(store, lead, steps.worktree_of(store, run, step), cwd), logs
+                )
             elif rule is not None:
                 why = changes.failure(condition)
             else:
@@ -92,14 +94,7 @@ def end(store: Store, run: WorkflowRun, step: StepRun) -> tuple[str | None, str 
         return str(exc), str(exc)
 
 
-def project_checks(store: Store, lead: Agent, owner: Agent, folder: Path) -> str | None:
-    """Run the project's checks on the chat's work, in the worktree of `owner`, their output in
-    `folder`: which one failed and why; None: all passed. Raises RuleError when it names none."""
-    logs = iter(folder / f"check-{n}.log" for n in range(1, 10_000))
-    return _run_all(_checks(store, lead, owner, owner.cwd), logs)
-
-
-def _checks(
+def commands_of(
     store: Store, lead: Agent | None, tree: Agent | None, cwd: str
 ) -> list[tuple[str, str]]:
     """The project's checks, as its default branch has them, each with where it runs (`tree`: the
@@ -137,15 +132,21 @@ def _run_all(commands: list[tuple[str, str]], logs: Iterator[Path]) -> str | Non
     """Run the commands, each in its directory, until one fails: which one and why; None: all
     passed."""
     for command, cwd in commands:
-        log = next(logs)
-        try:
-            code = run_command(command, cwd, log, COMMAND_SECONDS)
-        except OSError as exc:
-            return f"`{command}` could not run: {exc}"
-        if code != 0:
-            how = f"took over {COMMAND_SECONDS / 60:g} minutes" if code is None else f"exit {code}"
-            return f"`{command}` failed ({how}), its output is in `{log}`"
+        if why := run_one(command, cwd, next(logs)):
+            return why
     return None
+
+
+def run_one(command: str, cwd: str, log: Path) -> str | None:
+    """Run the command in `cwd`, its output in `log`: why it failed; None: it passed."""
+    try:
+        code = run_command(command, cwd, log, COMMAND_SECONDS)
+    except OSError as exc:
+        return f"`{command}` could not run: {exc}"
+    if code == 0:
+        return None
+    how = f"took over {COMMAND_SECONDS / 60:g} minutes" if code is None else f"exit {code}"
+    return f"`{command}` failed ({how}), its output is in `{log}`"
 
 
 def main(step_run: int) -> None:

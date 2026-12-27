@@ -22,7 +22,7 @@ from home_guard import (  # noqa: F401  (no test reaches a real home: its hooks 
 )
 
 from agentd import chat_ports, config, desktop, providers, workflows
-from agentd.core import availability, dispatch, views
+from agentd.core import availability, dispatch, done_means, views
 from agentd.providers import agy, claude, codex, cursor, gemini, grok, locate, opencode
 from agentd.service import Orchestrator
 
@@ -45,6 +45,16 @@ def isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("ORCH_TURN_HOME", raising=False)
     monkeypatch.delenv("ORCH_DESKTOP_NOTIFICATIONS", raising=False)
     monkeypatch.setenv("ORCH_NOTIFY_DELAY", "0")  # notifications start without the delay
+
+
+@pytest.fixture(autouse=True)
+def work_counts_as_done(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Work is done once its turn ends, without the checks of the profile (core/done_means.py),
+    which would start a process and a review agent after each change; nor in a runner started for
+    real with the fake provider. A module about them sets DONE_MEANS = True."""
+    if not getattr(request.module, "DONE_MEANS", False):
+        monkeypatch.setenv("FAKE_WORK_DONE", "1")
+        monkeypatch.setattr(done_means, "settled", lambda *_: True)
 
 
 @pytest.fixture(autouse=True)

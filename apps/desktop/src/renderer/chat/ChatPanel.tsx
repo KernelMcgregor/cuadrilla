@@ -60,6 +60,7 @@ import {
   type Doing,
   type Page,
 } from "./record";
+import { asChecks, type Checks } from "./checks";
 import { Finished, LookAt, ReviewBar } from "./Review";
 import { RunStrip } from "./RunStrip";
 import { Showing } from "./Showing";
@@ -214,6 +215,7 @@ function Conversation({
   const [record, setRecord] = useState<Page | null>(null);
   const [checklists, setChecklists] = useState<Checklist[]>([]);
   const [run, setRun] = useState<WorkflowRun | null>(null);
+  const [checks, setChecks] = useState<Checks | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [picked, setShowing] = useState<string | null>(showingFirst);
   const latest = useRef(0);
@@ -226,7 +228,7 @@ function Conversation({
     // Only the last read counts: an earlier one may answer after it.
     const ticket = ++latest.current;
     try {
-      const [page, lists, steps] = await Promise.all([
+      const [page, lists, progress] = await Promise.all([
         pushed.current.record
           ? null
           : window.openfleet.agentd.call("GET", `${base}/record`).then(asRecord),
@@ -234,7 +236,7 @@ function Conversation({
           ? null
           : window.openfleet.agentd.call("GET", `${base}/checklists`).then(asChecklists),
         // An older agentd has no run view: the chat shows without its steps.
-        window.openfleet.agentd.call("GET", `${base}/steps`).then(asChatRun, () => null),
+        window.openfleet.agentd.call("GET", `${base}/steps`).catch(() => null),
       ]);
       if (ticket !== latest.current) return;
       if (!pushed.current.record) {
@@ -242,7 +244,8 @@ function Conversation({
         setRecord((shown) => mergePage(shown, page));
       }
       if (!pushed.current.checklists) setChecklists(lists ?? []);
-      setRun(steps);
+      setRun(asChatRun(progress));
+      setChecks(asChecks(progress));
       setError(null);
     } catch (failure) {
       if (ticket === latest.current) setError(message(failure));
@@ -416,6 +419,7 @@ function Conversation({
     (team.length > 1 ||
       chat.workflow === null ||
       run !== null ||
+      checks !== null ||
       checklists.some(({ total }) => total > 0));
   // A workflow of the chat's own shows its run over the conversation, in place of the panel.
   const strip = following && showsRun(chat) && run !== null && run.steps.length > 0 ? run : null;
@@ -459,6 +463,7 @@ function Conversation({
           who={who}
           changed={changed}
           tests={testsPass(entries)}
+          checks={checks}
           state={state}
           onShow={showOnly}
         />
@@ -576,6 +581,7 @@ function Conversation({
               workers={workers}
               who={who}
               run={run}
+              checks={checks}
               repos={cards}
               changed={changed}
               onShow={showOnly}

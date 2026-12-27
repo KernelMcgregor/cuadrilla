@@ -529,7 +529,7 @@ file with `steps` needs an `end`; a file without them may not have one.
 
 | Block | What it does | Settings |
 | --- | --- | --- |
-| Agent step | One lead agent does one job in a new session. | `agent`: a `role`, `instructions` of its own, or both; `program` (`claude`, `codex`, `opencode`), `model` and `effort`; `tools`; `read_only`; `owns`, the only paths it may change. Beside `agent`: `output`, the file it hands over; `results`, the verdicts it may give; `caps`: `turns`, `minutes` and `cost_usd` |
+| Agent step | One lead agent does one job in a new session. | `agent`: a `role`, `instructions` of its own, or both; `program` (`claude`, `codex`, `opencode`), `model` and `effort`; `tools`; `read_only`; `owns`, the only paths it may change. Beside `agent`: `output`, the file it hands over; `results`, the verdicts it may give; `caps`: `turns`, `minutes` and `cost_usd`; `done_means`, [what the step changes](#done-means) in the checks before it is done |
 | Sub-agents | The step's agent fans out to workers ([below](#sub-agents)). | `agent.sub_agents`: `from`: `roles` (only those in `roles`), `roles_and_own`, or `own`; `max_at_once`, 1 to 32; `worktrees`: `separate` or `shared` |
 | Gate | Waits for you. | `show`: a file of the task folder, or `diff`; `ask`: the question; at least one of them. `timeout`: `minutes`, and `then`: `approve` or `stop` |
 | Loop | Goes back and repeats until a check passes. | `back_to`, this step or an earlier one (this step when left out); `until`, conditions; `max_rounds`, 1 to 20, required; `fresh_context`, true by default |
@@ -608,6 +608,26 @@ Owned paths need a program that enforces them, Claude: a step that names another
 is refused when the chat starts, and a step on a chat whose program cannot enforce them waits
 on you with Retry and Stop. As with any owned paths, commands run through Bash are not
 checked. A parallel step cannot have `owns` yet.
+
+### Done means
+
+An agent step that changed the work is done only once that passes what *done means* in the chat's
+automation profile: the project's `checks`, the Preview, a review agent, your OK. What fails goes
+back to the step's lead, up to the profile's tries, and then the chat asks you
+([ADR 0026](adr/0026-automation-profiles.md#done-means-675)). A step can change which checks it
+needs:
+
+```yaml
+- id: build
+  agent: {role: lead, instructions: Build the approved plan.}
+  done_means:
+    add: [build]     # besides the profile's
+    skip: [review]   # the next step is the review
+```
+
+The names are `tests`, `lint`, `types`, `build` (any of them runs the project's `checks`),
+`review`, `preview` and `owner`. A step inside a parallel block takes no `done_means`: it is not
+checked by itself. A merge by the profile needs all the profile asks for, whatever a step skipped.
 
 ### Rules
 

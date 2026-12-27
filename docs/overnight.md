@@ -29,6 +29,8 @@ carries it as `overnight`. The commands are in [usage.md](usage.md#overnight-mod
   recommendation as its answer, or the first option when it gave none. The agent is told that
   overnight mode gave the answer. Questions that were already waiting when you turned it on are
   answered the same way at the next tick.
+- **Your OK for finished work.** Where the profile's *done means* asks for it, overnight mode says
+  that the work is done, once every other check has passed. A merge still needs your own OK.
 - **The question before a pull request.** The lead opens the pull request once the work is
   checked, without asking first.
 
@@ -49,7 +51,7 @@ mode that allows more.
   you, as it does by day.
 - A step's caps (turns, minutes, cost) and the budgets still stop a runaway agent. A cap that
   is reached waits for you; overnight mode never retries it.
-- A failed step, an end that couldn't happen and a memory card all wait for you.
+- Work whose checks still fail after the profile's tries, a failed step, an end that couldn't happen and a memory card all wait for you.
 - Secrets are still kept out of prompts, and the summary's texts are redacted.
 
 ## Turning itself off

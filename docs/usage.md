@@ -909,11 +909,17 @@ convenient from scripts:
   names (by name, title or role). It is `null` when there are no steps
   ([which programs keep a list](providers.md#checklists)).
 - `GET /api/live?chat=<chat id>` pushes the same as server-sent events: next to the state,
-  `event: checklists` with `{"chat_id", "checklists"}`, once when the stream opens and then on
-  each change; and `event: record`, first with the record's latest 200 entries,
+  `event: checklists` with `{"chat_id", "checklists", "checks"}` (`checks`: as `/steps` gives
+  it, below), once when the stream opens and then on each change; and `event: record`, first with the record's latest 200 entries,
   `{"chat_id", "entries", "more"}`, then with only the entries that are new or changed since,
   `{"chat_id", "entries"}`: one with an `id` you have replaces it. A stream opened again starts
   with the latest 200 again.
+- `GET /api/projects/<name>/chats/<chat id>/steps`: `run`, the chat's latest
+  [workflow run](workflows.md#watching-a-run), and `checks`, the latest checks of whether its work
+  is done: `state` (`running`, `passed`, `failed`, `waiting` on you, or `let` when you let it go
+  on), `attempt` of `tries`, and `checks`, each with its `name` (`command`, `review`, `preview` or
+  `owner`), `text` (the command), `state` and `note` (why it failed). Either is `null` when there
+  is none.
 - `POST /api/projects/<name>/chats/<chat id>/rename` with `{"title": "..."}` (at most 200
   characters); the reply has the `chat`.
 - `POST /api/projects/<name>/chats/<chat id>/archive` with `{}`: refused while a turn of the

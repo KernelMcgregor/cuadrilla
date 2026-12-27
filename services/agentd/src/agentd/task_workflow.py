@@ -18,6 +18,7 @@ from typing import Any
 from . import (
     automation,
     config,
+    done_rounds,
     loadout,
     messages,
     overnight,
@@ -116,9 +117,11 @@ def step_starts_agents(store: Store, agent: Agent) -> bool:
 
 def crew(store: Store, head: Agent) -> list[Agent]:
     """The agents that `head` (team_head) counts as its own: the task's members for its lead,
-    the agents below it for a parallel step's agent."""
+    the agents below it for a parallel step's agent. Not the review agent cuadrilla starts
+    itself (core/done_review.py): it takes no place of the team's."""
+    reviewers = done_rounds.reviewers(store)
     if lead_of(store, head) == head:
-        return members(store, head)
+        return [agent for agent in members(store, head) if agent.id not in reviewers]
     agents = store.list_agents(head.project)
     below, found = {head.id}, True
     while found:

@@ -3,7 +3,8 @@ ADR 0026): the same whatever program ran the agents, since none of them takes th
 
 - **Commit.** With `commit: step`, what a step of a workflow left uncommitted in the chat's
   worktree is committed once the step is done, before the next one starts (`step_done`); outside
-  a running workflow, once the chat is at rest after a turn that succeeded (`turn_done`). The
+  a running workflow, once the chat is at rest after a turn that succeeded (`turn_done`). Both
+  only once the work is done (core/done_means.py). The
   message says which step, or what the owner asked for. With `commit: you` nothing is, and the
   agents are told so (task_workflow.OWNER_COMMITS). Never in the owner's checkout: a chat without
   a worktree has changed nothing.
@@ -22,7 +23,7 @@ import sys
 from collections.abc import Iterator
 from typing import Any
 
-from .. import automation, copies, git, record, repo_trees, step_runs, task_workflow
+from .. import automation, copies, done_rounds, git, record, repo_trees, step_runs, task_workflow
 from ..models import MESSAGE, Agent, RunStatus
 from ..redact import redact
 from ..step_runs import StepRun, WorkflowRun
@@ -53,7 +54,7 @@ def _now(store: Store, lead: Agent) -> dict[str, Any]:
     return automation.resolve(store, lead.project, lead.id).kept()
 
 
-def _at_start(store: Store, lead: Agent, run_id: int | None) -> dict[str, Any]:
+def at_start(store: Store, lead: Agent, run_id: int | None) -> dict[str, Any]:
     """The profile the turn started with, or, not recorded, as it is now."""
     kept = store.meta(run_id).profile if run_id is not None else None
     return json.loads(kept) if kept else _now(store, lead)
@@ -64,7 +65,7 @@ def step_done(store: Store, run: WorkflowRun, step: StepRun, lead: Agent) -> Non
     left, and push when every commit is pushed. Never raises."""
     try:
         turns = step_runs.turns(store, lead.id, step) if "agent" in run.definition_of(step) else []
-        profile = _at_start(store, lead, turns[-1].id if turns else None)
+        profile = at_start(store, lead, turns[-1].id if turns else None)
         read_only = step.tree is not None
         if profile[automation.COMMIT] == "step" and not read_only:
             title = lead.title or lead.name
@@ -112,7 +113,7 @@ def _turn_done(store: Store, lead: Agent) -> None:
     latest = step_runs.latest(store, lead.id)
     if latest and latest.trial:
         return
-    profile = _at_start(store, lead, turns[-1].id)
+    profile = at_start(store, lead, turns[-1].id)
     if profile[automation.COMMIT] == "step":
         _commit(store, lead, drafted(store, lead))
     _deliver(store, lead, DONE, profile)
@@ -125,12 +126,20 @@ def drafted(store: Store, lead: Agent) -> str:
         (
             run.prompt
             for run in reversed(store.runs_of(lead.id))
-            if (meta := store.meta(run.id)).kind == MESSAGE and not meta.sender
+            if (meta := store.meta(run.id)).kind == MESSAGE
+            and not meta.sender
+            and not _own(store, run.id)
         ),
         "",
     )
     first = next((line for line in asked.splitlines() if line.strip()), "")
     return fit_line(redact(first) or lead.title or lead.name, SUBJECT)
+
+
+def _own(store: Store, run_id: int) -> bool:
+    """Whether cuadrilla queued the run itself, such as a failed check given back."""
+    with store.connection() as conn:
+        return step_runs.is_own(conn, run_id) or done_rounds.is_own(conn, run_id)
 
 
 def _places(store: Store, lead: Agent, owner: Agent) -> Iterator[tuple[str, str, str]]:

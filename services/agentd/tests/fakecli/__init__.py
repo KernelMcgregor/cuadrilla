@@ -80,9 +80,18 @@ def log_file(scratch: Path, dialect: str) -> Path:
     return Path(scratch) / f"fake-{dialect}.jsonl"
 
 
+def work_counts_as_done() -> None:
+    """In a real runner, what conftest.work_counts_as_done says for the test's own process."""
+    if os.environ.get("FAKE_WORK_DONE"):
+        from agentd.core import done_means
+
+        done_means.settled = lambda *_: True
+
+
 def launch(invocation, dialect: str, scratch: Path):
     """A provider's invocation of the CLI `dialect` with the engine in place of the CLI, and
     its log in the run's scratch directory."""
+    work_counts_as_done()
     assert invocation.argv[0] == EXECUTABLES.get(dialect, dialect), invocation.argv
     missing = os.environ.get(f"FAKE_{dialect.upper()}_MISSING") == "1"
     start = [f"fake-{dialect}-not-installed"] if missing else [sys.executable, str(ENGINE), dialect]

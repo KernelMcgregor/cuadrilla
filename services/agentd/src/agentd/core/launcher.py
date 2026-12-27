@@ -11,7 +11,7 @@ import threading
 import time
 from typing import Protocol
 
-from .. import config, devserver
+from .. import config, devserver, preview
 from ..models import NOTIFICATION, Agent, Run, RunStatus
 from ..store import Store, pid_alive
 
@@ -64,11 +64,18 @@ def launch_check(step_run: int) -> int:
     return _detached(["agentd.core.step_check", str(step_run)], f"step-{step_run}.check.log")
 
 
+def launch_done(round_id: int) -> int:
+    """Start the process that checks whether a chat's work is done (core/done_check.py), which
+    outlives this one; its pid."""
+    module = ["agentd.core.done_check", str(round_id)]
+    return _detached(module, f"done-{round_id}.log", preview.own_env())
+
+
 def launch_deliver(chat_id: str, mode: str, profile: str) -> int:
     """Start the process that pushes, opens and merges what a chat did, as its automation profile
     says (core/git_deliver.py), which outlives this one; its pid."""
     module = ["agentd.core.git_deliver", chat_id, mode, profile]
-    return _detached(module, f"deliver-{chat_id}.log")
+    return _detached(module, f"deliver-{chat_id}.log", preview.own_env())
 
 
 def launch_sweep() -> int:
@@ -77,9 +84,11 @@ def launch_sweep() -> int:
     return _detached(["agentd.core.worktree_sweep"], "worktree-sweep.log")
 
 
-def _detached(module: list[str], log_name: str) -> int:
-    """Run a module of ours in a process that is no part of the turn this one may belong to."""
+def _detached(module: list[str], log_name: str, more: dict[str, str] | None = None) -> int:
+    """Run a module of ours in a process that is no part of the turn this one may belong to.
+    `more`: variables for it alone; it takes them out of its environment first."""
     env = {key: value for key, value in os.environ.items() if key != devserver.TURN_ENV}
+    env.update(more or {})
     with open(config.logs_dir() / log_name, "w") as log:
         proc = subprocess.Popen(
             [sys.executable, "-m", *module],

@@ -11,6 +11,8 @@ import type { Tone } from "../design/Badge";
 import { Counts } from "../design/Counts";
 import { Icon } from "../design/Icon";
 import { took, type WorkflowRun } from "../workflows/runs";
+import type { Checks } from "./checks";
+import { CheckList } from "./CheckList";
 import { Face, the, type Who } from "./Lines";
 import {
   base,
@@ -63,6 +65,7 @@ export function Progress({
   workers: everyone,
   who,
   run,
+  checks = null,
   repos = [],
   changed,
   onShow,
@@ -72,6 +75,8 @@ export function Progress({
   who: Who;
   /** The chat's workflow run with steps; null: it runs none. */
   run: WorkflowRun | null;
+  /** The latest checks of its work; null: none ran. */
+  checks?: Checks | null;
   repos?: readonly RepoCard[];
   /** What the chat changed so far; null while nothing, or not known. */
   changed: Changed | null;
@@ -111,6 +116,7 @@ export function Progress({
           </p>
         )}
         {repos.length > 0 && <Repos repos={repos} />}
+        {checks !== null && <CheckList checks={checks} />}
         {workers.length === 0 ? (
           <p className="placeholder">No agents yet.</p>
         ) : (

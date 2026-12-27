@@ -38,6 +38,7 @@ from .core import (
     costs,
     delivery,
     dispatch,
+    done_means,
     folders,
     grants,
     inbox,
@@ -315,9 +316,10 @@ class Orchestrator:
         of its project, every other agent only its own. A requester other than the caller
         is told with a user message, unless it is archived."""
         asked = decisions.get(self.store, decision_id)
-        if asked is not None and asked.kind == step_runs.KIND and asked.state == decisions.OPEN:
+        held = (step_runs.KIND, done_means.KIND)
+        if asked is not None and asked.kind in held and asked.state == decisions.OPEN:
             raise OrchestratorError(
-                f"decision #{decision_id} holds a workflow until the owner answers it; it cannot"
+                f"decision #{decision_id} holds the chat's work until the owner answers it; it cannot"
                 " be withdrawn"
             )
         caller = self.store.get_agent(agent_id) if agent_id else None
@@ -410,6 +412,19 @@ class Orchestrator:
             def prepare(decision: decisions.Decision, agent: Agent, given: Any) -> Any:
                 return steps.prepare(self.store, decision, agent, given)
 
+        elif asked is not None and asked.kind == done_means.KIND:
+            if os.environ.get(devserver.TURN_ENV):  # the command line, run by an agent's turn
+                raise OrchestratorError("only the owner says whether the work is done")
+            if isinstance(answer, list):  # the command line gives a list of answers
+                if len(answer) != 1:
+                    raise OrchestratorError("this question takes one answer")
+                answer = answer[0]
+
+            def prepare(decision: decisions.Decision, agent: Agent, given: Any) -> Any:
+                if decisions.choose(decision.options, given) == done_means.STOP:
+                    return steps.prepare_stop(self.store, decision, agent)
+                return done_means.prepare(self.store, decision, given, by)
+
         elif asked is not None and asked.kind == approvals.KIND:
             if os.environ.get(devserver.TURN_ENV):  # the command line, run by an agent's turn
                 raise OrchestratorError("only the owner answers what an agent may do")
@@ -455,6 +470,8 @@ class Orchestrator:
             memories.propose_answers(self, decision)  # a question's answers, for memory
         if decision.kind == step_runs.KIND and run_id is None:
             steps.answered(self.store, decision.agent_id, self._launch)
+        if decision.kind == done_means.KIND and run_id is None:
+            lifecycle.answered(self.store, decision.agent_id, self._launch)
         return {"decision": decision.to_dict(), "agent_id": decision.agent_id, "run_id": run_id}
 
     def overnight(self) -> dict[str, Any]:
@@ -914,6 +931,7 @@ class Orchestrator:
     chat_record = chats.chat_record
     chat_checklists = chats.chat_checklists
     chat_run = run_view.chat_run
+    chat_checks = run_view.chat_checks
     gate_file = run_view.gate_file
     workflow_runs = run_view.workflow_runs
     start_chat = chats.start_chat

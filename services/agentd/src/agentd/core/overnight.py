@@ -3,10 +3,11 @@ its time is up.
 
 While it is on, `tick` approves the plan reviews that wait, answers the questions with the
 agent's own best guess (overnight.guess) and refuses what an agent asks approval for
-(approvals.py), each recorded as overnight mode's answer; gates pass in core/steps.py, which
-`tick` drives on through steps.resume. Memory cards, and the waits of a step's cap, a failed
-step or a workflow's end, stay for the owner. Once its time is up, `tick` ends it and writes the
-morning summary, once.
+(approvals.py), and gives the OK that finished work waits for (core/done_means.py; no proof for a
+merge), each recorded as overnight mode's answer; gates pass in core/steps.py, which
+`tick` drives on through steps.resume. Memory cards, the waits of a step's cap, a failed
+step or a workflow's end, and work whose checks failed, stay for the owner. Once its time is up,
+`tick` ends it and writes the morning summary, once.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from typing import Any, Protocol
 from .. import approvals, decisions, overnight, plans, step_runs
 from ..errors import OrchestratorError
 from ..store import Store
-from . import memories, steps
+from . import done_means, memories, steps
 from .compaction import Launch
 
 
@@ -64,6 +65,8 @@ def answer(orch: Facade, decision: decisions.Decision) -> bool:
         given: Any = plans.APPROVE
     elif decision.kind == approvals.KIND:
         given = approvals.DENY  # what agents may do stays as the profile says
+    elif decision.kind == done_means.KIND and done_means.asks_for_ok(orch.store, decision):
+        given = done_means.OK  # as a gate; what failed waits for the owner
     elif decision.kind is None:
         guesses = [overnight.guess(question) for question in decision.questions]
         given = guesses if len(guesses) > 1 else guesses[0]

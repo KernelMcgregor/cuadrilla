@@ -321,6 +321,22 @@ def head_index(worktree: str | Path, env: dict[str, str]) -> Iterator[str]:
         yield index
 
 
+def work_tree_id(
+    worktree: str | Path, leave: tuple[str, ...] = (), secrets: tuple[str, ...] = ()
+) -> str:
+    """The id of the tree that `commit_all` would commit, with the same left out, whatever is
+    committed already: the same for the same files. Nothing of the worktree changes. Raises
+    GitError."""
+    env = own_env()
+    root = git(worktree, "rev-parse", "--show-toplevel", timeout=CHECK_TIMEOUT, env=env)
+    kept = [f":(exclude,top){folder}" for folder in leave]
+    with head_index(worktree, env) as index:
+        own = env | {"GIT_INDEX_FILE": index}
+        kept += [f":(exclude,top,literal){path}" for path in new_secrets(root, secrets, own)]
+        git(worktree, "add", "--all", "--", ":/", *kept, timeout=MERGE_TIMEOUT, env=own)
+        return git(worktree, "write-tree", timeout=CHECK_TIMEOUT, env=own)
+
+
 def _index(worktree: str | Path, env: dict[str, str]) -> Path:
     args = ("rev-parse", "--path-format=absolute", "--git-path", "index")
     return Path(git(worktree, *args, timeout=CHECK_TIMEOUT, env=env))

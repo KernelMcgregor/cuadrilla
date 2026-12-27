@@ -311,9 +311,10 @@ async def live_state(request: Request) -> Response:
         def checklists() -> dict[str, Any]:
             try:
                 now = orch.chat_checklists(project, chat_id)
+                checks = orch.chat_checks(project, chat_id)
             except OrchestratorError:  # deleted since
-                now = []
-            return {"chat_id": chat_id, "checklists": now}
+                now, checks = [], None
+            return {"chat_id": chat_id, "checklists": now, "checks": checks}
 
         def record() -> dict[str, Any]:
             try:
