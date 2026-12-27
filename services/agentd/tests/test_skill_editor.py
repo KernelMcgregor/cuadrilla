@@ -172,6 +172,20 @@ def test_a_new_skill(orch: Orchestrator, project: str, root: Path) -> None:
         orch.skill_save(project, None, "ship", "Again", "x")
 
 
+def test_nothing_is_made_outside_the_project(
+    orch: Orchestrator, project: str, root: Path, homes: Path
+) -> None:
+    mine = write(homes / ".claude" / "skills" / "mine" / "SKILL.md", KEEPS)
+    away = homes / "away"
+    away.mkdir()
+    (root / ".claude").symlink_to(away)
+    with pytest.raises(OrchestratorError, match="out of the project"):
+        orch.skill_save(project, None, "ship", "Ships", "x")
+    with pytest.raises(OrchestratorError, match="out of the project"):
+        orch.skill_copy(project, str(mine))
+    assert list(away.iterdir()) == []
+
+
 @pytest.mark.parametrize("folder", [".claude", ".agents", ".codex"])
 def test_copy_yours_to_the_project(
     orch: Orchestrator, project: str, root: Path, homes: Path, folder: str

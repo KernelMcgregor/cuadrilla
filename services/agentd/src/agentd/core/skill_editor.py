@@ -64,8 +64,7 @@ def skill_save(
         raise OrchestratorError("description: say when to use it")
     try:
         if path is None:
-            file = Path(orch.project(project).path) / NEW / _new_name(name) / skills.SKILL_FILE
-            _free(file.parent)
+            file = _made(orch, project, NEW, _new_name(name)) / skills.SKILL_FILE
             front = yaml.safe_dump(
                 {"name": name, "description": description},
                 **{"sort_keys": False, "allow_unicode": True, "width": 100},
@@ -105,8 +104,7 @@ def skill_copy(orch: Facade, project: str, path: str) -> dict[str, str]:
     if row["source"]["kind"] == "repo":
         raise OrchestratorError("the skill is in this project already")
     folder = Path(path).parent
-    target = Path(orch.project(project).path) / _place(Path(path)) / folder.name
-    _free(target)
+    target = _made(orch, project, _place(Path(path)), folder.name)
     home = folder.resolve()
 
     def outside(at: str, names: list[str]) -> list[str]:
@@ -149,6 +147,15 @@ def _new_name(name: str) -> str:
     if not workflows.NAME.match(name):
         raise OrchestratorError(f"name: {name!r} must be lowercase letters, digits and dashes")
     return name
+
+
+def _made(orch: Facade, project: str, place: str, name: str) -> Path:
+    """Where a skill made in the project goes: a folder that is not there yet."""
+    root = Path(orch.project(project).path)
+    if not (root / place).resolve().is_relative_to(root.resolve()):
+        raise OrchestratorError(f"{place} is a link that leads out of the project")
+    _free(root / place / name)
+    return root / place / name
 
 
 def _free(folder: Path) -> None:
