@@ -4,7 +4,8 @@
 branch and the others to pick from, a title and a description from the chat, and the pull request
 the branch has. `open_pull_request` opens one, in one repository, with what the owner made of it. It
 pushes the branch first, and pushes to the open one when there is one: never a second. Unlike the
-profile's (core/git_deliver.py), it is a draft only when the owner says so, and one closed before does not stop it.
+profile's (core/git_deliver.py), it is a draft only when the owner says so, and one closed
+before does not stop it.
 
 The branches are the remote's as last fetched. What fails is an OrchestratorError, for the owner to
 see where they clicked; only a pull request that opened is a line in the chat.
@@ -35,8 +36,8 @@ def pull_request_drafts(orch: Facade, project_name: str, chat_id: str) -> dict[s
     uncommitted, pull_request, blocked}]}, a repository for each the chat changed; the title and
     the description are the chat's, for all of them. `name`: null for the only one; `commits`: how
     many the branch has that its own base has not, and `files`, `added` and `removed` what they
-    change; `uncommitted`: files a pull request would lack; `pull_request`: {number, url, state, draft} or null; `blocked`: why none
-    can be opened now (the host can't be asked, too), or null."""
+    change; `uncommitted`: files a pull request would lack; `pull_request`: {number, url,
+    state, draft} or null; `blocked`: why none can be opened now (the host can't be asked, too), or null."""
     lead = chat_lead(orch, project_name, chat_id)
     try:
         work = _work(orch, lead)

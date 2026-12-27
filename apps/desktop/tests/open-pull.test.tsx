@@ -82,6 +82,7 @@ describe("the button", () => {
 
   it.each([
     ["PR #7 · open", [{ pull_request: OPEN }]],
+    ["PR · open", [{ pull_request: { ...OPEN, number: null as number | null } }]],
     ["PR #7 · draft", [{ pull_request: { ...OPEN, draft: true } }]],
     ["PR #7 · merged", [{ pull_request: { ...OPEN, state: "merged" } }]],
     [

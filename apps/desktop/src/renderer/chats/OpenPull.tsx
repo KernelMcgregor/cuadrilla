@@ -89,15 +89,15 @@ const pullOf = ({ pull_request: pull }: RepoDraft): Pull | null =>
 const hasWork = (repo: RepoDraft) =>
   pullOf(repo) === null && repo.branches.length > 0 && repo.commits + repo.uncommitted > 0;
 
-const numbered = ({ number }: Pull) => (number === null ? "" : `#${number}`);
 const stateOf = ({ state, draft }: Pull) => (draft && state === "open" ? "draft" : state);
 
-/** "PR #7 · open"; "PR #7, #9 · open"; "PR #7 merged, #9 open". */
+/** "PR #7 · open"; "PR #7, #9 · open"; "PR #7 merged, #9 open"; "PR · open" without a number. */
 function said(pulls: readonly Pull[]): string {
-  const states = new Set(pulls.map(stateOf));
-  return states.size === 1
-    ? `PR ${pulls.map(numbered).filter(Boolean).join(", ")} · ${[...states][0]}`
-    : `PR ${pulls.map((pull) => `${numbered(pull)} ${stateOf(pull)}`.trim()).join(", ")}`;
+  const numbers = pulls.flatMap(({ number }) => (number === null ? [] : `#${number}`));
+  const states = [...new Set(pulls.map(stateOf))];
+  if (states.length === 1) return `${["PR", numbers.join(", ")].filter(Boolean).join(" ")} · ${states[0]}`;
+  const each = pulls.map((pull) => [pull.number !== null && `#${pull.number}`, stateOf(pull)]);
+  return `PR ${each.map((words) => words.filter(Boolean).join(" ")).join(", ")}`;
 }
 
 export function OpenPull({ chat, project }: { chat: ListedChat; project: string }) {
