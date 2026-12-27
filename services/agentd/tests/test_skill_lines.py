@@ -93,6 +93,7 @@ def test_a_plain_instruction_is_read(text: str, dials: dict[str, str]) -> None:
         "User-only (for side effects: deploy, commit, send).",
         "Move them, delete them, or leave the worktree, not branch commits.",
         "You can commit your changes.",
+        "If a test fails, do not push.",
     ],
 )
 def test_what_is_no_plain_instruction_sets_nothing(text: str) -> None:
@@ -150,6 +151,15 @@ def test_only_the_projects_own_skills_are_read(tmp_path: Path) -> None:
         ("release", ".claude/skills/release/SKILL.md"),
         ("ship", "api/.claude/skills/ship/SKILL.md"),
     ]
+
+
+def test_a_changed_skill_is_read_again(tmp_path: Path) -> None:
+    file = tmp_path / ".claude" / "skills" / "x" / "SKILL.md"
+    file.parent.mkdir(parents=True)
+    project = Project("my-app", str(tmp_path), "", "fake", "")
+    for text, value in [("Commit your changes.", "step"), ("Never commit.", "you")]:
+        file.write_text(f"---\nname: x\n---\n{text}\n")
+        assert [each.value for each in skill_lines.of_project(project)] == [value]
 
 
 def test_a_token_in_a_line_is_not_quoted(tmp_path: Path) -> None:

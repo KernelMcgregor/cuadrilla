@@ -35,7 +35,8 @@ def automation_profile(
 ) -> dict[str, Any]:
     """The effective profile (automation.Profile) of the chat, of the project, or, with
     neither, of the owner's defaults: {level, preset, based_on, dials: {dial: {value, source,
-    skill?}}, merge_branches: {value, source}, conflicts: [automation.Conflict], own: {preset, dials, merge_branches}, presets}.
+    skill?}}, merge_branches: {value, source}, conflicts: [automation.Conflict], own: {preset,
+    dials, merge_branches}, presets}.
     `level`: `defaults`, `project` or `chat`; `own`: what was chosen at that level alone;
     `presets`: each preset's dials."""
     project, chat_id = _check(orch, project, chat_id)

@@ -17,6 +17,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -74,6 +75,7 @@ _ASK_FIRST = r"\b(ask|wait|confirm|check with)\b(\W+[\w'’]+){0,8}?\W+before\s+
 _AT_TIMES = re.compile(
     rf"\b(if|unless|whether)\b|\b(when|once|after|until)\b.*\b{_ASKED}", re.IGNORECASE
 )
+_ON_CASE = re.compile(r"^(if|when|while)\b", re.IGNORECASE)  # "if a test fails, don't push"
 _SOME_REASON = re.compile(r"\b(because|if|when|while|since|as)\b", re.IGNORECASE)
 _STEP = re.compile(r"^(commit|push|open|create|raise|merge)\b", re.IGNORECASE)
 
@@ -165,14 +167,24 @@ def of_project(project: Project) -> list[SkillDial]:
     found = []
     for row in inventory.repo_skills(Path(project.path), repo_trees.sources(project)):
         try:
-            text = Path(row["path"]).read_text(encoding="utf-8")
-            front, body = skills.split(text)
+            now = Path(row["path"]).stat()
+            said = _read_file(row["path"], now.st_mtime_ns, now.st_size)
         except OSError, ValueError, RecursionError:
             continue
-        for dial, value, fits, line in read(front, body):
-            quoted = fit_line(redact(line), LINE)
-            found.append(SkillDial(dial, value, row["name"], row["file"], quoted, fits))
+        for dial, value, fits, line in said:
+            found.append(SkillDial(dial, value, row["name"], row["file"], line, fits))
     return found
+
+
+@lru_cache(maxsize=512)
+def _read_file(path: str, changed: int, size: int) -> tuple[Said, ...]:
+    """What the skill at `path` says, its lines as they are quoted. Kept until the file changes:
+    a step reads its profile several times. Raises OSError and ValueError."""
+    front, body = skills.split(Path(path).read_text(encoding="utf-8"))
+    return tuple(
+        (dial, value, fits, fit_line(redact(line), LINE))
+        for dial, value, fits, line in read(front, body)
+    )
 
 
 def read(front: dict[str, Any], body: str) -> list[Said]:
@@ -237,6 +249,8 @@ def _sentence(sentence: str) -> Iterator[Said]:
     sometimes = _AT_TIMES.search(sentence) and not _CHECKED.search(sentence)
     for part, refused in _parts(sentence):
         if refused:
+            if _ON_CASE.match(sentence):
+                continue
             for dial, value, held, _ in _HELD:
                 if held.search(part):
                     yield dial, value, frozenset(), sentence

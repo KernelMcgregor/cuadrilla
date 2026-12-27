@@ -171,7 +171,7 @@ Skills win, visibly (`skill_lines.py`, `automation.with_skills`).
   chat's worktree: an agent could write it there and raise what it may do.
 - **How they are read.** With fixed rules, not by a model: the same text always sets the same
   dials. What counts is a plain instruction ("When the tests pass, open a pull request"), a command
-  in a code block (`gh pr create`), or `Bash` as a whole in `allowed-tools`. A line it does not know,
+  in a code block (`gh pr create`), or `Bash` as a whole in `allowed-tools`, not `Bash(git:*)`. A line it does not know,
   or one that holds only at times ("if the user asks, commit"), sets nothing. The first line on a
   dial counts.
 - **A conflict** is a line that your levels disagree with. "Open a pull request" fits a draft and a

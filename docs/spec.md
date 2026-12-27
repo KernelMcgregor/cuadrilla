@@ -127,8 +127,8 @@ version of the product. The detailed plan is the
     defaults apply to every project without a profile of its own, and start on Review. A chat may
     override its project's profile; a change made mid-chat applies from the next step and shows as
     a line in the chat. A skill of the project that says otherwise wins over a dial, with its line
-    quoted and a switch to let the profile win in that project, but never over the deny list, and neither a skill nor a chat adds a branch to merge into. cuadrilla commits,
-    pushes, opens and merges itself, so these are the same with every program, and each shows in
+    quoted and a switch to let the profile win in that project, but never over the
+    deny list, and neither a skill nor a chat adds a branch to merge into. cuadrilla commits, pushes, opens and merges itself, so these are the same with every program, and each shows in
     the chat with its result; no workflow, skill or chat gets work merged by it into a branch that
     is not on your list. *Done* is checked by cuadrilla, never on an agent's word: the project's
     checks, the Preview without console errors, a review agent with a fresh context, your OK. What
