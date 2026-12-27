@@ -30,10 +30,10 @@ from test_step_runner import (  # noqa: F401  (turns are queued and never run)
     start,
 )
 
+from agentd import approvals, record, step_runs, task_workflow
 from agentd import git as plumbing
-from agentd import record, step_runs, task_workflow
 from agentd.core import git_deliver, git_steps, launcher, step_check, steps
-from agentd.models import RunStatus
+from agentd.models import Ask, RunStatus
 from agentd.service import Orchestrator
 
 URL = "https://github.com/example/my-app/pull/7"
@@ -124,6 +124,23 @@ def test_outside_a_workflow_a_turn_is_committed_as_what_you_asked(
     (tree / "button.css").write_text("blue\n")
     turn(orch, lead, "\nMake the button blue\nand round")
     assert git(tree, "log", "-1", "--format=%s") == "Make the button blue"
+
+
+def test_nothing_is_committed_while_a_turn_waits_for_your_approval(
+    orch: Orchestrator, project: str, tree: Path
+) -> None:
+    lead = ended(orch, project, "none")
+    before = git(tree, "rev-parse", "HEAD")
+    (tree / "button.css").write_text("blue\n")
+    orch.send(lead, "Make the button blue")
+    request = Ask.of("Bash", {"command": "npm test"})
+    asked = approvals.ask(orch.store, orch.agent(lead), request)
+    end_turn(orch)
+    assert git(tree, "rev-parse", "HEAD") == before
+
+    orch.answer_decision(asked.id, approvals.DENY)
+    end_turn(orch)
+    assert git(tree, "show", "--format=", "--name-only") == "button.css"
 
 
 @pytest.mark.parametrize("status", [RunStatus.FAILED, RunStatus.STOPPED])

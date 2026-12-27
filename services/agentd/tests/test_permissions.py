@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import json
 import re
-import time
 import tomllib
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -20,7 +19,7 @@ from fakeprovider import (
 )
 from starlette.testclient import TestClient
 
-from agentd import approvals, automation, config, decisions, git, permissions, providers, runner
+from agentd import approvals, automation, config, decisions, permissions, providers, runner
 from agentd.core import overnight as overnight_ops
 from agentd.errors import OrchestratorError
 from agentd.models import Agent, Ask, RunStatus
@@ -296,26 +295,6 @@ def test_what_is_refused_stays_refused_and_is_asked_again(orch: Orchestrator, fa
     turn(orch, agent.id, "RUN touch made.txt")
     assert len(waiting(orch)) == 1
     assert not (Path(orch.agent(agent.id).cwd) / "made.txt").exists()
-
-
-def test_the_git_steps_wait_for_the_answer(orch: Orchestrator, fakes: str) -> None:
-    orch.set_automation_profile(fakes, dials={"commit": "step"})
-    lead = orch.create_agent(fakes, role="lead", provider="claude", worktree=True)
-    orch.store.set_plan_state(lead.id, None)
-
-    turn(orch, lead.id, 'WRITE made.txt "x"\nRUN npm test')
-    cwd = Path(orch.agent(lead.id).cwd)
-    (asked,) = waiting(orch)
-    assert (cwd / "made.txt").exists()
-    time.sleep(1)  # the Git steps come right after a turn
-    assert "made.txt" in git.git(cwd, "status", "--short")
-
-    orch.answer_decision(asked["id"], approvals.DENY)
-    turn(orch, lead.id)
-    deadline = time.monotonic() + 20
-    while "made.txt" in git.git(cwd, "status", "--short"):
-        assert time.monotonic() < deadline, "nothing was committed"
-        time.sleep(0.1)
 
 
 def test_a_program_that_does_not_stop_is_ended(
