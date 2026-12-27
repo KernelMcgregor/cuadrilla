@@ -1,7 +1,7 @@
-// The bar along the top: the window's project, its branch with the commits to push, its
-// automation profile, the field that
-// opens the command palette, overnight mode's switch, and the Inbox. Without a folder (the welcome
-// screen), the app's name in place of the project's, and no overnight switch.
+// The bar along the top: the window's project, its branch with the commits to push, its automation
+// profile, the field that opens the command palette, overnight mode's switch, and the Inbox.
+// Without a folder (the welcome screen), the app's name in place of the project's, and neither
+// profile nor overnight switch.
 
 import type { Folder } from "../../main/folders";
 import type { GitHead } from "../../main/git";

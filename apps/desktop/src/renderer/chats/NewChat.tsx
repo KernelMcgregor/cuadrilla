@@ -1,8 +1,9 @@
 // New chat (ADR 0013, ADR 0015): the Chats view's main area as a chat app's first screen, where a
 // folder opens. A large composer: attach a file of the folder, dictate, send, and one settings
-// button (ChatSettings.tsx) for the chat's automation profile (the folder's by default), the model with its program and the effort (ADR 0014: the folder's
-// by default, and only programs installed and signed in), a workflow (Auto: the folder's default,
-// else the one the lead picks) and, in a Git folder, the branch to start from.
+// button (ChatSettings.tsx) for the chat's automation profile (the folder's by default), the model
+// with its program and the effort (ADR 0014: the folder's by default, and only programs installed
+// and signed in), a workflow (Auto: the folder's default, else the one the lead picks) and, in a
+// Git folder, the branch to start from.
 // Send starts a chat with the message (`POST /api/projects/<name>/chats`) and opens it. Below, the
 // folder's open issues that have no chat yet: picking one starts the chat from it, and links the
 // two. An issue picked here may ask for a workflow (Debug for a bug), which is picked if the folder
