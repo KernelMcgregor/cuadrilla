@@ -1,6 +1,7 @@
 """The repository's host, for the ending of a workflow that opens a pull request
-(core/step_end.py) and the Git steps of an automation profile (core/git_deliver.py): push a branch to the remote, and find or open its pull request with the
-GitHub CLI (`gh`), signed in as you. Nothing here holds a token: git and `gh` use your own
+(core/step_end.py), the Git steps of an automation profile (core/git_deliver.py) and Open PR
+(core/open_pr.py): push a branch to the remote, and find or open its pull request with the GitHub
+CLI (`gh`), signed in as you. Nothing here holds a token: git and `gh` use your own
 sign-ins, as the desktop app's pull requests do.
 
 Every failure raises HostError with git's or `gh`'s reason.
@@ -92,6 +93,11 @@ class PullRequest:
     url: str
     draft: bool
     state: str  # as `gh` says it: OPEN, CLOSED, MERGED
+
+    @property
+    def number(self) -> int | None:
+        last = self.url.rstrip("/").rpartition("/")[2]
+        return int(last) if last.isascii() and last.isdigit() else None
 
 
 def last_pull_request(worktree: str | Path, branch: str) -> PullRequest | None:

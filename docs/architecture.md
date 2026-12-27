@@ -147,7 +147,7 @@ services/agentd/src/agentd/
     automation_api.py  the JSON API of the automation profiles
     board_api.py     the JSON API of the board view across projects
     chat_api.py      the JSON API of a folder's chats: list, search, start, rename, mark done, snooze,
-                     archive, delete, the record, the checklists
+                     archive, delete, the record, the checklists, its pull requests
     code_api.py      the JSON API of the code view of an agent's worktree (read-only)
     live.py          `/api/live`: the state, an agent's new events, a chat's checklists and record,
                      pushed as server-sent events
@@ -198,6 +198,7 @@ services/agentd/src/agentd/
                      the MCP servers added in cuadrilla
     chats.py         a project's chats (its tasks) for the IDE: listing, searching, starting, renaming, archiving,
                      deleting; their states and the idle rule
+    open_pr.py       a chat's pull requests, opened by the owner: the draft, opening one
     worktrees.py     finished chats' worktrees: removing them, checking them out again
     worktree_sweep.py  the process that removes them
     folders.py       a folder's repositories (ADR 0019); folders without Git: a chat's copy,

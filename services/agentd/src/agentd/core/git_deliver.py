@@ -53,10 +53,19 @@ class Moved(Exception):
     """The chat went on while its work was checked."""
 
 
+class Busy(Exception):
+    """Another delivery of the chat is going on."""
+
+
 @contextlib.contextmanager
-def _alone(chat_id: str) -> Iterator[None]:
+def alone(chat_id: str, wait: bool = True) -> Iterator[None]:
+    """Hold the chat's deliveries: the profile's and the owner's (core/open_pr.py) never overlap.
+    Without `wait`, raises Busy while another one holds them."""
     with open(config.runtime_dir() / f"deliver-{chat_id}.lock", "w") as file:
-        fcntl.flock(file, fcntl.LOCK_EX)
+        try:
+            fcntl.flock(file, fcntl.LOCK_EX if wait else fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise Busy from None
         yield
 
 
@@ -66,7 +75,7 @@ def deliver(store: Store, chat_id: str, mode: str, profile: dict[str, Any]) -> N
     project = store.get_project(lead.project) if lead and lead.project else None
     if lead is None or project is None:
         return
-    with _alone(chat_id):
+    with alone(chat_id):
         if mode == git_steps.DONE and steps.at_rest(store, chat_id) is None:
             return
         owner = git_steps.tree_of(store, lead)
@@ -97,10 +106,10 @@ def _ahead(each: Delivery) -> bool:
     return git.git(each.tree, *args, timeout=git.CHECK_TIMEOUT) != "0"
 
 
-def _unsaved(each: Delivery) -> bool:
-    """Whether the worktree has changes not committed, its task folder aside."""
+def unsaved(each: Delivery) -> list[str]:
+    """The files of the worktree with changes not committed, its task folder aside."""
     left = git.status_paths(each.tree, git.view_env(each.tree))
-    return any(not path.startswith(f"{git_steps.TASKS}/") for path in left)
+    return [path for path in left if not path.startswith(f"{git_steps.TASKS}/")]
 
 
 class _Chat:
@@ -141,7 +150,7 @@ class _Chat:
         if mode != git_steps.DONE:
             return
         if opens:
-            self.dirty = [each.branch for each in self.work if _unsaved(each)]
+            self.dirty = [each.branch for each in self.work if unsaved(each)]
             dial = self.profile[automation.PULL_REQUEST]
             drafts = [] if dial == "you" else self._pull_requests()
             merges = self._targets(now)
