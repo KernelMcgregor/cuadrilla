@@ -325,6 +325,21 @@ Every screen works by keyboard and with VoiceOver, in both themes and with any a
 - **The commit graph's lanes** are hidden from a screen reader; the rows beside them hold the same
   commits in words.
 
+### Text that is Markdown
+
+Text whose source is Markdown is drawn by `design/Markdown.tsx`, whichever view shows it: the
+spec's item 27 lists which texts those are, and
+[ADR 0027](../../docs/adr/0027-markdown-drawn.md) why. It is GitHub Flavored Markdown (`react-markdown`
+with `remark-gfm`): tables, task lists, strikethrough, addresses as links, fenced code. HTML shows
+as written. Use it so:
+
+- `<Markdown text={…} />` for a text of its own, such as an issue's description or a message.
+- `inline` for a part of a line, such as a plan's step; with `links={false}` inside a button.
+- `file` for a file's text, where a line's end is a space.
+
+Links open in the default browser (`src/main/links.ts` says which addresses may), and images load
+from https only.
+
 ### Errors only
 
 The app never says that something worked: the control or the view changes, and that is the answer
@@ -485,7 +500,7 @@ and its agents' checklists to it as they change (`GET /api/live?chat=<id>`,
 [docs/usage.md](../../docs/usage.md)), whatever program ran each agent.
 
 - **The conversation:** your messages on the right; the agents' replies on the left, each with its
-  name, its colour and the time, and their Markdown drawn (`design/Markdown.tsx`).
+  name, its colour and the time, and their Markdown drawn ([above](#text-that-is-markdown)).
 - **The plan** you approved, under the reply before it: its steps, the workers, and **Open** for its
   text (`GET /api/projects/<name>/chats/<id>/steps/<step>/file`).
 - **Edit cards:** "core edited `src/events.ts` +22 −3", folded. The card opens to the changed

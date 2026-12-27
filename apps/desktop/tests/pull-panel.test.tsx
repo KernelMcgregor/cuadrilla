@@ -236,6 +236,12 @@ describe("PullPanel", () => {
     expect(await screen.findByText("Synced with GitHub, live")).toBeTruthy();
   });
 
+  it("draws a comment's Markdown", async () => {
+    render(inChat(<PullPanel />));
+    const heading = await screen.findByRole("heading", { name: "Walkthrough" });
+    expect(heading.closest("article")?.textContent).not.toContain("##");
+  });
+
   it("says when the host is slow to sync", async () => {
     window.openfleet.git.syncStatus = async () => ({ delayed: true, until: null });
     render(inChat(<PullPanel />));

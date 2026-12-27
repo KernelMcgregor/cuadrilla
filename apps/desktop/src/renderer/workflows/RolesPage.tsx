@@ -11,6 +11,7 @@ import { Button } from "../design/Button";
 import { Empty } from "../design/Empty";
 import { Field } from "../design/Field";
 import { Icon } from "../design/Icon";
+import { Markdown } from "../design/Markdown";
 import { useDraft } from "../layout/drafts";
 import type { LiveState } from "../tasks/state";
 import { copyName, listed, SOURCE_LABEL, workflowTitle, type Source } from "./library";
@@ -306,7 +307,7 @@ function Card({
           <span className="workflow-tag">{model === "" ? "default" : modelFamily(model)}</span>
         </span>
         <span className="role-card-description" title={description}>
-          {description}
+          <Markdown text={description} inline links={false} />
         </span>
       </button>
     </li>

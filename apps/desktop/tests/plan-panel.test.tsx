@@ -167,10 +167,8 @@ describe("plan helpers", () => {
       [0, "text", "One two"],
       [3, "text", "Three"],
       [4, "bullet", "a more"],
-      [6, "fence", "```"],
       [7, "code", "x"],
       [8, "code", "y"],
-      [9, "fence", "```"],
     ]);
   });
 
@@ -275,6 +273,22 @@ describe("PlanPanel", () => {
     expect(screen.queryByRole("button", { name: "Approve plan" })).toBeNull();
     await version("Plan 2 (under review)");
     expect(within(lines()).getByText("Fix the login redirect (#12).")).toBeTruthy();
+  });
+
+  it("draws the plan's tables, tasks and code, each still open to a comment", async () => {
+    const text = "# Plan: fix the login\n\n| File | Change |\n|---|---|\n| `a.ts` | new |\n\n- [x] **Read** it\n\n```sh\nnpm test\n```";
+    shown = view({ text, submitted: text });
+    await open();
+    expect(within(lines()).getByRole("cell", { name: "a.ts" })).toBeTruthy();
+    expect(within(lines()).getByRole<HTMLInputElement>("checkbox", { name: "Done" }).checked).toBe(true);
+    expect(within(lines()).getByText("Read").tagName).toBe("STRONG");
+    expect(lines().textContent).not.toMatch(/```|\*\*|\[x\]|\|/);
+    const places = screen.getAllByRole("button", { name: /^Comment on line/ });
+    expect(places.map((each) => each.getAttribute("aria-label"))).toEqual([
+      "Comment on line 3",
+      "Comment on line 7",
+      "Comment on line 10",
+    ]);
   });
 
   it("sends your inline comments with Keep planning", async () => {

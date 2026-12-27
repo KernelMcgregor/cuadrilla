@@ -9,6 +9,7 @@ import { parse as parseYaml, stringify } from "yaml";
 import { Avatar } from "../design/Avatar";
 import { Field } from "../design/Field";
 import { Icon, type IconName } from "../design/Icon";
+import { Markdown } from "../design/Markdown";
 import { Menu, type MenuItem } from "../design/Menu";
 import type { LiveState } from "../tasks/state";
 import {
@@ -431,10 +432,17 @@ function SubAgents({
 }
 
 /** A saved role in a few words: its model, and the first files it owns or what it is for. */
-function aboutRole(role: RoleRow | undefined): string {
+function aboutRole(role: RoleRow | undefined): ReactNode {
   if (role === undefined) return "";
   const model = role.model === "" ? "" : modelFamily(role.model);
-  return [model, role.owns[0] || role.description].filter(Boolean).join(" · ");
+  const files = role.owns[0] ?? "";
+  return (
+    <>
+      {model}
+      {model !== "" && (files || role.description) && " · "}
+      {files || <Markdown text={role.description} inline links={false} />}
+    </>
+  );
 }
 
 const EXTRAS: FormExtras = {

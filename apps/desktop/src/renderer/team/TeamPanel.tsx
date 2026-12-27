@@ -10,6 +10,7 @@ import { NoChat } from "../chats/NoChat";
 import { FOLLOW_MS, problem } from "../chats/api";
 import { Avatar } from "../design/Avatar";
 import { Badge } from "../design/Badge";
+import { Markdown } from "../design/Markdown";
 import { useDraft } from "../layout/drafts";
 import { useReveal } from "../layout/reveal";
 import { selectAgent, useSelectedAgent } from "../session/selection";
@@ -225,7 +226,9 @@ function Said({
             {clock(message.created_at)}
           </span>
         </div>
-        <div className="body">{withCode(message.body)}</div>
+        <div className="body">
+          <Markdown text={message.body} />
+        </div>
         {message.attachment_path && (
           <p className="message-file">
             <code>{message.attachment_path}</code>
@@ -235,7 +238,3 @@ function Said({
     </li>
   );
 }
-
-/** The text with what is between backticks as code. */
-const withCode = (text: string) =>
-  text.split(/`([^`\n]+)`/).map((part, n) => (n % 2 === 1 ? <code key={n}>{part}</code> : part));

@@ -6,6 +6,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 
 import { Badge, type Tone } from "../design/Badge";
 import { Button } from "../design/Button";
+import { Markdown } from "../design/Markdown";
 import { useLiveState } from "../tasks/useLiveState";
 import { asSkillList, groupOf, TRUSTS, type SkillList, type SkillRow } from "./skills";
 
@@ -188,7 +189,9 @@ function SkillDetails({ skill }: { skill: SkillRow }) {
   const { source } = skill;
   return (
     <section className="skill-details" aria-label={skill.name}>
-      <p>{skill.description}</p>
+      <p>
+        <Markdown text={skill.description} inline />
+      </p>
       <dl>
         <dt>File</dt>
         <dd>

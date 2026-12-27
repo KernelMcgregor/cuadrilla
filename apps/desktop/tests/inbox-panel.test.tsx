@@ -364,6 +364,17 @@ describe("InboxPanel", () => {
     expect(reveal).toHaveBeenCalledWith("chat");
   });
 
+  it("draws a question's Markdown, and answers with an option as the agent wrote it", async () => {
+    decisions = [decision(2, { question: "Which **port**?", options: ["`8790`"], recommendation: "`8790`" })];
+    render(<InboxPanel />);
+    expect(within(await card(2)).getByText("port").tagName).toBe("STRONG");
+    const row = await answering(2);
+    expect(within(row).getByText("port").tagName).toBe("STRONG");
+    await userEvent.click(within(row).getByRole("button", { name: "8790" }));
+    await userEvent.click(within(row).getByRole("button", { name: "Send" }));
+    expect(call).toHaveBeenCalledWith("POST", "/api/decisions/2/answer", { answer: "`8790`" });
+  });
+
   it("says so when nothing waits", async () => {
     decisions = [];
     render(<InboxPanel />);

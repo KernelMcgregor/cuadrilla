@@ -126,6 +126,14 @@ version of the product. The detailed plan is the
     the chat with its result; no workflow, skill or chat gets work merged by it into a branch that
     is not on your list. Profiles are kept only
     on your Mac, never in the repo. Overnight mode (item 25) is a temporary switch over them.
+27. **Text that is Markdown is drawn as Markdown** ([ADR 0027](adr/0027-markdown-drawn.md)). Where
+    a text comes from decides, never its characters. Drawn: the bodies of issues, pull requests
+    and comments from GitHub and GitLab, Linear's descriptions and comments, local issues, agents'
+    messages and questions, plans, memory notes, the descriptions of workflows, roles and skills,
+    and files ending in `.md`. Shown as written: titles, branch names, commit messages, paths,
+    terminal output, logs, and what you typed in a chat. HTML in a text shows as written, a link
+    opens in your browser, and images load only from https. A view that shows Markdown's source
+    where it should be drawn is a bug that blocks its pull request.
 
 ## Principles
 

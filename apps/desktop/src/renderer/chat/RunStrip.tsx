@@ -5,6 +5,7 @@
 import type { ReactNode } from "react";
 
 import { Avatar } from "../design/Avatar";
+import { Markdown } from "../design/Markdown";
 import { modelName } from "../chats/models";
 import type { AgentView, LiveState } from "../tasks/state";
 import { titled, workflowTitle } from "../workflows/library";
@@ -119,7 +120,11 @@ export function RunStrip({
                   {tests !== null && ` · tests ${tests ? "pass" : "fail"}`}
                 </p>
               )}
-              {step.current && step.kind === "gate" && row?.why && <p>{row.why}</p>}
+              {step.current && step.kind === "gate" && row?.why && (
+                <p>
+                  <Markdown text={row.why} inline />
+                </p>
+              )}
               {step.current && runner?.checklist && runner.checklist.total > 0 && (
                 <Steps steps={runner.checklist.steps} />
               )}
