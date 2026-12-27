@@ -401,7 +401,7 @@ def test_the_builtin_providers_describe_themselves() -> None:
         assert by_name[name].executable == name
     assert by_name["claude"].login_args is None and by_name["codex"].login_args is None
     assert by_name["opencode"].login_args == ("auth", "list", "--standalone", "--format", "json")
-    assert by_name["claude"].limits == () and len(by_name["codex"].limits) == 4
+    assert by_name["claude"].limits == () and len(by_name["codex"].limits) == 5
 
 
 def test_a_provider_without_the_new_attributes_still_lists(orch: Orchestrator) -> None:
