@@ -9,6 +9,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from agentd import decisions, record
 from agentd.core import done_means
 from agentd.service import Orchestrator
@@ -26,14 +28,16 @@ def until(met: Callable[[], Any], seconds: float = 90) -> Any:
 
 
 def test_a_turn_is_checked_sent_back_and_asked_about_by_processes_of_their_own(
-    orch: Orchestrator, project: str
+    orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    for who in ("AUTHOR", "COMMITTER"):  # cuadrilla commits as the machine's owner
+        monkeypatch.setenv(f"GIT_{who}_NAME", "t")
+        monkeypatch.setenv(f"GIT_{who}_EMAIL", "t@example.com")
     repo = Path(orch.project(project).path)
     (repo / ".agents").mkdir(exist_ok=True)
     (repo / ".agents" / "config.yaml").write_text("checks: ['test -f fixed.txt']\n")
     subprocess.run(["git", "-C", repo, "add", "-A"], check=True)
-    identity = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
-    subprocess.run(["git", "-C", repo, *identity, "commit", "-qm", "checks"], check=True)
+    subprocess.run(["git", "-C", repo, "commit", "-qm", "checks"], check=True)
     orch.set_automation_profile(
         project, preset="review", dials={"done_means": ["tests"], "tries": 2}
     )

@@ -154,6 +154,7 @@ def test_the_live_route_sends_a_chats_checklists_once_while_they_stay(
     assert data == {
         "chat_id": lead,
         "checklists": client.get(f"{URL}/{lead}/checklists").json()["checklists"],
+        "checks": None,
     }
     assert len(frames(both, "checklists")) == len(frames(both, "events")) == 1
     assert not frames(client.get("/api/live").text, "checklists")
