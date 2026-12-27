@@ -494,7 +494,30 @@ SCREENS.push(
     changes: true,
   },
   nearest("32-ready-to-test", "01-chat-busy", ["preview", "chat"], 678),
-  nearest("33-run-commands", "01-chat-busy", ["terminal"], 676),
+  {
+    name: "33-run-commands",
+    scene: "hands-on",
+    uses: ["terminal", "runs"],
+    show: async (page) => {
+      await tab(page, "Invoice export to CSV", /^Terminal$/);
+      await page.getByRole("button", { name: "Run commands" }).or(page.getByRole("tab", { name: "Run commands" })).click();
+      await page.getByRole("button", { name: "Run", exact: true }).click();
+      const pills = page.getByRole("tablist", { name: "Terminals" }).locator("..");
+      for (const [at, repo] of ["backend", "frontend"].entries()) {
+        await expect(page.getByRole("region", { name: repo }).locator(".xterm")).toContainText("localhost:");
+        await pills.getByRole("button", { name: "+ New terminal" }).click();
+        await page.getByRole("menuitem", { name: repo }).click();
+        await expect(pills.getByRole("tab")).toHaveCount(at + 2);
+        await pills.getByRole("tab", { name: "Run commands" }).click();
+      }
+      // The service looks for servers every few seconds.
+      for (const repo of ["backend", "frontend"]) {
+        await expect(page.getByRole("region", { name: repo }).getByRole("button", { name: /^:\d+$/ })).toBeVisible({ timeout: 30_000 });
+      }
+      await pills.getByRole("tab", { name: "Run commands" }).blur();
+      await page.mouse.move(0, 0);
+    },
+  },
   {
     name: "34-commit-choose",
     scene: "hands-on",

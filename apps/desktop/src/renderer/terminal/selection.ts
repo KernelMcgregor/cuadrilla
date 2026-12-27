@@ -23,6 +23,9 @@ export function onSelectTerminal(listener: (id: string) => void): () => void {
   return () => listeners.delete(listener);
 }
 
+/** What stands for the chat's run commands among the terminals: they show together. */
+export const runsOf = (chatId: string): string => `runs:${chatId}`;
+
 const selections = new Map<string, string>();
 
 /** Note the text now selected in a terminal ("" when nothing is). */
@@ -37,14 +40,19 @@ export function terminalSelection(id: string): string {
 }
 
 /** Open the agent's terminal (its live one, or a new shell in its worktree; with `another`,
- *  always a new one) and show it. */
+ *  always a new one, in `repo` of a folder of several) and show it. */
 export async function openTerminal(
   agentId: string,
   show: () => void,
   another = false,
+  repo: string | null = null,
 ): Promise<void> {
   const api = window.openfleet.terminal;
-  const terminal = await (another ? api.open(agentId, true) : api.open(agentId));
+  const terminal = await (repo !== null
+    ? api.open(agentId, another, repo)
+    : another
+      ? api.open(agentId, true)
+      : api.open(agentId));
   selectTerminal(terminal.id);
   show();
 }

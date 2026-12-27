@@ -66,7 +66,7 @@ import {
   type Layout,
   type TabId,
 } from "./model";
-import { OpenWorkflowContext, RevealContext } from "./reveal";
+import { OpenSettingsContext, OpenWorkflowContext, RevealContext } from "./reveal";
 import { Splitter } from "./Splitter";
 import { TopBar } from "./TopBar";
 import { useHead } from "./useHead";
@@ -198,6 +198,7 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
     <DraftsContext.Provider value={drafts}>
       <RevealContext.Provider value={reveal}>
         <OpenWorkflowContext.Provider value={openWorkflow}>
+        <OpenSettingsContext.Provider value={setSettings}>
         <OpenChatContext.Provider value={chat}>
           <div className="app">
             <TopBar
@@ -306,6 +307,7 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
             )}
           </div>
         </OpenChatContext.Provider>
+        </OpenSettingsContext.Provider>
         </OpenWorkflowContext.Provider>
       </RevealContext.Provider>
     </DraftsContext.Provider>

@@ -370,7 +370,7 @@ share `chats/NoChat.tsx` while no chat is open.
 Settings (`src/renderer/settings/`) opens from the gear at the foot of the left bar, with ⌘,
 (Ctrl+, elsewhere) or **Settings…** in the app menu (the File menu elsewhere), or a "Settings:"
 command of the palette. Its sections are on the left, the open project's before those of all
-projects; everything is saved as you go, as `docs/design/22` and `31` draw it.
+projects; everything but the run commands is saved as you go, as `docs/design/22` and `31` draw it.
 
 - **Automation**, under the project's name: [below](#automation).
 - **General:** overnight mode, the same switch as the top bar's (`POST /api/overnight`; what it
@@ -379,6 +379,7 @@ projects; everything is saved as you go, as `docs/design/22` and `31` draw it.
 - **Appearance:** [below](#appearance).
 - **Agents and models:** the folder's program, model and effort ([New chat](#new-chat)), and
   **Open Skills and tools**, the way to [that page](#skills-and-tools) of the Workflows view.
+- **Run commands:** what the project runs to be tried ([Run commands](#run-commands)), kept only with **Confirm** or **Save**.
 - **Automation defaults:** your own [automation profile](#automation), which every project
   without one of its own follows.
 - **Workflows:** **Open Workflows**, which closes Settings and shows the Workflows view.
@@ -784,6 +785,24 @@ for a take-over itself: the take-over routes are not among those the page may ca
 pauses an agent without a terminal that hands it back. node-pty
 1.1.0's macOS prebuilds lack the execute bit on their `spawn-helper`; the main process restores
 it before the first shell (`src/main/pty.ts`).
+
+### Run commands
+
+What the project runs to be tried ([ADR 0029](../../docs/adr/0029-run-commands.md)). The service
+finds the commands in the project's files ([where](../../docs/configuration.md#run-commands)).
+
+- **Confirm:** **Run commands**, where no terminal is open or in a terminal's `⋯`, lists what was
+  found, with **Confirm and run**. Settings › **Run commands** has a row for each: its name, its
+  repository in a folder of several, the command and the port it asks for, if any. **Add a
+  command** offers what else was found. Nothing runs before you confirm, and **Find them again**
+  forgets what you confirmed.
+- **Run:** once confirmed, **Run commands** is the first pill of the Terminal tab. Its commands run
+  side by side in the chat's worktree, each in a terminal of its own (`RunPanes.tsx`). The port
+  shows once something listens there; click it to open the page in the Preview tab.
+- **Restart** ends one, waits until it has, and starts it again in the same terminal, as the
+  project has it now. The pill's `×` stops them all. Archiving or deleting the chat does too.
+- In a folder of several repositories, **+ New terminal** asks in which one, and the terminal's
+  name has it: `zsh · backend`.
 
 ## Source control
 

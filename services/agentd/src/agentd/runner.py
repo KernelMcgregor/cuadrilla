@@ -49,6 +49,7 @@ from . import (
     record,
     repo_trees,
     roles,
+    run_commands,
     settings,
     skill_routing,
     task_workflow,
@@ -274,10 +275,12 @@ def system_prompt(
     team: str = "",
     memory: str = "",
     identity: str = "",
+    runs: str = "",
 ) -> str:
-    """The role prompt, the attribution rule and the agent's context, then, when given, a
-    task lead's workflow section (task_workflow.brief), its Team (bus.team_prompt), its Memory
-    (memory_section) and its Identity (identity_section)."""
+    """The role prompt, the attribution rule and the agent's context, with the project's run
+    commands (`runs`, run_commands.brief), then, when given, a task lead's workflow section
+    (task_workflow.brief), its Team (bus.team_prompt), its Memory (memory_section) and its
+    Identity (identity_section)."""
     context = [
         f"You are agent `{agent.id}` (role: {agent.role})"
         + (f" in project `{project.name}`." if project else "."),
@@ -292,6 +295,8 @@ def system_prompt(
         )
     elif agent.base_ref and project and project.git:
         context.append(f"Your task's worktrees start from branch `{agent.base_ref}`.")
+    if runs:
+        context.append(runs)
     credit = roles.attribution(
         getattr(providers.PROVIDERS.get(agent.provider), "credit", None), bot_coauthor=bot_coauthor
     )
@@ -511,6 +516,7 @@ def execute(
             team=bus.team_prompt(store, agent),
             memory=memory_section(store, run.id, agent, project),
             identity=identity,
+            runs=run_commands.brief(store, project) if project else "",
         )
         + preloaded,
         scratch=scratch,

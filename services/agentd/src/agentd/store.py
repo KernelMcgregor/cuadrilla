@@ -594,6 +594,13 @@ CREATE TABLE IF NOT EXISTS automation_profiles (
     updated_at TEXT NOT NULL,
     PRIMARY KEY (project, chat_id)
 );
+-- The commands each project runs to be tried (run_commands.py), once the owner confirmed them: JSON
+-- [{repo, name, command, port}]. A table of its own, unknown to older code.
+CREATE TABLE IF NOT EXISTS run_commands (
+    project TEXT PRIMARY KEY,
+    commands TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
 -- What the agents of a workflow's step may do without asking (approvals.py), as the profile said
 -- when the step's first turn began: a change applies from the next step. started_at: the step's,
 -- which a Retry sets anew. A table of its own, unknown to older code.
@@ -718,6 +725,9 @@ AGENT_REPOS_ADDED = (
     ("edited_by", "TEXT"),
     ("tests", "INTEGER"),
 )
+# chat_servers columns added after its first version. run: the name of the project's run command
+# that started it (run_commands.py), NULL for any other server.
+CHAT_SERVERS_ADDED = (("run", "TEXT"),)
 # run_usage columns added after its first version.
 RUN_USAGE_ADDED = (
     ("session_id", "TEXT"),
@@ -773,6 +783,7 @@ def known_schema() -> dict[str, set[str]]:
         added += (("notices", NOTICES_ADDED), ("agents", AGENTS_ADDED))
         added += (("chat_record", CHAT_RECORD_ADDED), ("step_runs", STEP_RUNS_ADDED))
         added += (("workflow_runs", WORKFLOW_RUNS_ADDED), ("agent_repos", AGENT_REPOS_ADDED))
+        added += (("chat_servers", CHAT_SERVERS_ADDED),)
         for table, columns in (*added, ("decisions", DECISIONS_ADDED)):
             present = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
             for name, ddl in columns:
@@ -981,6 +992,7 @@ class Store:
                 ("step_runs", STEP_RUNS_ADDED),
                 ("workflow_runs", WORKFLOW_RUNS_ADDED),
                 ("agent_repos", AGENT_REPOS_ADDED),
+                ("chat_servers", CHAT_SERVERS_ADDED),
             ):
                 present = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
                 for name, ddl in added:
@@ -1217,14 +1229,15 @@ class Store:
         return [from_row(Project, row) for row in rows]
 
     def delete_project(self, name: str) -> None:
-        """The registration with its settings, its budget, its automation profile and what is
-        left of its chats' record."""
+        """The registration with its settings, its budget, its automation profile, its run
+        commands and what is left of its chats' record."""
         with self._conn() as conn:
             conn.execute("DELETE FROM chat_record WHERE project = ?", (name,))
             conn.execute("DELETE FROM corrections WHERE project = ?", (name,))
             conn.execute("DELETE FROM settings WHERE scope = ?", (name,))
             conn.execute("DELETE FROM budgets WHERE scope = ?", (name,))
             conn.execute("DELETE FROM automation_profiles WHERE project = ?", (name,))
+            conn.execute("DELETE FROM run_commands WHERE project = ?", (name,))
             conn.execute("DELETE FROM chat_merges WHERE project = ?", (name,))
             conn.execute("DELETE FROM projects WHERE name = ?", (name,))
 

@@ -3,6 +3,8 @@
 // and reads the live state (`/api/live`) for every window. Fetch and sleep are injected, so
 // the tests run without a service.
 
+import type { RunCommand } from "./terminals";
+
 export interface AgentdDeps {
   fetch(url: string, init?: RequestInit): Promise<Response>;
   sleep(ms: number, signal: AbortSignal): Promise<void>;
@@ -61,6 +63,8 @@ const ROUTES: [Method, RegExp][] = [
   ["POST", new RegExp(`^/api/projects/${PROJECT}/chats$`)],
   ["POST", new RegExp(`^/api/projects/${PROJECT}/(provider|init-git)$`)],
   ["POST", /^\/api\/settings(\/switch)?$/],
+  ["GET", new RegExp(`^/api/projects/${PROJECT}/run-commands$`)],
+  ["POST", new RegExp(`^/api/projects/${PROJECT}/run-commands$`)],
   ["GET", new RegExp(`^/api/projects/${PROJECT}/chats/${AGENT}/record(\\?before=\\d+)?$`)],
   ["GET", new RegExp(`^/api/projects/${PROJECT}/chats/${AGENT}/(checklists|steps|pull-request)$`)],
   // A workflow's name is agentd's workflows.NAME.
@@ -197,6 +201,17 @@ export class AgentdClient {
       if (typeof value === "string") env[name] = value;
     }
     return env;
+  }
+
+  /** The project's confirmed run commands, or the one named, as the agent's chat runs them: where,
+   *  and with which variables. The main process only: what it answers is run. */
+  async runCommands(agentId: string, name?: string): Promise<RunCommand[]> {
+    const body = name === undefined ? {} : { name };
+    const reply = (await this.request("POST", agentPath(agentId, "run-commands"), body)) as {
+      commands?: unknown;
+    } | null;
+    if (!Array.isArray(reply?.commands)) throw new Error("The service gave no command to run");
+    return reply.commands as RunCommand[];
   }
 
   async handBack(agentId: string): Promise<void> {

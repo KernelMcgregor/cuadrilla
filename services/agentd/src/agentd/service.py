@@ -68,6 +68,7 @@ from .core import mcp as mcp_entries
 from .core import notices as notice_reads
 from .core import overnight as overnight_ops
 from .core import ports as port_ops
+from .core import run_commands as run_command_ops
 from .core import setup as agent_setup
 from .core import state as state_backups
 from .core import usage as usages
@@ -825,6 +826,12 @@ class Orchestrator:
     detect_servers = port_ops.detect_servers
     running_servers = port_ops.running_servers
     port_holder = port_ops.port_holder
+
+    # -- what a project runs to be tried, and what a chat needs to run it (core/run_commands.py) --
+
+    project_commands = run_command_ops.project_commands
+    confirm_project_commands = run_command_ops.confirm_project_commands
+    commands_to_run = run_command_ops.commands_to_run
 
     # -- automation profiles: defaults, projects, chats (core/automation.py) --
 

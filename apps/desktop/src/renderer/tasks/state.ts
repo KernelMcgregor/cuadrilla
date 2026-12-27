@@ -142,6 +142,8 @@ export interface ServerView {
   pid: number | null;
   /** An agent's id, `user`, or null when it could not be told. */
   started_by: string | null;
+  /** The name of the project's run command that started it; null for another. Older agentd: none. */
+  run?: string | null;
   since: string | null;
 }
 

@@ -1,14 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  agentGone,
   CLOSE_GRACE_MS,
   findAgent,
+  GROUP_POLL_MS,
   OscWatcher,
   SCROLLBACK_LIMIT,
   programName,
   underHome,
   type AgentInfo,
   type Pty,
+  type RunCommand,
   type SpawnOptions,
   type TakeoverDriver,
   type TerminalDeps,
@@ -76,11 +79,14 @@ function setup(env: Record<string, string> = { SHELL: "/bin/zsh", HOME: "/home/d
   const timers: { ms: number; done: () => void }[] = [];
   // What runs in the foreground of the shell; null at its prompt.
   const program = { command: null as string | null, asked: 0, fails: false };
+  // What a run command started, once its shell has ended.
+  const group = { alive: false, signals: [] as string[] };
   // Worktrees agentd has not made yet.
   const missing = new Set<string>();
   const deps: TerminalDeps = {
     spawn: (file, args, options) => {
       const pty = new FakePty(file, args, options);
+      pty.pid += ptys.length;
       ptys.push(pty);
       return pty;
     },
@@ -89,6 +95,11 @@ function setup(env: Record<string, string> = { SHELL: "/bin/zsh", HOME: "/home/d
       program.asked++;
       if (program.fails) throw new Error("spawn ps ENOENT");
       return program.command;
+    },
+    groupAlive: () => group.alive,
+    killGroup: (pid, signal) => {
+      group.signals.push(signal);
+      ptys.filter((pty) => pty.pid === pid).forEach((pty) => pty.kill(signal));
     },
     wait: (ms) => new Promise<void>((done) => timers.push({ ms, done })),
     env,
@@ -103,7 +114,7 @@ function setup(env: Record<string, string> = { SHELL: "/bin/zsh", HOME: "/home/d
     for (const timer of timers.splice(0)) timer.done();
     await settled();
   };
-  return { manager, ptys, data, changes, driver, timers, elapse, missing, program };
+  return { manager, ptys, data, changes, driver, timers, elapse, missing, program, group };
 }
 
 /** agentd's take-over and hand-back as the manager sees them. */
@@ -117,6 +128,14 @@ class FakeDriver implements TakeoverDriver {
   async environment() {
     if (this.chat === null) throw new Error("agentd is not reachable");
     return this.chat;
+  }
+
+  /** The project's confirmed commands; null: none yet. */
+  commands: RunCommand[] | null = null;
+
+  async runCommands(_agentId: string, name?: string) {
+    if (this.commands === null) throw new Error("Confirm the project's run commands first.");
+    return this.commands.filter((each) => name === undefined || each.name === name);
   }
 
   async takeOver(agentId: string) {
@@ -630,5 +649,164 @@ describe("OscWatcher", () => {
     const watcher = new OscWatcher();
     watcher.push("\x1b]9;" + "x".repeat(10_000));
     expect(watcher.push("\x07\x1b]9;next\x07")).toEqual(["next"]);
+  });
+});
+
+describe("Run commands", () => {
+  const LEAD = "fix-login-3f2a";
+  const command = (name: string, port: string, line = "pnpm dev"): RunCommand => ({
+    name,
+    command: line,
+    cwd: `${AGENTS[LEAD].cwd}/${name}`,
+    env: { PORT: port, ORCH_RUN: name },
+  });
+  const both = () => [command("backend", "20009"), command("frontend", "20008")];
+
+  it("runs each in a terminal of its own, with its folder and port, and none twice", async () => {
+    const { manager, ptys, driver } = setup();
+    driver.commands = both();
+    await manager.run(LEAD);
+    await manager.run(LEAD);
+
+    expect(ptys.map((pty) => [pty.file, pty.args, pty.options.cwd, pty.options.env.PORT])).toEqual([
+      ["/bin/zsh", ["-c", "pnpm dev"], `${AGENTS[LEAD].cwd}/backend`, "20009"],
+      ["/bin/zsh", ["-c", "pnpm dev"], `${AGENTS[LEAD].cwd}/frontend`, "20008"],
+    ]);
+    const [backend] = manager.list();
+    expect(backend).toMatchObject({ kind: "run", title: "backend", command: "pnpm dev", busy: true });
+    expect(manager.attach(backend.id)).toBe("$ pnpm dev\r\n");
+    // Open terminal opens a shell, not one of them.
+    expect((await manager.open(LEAD)).kind).toBe("shell");
+  });
+
+  it("starts nothing while none are confirmed", async () => {
+    const { manager, ptys } = setup();
+    await expect(manager.run(LEAD)).rejects.toThrow("Confirm the project's run commands first.");
+    expect(ptys).toEqual([]);
+  });
+
+  it("restarts one in its place once it has ended, as the project has it now", async () => {
+    const { manager, ptys, driver, data } = setup();
+    driver.commands = both();
+    await manager.run(LEAD);
+    const [backend, frontend] = manager.list();
+    manager.resize(backend.id, 120, 40);
+
+    driver.commands = [command("backend", "20009", "pnpm dev:mock"), driver.commands[1]];
+    const restarted = manager.restart(backend.id);
+    await settled();
+    expect(ptys[0].signals).toEqual(["SIGHUP"]);
+    expect(ptys).toHaveLength(2); // its port is still taken
+    ptys[0].end(129);
+    await restarted;
+
+    expect(ptys[2].args).toEqual(["-c", "pnpm dev:mock"]);
+    expect(ptys[2].options).toMatchObject({ cols: 120, rows: 40 });
+    expect(manager.list().map(({ id, exited }) => [id, exited])).toEqual([
+      [backend.id, false],
+      [frontend.id, false],
+    ]);
+    // Its view, which stays, is cleared first; what the old one still says is not shown.
+    expect(data.at(-1)).toEqual([backend.id, "\x1bc$ pnpm dev:mock\r\n"]);
+    ptys[0].emit("late");
+    expect(manager.attach(backend.id)).not.toContain("late");
+  });
+
+  it("restarts it once for two clicks, and kills one that does not end", async () => {
+    const { manager, ptys, driver, elapse } = setup();
+    driver.commands = [command("backend", "20009")];
+    await manager.run(LEAD);
+    const { id } = manager.list()[0];
+    const clicks = [manager.restart(id), manager.restart(id)];
+    await settled();
+    await elapse();
+    expect(ptys[0].signals).toContain("SIGKILL");
+    ptys[0].end(137);
+    await Promise.all(clicks);
+    expect(ptys).toHaveLength(2);
+  });
+
+  it("waits for the server its script left behind, and kills it in the end", async () => {
+    const { manager, ptys, driver, group, elapse } = setup();
+    driver.commands = [command("backend", "20009")];
+    await manager.run(LEAD);
+    group.alive = true;
+    const restarted = manager.restart(manager.list()[0].id);
+    await settled();
+    ptys[0].end(129);
+    await settled();
+    expect(ptys).toHaveLength(1);
+    for (let polls = 0; polls <= CLOSE_GRACE_MS / GROUP_POLL_MS; polls++) await elapse();
+    expect(group.signals).toEqual(["SIGHUP", "SIGKILL"]);
+    group.alive = false;
+    await elapse();
+    await restarted;
+    expect(ptys).toHaveLength(2);
+  });
+
+  it("runs them again only once those that were stopped have ended", async () => {
+    const { manager, ptys, driver } = setup();
+    driver.commands = [command("backend", "20009")];
+    await manager.run(LEAD);
+    void manager.close(manager.list()[0].id);
+    const again = manager.run(LEAD);
+    await settled();
+    expect(ptys).toHaveLength(1);
+    ptys[0].end(129);
+    await again;
+    expect(ptys).toHaveLength(2);
+  });
+
+  it("leaves one running that is no longer the project's", async () => {
+    const { manager, ptys, driver } = setup();
+    driver.commands = [command("backend", "20009")];
+    await manager.run(LEAD);
+    driver.commands = null;
+    await expect(manager.restart(manager.list()[0].id)).rejects.toThrow("Confirm");
+    expect(ptys[0].killed).toBe(false);
+  });
+
+  it("starts one that ended again in the same terminal", async () => {
+    const { manager, ptys, driver } = setup();
+    driver.commands = both();
+    await manager.run(LEAD);
+    const before = manager.list().map(({ id }) => id);
+    ptys[0].end(1);
+    expect(manager.list()[0]).toMatchObject({ exited: true, exitCode: 1, busy: false });
+    await manager.run(LEAD);
+    expect(ptys).toHaveLength(3);
+    expect(manager.list().map(({ id }) => id)).toEqual(before);
+    expect(manager.list()[0].exited).toBe(false);
+  });
+
+  it("ends them with their chat, and leaves its shells", async () => {
+    const { manager, ptys, driver } = setup();
+    driver.commands = [command("backend", "20009")];
+    await manager.run(LEAD);
+    await manager.open(LEAD);
+    manager.closeCommands(() => false);
+    expect(manager.list()).toHaveLength(2);
+    manager.closeCommands((id) => id === LEAD);
+    expect(manager.list().map(({ kind }) => kind)).toEqual(["shell"]);
+    expect(ptys.map((pty) => pty.killed)).toEqual([true, false]);
+  });
+
+  it("tells an agent that is gone from a state that does not say", () => {
+    const projects = [{ agents: [{ id: LEAD, name: "fix login", cwd: "/work" }] }];
+    expect(agentGone(null, LEAD)).toBe(false);
+    expect(agentGone({ projects, archived: [] }, LEAD)).toBe(false);
+    expect(agentGone({ projects, archived: [LEAD] }, LEAD)).toBe(true);
+    expect(agentGone({ projects: [{ agents: [] }] }, LEAD)).toBe(true);
+    expect(agentGone({ projects: [], archived: [] }, LEAD)).toBe(false);
+  });
+
+  it("opens a shell in a repository of the folder, and nowhere else", async () => {
+    const { manager, ptys } = setup();
+    const opened = await manager.open(LEAD, true, "backend");
+    expect(opened).toMatchObject({ kind: "shell", repo: "backend" });
+    expect(ptys[0].options.cwd).toBe(`${AGENTS[LEAD].cwd}/backend`);
+    for (const repo of ["../other", "..", "a/b"]) {
+      await expect(manager.open(LEAD, true, repo)).rejects.toThrow("no repository");
+    }
   });
 });

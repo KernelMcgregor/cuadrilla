@@ -20,7 +20,7 @@ The scenes (apps/desktop/shots/screens.ts): `main`, OpenTicker as most screens s
 the same once Number roll has finished and opened #68 (screen 9); `empty`, the same with nothing
 learned, spent or tracked (screens 26 to 28); `no-git`, the sales-forecast folder (screen 10);
 `two-repos`, AlphaLox, a folder of two repos (screens 29 and 30); `hands-on`, Ethera, a folder of
-two repos whose work you commit yourself (screen 34), with skills, hooks and MCP servers (screens
+two repos that you run and commit yourself (screens 33 and 34), with skills, hooks and MCP servers (screens
 36 to 38, ethera.py); `welcome`, no folder open (screen 21).
 """
 

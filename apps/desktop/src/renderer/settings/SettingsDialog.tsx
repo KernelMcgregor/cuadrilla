@@ -1,5 +1,6 @@
 // Settings, as a window over the app (ADR 0015, docs/design/22 and 31): its sections on the
-// left, the open project's before those of every project, and the open one beside them. Everything is saved as you go. ⌘, opens it, from the page or the app menu.
+// left, the open project's before those of every project, and the open one beside them. Everything but the
+// run commands is saved as you go. ⌘, opens it, from the page or the app menu.
 
 import { useState, type ReactNode } from "react";
 
@@ -9,6 +10,7 @@ import { Button, IconButton } from "../design/Button";
 import { Dialog } from "../design/Dialog";
 import { List, ListRow } from "../design/List";
 import { useLiveState } from "../tasks/useLiveState";
+import { RunCommandSettings } from "../runs/RunCommandSettings";
 import { AdvancedSettings, ChatsSettings } from "./ChatsSettings";
 import { FolderSettings } from "./FolderSettings";
 import { GeneralSettings, NotificationSettings } from "./GeneralSettings";
@@ -17,7 +19,7 @@ import { KeyboardSettings } from "./KeyboardSettings";
 import { LimitSettings } from "./LimitSettings";
 
 /** The sections about the window's project, under its name. */
-const PROJECT_SECTIONS = ["Automation"] as const;
+const PROJECT_SECTIONS = ["Automation", "Run commands"] as const;
 
 const EVERY_PROJECT = [
   "General",
@@ -44,6 +46,7 @@ export const FIRST_SECTION: SectionTitle = "Appearance";
  *  true to show. */
 const FROM_SERVICE: readonly SectionTitle[] = [
   "Automation",
+  "Run commands",
   "General",
   "Agents and models",
   "Automation defaults",
@@ -78,6 +81,8 @@ interface SectionProps extends SettingsActions {
 const SECTIONS: Record<SectionTitle, (props: SectionProps) => ReactNode> = {
   Automation: ({ project }) =>
     project === undefined ? null : <AutomationSettings key={project} project={project} />,
+  "Run commands": ({ project }) =>
+    project === undefined ? null : <RunCommandSettings key={project} project={project} />,
   "Automation defaults": () => <AutomationSettings />,
   General: () => <GeneralSettings />,
   Appearance: () => <AppearanceSettings />,
@@ -146,7 +151,7 @@ export function SettingsDialog({
         <div className="settings-section" role="group" aria-labelledby="settings-section">
           <div className="settings-header">
             <h2 id="settings-section">{shown}</h2>
-            {shown === "Automation" && <span>{project}</span>}
+            {PROJECT_SECTIONS.some((name) => name === shown) && <span>{project}</span>}
             <IconButton icon="close" label="Close" onClick={onClose} />
           </div>
           <div className="settings-body" key={shown}>

@@ -1,5 +1,5 @@
 // The terminals: your shells, as many as you open in an agent's worktree, each named by the
-// program that runs in it, and one take-over per agent (its conversation driven interactively
+// program that runs in it, one per run command of the project (ADR 0029), and one take-over per agent (its conversation driven interactively
 // while agentd holds its turns, ADR 0005). They live here in
 // the main process (ADR 0002), so a reload of the UI or a hidden tab loses nothing: each keeps
 // its latest output for a renderer that comes back. OSC 9 and OSC 777 notifications ask for the
@@ -32,6 +32,10 @@ export interface TerminalDeps {
   /** The command line of the program in the foreground of the shell with this pid; null while
    *  the shell itself waits at its prompt, and "" for a program whose command can't be read. */
   foreground(pid: number): Promise<string | null>;
+  /** Whether a process of the terminal started with this pid is left: it leads their group. */
+  groupAlive(pid: number): boolean;
+  /** Signals all of them. */
+  killGroup(pid: number, signal: string): void;
   wait(ms: number): Promise<void>;
   env: NodeJS.ProcessEnv;
   platform: NodeJS.Platform;
@@ -52,18 +56,35 @@ export interface TakeoverDriver {
   handBack(agentId: string): Promise<void>;
   /** What its chat's terminals get beside the app's environment: the chat's ports. */
   environment(agentId: string): Promise<Record<string, string>>;
+  /** The project's confirmed run commands, or the one named, as the agent's chat runs them.
+   *  Throws agentd's refusal (none confirmed yet, no folder to run one in). */
+  runCommands(agentId: string, name?: string): Promise<RunCommand[]>;
+}
+
+/** A run command as a chat runs it (`commands_to_run` in agentd's core/run_commands.py). */
+export interface RunCommand {
+  name: string;
+  /** A line for the shell. */
+  command: string;
+  cwd: string;
+  env: Record<string, string>;
 }
 
 /** A terminal as the renderer lists it. */
 export interface TerminalInfo {
   id: string;
   agentId: string;
-  /** A shell in the agent's worktree, or its conversation taken over. */
-  kind: "shell" | "takeover";
-  /** A shell's: the program that runs in it (`pnpm dev`), else the shell's own name. */
+  /** A shell in the agent's worktree, a run command of the project, or its conversation taken
+   *  over. */
+  kind: "shell" | "run" | "takeover";
+  /** A shell's: the program that runs in it (`pnpm dev`), else the shell's own name. A run
+   *  command's: its name. */
   title: string;
   /** The agent whose worktree it is in. */
   agentName: string;
+  /** The repository a shell was opened in, in a folder of several; a run command's line. */
+  repo: string | null;
+  command: string | null;
   /** Its directory, with the home directory as `~`. */
   where: string;
   /** A program runs in it: not only the shell at its prompt. */
@@ -96,6 +117,14 @@ export function findAgent(state: unknown, id: string): AgentInfo | null {
   return null;
 }
 
+/** Whether the live state says that the agent was archived or deleted. One without projects says
+ *  nothing of it, nor does an empty one. */
+export function agentGone(state: unknown, id: string): boolean {
+  const { projects, archived } = (state ?? {}) as { projects?: unknown; archived?: unknown };
+  if (!Array.isArray(projects) || projects.length === 0) return false;
+  return (Array.isArray(archived) && archived.includes(id)) || findAgent(state, id) === null;
+}
+
 export interface TerminalEvents {
   data(id: string, chunk: string): void;
   changed(list: TerminalInfo[]): void;
@@ -106,6 +135,8 @@ export interface TerminalEvents {
  *  CLI still writes (ADR 0005). */
 export const CLOSE_GRACE_MS = 5000;
 export const KILL_GRACE_MS = 2000;
+/** How often the rest of a run command's processes are looked at, once its shell has ended. */
+export const GROUP_POLL_MS = 50;
 /** How long Open terminal waits for a new agent's worktree, and how often it looks. */
 export const WORKTREE_WAIT_MS = 10_000;
 export const WORKTREE_POLL_MS = 250;
@@ -120,6 +151,8 @@ const ESC = "\x1b";
 const OSC = `${ESC}]`;
 const BEL = "\x07";
 const ST = `${ESC}\\`;
+/** Clears a terminal and what it scrolled by. */
+const RESET = `${ESC}c`;
 
 /** Finds OSC 9 and OSC 777 `notify` sequences in a stream of output, also when a chunk ends
  *  inside one. OSC 9;4 (progress, as ConEmu and Windows Terminal read it) is not a notice. */
@@ -204,11 +237,15 @@ interface Terminal {
   entered: boolean;
   /** A look at its program is due. */
   looking: boolean;
+  /** Its last size, for the one that takes its place. */
+  size: { cols: number; rows: number };
 }
 
 export class TerminalManager {
   private terminals = new Map<string, Terminal>();
   private next = 1;
+  /** Run commands that were closed and are still ending: they may hold their ports. */
+  private ending = new Set<Promise<unknown>>();
 
   constructor(
     private deps: TerminalDeps,
@@ -219,10 +256,77 @@ export class TerminalManager {
 
   /** The agent's live shell (the newest), or a new one in its worktree; with `another`, always a
    *  new one. A new agent's worktree may not be made yet (the live state names it first): it
-   *  waits up to WORKTREE_WAIT_MS for it. */
-  async open(agentId: string, another = false): Promise<TerminalInfo> {
+   *  waits up to WORKTREE_WAIT_MS for it. `repo`: in that repository of a folder of several. */
+  async open(agentId: string, another = false, repo: string | null = null): Promise<TerminalInfo> {
+    if (repo !== null && (repo.includes("/") || repo.startsWith("."))) {
+      throw new Error(`no repository ${repo}`);
+    }
     const live = another ? undefined : this.live(agentId, "shell");
     if (live) return { ...live.info };
+    const agent = await this.settled(agentId);
+    const chat = await this.chatEnvironment(agentId);
+    // Another open may have started its shell meanwhile.
+    const started = another ? undefined : this.live(agentId, "shell");
+    if (started) return { ...started.info };
+    this.checkWorktree(agent);
+    const cwd = repo === null ? agent.cwd! : `${agent.cwd}/${repo}`;
+    this.checkDirectory(cwd);
+    return this.start(agent, "shell", this.shell(), [], cwd, chat, { beside: another, repo });
+  }
+
+  /** Runs the project's confirmed run commands in the agent's worktree, each in a terminal of its
+   *  own; one that runs already is left alone, one that ended starts again in its place. */
+  async run(agentId: string): Promise<void> {
+    const agent = await this.settled(agentId);
+    this.checkWorktree(agent);
+    await Promise.all(this.ending);
+    for (const each of await this.driver.runCommands(agentId)) {
+      const before = this.command(agentId, each.name);
+      if (before === undefined || before.ended) this.startCommand(agent, each, before);
+    }
+  }
+
+  /** Ends a run command, if it still runs, and starts it again in the same terminal, as the
+   *  project has it now. */
+  async restart(id: string): Promise<void> {
+    const terminal = this.terminals.get(id);
+    if (terminal?.info.kind !== "run") return;
+    const { agentId, title } = terminal.info;
+    const agent = this.findAgent(agentId);
+    if (agent === null) throw new Error(`no agent ${agentId}`);
+    // Asked before it ends: a command that is no longer the project's keeps running.
+    await this.driver.runCommands(agentId, title);
+    if (!(await this.endCommand(terminal))) throw new Error(`${title} did not end`);
+    // Again, now that its port is free.
+    const [command] = await this.driver.runCommands(agentId, title);
+    // Closed, or started again by another click, meanwhile.
+    if (command === undefined || this.terminals.get(id) !== terminal) return;
+    this.startCommand(agent, command, terminal);
+  }
+
+  /** Closes the run commands of the agents that are gone: a chat's servers end with it. */
+  closeCommands(gone: (agentId: string) => boolean): void {
+    for (const { info } of [...this.terminals.values()]) {
+      if (info.kind === "run" && gone(info.agentId)) void this.close(info.id);
+    }
+  }
+
+  private command(agentId: string, name: string): Terminal | undefined {
+    return [...this.terminals.values()].find(
+      ({ info }) => info.kind === "run" && info.agentId === agentId && info.title === name,
+    );
+  }
+
+  private startCommand(agent: AgentInfo, command: RunCommand, before?: Terminal): void {
+    this.start(agent, "run", this.shell(), ["-c", command.command], command.cwd, command.env, {
+      beside: true,
+      command,
+      before,
+    });
+  }
+
+  /** The agent, once its worktree is there or has been waited for. */
+  private async settled(agentId: string): Promise<AgentInfo> {
     let agent = this.findAgent(agentId);
     if (agent === null) throw new Error(`no agent ${agentId}`);
     for (let waited = 0; !this.isDirectory(agent.cwd) && waited < WORKTREE_WAIT_MS; ) {
@@ -231,15 +335,13 @@ export class TerminalManager {
       agent = this.findAgent(agentId);
       if (agent === null) throw new Error(`no agent ${agentId}`);
     }
-    const chat = await this.chatEnvironment(agentId);
-    // Another open may have started its shell meanwhile.
-    const started = another ? undefined : this.live(agentId, "shell");
-    if (started) return { ...started.info };
-    if (!this.isDirectory(agent.cwd)) {
-      const where = agent.cwd ?? "its directory";
-      throw new Error(`${where} is not a directory yet: its worktree may still be being created`);
-    }
-    return this.start(agent, "shell", this.shell(), [], agent.cwd!, chat, another);
+    return agent;
+  }
+
+  private checkWorktree(agent: AgentInfo): void {
+    if (this.isDirectory(agent.cwd)) return;
+    const where = agent.cwd ?? "its directory";
+    throw new Error(`${where} is not a directory yet: its worktree may still be being created`);
   }
 
   /** The agent's live take-over, or a new one: agentd pauses its turns and gives the command
@@ -294,7 +396,9 @@ export class TerminalManager {
 
   resize(id: string, cols: number, rows: number): void {
     const terminal = this.terminals.get(id);
-    if (terminal && !terminal.info.exited && cols > 0 && rows > 0) terminal.pty.resize(cols, rows);
+    if (!terminal || cols <= 0 || rows <= 0) return;
+    terminal.size = { cols, rows };
+    if (!terminal.info.exited) terminal.pty.resize(cols, rows);
   }
 
   seen(id: string): void {
@@ -305,12 +409,18 @@ export class TerminalManager {
     }
   }
 
-  /** Close a terminal: its process is ended. A take-over resolves once its CLI has exited and
+  /** Close a terminal: its process is ended, a run command's by force if it must. A take-over resolves once its CLI has exited and
    *  the agent is handed back; a CLI that not even SIGKILL ends leaves the agent paused. */
   close(id: string): Promise<void> {
     const terminal = this.terminals.get(id);
     if (!terminal) return Promise.resolve();
     this.terminals.delete(id);
+    if (terminal.info.kind === "run") {
+      const ended = this.endCommand(terminal).then(() => void this.ending.delete(ended));
+      this.ending.add(ended);
+      this.changed();
+      return ended;
+    }
     if (!terminal.ended) terminal.pty.kill();
     this.changed();
     return terminal.info.kind === "takeover" ? this.endTakeover(terminal) : Promise.resolve();
@@ -355,14 +465,25 @@ export class TerminalManager {
     args: string[],
     cwd: string,
     chat: Record<string, string>,
-    beside = false,
+    {
+      beside = false,
+      repo = null,
+      command = null,
+      before,
+    }: {
+      beside?: boolean;
+      repo?: string | null;
+      command?: RunCommand | null;
+      /** The run command's last terminal, which this one takes the place of. */
+      before?: Terminal;
+    } = {},
   ): TerminalInfo {
+    const size = before?.size ?? { cols: 80, rows: 24 };
     const pty = this.deps.spawn(file, args, {
       name: "xterm-256color",
       cwd,
       env: { ...this.env(cwd), ...chat },
-      cols: 80,
-      rows: 24,
+      ...size,
     });
     // The exited ones of the agent and kind give way to the new one, unless it is another beside
     // them, whose output you may still want.
@@ -373,13 +494,15 @@ export class TerminalManager {
       }
     }
     const info: TerminalInfo = {
-      id: `t-${this.next++}`,
+      id: before?.info.id ?? `t-${this.next++}`,
       agentId: agent.id,
       kind,
-      title: kind === "takeover" ? `${agent.name} (take-over)` : base(file),
+      title: command?.name ?? (kind === "takeover" ? `${agent.name} (take-over)` : base(file)),
+      repo,
+      command: command?.command ?? null,
       agentName: agent.name,
       where: underHome(cwd, this.deps.env.HOME),
-      busy: kind === "takeover",
+      busy: kind !== "shell",
       exited: false,
       exitCode: null,
       attention: null,
@@ -397,6 +520,7 @@ export class TerminalManager {
       program: pty.process,
       entered: false,
       looking: false,
+      size,
     };
     this.terminals.set(info.id, terminal);
     pty.onData((chunk) => this.output(terminal, chunk));
@@ -410,18 +534,42 @@ export class TerminalManager {
       info.exitCode = exitCode;
       this.changed();
     });
+    // What was typed for it, as a shell would show it; a view of the one before starts anew.
+    if (command !== null) {
+      this.output(terminal, `${before === undefined ? "" : RESET}$ ${command.command}\r\n`);
+    }
     this.changed();
     return { ...info };
   }
 
-  private async endTakeover(terminal: Terminal): Promise<void> {
+  /** Waits for a terminal told to end, and kills it when it doesn't. Whether it has ended. */
+  private async end(terminal: Terminal): Promise<boolean> {
     const ended = (ms: number) =>
       Promise.race([terminal.exit.then(() => true), this.deps.wait(ms).then(() => false)]);
     if (!terminal.ended && !(await ended(CLOSE_GRACE_MS))) {
       terminal.pty.kill("SIGKILL");
       await ended(KILL_GRACE_MS);
     }
-    if (terminal.ended) {
+    return terminal.ended;
+  }
+
+  /** Ends a run command with all it started: a server may outlive the script that started it, and
+   *  its port with it. Whether they have ended. */
+  private async endCommand(terminal: Terminal): Promise<boolean> {
+    if (terminal.ended) return true; // its pid may be another's by now
+    const { pid } = terminal.pty;
+    this.deps.killGroup(pid, "SIGHUP");
+    if (!(await this.end(terminal))) return false;
+    for (let waited = 0; this.deps.groupAlive(pid); waited += GROUP_POLL_MS) {
+      if (waited === CLOSE_GRACE_MS) this.deps.killGroup(pid, "SIGKILL");
+      if (waited >= CLOSE_GRACE_MS + KILL_GRACE_MS) return false;
+      await this.deps.wait(GROUP_POLL_MS);
+    }
+    return true;
+  }
+
+  private async endTakeover(terminal: Terminal): Promise<void> {
+    if (await this.end(terminal)) {
       await this.release(terminal);
     } else if (this.terminals.get(terminal.info.id) === terminal) {
       terminal.info.problem = "the CLI did not end; the agent stays taken over until it does";
