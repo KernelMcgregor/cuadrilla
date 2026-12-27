@@ -790,6 +790,9 @@ def two_repos(seed: Seed, folder: Path) -> None:
     seed.edit(chat, web, web_run, 2, front, "src/pages/Login.tsx", since="HEAD", within="frontend/")
     hook = "src/hooks/usePasskey.ts"
     seed.edit(chat, web, web_run, 0.5, front, hook, done=False, within="frontend/")
+    # Committed, as the profile does after a step: what Open PR has to open (screen 35).
+    repo.commit(back, "auth: passkey endpoints", {}, seed.now - timedelta(minutes=6), author="api")
+    repo.commit(front, "login: a passkey button", {}, seed.now - timedelta(minutes=2), author="web")
     seed.repos(
         chat,
         branch,

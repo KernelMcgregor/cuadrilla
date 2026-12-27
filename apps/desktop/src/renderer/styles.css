@@ -1596,6 +1596,150 @@ div.chat-settings-row {
   color: var(--failed);
 }
 
+/* Open PR (docs/design/35): a row per repository, then what the pull requests say. */
+.open-pull {
+  display: grid;
+  gap: 14px;
+}
+
+.open-pull-repo {
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+}
+
+.open-pull-repo .line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 43px;
+}
+
+.open-pull-repo code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.open-pull-repo .ui-select {
+  flex: none;
+  width: auto;
+  max-width: 200px;
+}
+
+.open-pull-repo .ui-select > select {
+  height: 24px;
+  padding: 0 22px 0 8px;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-code);
+  font-size: var(--text-sm);
+}
+
+.open-pull-repo .ui-select > .mark {
+  right: 8px;
+}
+
+.open-pull-repo .facts {
+  flex: none;
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.open-pull-repo .error {
+  margin: 0 0 var(--space-5);
+  color: var(--failed);
+  overflow-wrap: anywhere;
+}
+
+.open-pull .ui-field {
+  gap: 8px;
+  color: var(--text);
+  font-weight: var(--weight-strong);
+}
+
+.open-pull .ui-field :is(input, textarea) {
+  width: 100%;
+  padding: 0 10px;
+  border-radius: var(--radius-row);
+  font-weight: var(--weight-normal);
+}
+
+.open-pull .ui-field input {
+  height: 37px;
+}
+
+/* The same box drawn and edited, so that a click on what is under it still lands there. */
+.open-pull :is(.description, textarea) {
+  box-sizing: border-box;
+  height: 139px;
+}
+
+.open-pull .ui-field textarea {
+  padding: 11px 12px;
+  font-family: var(--font-code);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  resize: none;
+}
+
+.open-pull .description {
+  position: relative;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-row);
+  font-weight: var(--weight-normal);
+  line-height: 1.5;
+}
+
+.open-pull .drawn {
+  box-sizing: border-box;
+  height: 100%;
+  padding: 11px 12px;
+  overflow: auto;
+  cursor: text;
+  scrollbar-width: none;
+}
+
+.open-pull .ui-markdown .md-title {
+  font-size: inherit;
+}
+
+.open-pull .ui-markdown :is(ul, ol) {
+  padding-left: 14px;
+}
+
+.open-pull .description .ui-icon-button {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  background: var(--surface);
+  opacity: 0;
+}
+
+.open-pull .description:is(:hover, :focus-within) .ui-icon-button {
+  opacity: 1;
+}
+
+.open-pull .foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.open-pull .foot > label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
+}
+
+.open-pull .foot .ui-button {
+  height: 28px;
+  padding: 0 11px;
+  font-size: var(--text-small);
+}
+
 /* The Usage view (docs/design/20 and 28): the periods, then the totals, the spend by day and the
    limit. */
 .usage-view {
@@ -6725,7 +6869,7 @@ button.member-name:focus-visible {
   font-size: var(--text-sm);
 }
 
-.issues-side input[type="checkbox"] {
+:is(.issues-side, .open-pull-repo) input[type="checkbox"] {
   display: grid;
   flex: none;
   place-items: center;
@@ -6738,13 +6882,13 @@ button.member-name:focus-visible {
   appearance: none;
 }
 
-.issues-side input[type="checkbox"]:checked {
+:is(.issues-side, .open-pull-repo) input[type="checkbox"]:checked {
   border-color: var(--accent);
   background: var(--accent);
 }
 
 /* The tick. */
-.issues-side input[type="checkbox"]:checked::before {
+:is(.issues-side, .open-pull-repo) input[type="checkbox"]:checked::before {
   width: 3px;
   height: 6px;
   margin-top: -2px;
@@ -6754,7 +6898,7 @@ button.member-name:focus-visible {
   transform: rotate(45deg);
 }
 
-.issues-side input[type="checkbox"]:focus-visible {
+:is(.issues-side, .open-pull-repo) input[type="checkbox"]:focus-visible {
   outline-offset: 2px;
 }
 

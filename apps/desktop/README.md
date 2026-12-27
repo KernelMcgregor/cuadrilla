@@ -230,6 +230,13 @@ on, and how many workers it has, that it waits on you, or that it finished. **Au
 Progress while the lead of a chat on Auto has yet to pick its workflow
 ([workflows.md](../../docs/workflows.md#auto)).
 
+- **Open PR** (`src/renderer/chats/OpenPull.tsx`), once the chat has work in a repository with a remote:
+  this branch into a base, `next` where there is one, else the default branch, or any other you pick.
+  The title and the description are drafted from the chat; click the description to edit it. It
+  pushes first. In a folder of several repositories you tick those to open one in. What is not
+  committed stays out, and the row says how many files that is. Once there is one, the button is its
+  number and state ("PR #7 · open") and shows the Pull request tab. It opens them with `gh`, so on
+  GitHub only.
 - **Stop**, while an agent of the chat works, stops them, the workers before the lead.
 - **Mark done**, once the chat is in review.
 - In a folder with several repositories, a chip for each one the chat changed, with its branch there
