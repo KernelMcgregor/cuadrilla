@@ -64,11 +64,6 @@ def tools() -> list[Row]:
     ]
 
 
-def skill_body(path: Path) -> str:
-    """The text of a SKILL.md below its frontmatter, without the tokens of known formats."""
-    return redact(skills.split(path.read_text(encoding="utf-8"))[1]).lstrip("\n")
-
-
 @dataclass
 class _Place:
     """Where files are looked for: a repository (or the project's folder), or the user's."""

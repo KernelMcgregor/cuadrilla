@@ -129,7 +129,7 @@ clock is fixed at the demo's moment, the latest Monday at 14:24 UTC. Seven scene
 screens: OpenTicker (most of them), OpenTicker once Number roll has opened its pull request
 (9), OpenTicker with nothing learned, spent or tracked (26 to 28), a folder without Git (10),
 AlphaLox, a folder of two repos (29, 30), Ethera, one worked hands-on, with skills, hooks and
-MCP servers (34, 36, 37), and no folder at all (21). What the demo can't give is said in the
+MCP servers (34, 36 to 38), and no folder at all (21). What the demo can't give is said in the
 report:
 
 - The service reads its own clock, so the Usage view's week runs from the demo's Monday to the

@@ -24,6 +24,11 @@ Corporation. Its license text and its own third-party notices are kept in
 apps/desktop/src/renderer/public/licenses/ (monaco-editor-LICENSE.txt and
 monaco-editor-ThirdPartyNotices.txt) and ship with the app.
 
+It edits skills with MDXEditor (https://github.com/mdx-editor/editor), MIT License, Copyright (c)
+2023 Petyo Ivanov, which is built on Lexical (https://github.com/facebook/lexical), MIT License,
+Copyright (c) Meta Platforms, Inc. and affiliates. Their license texts are kept there too
+(mdxeditor-LICENSE.txt and lexical-LICENSE.txt).
+
 Commit graph
 
 The lanes of Source control's commit graph (apps/desktop/src/renderer/graph/lanes.ts) follow Visual

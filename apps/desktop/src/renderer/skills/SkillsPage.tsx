@@ -1,6 +1,7 @@
 // Workflows › Skills and tools (docs/design/ 36 and 37): what shapes the folder's agents, a kind at
 // a time: skills with who reads them and what to watch for, instructions, built-in tools, MCP
-// servers, hooks and roles. A skill opens as a page. It only reads: the files are the user's.
+// servers, hooks and roles. A skill opens as a page; the project's own open in an editor from there
+// (SkillEditor.tsx), and any other can be copied into the project. The rest is only read.
 
 import { useEffect, useState, type ReactNode } from "react";
 
@@ -30,7 +31,12 @@ import {
   type Inventory,
   type Problem,
   type SkillRow,
+  type SkillText,
 } from "./inventory";
+import { BLANK, editOf, SkillEditor, textOf, type Edit } from "./SkillEditor";
+
+/** The skill being made, which has no file yet: no path is so. */
+const NEW = "+";
 
 type Kind = "skills" | "instructions" | "tools" | "mcp_servers" | "hooks" | "roles";
 
@@ -71,10 +77,40 @@ export function SkillsPage({
   const { inventory, error, read } = useInventory(project, starts);
   const [kind, setKind] = useDraft<Kind>("skills:kind", "skills");
   const [open, setOpen] = useDraft<string | null>("skills:open", null);
+  /** What you wrote and did not save, by the skill's path. */
+  const [edits, setEdits] = useDraft<Record<string, Edit>>("skills:edits", {});
+  const [failure, setFailure] = useState<{ of: string; said: string } | null>(null);
+  const [saving, setSaving] = useState(false);
   /** null: the search is closed. */
   const [search, setSearch] = useState<string | null>(null);
   const [, title, searchLabel, none] = KINDS.find(([id]) => id === kind)!;
   const skill = inventory?.skills.find((each) => each.path === open) ?? null;
+
+  const edit = open !== null && (open === NEW || skill !== null) ? edits[open] : undefined;
+  const listShows = skill === null && edit === undefined;
+
+  const put = (key: string, next: Edit | null) =>
+    setEdits(({ [key]: _, ...others }) => (next === null ? others : { ...others, [key]: next }));
+
+  async function save(key: string, edit: Edit) {
+    setSaving(true);
+    setFailure(null);
+    try {
+      const { name, description, version } = edit;
+      const path = await postSkill("save", {
+        ...{ project, path: key === NEW ? null : key },
+        ...{ name, description, text: textOf(edit), version },
+      });
+      // Read first, so that the skill is there when its draft goes.
+      await read();
+      setOpen((now) => (now === key ? path : now));
+      put(key, null);
+    } catch (failure) {
+      setFailure({ of: key, said: problem(failure) });
+    } finally {
+      setSaving(false);
+    }
+  }
 
   const needle = search?.trim().toLowerCase() ?? "";
   const groups =
@@ -105,7 +141,7 @@ export function SkillsPage({
         <header className="skills-head">
           <div>
             <h2 id="view-workflows">Workflows</h2>
-            {skill === null &&
+            {listShows &&
               (search === null ? (
                 <Button onClick={() => setSearch("")}>
                   <Icon name="search" size="sm" />
@@ -122,6 +158,18 @@ export function SkillsPage({
                   onKeyDown={(event) => event.key === "Escape" && setSearch(null)}
                 />
               ))}
+            {listShows && kind === "skills" && inventory !== null && (
+              <Button
+                variant="primary"
+                onClick={() => {
+                  if (edits[NEW] === undefined) put(NEW, BLANK);
+                  setOpen(NEW);
+                }}
+              >
+                <Icon name="add" size="sm" />
+                New skill
+              </Button>
+            )}
           </div>
           <Tabs label="Page">
             {PAGES.map(([id, name]) => (
@@ -149,6 +197,28 @@ export function SkillsPage({
               {error}
             </Empty>
           )
+        ) : edit !== undefined && open !== null ? (
+          <SkillEditor
+            key={open}
+            title={skill?.name ?? "New skill"}
+            file={skill?.file ?? null}
+            readers={<Readers inventory={inventory} ids={skill?.harnesses ?? []} />}
+            edit={edit}
+            error={failure?.of === open ? failure.said : null}
+            saving={saving}
+            onEdit={(change) =>
+              setEdits((now) =>
+                now[open] === undefined ? now : { ...now, [open]: { ...now[open], ...change } },
+              )
+            }
+            onSave={(edit) => void save(open, edit)}
+            onCancel={() => {
+              put(open, null);
+              setFailure(null);
+              if (open === NEW) setOpen(null);
+            }}
+            onBack={() => setOpen(null)}
+          />
         ) : skill !== null ? (
           <SkillView
             key={skill.path}
@@ -157,6 +227,11 @@ export function SkillsPage({
             skill={skill}
             inventory={inventory}
             onBack={() => setOpen(null)}
+            onEdit={(said) => put(skill.path, editOf(said))}
+            onCopied={async (path) => {
+              await read();
+              setOpen(path);
+            }}
           />
         ) : groups.length === 0 && problems.length === 0 && error === null ? (
           <Empty icon="workflows">{needle === "" ? none : `Nothing here has “${search?.trim()}”.`}</Empty>
@@ -336,6 +411,15 @@ function Line({ row, inventory }: { row: Row; inventory: Inventory }) {
 const Readers = ({ inventory, ids }: { inventory: Inventory; ids: string[] }) =>
   ids.map((id) => <Badge key={id}>{harnessName(inventory.harnesses, id)}</Badge>);
 
+const LOCKED =
+  "This skill holds a token, which is left out here, so change it in a text editor.";
+
+/** Writes a skill, and returns where it is. */
+async function postSkill(action: "save" | "copy", body: Record<string, unknown>): Promise<string> {
+  const reply = await window.openfleet.agentd.call("POST", `/api/inventory/skill/${action}`, body);
+  return (reply as { path: string }).path;
+}
+
 /** A skill's page: its text, drawn. */
 function SkillView({
   project,
@@ -343,14 +427,19 @@ function SkillView({
   skill,
   inventory,
   onBack,
+  onEdit,
+  onCopied,
 }: {
   project: string;
   starts: number;
   skill: SkillRow;
   inventory: Inventory;
   onBack(): void;
+  onEdit(said: SkillText): void;
+  onCopied(path: string): Promise<void>;
 }) {
-  const [text, setText] = useState<string | null>(null);
+  const [said, setSaid] = useState<SkillText | null>(null);
+  const [copying, setCopying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Again with each new listing: the file may have changed since.
   useEffect(() => {
@@ -359,7 +448,7 @@ function SkillView({
     window.openfleet.agentd.call("GET", `/api/inventory/skill?${query}`).then(
       (raw) => {
         if (!current) return;
-        setText((raw as { text: string }).text);
+        setSaid(raw as SkillText);
         setError(null);
       },
       (failure) => current && setError(problem(failure)),
@@ -368,6 +457,18 @@ function SkillView({
       current = false;
     };
   }, [project, starts, skill]);
+
+  async function copy() {
+    setCopying(true);
+    try {
+      await onCopied(await postSkill("copy", { project, path: skill.path }));
+    } catch (failure) {
+      // It says what is wrong with the name, which has no field here.
+      setError(problem(failure).replace(/^name: /, ""));
+    } finally {
+      setCopying(false);
+    }
+  }
   return (
     <article className="skill-page" aria-label={skill.name}>
       <header>
@@ -378,14 +479,33 @@ function SkillView({
         <code title={skill.file}>{skill.file}</code>
         <Readers inventory={inventory} ids={skill.harnesses} />
         <Button onClick={() => void navigator.clipboard?.writeText(skill.path)}>Copy path</Button>
+        {skill.editable ? (
+          <Button
+            variant="primary"
+            disabled={said === null}
+            onClick={() => {
+              if (said === null) return;
+              if (said.locked) setError(LOCKED);
+              else onEdit(said);
+            }}
+          >
+            Edit
+          </Button>
+        ) : (
+          skill.source.kind !== "repo" && (
+            <Button variant="primary" disabled={copying} onClick={() => void copy()}>
+              Copy to this project
+            </Button>
+          )
+        )}
       </header>
-      <div className="skill-said" tabIndex={0} aria-busy={text === null && error === null}>
+      <div className="skill-said" tabIndex={0} aria-busy={said === null && error === null}>
         {error !== null && (
           <p className="error" role="alert">
             {error}
           </p>
         )}
-        {text !== null && <Markdown text={text} file />}
+        {said !== null && <Markdown text={said.text} file />}
       </div>
     </article>
   );

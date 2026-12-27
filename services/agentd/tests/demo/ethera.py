@@ -1,4 +1,4 @@
-"""What shapes the agents of Ethera, the project of the hands-on screens (36 and 37): AlphaLox's
+"""What shapes the agents of Ethera, the project of the hands-on screens (36 to 38): AlphaLox's
 two repos under another name, with the design's skills, instructions, hooks and MCP servers, the
 user's own skills and a Claude Code plugin."""
 
