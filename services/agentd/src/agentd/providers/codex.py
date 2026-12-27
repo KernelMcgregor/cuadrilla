@@ -91,6 +91,7 @@ class CodexProvider:
         "reports no cost: budgets do not count its turns",
         "gets its role prompt and attribution only in the first turn",
         "compacts without instructions, once its context size is known",
+        "runs commands in its sandbox at every level of the automation profile, and never asks",
         "of the loadout only `codex_user_config` applies: `tools` and `memory` do not restrict it",
     )
     # Facts about the CLI as data of the provider (base.Provider's optional facts): its
@@ -120,6 +121,11 @@ class CodexProvider:
         if not ctx.loadout.codex_user_config:
             argv.append("--ignore-user-config")  # accepted by `exec resume` too
         argv += ["-c", f"sandbox_mode={_toml(agent.permission or DEFAULT_SANDBOX)}"]
+        if ctx.may:
+            # Nobody answers `codex exec`: what its sandbox refuses fails, and the turn goes on.
+            # Every level is the same: Codex cannot edit without running commands, and takes
+            # no deny list for a turn, so it never leaves the sandbox.
+            argv += ["-c", 'approval_policy="never"']
         if ctx.writable_dirs:
             argv += ["-c", f"sandbox_workspace_write.writable_roots={_toml(ctx.writable_dirs)}"]
         if ctx.model:

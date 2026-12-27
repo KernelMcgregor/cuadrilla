@@ -15,6 +15,7 @@ from typing import Any, Protocol
 
 from ..loadout import Loadout
 from ..models import (  # noqa: F401 (for the providers)
+    ASK,
     CHECKLIST,
     DONE,
     IN_PROGRESS,
@@ -22,6 +23,7 @@ from ..models import (  # noqa: F401 (for the providers)
     REMOVED,
     TOOL_DONE,
     Agent,
+    Ask,
     Checklist,
     Event,
     FileEdit,
@@ -164,6 +166,14 @@ class RunContext:
     # The task's workflow has its lead commit and the agent shares the lead's worktree
     # (task_workflow.commits_refused): its commits are refused, on a provider that can.
     no_commit: bool = False
+    # What the agent may do without asking (permissions.py), from its chat's automation profile:
+    # the provider gives its program the mode nearest to it, unless the agent has one of its own
+    # (Agent.permission), and in either case the deny list. None: the provider's default mode
+    # and no deny list (a caller that is no agent's turn).
+    may: str | None = None
+    # The shell commands the owner allowed in the chat, for a program that cannot ask in mid-turn
+    # (it refuses, and the runner asks): allowed beside the level.
+    allowed_commands: tuple[str, ...] = ()
 
 
 @dataclass
@@ -181,6 +191,9 @@ class Invocation:
     private_files: dict[Path, str] = field(default_factory=dict)
     # Info lines the runner logs for the turn, e.g. a setting the CLI cannot take.
     notes: list[str] = field(default_factory=list)
+    # The CLI asks for approval on its stream and waits for the answer on stdin (Provider.
+    # answer_ask): the runner keeps stdin open until the turn's result.
+    asks: bool = False
 
 
 class TurnStream(Protocol):
@@ -294,6 +307,9 @@ class Provider(Protocol):
     #                                   a routed vendored skill comes with its set's
     #                                   [claude.<skill>] overlay (skill_routing.preload);
     #                                   default False
+    #   answer_ask(ask: Ask, allowed: bool) -> str
+    #                                   the stdin line that answers a request of a turn whose
+    #                                   Invocation has `asks`; refused, the CLI ends the turn
     #   min_version: tuple[int, ...]    the oldest CLI version it supports; none: any
     # Invocation.notes (default empty) holds info lines the runner logs for the turn.
 

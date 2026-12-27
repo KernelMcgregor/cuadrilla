@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from . import (
+    approvals,
     capabilities,
     chat_ports,
     checklists,
@@ -84,7 +85,9 @@ from .models import (
 )
 from .providers import McpServer, RunContext, locate
 from .providers.base import (
+    ASK,
     NOTIFICATION_RESULT,
+    Ask,
     Invocation,
     Planning,
     Wiring,
@@ -494,6 +497,7 @@ def execute(
     if lost or not (compact or getattr(provider, "resumes", True)):
         prompt = record.with_summary(record.summary(store, agent, run.id), prompt)
     identity = identity_section(agent)
+    allowed = approvals.allowed(store, agent)
     ctx = RunContext(
         agent=agent,
         prompt=prompt,
@@ -525,6 +529,8 @@ def execute(
         # commit guard among them; elsewhere the system prompt alone says who commits.
         no_commit=getattr(provider, "enforces_ownership", False)
         and task_workflow.commits_refused(store, agent),
+        may=approvals.level(store, agent),
+        allowed_commands=tuple(sorted(each.what for each in allowed if each.command)),
         **settings.resolve(store, agent, role),
     )
     invocation = provider.invocation(ctx)
@@ -565,10 +571,11 @@ def execute(
     )
     in_repos = repo_trees.Turn(store, trees, agent.id)
     commands: set[str] = set()  # the calls that run one, by id: any of them may change files
+    refused: Ask | None = None  # what the turn stops for, to ask the owner
 
     def handle(event: Event) -> None:
         nonlocal session_id, reported_model, noted_capabilities, context, first_context
-        nonlocal compaction, answered, last_text, acted
+        nonlocal compaction, answered, last_text, acted, refused
         if event.session_id:
             store.set_session(agent.id, event.session_id)
             session_id = event.session_id
@@ -578,6 +585,16 @@ def execute(
                 noted_capabilities = note_server_statuses(
                     store, run.id, noted_capabilities, given, event.mcp
                 )
+            return
+        if event.kind == ASK and event.ask:
+            # Once the turn stops, nothing more of it runs.
+            known = event.ask in allowed and refused is None
+            if event.ask.id is not None:  # the CLI waits for the answer
+                tell(child, provider.answer_ask(event.ask, known), more=True)
+            if not known:
+                refused = refused or event.ask
+            elif event.ask.id is None:  # not asked again: the answer would change nothing
+                store.add_event(run.id, agent.id, "info", STILL_REFUSED)
             return
         if event.kind == "context":
             context = event.usage
@@ -664,11 +681,14 @@ def execute(
         known: dict[int, tuple[int, int]] = {}
         try:
             stream = turn_stream(provider)  # in here: a failure ends the started CLI
-            with contextlib.suppress(BrokenPipeError):  # a CLI that exited unasked
-                child.stdin.write(invocation.stdin)
-                child.stdin.close()
-            eof, exited_at = False, None
+            tell(child, invocation.stdin, more=invocation.asks)
+            eof, exited_at, stop_by = False, None, None
             while True:
+                if refused:
+                    # The CLI that asked ends the turn itself, with its cost; no other does.
+                    stop_by = stop_by or time.monotonic() + ASKED_GRACE_SECONDS
+                    if refused.id is None or time.monotonic() >= stop_by:
+                        break
                 try:
                     line = lines.get(timeout=0.5)
                 except queue.Empty:
@@ -691,6 +711,9 @@ def execute(
                     raw.flush()
                     for event in stream.feed(line):
                         handle(event)
+                    if answered:  # it asks nothing any more: the CLI ends once stdin does
+                        with contextlib.suppress(OSError):
+                            child.stdin.close()
                     if answered and role.lead:
                         # A lead's turn ends with its answer: a background command it left
                         # running must not keep it unreachable (the CLI would stay alive
@@ -705,9 +728,9 @@ def execute(
                 if stopped:
                     raise Stopped
             if not (answered and role.lead):  # a lead's turn ended above, with its answer
-                if eof:
+                if eof and not refused:
                     code = child.wait()
-                else:  # the CLI is gone; end whatever holds its stdout
+                else:  # the CLI is gone, or refused what it needs; end what is left of the turn
                     end_turn(child, mark)
                     code = child.returncode
             # The stream has ended (for a lead: with its answer) and the exit code is known;
@@ -758,6 +781,12 @@ def execute(
         store.add_event(run.id, agent.id, "info", submitted)
         if result and not result.is_error and code == 0:
             result = dataclasses.replace(result, text=submitted)
+    if refused:  # the owner is asked in the Inbox, and the answer starts the next turn
+        text = approvals.stopped(approvals.ask(store, agent, refused))
+        result = dataclasses.replace(
+            result or Event("result"), text=text, is_error=False, structured=None
+        )
+        code = 0
     if result and not result.is_error and code == 0:
         text = compact_summary(measured) if compact else result.text or last_text
         structured = result.structured
@@ -792,6 +821,21 @@ SESSION_LOST = (
     "The {provider} session of this chat no longer exists: a new one started from a summary of"
     " the chat's record"
 )
+
+
+STILL_REFUSED = "the program refused this although the owner allowed it in this chat"
+ASKED_GRACE_SECONDS = 10.0  # a CLI that was refused what it asked for ends its turn in this time
+
+
+def tell(child: subprocess.Popen[str], text: str, more: bool = False) -> None:
+    """Write to the CLI's stdin, and close it unless there may be `more`; a CLI that has exited
+    is told nothing."""
+    assert child.stdin
+    with contextlib.suppress(OSError, ValueError):  # it exited, or its stdin is closed
+        child.stdin.write(text)
+        child.stdin.flush()
+        if not more:
+            child.stdin.close()
 
 
 def complete_call(call: ToolCall, files: edits.Files, called: dict[str, float]) -> None:

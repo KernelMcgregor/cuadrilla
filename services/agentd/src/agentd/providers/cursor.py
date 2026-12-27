@@ -31,7 +31,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from .. import config
+from .. import config, permissions
 from . import kit
 from .base import (
     TOOL_DONE,
@@ -119,6 +119,11 @@ def turn_settings(ctx: RunContext, permission: str) -> dict[str, Any]:
     if ctx.mcp:  # an agent that is not a lead: the messaging tools only
         tools = ("*",) if ctx.lead else kit.MESSAGING_TOOLS
         allow += [f"Mcp({PLUGIN_SERVER}:{tool})" for tool in tools]
+    if ctx.may:
+        # Cursor's rules name a command, not its arguments: the rest of the deny list is out of
+        # their reach, so no level leaves the sandbox.
+        bare = (each.removesuffix(" *") for each in permissions.DENIED)
+        deny += [f"Shell({command})" for command in bare if not re.search(r"[\s*]", command)]
     settings["permissions"] = {**rules, "allow": allow, "deny": deny}
     if permission == DEFAULT_PERMISSION:
         settings["approvalMode"] = "allowlist"

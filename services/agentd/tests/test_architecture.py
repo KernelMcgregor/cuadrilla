@@ -38,6 +38,7 @@ LAYERS = {
     "board": "domain",  # self-contained feature owning its table
     "decisions": "domain",  # self-contained feature owning its table
     "automation": "domain",  # self-contained feature owning its table: automation profiles
+    "approvals": "domain",  # what a turn stopped to ask the owner, and what they allowed
     "overnight": "domain",  # self-contained feature owning its table: overnight mode
     "record": "domain",  # self-contained feature owning its table: the record of every chat
     "edits": "domain",  # what a tool call changed in the files it wrote
@@ -75,6 +76,7 @@ LAYERS = {
     "keep_awake": "infra",
     "desktop": "infra",
     "config": "infra",  # paths and environment
+    "permissions": "infra",  # the levels of what agents may do, and the deny list
     "redact": "infra",  # tokens of well-known formats, and their removal
     "app_open": "infra",  # requests to the open window of `cuadrilla app`
     "autostart": "infra",  # launchd agent and systemd user unit for `cuadrilla web`

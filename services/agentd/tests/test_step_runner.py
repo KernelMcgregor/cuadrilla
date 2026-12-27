@@ -13,6 +13,7 @@ import pytest
 import yaml
 
 from agentd import (
+    approvals,
     decisions,
     git,
     mcp_server,
@@ -25,7 +26,7 @@ from agentd import (
 )
 from agentd.core import launcher, read_only, steps
 from agentd.errors import OrchestratorError
-from agentd.models import COMPACT, MESSAGE, NOTIFICATION, Run, RunStatus
+from agentd.models import COMPACT, MESSAGE, NOTIFICATION, Ask, Run, RunStatus
 from agentd.service import Orchestrator
 
 THREE: dict[str, Any] = {
@@ -756,3 +757,40 @@ def test_a_read_only_step_needs_git() -> None:
     assert "read-only step ('spec'), which is checked with Git" in (
         steps.unsupported(workflow, with_git=False) or ""
     )
+
+
+# -- what the profile lets the step's agents do (approvals.py) ----------------------------------
+
+
+def test_a_change_of_the_profile_applies_from_the_next_step(
+    orch: Orchestrator, project: str
+) -> None:
+    lead = start(orch, project)
+    assert approvals.level(orch.store, orch.agent(lead)) == "safe_commands"
+
+    orch.set_automation_profile(project, preset="hands-on")
+    assert approvals.level(orch.store, orch.agent(lead)) == "safe_commands"  # the same step
+    worker = orch.create_agent(project, role="worker", provider="fake", parent_id=lead)
+    assert approvals.level(orch.store, worker) == "safe_commands"  # nor its workers
+    hand_over(orch, lead)
+    end_turn(orch)
+
+    assert current(orch, lead).step == "build"
+    assert approvals.level(orch.store, orch.agent(lead)) == "edit"
+    orch.store.delete_agent(lead)
+    with orch.store.connection() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM step_permissions").fetchone()[0] == 0
+
+
+def test_a_step_waits_while_the_owner_is_asked_for_approval(
+    orch: Orchestrator, project: str
+) -> None:
+    lead = start(orch, project)
+    hand_over(orch, lead)
+    asked = approvals.ask(orch.store, orch.agent(lead), Ask.of("Bash", {"command": "npm test"}))
+    end_turn(orch)
+    assert current(orch, lead).step == "spec" and state(orch, project, lead) == "waiting"
+
+    orch.answer_decision(asked.id, approvals.ALLOW)
+    end_turn(orch)
+    assert current(orch, lead).step == "build"

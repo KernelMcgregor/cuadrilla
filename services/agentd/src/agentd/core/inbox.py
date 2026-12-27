@@ -2,6 +2,7 @@
 
 - A plan review (plans.py): the agent stays in plan mode, changing nothing.
 - A memory card (core/memories.py): nothing is written.
+- A request for approval (approvals.py): the agent's turn has ended.
 - A step of a workflow (core/steps.py): the workflow waits, at a gate with a timeout until then.
 - A question: the agent waits for it, unless its task's workflow says `gates.questions:
   assume` (task_workflow.py), when it goes on with its own assumption.
@@ -9,7 +10,7 @@
 
 from __future__ import annotations
 
-from .. import plans, step_runs, task_workflow, workflows
+from .. import approvals, plans, step_runs, task_workflow, workflows
 from ..decisions import Decision
 from ..store import Store
 from . import memories
@@ -21,6 +22,8 @@ def without_answer(store: Store, decision: Decision, name: str) -> str:
         return f"{name} stays in plan mode and changes nothing until you answer."
     if decision.kind == memories.KIND:
         return "Nothing is remembered until you answer."
+    if decision.kind == approvals.KIND:
+        return f"{name} has stopped, and does nothing until you answer."
     if decision.kind == step_runs.KIND:
         return _step(store, decision)
     if _assumes(store, decision.agent_id):

@@ -36,10 +36,10 @@ Every answer overnight mode gives is recorded as its own: a decision it closed h
 `answered_by: overnight`. Those answers are never offered as memories, and never reused as your
 answers to the same question later ([agents.md](agents.md)).
 
-Permission prompts need nothing from overnight mode. Agents run headless, and no agent program
-shows you a prompt in that mode: each run already uses the program's own mode for not asking
-(Claude Code's `auto` mode; for the others, see [providers.md](providers.md)). Overnight mode
-doesn't switch any program into a mode that lifts its sandbox.
+What agents may do without asking stays as the project's automation profile says
+([providers.md](providers.md#permissions)). When an agent asks for your approval, overnight mode
+answers *Don't allow it*, and the agent goes on without it. It never switches a program into a
+mode that allows more.
 
 ## What still holds
 

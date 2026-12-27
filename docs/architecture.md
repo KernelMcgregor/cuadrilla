@@ -56,11 +56,14 @@ macOS the background service writes to `logs/web.log`; the window of `cuadrilla 
 
 ### Permissions and providers
 
-Claude agents run with `--permission-mode auto`, Codex agents in the `workspace-write`
-sandbox, opencode agents in its `default` mode (a request that would ask for approval is
-rejected and the turn goes on), Cursor agents in Cursor's sandbox, Gemini CLI and Antigravity CLI agents with
-edits and shell commands allowed and no sandbox, Grok Build agents in its `dontAsk` mode with reads, shell
-commands and edits in the worktree allowed and no sandbox; `cuadrilla spawn --permission` overrides this per agent.
+What an agent may do without asking comes from its chat's automation profile, read once per step
+of a workflow, else per turn (`approvals.py`, table `step_permissions`). The provider turns the level
+into its program's own options and adds the deny list (`permissions.py`);
+`cuadrilla spawn --permission` overrides the mode per agent. A program that would ask yields an `ask` event: the
+runner answers it when the owner allowed the same in the chat, else it stops the turn and records
+a decision of kind `permission`. Claude Code asks on its stream and waits on stdin, which the
+runner keeps open until the result; OpenCode and Gemini CLI refuse by themselves, and the runner ends
+the turn. The table by program: [providers.md](providers.md#permissions).
 
 Providers implement a small protocol (`providers/base.py`); further providers can be
 registered with `ORCH_PROVIDERS="name=package.module:Class"`. Details:

@@ -44,11 +44,13 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from .. import config
+from .. import config, permissions
 from . import kit, locate
 from .base import (
+    ASK,
     REFERENCE,
     Agent,
+    Ask,
     Event,
     FileEdit,
     Invocation,
@@ -62,6 +64,10 @@ from .base import (
 
 DEFAULT_PERMISSION = "default"  # no --auto: every `ask` is rejected and the turn goes on
 PERMISSIONS = (DEFAULT_PERMISSION, "auto")
+# What a refused request tells the model, in a run without `--auto`
+# (packages/cli/src/run/noninteractive.ts).
+WOULD_ASK = "cannot ask the user for permission, so the request was rejected"
+SHELL_TOOLS = ("shell", "bash")
 MODEL_LIST_TIMEOUT = 15
 SESSION_PREFIX = "ses_"
 OWN_SERVER = kit.OWN_SERVER
@@ -205,19 +211,32 @@ def rule(action: str, resource: str, effect: str) -> dict[str, str]:
     return {"action": action, "resource": resource, "effect": effect}
 
 
+def literal(command: str) -> str:
+    """The command as a resource pattern of its own: `?` for each `*`, which would match more."""
+    return command.replace("*", "?")
+
+
 def turn_rules(
     ctx: RunContext, servers: list[str], notes: list[str]
 ) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
     """The turn's permission rules and policies, from its loadout (`servers`: the names of
     its MCP servers). Every deny rule has a `tool.use` deny policy behind it."""
     loadout = ctx.loadout
-    permissions: list[dict[str, str]] = []
+    rules: list[dict[str, str]] = []
     policies: list[dict[str, str]] = []
 
     def deny(action: str, resource: str = "*") -> None:
-        permissions.append(rule(action, resource, "deny"))
+        rules.append(rule(action, resource, "deny"))
         policies.append(rule("tool.use", f"{action}:{resource}", "deny"))
 
+    if ctx.may == permissions.EDIT and not ctx.agent.permission:  # the last match holds
+        rules.append(rule("shell", "*", "ask"))
+        for command in ctx.allowed_commands:
+            rules += [rule("shell", literal(each), "allow") for each in permissions.parts(command)]
+    if ctx.may:
+        for pattern in permissions.DENIED:
+            for form in permissions.forms(pattern):
+                deny("shell", form)
     denied: list[str] = []
     if loadout.tools is not None:
         covered = {TOOL_ACTIONS[tool] for tool in loadout.tools if tool in TOOL_ACTIONS}
@@ -241,17 +260,17 @@ def turn_rules(
     deny("external_directory")
     for directory in ctx.writable_dirs:
         boundary = os.path.realpath(directory).rstrip("/") + "/*"
-        permissions.append(rule("external_directory", boundary, "allow"))
+        rules.append(rule("external_directory", boundary, "allow"))
         policies.append(rule("tool.use", f"external_directory:{boundary}", "allow"))
     if ctx.mcp:  # an agent that is not a lead: the messaging tools only
         own = ["*"] if ctx.lead else list(kit.MESSAGING_TOOLS)
-        permissions += [rule(f"{OWN_SERVER}_{name}", "*", "allow") for name in own]
+        rules += [rule(f"{OWN_SERVER}_{name}", "*", "allow") for name in own]
     if loadout.strict_mcp:
         policies.append(rule("mcp.use", "*", "deny"))
         policies += [rule("mcp.use", name, "allow") for name in servers]
     if not user_config(ctx):
         policies.append(rule("plugin.use", "*", "deny"))
-    return permissions, policies
+    return rules, policies
 
 
 def user_config(ctx: RunContext) -> bool:
@@ -396,7 +415,8 @@ class OpencodeProvider:
 
     def invocation(self, ctx: RunContext) -> Invocation:
         agent = ctx.agent
-        permission = agent.permission or DEFAULT_PERMISSION
+        free = ctx.may == permissions.ALL_BUT_DENIED  # deny rules hold with --auto too
+        permission = agent.permission or ("auto" if free else DEFAULT_PERMISSION)
         if permission not in PERMISSIONS:
             raise ValueError(
                 f"opencode takes the permission mode {' or '.join(PERMISSIONS)}, not {permission!r}"
@@ -448,8 +468,8 @@ class OpencodeProvider:
             servers[OWN_SERVER].update(
                 cwd=agent.cwd, codemode=True, timeout={"execution": OWN_SERVER_EXECUTION_MS}
             )
-        permissions, policies = turn_rules(ctx, list(servers), notes)
-        content["permissions"] = permissions
+        rules, policies = turn_rules(ctx, list(servers), notes)
+        content["permissions"] = rules
         if servers:
             content["mcp"] = {"servers": servers}
         env["OPENCODE_CONFIG"] = str(ctx.mcp_config)
@@ -646,6 +666,8 @@ class Stream(kit.JsonLines):
                 events += kit.checklist(given.get("todos"))
         if failed:
             events.append(Event("tool_result", "error: " + brief(state.get("error"))))
+            if tool in SHELL_TOOLS and WOULD_ASK in str(tool_output(state.get("error"))):
+                events.append(Event(ASK, ask=Ask.of(str(tool), given)))
         return events
 
     @staticmethod

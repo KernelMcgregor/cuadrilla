@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from . import git, overnight, record
+from . import git, overnight, permissions, record
 from .store import Store
 
 HANDS_ON, REVIEW, AUTOPILOT, CUSTOM = "hands-on", "review", "autopilot", "custom"
@@ -46,9 +46,9 @@ MERGE_BRANCHES = "merge_branches"  # beside the dials: it makes no profile Custo
 # The dials with one value of a few, each value with its words for a line in a chat.
 CHOICES: dict[str, dict[Any, str]] = {
     PERMISSIONS: {
-        "edit": "read and edit files",
-        "safe_commands": "edit files and run safe commands",
-        "all_but_denied": "everything but the deny list",
+        permissions.EDIT: "read and edit files",
+        permissions.SAFE_COMMANDS: "edit files and run safe commands",
+        permissions.ALL_BUT_DENIED: "everything but the deny list",
     },
     PLAN_FIRST: {"always": "always, and wait for you", "large": "for large tasks", "no": "no"},
     PREVIEW: {True: "starts by itself", False: "starts when asked"},
@@ -91,7 +91,7 @@ DIALS = tuple(LABELS)
 
 PRESETS: dict[str, dict[str, Any]] = {
     HANDS_ON: {
-        PERMISSIONS: "edit",
+        PERMISSIONS: permissions.EDIT,
         PLAN_FIRST: "always",
         PREVIEW: True,
         COMMIT: "you",
@@ -102,7 +102,7 @@ PRESETS: dict[str, dict[str, Any]] = {
         TRIES: 1,
     },
     REVIEW: {
-        PERMISSIONS: "safe_commands",
+        PERMISSIONS: permissions.SAFE_COMMANDS,
         PLAN_FIRST: "large",
         PREVIEW: False,
         COMMIT: "step",
@@ -113,7 +113,7 @@ PRESETS: dict[str, dict[str, Any]] = {
         TRIES: 3,
     },
     AUTOPILOT: {
-        PERMISSIONS: "all_but_denied",
+        PERMISSIONS: permissions.ALL_BUT_DENIED,
         PLAN_FIRST: "no",
         PREVIEW: False,
         COMMIT: "step",

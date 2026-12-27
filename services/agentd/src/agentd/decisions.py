@@ -22,7 +22,8 @@ desktop notification (desktop.py).
 A decision of kind 'plan' asks the owner to review an agent's plan (plans.py): its answer is
 checked and delivered by plans.prepare, passed to `answer` as `prepare`. One of kind 'memory'
 asks where a memory candidate goes (Decision.candidate; core/memories.py), and its answer
-writes it.
+writes it. One of kind 'permission' asks for what the chat's profile does not allow
+(approvals.py).
 """
 
 from __future__ import annotations
@@ -40,6 +41,7 @@ from .store import Store, now
 from .textfmt import fit_line
 
 OPEN, ANSWERED, WITHDRAWN = "open", "answered", "withdrawn"
+PERMISSION = "permission"  # the kind of a request for approval (approvals.py)
 QUESTION_CHARS = 500
 OPTION_CHARS = 100
 MAX_OPTIONS = 6
@@ -64,14 +66,17 @@ class Decision:
     closed_at: str | None = None
     run_id: int | None = None
     note: str | None = None
-    kind: str | None = None  # 'plan': a plan review (plans.py); 'memory'; None: a question
+    # 'plan': a plan review (plans.py); 'memory'; 'step'; 'permission' (approvals.py); None: a
+    # question.
+    kind: str | None = None
     plan_path: str | None = None
     # Every question (a card of one for a single question), each {question, options,
     # recommendation}; and once answered, one answer per question.
     questions: list[dict[str, Any]] = field(default_factory=list)
     answers: list[str] = field(default_factory=list)
     for_message: int | None = None  # the team message a lead forwarded (its sender is told)
-    candidate: dict[str, Any] | None = None  # kind 'memory': the entry proposed (memories)
+    # kind 'memory': the entry proposed (memories); kind 'permission': the request (approvals).
+    candidate: dict[str, Any] | None = None
     answered_by: str | None = None  # 'overnight': overnight mode answered (overnight.py)
 
     @classmethod
@@ -88,7 +93,10 @@ class Decision:
         return cls(**{key: value for key, value in data.items() if key in names})
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        data = asdict(self)
+        if self.kind == PERMISSION:  # its question shows it, without its secrets
+            data["candidate"] = None
+        return data
 
 
 def _text(value: Any, what: str, limit: int, required: bool = True) -> str:
@@ -243,7 +251,10 @@ def announce(store: Store, decision_id: int) -> Decision:
     where = decision.project or desktop.display_name(store, decision.agent_id)
     several = len(decision.questions)
     more = f" (and {several - 1} more)" if several > 1 else ""
-    text = f"Decision needed ({where}): {decision.question}{more}"
+    # A request for approval has what it is about below its first line, however long that is.
+    asked = decision.question
+    asked = asked.partition("\n")[0] if decision.kind == PERMISSION else asked
+    text = f"Decision needed ({where}): {asked}{more}"
     desktop.show(store, text, decision.agent_id, decision.id)
     return decision
 

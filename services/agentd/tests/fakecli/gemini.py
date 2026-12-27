@@ -11,6 +11,9 @@ event shapes of the published package 0.74.1 (read there, not recorded from a ru
 - The session is the one of `--resume <id>`, else a new one (SESSION). A turn is the init line,
   the prompt echoed as a `user` message, a text before a tool call with TOOL, the answer in two
   pieces and the result with the stats of the turn; the result line has no text, as the CLI's.
+- `RUN <command>` goes through the `commandRegex` rules of its policies, the highest priority
+  first, then through its approval mode, as the package's policy engine does: with neither, it
+  would ask, and headless mode refuses it.
 - FAIL ends with a result line with `status` error and the message, and exit 1.
 """
 
@@ -18,7 +21,9 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
+import tomllib
 from pathlib import Path
 
 VERSION = "0.74.1"
@@ -110,6 +115,31 @@ class Dialect:
             return self.call(call_id, "write_file", {"file_path": path, "content": after}, None)
         given = {"file_path": path, "old_string": before, "new_string": after}
         return self.call(call_id, "replace", given, None)
+
+    def permit(self, call_id: str, command: str):
+        file = Path(os.environ["GEMINI_CLI_SYSTEM_DEFAULTS_PATH"])
+        rules = []
+        for path in json.loads(file.read_text()).get("policyPaths", []):
+            rules += tomllib.loads(Path(path).read_text())["rule"]
+        text = json.dumps({"command": command}, separators=(",", ":"))
+        mode = self.option("--approval-mode")
+        decision = "allow" if mode == "yolo" else "ask"
+        for each in sorted(rules, key=lambda rule: -rule["priority"]):
+            shell = "run_shell_command" in each.get("toolName", ())
+            regex = each.get("commandRegex")
+            if shell or (regex and re.search(r'"command":"' + regex, text)):
+                decision = each["decision"]
+                break
+        if decision == "allow":
+            return None
+        message = "Tool execution denied by policy."
+        if decision == "ask":
+            message = (
+                'Tool execution for "Shell" requires user confirmation, which is not supported in'
+                " non-interactive mode."
+            )
+        error = {"type": "policy_violation", "message": message}
+        return [self.line("tool_result", tool_id=call_id, status="error", error=error)], decision
 
     def ran(self, call_id: str, command: str, code: int, output: str):
         shown = output or (f"Command exited with code: {code}" if code else "(empty)")

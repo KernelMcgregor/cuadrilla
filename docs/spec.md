@@ -124,7 +124,9 @@ version of the product. The detailed plan is the
     deny list, and neither a skill nor a chat adds a branch to merge into. cuadrilla commits,
     pushes, opens and merges itself, so these are the same with every program, and each shows in
     the chat with its result; no workflow, skill or chat gets work merged by it into a branch that
-    is not on your list. Profiles are kept only
+    is not on your list. Each agent program gets the nearest of its own permission
+    settings; a turn that would ask for approval stops and asks in the Inbox, where the program
+    allows that ([ADR 0028](adr/0028-permissions-per-harness.md)). Profiles are kept only
     on your Mac, never in the repo. Overnight mode (item 25) is a temporary switch over them.
 27. **Text that is Markdown is drawn as Markdown** ([ADR 0027](adr/0027-markdown-drawn.md)). Where
     a text comes from decides, never its characters. Drawn: the bodies of issues, pull requests

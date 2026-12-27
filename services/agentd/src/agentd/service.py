@@ -11,6 +11,7 @@ from typing import Any
 
 from . import (
     app_open,
+    approvals,
     board,
     decisions,
     desktop,
@@ -406,6 +407,17 @@ class Orchestrator:
 
             def prepare(decision: decisions.Decision, agent: Agent, given: Any) -> Any:
                 return steps.prepare(self.store, decision, agent, given)
+
+        elif asked is not None and asked.kind == approvals.KIND:
+            if os.environ.get(devserver.TURN_ENV):  # the command line, run by an agent's turn
+                raise OrchestratorError("only the owner answers what an agent may do")
+            if isinstance(answer, list):  # the command line gives a list of answers
+                if len(answer) != 1:
+                    raise OrchestratorError("a request for approval takes one answer")
+                answer = answer[0]
+
+            def prepare(decision: decisions.Decision, _: Agent, given: Any) -> Any:
+                return approvals.prepare(decision, given, overnight=by == overnight.BY)
 
         elif asked is not None and asked.kind == plans.KIND:
             if isinstance(answer, list):  # the command line gives a list of answers

@@ -324,6 +324,7 @@ def test_a_master_era_database_gets_every_new_table_and_column(tmp_path: Path) -
         "corrections",
         "overnight",
         "automation_profiles",
+        "step_permissions",
         "chat_deliveries",
         "agent_repos",
         "chat_merges",

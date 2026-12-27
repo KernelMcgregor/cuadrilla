@@ -594,7 +594,15 @@ CREATE TABLE IF NOT EXISTS automation_profiles (
     updated_at TEXT NOT NULL,
     PRIMARY KEY (project, chat_id)
 );
-
+-- What the agents of a workflow's step may do without asking (approvals.py), as the profile said
+-- when the step's first turn began: a change applies from the next step. started_at: the step's,
+-- which a Retry sets anew. A table of its own, unknown to older code.
+CREATE TABLE IF NOT EXISTS step_permissions (
+    step_run INTEGER NOT NULL,
+    started_at TEXT NOT NULL,
+    level TEXT NOT NULL,
+    PRIMARY KEY (step_run, started_at)
+);
 -- What a chat's last delivery by its automation profile came to (core/git_deliver.py). state:
 -- JSON, the commits it had and the dials it followed; the same again has nothing to do. A table of
 -- its own, unknown to older code.
@@ -1412,6 +1420,11 @@ class Store:
             conn.execute("DELETE FROM chat_servers WHERE chat_id = ?", (agent_id,))
             conn.execute(
                 "DELETE FROM step_turns WHERE run_id IN (SELECT id FROM runs WHERE agent_id = ?)",
+                (agent_id,),
+            )
+            conn.execute(
+                "DELETE FROM step_permissions WHERE step_run IN (SELECT s.id FROM step_runs s"
+                " JOIN workflow_runs w ON w.id = s.workflow_run WHERE w.chat_id = ?)",
                 (agent_id,),
             )
             conn.execute(

@@ -13,6 +13,10 @@ of a scenario of its own (None: none), and the agent's actions of a turn (see __
 `finish()`, called after them. For WRITE and RUN: `wrote(call_id, path, before, after)` (texts,
 None: no such file) and `ran(call_id, command, code, output)`, each the CLI's output lines before
 and after the call; the first are also asked for before it is made, without an outcome.
+`permit(call_id, command)`: before RUN runs it, None to let it run, else the output lines of its
+refusal and the outcome (a dialect may instead end the process there, as its CLI does).
+`read()`: the CLI's input, for one that reads on after the prompt (default: stdin to its end);
+`ended()`: called after the result.
 """
 
 import importlib
@@ -54,6 +58,9 @@ def write(cli, path: str, text: str | None) -> str:
 def run(cli, command: str) -> str:
     call_id = f"run-{time.monotonic_ns()}"
     emit(cli.ran(call_id, command, 0, "")[0])
+    if (permit := getattr(cli, "permit", None)) and (refused := permit(call_id, command)):
+        emit(refused[0])
+        return refused[1]
     done = subprocess.run(command, shell=True, capture_output=True, text=True, check=False)
     emit(cli.ran(call_id, command, done.returncode, done.stdout + done.stderr)[1])
     return f"exit {done.returncode}"
@@ -88,7 +95,7 @@ def main() -> None:
     names = [n for n in os.environ.get(f"FAKE_{name.upper()}_ENV", "").split(",") if n]
     seen["env"] = {n: os.environ.get(n) for n in names}
     cli.before_input()
-    prompt = seen["prompt"] = cli.prompt(sys.stdin.read())
+    prompt = seen["prompt"] = cli.prompt(getattr(cli, "read", sys.stdin.read)())
     with open(os.environ[f"FAKE_{name.upper()}_LOG"], "a") as log:
         log.write(json.dumps(seen) + "\n")
     emit(cli.session())
@@ -124,6 +131,8 @@ def main() -> None:
         emit(cli.result("boom", True, usage))
     else:
         emit(cli.result("\n".join([f"done: {prompt}", *outcomes]), False, usage))
+    if ended := getattr(cli, "ended", None):
+        ended()
     sys.exit(getattr(cli, "exit_code", 0))
 
 
