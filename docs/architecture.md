@@ -190,6 +190,7 @@ services/agentd/src/agentd/
                      named items, an item's history
     board_git.py     the cached git state of the board items' branches
     code_view.py     an agent's worktree, read-only: changed files, patches, files, contents
+    commit_files.py  what is not committed, and a commit of the files and hunks you choose
     memories.py      memory as the owner sees it: entries with their flags, edit, delete
     corrections.py   a memory card for a correction the owner gave twice
     skill_list.py    a project's skill registry with each skill's usage, for the IDE

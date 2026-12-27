@@ -114,17 +114,23 @@ def _turn_done(store: Store, lead: Agent) -> None:
         return
     profile = _at_start(store, lead, turns[-1].id)
     if profile[automation.COMMIT] == "step":
-        asked = next(
-            (
-                run.prompt
-                for run in reversed(turns)
-                if (meta := store.meta(run.id)).kind == MESSAGE and not meta.sender
-            ),
-            "",
-        )
-        first = next((line for line in asked.splitlines() if line.strip()), "")
-        _commit(store, lead, fit_line(redact(first) or lead.title or lead.name, SUBJECT))
+        _commit(store, lead, drafted(store, lead))
     _deliver(store, lead, DONE, profile)
+
+
+def drafted(store: Store, lead: Agent) -> str:
+    """The message of a commit outside a workflow's steps: the first line of what the owner last
+    asked for, else the chat's title."""
+    asked = next(
+        (
+            run.prompt
+            for run in reversed(store.runs_of(lead.id))
+            if (meta := store.meta(run.id)).kind == MESSAGE and not meta.sender
+        ),
+        "",
+    )
+    first = next((line for line in asked.splitlines() if line.strip()), "")
+    return fit_line(redact(first) or lead.title or lead.name, SUBJECT)
 
 
 def _places(store: Store, lead: Agent, owner: Agent) -> Iterator[tuple[str, str, str]]:

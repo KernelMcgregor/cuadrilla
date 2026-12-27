@@ -97,6 +97,22 @@ cuadrilla takes them itself, so they are the same with every program (`core/git_
 - **In the chat.** Each step taken is a line, each failure an error with what to do. A failure
   doesn't stop the chat; the step is tried again after the next turn.
 
+## A commit of what you choose (#672)
+
+You can commit from the app under every profile (`core/commit_files.py`), so Hands-on does not
+send you to a terminal.
+
+- **What you choose from** is what differs from the branch's last commit, not from the chat's
+  base as in Changes: files, and in a changed text file its hunks. The message is drafted as
+  cuadrilla's own is, from what you last asked for.
+- **What you don't choose stays** in the worktree. With `commit: step`, the next step's commit
+  takes it.
+- **Nothing is committed that you have not seen.** A file that changed since, or a branch that
+  moved, is refused. So an agent may be at work meanwhile.
+- **A new file whose name says that it holds a secret** is marked, not refused: cuadrilla leaves it
+  out of its own commits, but here you decide.
+- **In a folder of several repositories** each gets a commit of its own.
+
 ## Consequences
 
 - The Git steps follow the profile. The rest does not act on it yet: #670 maps permissions to each

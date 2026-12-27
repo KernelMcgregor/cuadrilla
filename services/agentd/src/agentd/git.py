@@ -7,10 +7,12 @@ import fcntl
 import os
 import re
 import selectors
+import shutil
 import signal
 import subprocess
 import tempfile
 import time
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -251,6 +253,28 @@ def merge_commit(worktree: str | Path, commit: str, message: str) -> list[str]:
 UNFINISHED = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD")
 
 
+def _ready(worktree: str | Path, branch: str, env: dict[str, str]) -> None:
+    """Raises GitError unless the worktree has `branch` checked out and nothing unfinished."""
+    found = head_branch(worktree)
+    if found != branch:
+        raise GitError(f"{worktree} has {f'`{found}`' if found else 'no branch'} checked out")
+    for name in UNFINISHED:
+        if _run(worktree, ("rev-parse", "--quiet", "--verify", name), CHECK_TIMEOUT, env)[0] == 0:
+            raise GitError("a merge, a cherry-pick or a revert is not finished there")
+
+
+def new_secrets(root: str | Path, secrets: tuple[str, ...], env: dict[str, str]) -> list[str]:
+    """The files that git does not know yet, not ignored, that one of the ignore patterns
+    `secrets` matches, from the repository's top (`root`)."""
+    if not secrets:
+        return []
+    new = ("ls-files", "--others", "-z")
+    shown = git(root, *new, "--exclude-standard", timeout=CHECK_TIMEOUT, env=env)
+    match = [f"--exclude={pattern}" for pattern in secrets]
+    named = git(root, *new, "--ignored", *match, timeout=CHECK_TIMEOUT, env=env)
+    return sorted(set(filter(None, shown.split("\0"))) & set(named.split("\0")))
+
+
 def commit_all(
     worktree: str | Path,
     branch: str,
@@ -263,25 +287,14 @@ def commit_all(
     commit, how many files it has and the secret ones left out; None: nothing to commit. The project's own hooks run. Raises GitError, also when another branch or none is
     checked out there, or a merge is not finished: its conflicts would be committed."""
     env = own_env()
-    found = head_branch(worktree)
-    if found != branch:
-        raise GitError(f"{worktree} has {f'`{found}`' if found else 'no branch'} checked out")
-    for name in UNFINISHED:
-        if _run(worktree, ("rev-parse", "--quiet", "--verify", name), CHECK_TIMEOUT, env)[0] == 0:
-            raise GitError("a merge, a cherry-pick or a revert is not finished there")
+    _ready(worktree, branch, env)
     # Mostly nothing is left: seen without the index's lock, which others may want.
     if not _changes(worktree, CHECK_TIMEOUT, env):
         return None
     # What an agent staged is unstaged first: it may be among what is left out.
     git(worktree, "reset", "--quiet", timeout=CHECK_TIMEOUT, env=env)
     root = git(worktree, "rev-parse", "--show-toplevel", timeout=CHECK_TIMEOUT, env=env)
-    left: list[str] = []
-    if secrets:
-        new = ("ls-files", "--others", "-z")
-        shown = git(root, *new, "--exclude-standard", timeout=CHECK_TIMEOUT, env=env)
-        match = [f"--exclude={pattern}" for pattern in secrets]
-        named = git(root, *new, "--ignored", *match, timeout=CHECK_TIMEOUT, env=env)
-        left = sorted(set(filter(None, shown.split("\0"))) & set(named.split("\0")))
+    left = new_secrets(root, secrets, env)
     kept = [f":(exclude,top){folder}" for folder in leave]
     kept += [f":(exclude,top,literal){path}" for path in left]
     git(worktree, "add", "--all", "--", ":/", *kept, timeout=MERGE_TIMEOUT, env=env)
@@ -292,6 +305,81 @@ def commit_all(
     git(worktree, "commit", "--quiet", "-m", message, timeout=MERGE_TIMEOUT, env=env)
     head = git(worktree, "rev-parse", "HEAD", timeout=CHECK_TIMEOUT, env=env)
     return head, len([name for name in files if name]), left
+
+
+@contextlib.contextmanager
+def head_index(worktree: str | Path, env: dict[str, str]) -> Iterator[str]:
+    """An index of its own, for GIT_INDEX_FILE, thrown away after: it has HEAD's files, whatever
+    is staged in the worktree's, which is left as it is. Made from that one, so git knows which
+    files are unchanged without reading them. Raises GitError."""
+    with tempfile.TemporaryDirectory(prefix="agentd-index-") as folder:
+        index = str(Path(folder, "index"))
+        with contextlib.suppress(FileNotFoundError):
+            shutil.copy2(_index(worktree, env), index)  # its time too: git compares with it
+        own = env | {"GIT_INDEX_FILE": index}
+        git(worktree, "read-tree", "--reset", "HEAD", timeout=CHECK_TIMEOUT, env=own)
+        yield index
+
+
+def _index(worktree: str | Path, env: dict[str, str]) -> Path:
+    args = ("rev-parse", "--path-format=absolute", "--git-path", "index")
+    return Path(git(worktree, *args, timeout=CHECK_TIMEOUT, env=env))
+
+
+HOOK_SAID = 2000  # characters kept of what a refused commit printed, its end
+
+
+def commit_chosen(
+    worktree: str | Path, branch: str, message: str, choose: Callable[[str], None]
+) -> tuple[str, int] | None:
+    """Commit on `branch` what `choose` puts in the index it is given, one that has HEAD's files:
+    the commit and how many files it has; None: nothing differs. The project's own hooks run.
+    What was not chosen stays in the worktree, and what was staged of other files stays staged.
+    The worktree's index is locked meanwhile, as git does, so no other commit gets in between.
+    Raises GitError, also as `commit_all` does for a branch or a merge."""
+    env = own_env()
+    index = _index(worktree, env)
+    lock = Path(f"{index}.lock")
+    try:
+        os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o666))
+    except FileExistsError:
+        raise GitError("another git command is running in this worktree: try again") from None
+    try:
+        _ready(worktree, branch, env)
+        with head_index(worktree, env) as scratch:
+            own = env | {"GIT_INDEX_FILE": scratch}
+            before = git(worktree, "rev-parse", "HEAD", timeout=CHECK_TIMEOUT, env=env)
+            choose(scratch)
+            same = ("diff", "--cached", "--quiet", "--no-ext-diff", "--ignore-submodules=none")
+            code, _, err = _run(worktree, same, CHECK_TIMEOUT, own)
+            if code == 0:
+                return None
+            if code != 1:
+                raise GitError(f"git diff: {err.strip()}")
+            args = ("commit", "--quiet", "-m", message)
+            code, out, err = _run(worktree, args, MERGE_TIMEOUT, own, lenient=True)
+            if code != 0:
+                said = "\n".join(filter(None, (out.strip(), err.strip())))
+                raise GitError(f"git did not commit: {said[-HOOK_SAID:] or 'it gave no reason'}")
+            head = git(worktree, "rev-parse", "HEAD", timeout=CHECK_TIMEOUT, env=env)
+            # As the commit has them: a hook may have changed or added some.
+            names = ("diff-tree", "-r", "-z", "--no-renames", "--name-only", before, head)
+            files = feed(worktree, env, *names)
+            try:
+                with contextlib.suppress(FileNotFoundError):
+                    shutil.copy2(index, scratch)
+                listed = ("--pathspec-from-file=-", "--pathspec-file-nul")
+                feed(worktree, own, "reset", "--quiet", *listed, data=files)
+                shutil.copy2(scratch, lock)
+                os.replace(lock, index)
+            except (GitError, OSError) as exc:
+                raise GitError(
+                    f"committed as {head[:12]}, but the worktree's index was not updated"
+                    f" (run `git reset` there): {exc}"
+                ) from None
+            return head, files.count(b"\0")
+    finally:
+        lock.unlink(missing_ok=True)
 
 
 def is_ancestor(repo: str | Path, commit: str, tip: str) -> bool:
@@ -1083,6 +1171,83 @@ def diff_patch(
     return _view(worktree, env, "diff", *DIFF_FLAGS, "--patch", commit, "--", path, cap=cap)
 
 
+def patch_bytes(
+    worktree: str | Path, commit: str, path: str, env: dict[str, str], cap: int
+) -> tuple[bytes, bool]:
+    """`diff_patch` as it is, for its hunks (`hunks`), whatever the configuration says of how a
+    patch looks; and whether it was cut at `cap` bytes."""
+    if not _COMMIT.fullmatch(commit):
+        raise GitError(f"not a commit id: {commit!r}")
+    looks = ("--patch", "--unified=3", "--inter-hunk-context=0")
+    args = (*VIEW_FLAGS, "diff", *DIFF_FLAGS, *looks, commit, "--", path)
+    code, out, err, cut = _run_capped(worktree, args, CHECK_TIMEOUT, env, cap)
+    if not cut and code != 0:
+        raise GitError(f"git diff: {err.strip() or 'failed'}")
+    return out, cut
+
+
+@dataclass(frozen=True)
+class Hunk:
+    """One hunk of a patch: where it starts in the old file and how many of its lines it has,
+    its `@@` line and the lines below, each with its mark and without its newline."""
+
+    start: int
+    count: int
+    header: bytes
+    lines: list[bytes]
+
+
+_HUNK = re.compile(rb"@@ -(\d+)(?:,(\d+))? \+\d+(?:,\d+)? @@")
+
+
+def hunks(patch: bytes) -> list[Hunk]:
+    """The hunks of one file's patch, in order."""
+    found: list[Hunk] = []
+    inside = False
+    for line in patch.removesuffix(b"\n").split(b"\n"):
+        if match := _HUNK.match(line):
+            count = 1 if match[2] is None else int(match[2])
+            found.append(Hunk(int(match[1]), count, line, []))
+            inside = True
+        elif line.startswith(b"diff --git "):
+            inside = False
+        elif inside:
+            found[-1].lines.append(line)
+    return found
+
+
+def with_hunks(before: bytes, chosen: list[Hunk]) -> bytes:
+    """`before`, the old file, with only these hunks of its patch, in order. Raises GitError when
+    they are not of a patch of it."""
+    lines = _lines(before)
+    done: list[bytes] = []
+    at = 0
+    for hunk in chosen:
+        start = hunk.start - 1 if hunk.count else hunk.start  # with no old line: after that one
+        old: list[bytes] = []
+        new: list[bytes] = []
+        sides: tuple[list[bytes], ...] = ()
+        for line in hunk.lines:
+            if line.startswith(b"\\"):  # no newline at the end of the file
+                for side in sides:
+                    side[-1] = side[-1].removesuffix(b"\n")
+                continue
+            sides = {b"-": (old,), b"+": (new,)}.get(line[:1], (old, new))
+            for side in sides:
+                side.append(line[1:] + b"\n")
+        if start < at or lines[start : start + hunk.count] != old:
+            raise GitError("the hunks are not of this file")
+        done += [*lines[at:start], *new]
+        at = start + hunk.count
+    return b"".join([*done, *lines[at:]])
+
+
+def _lines(data: bytes) -> list[bytes]:
+    """Its lines as git sees them, which end in a newline only, each with it."""
+    parts = data.split(b"\n")
+    return [part + b"\n" for part in parts[:-1]] + ([parts[-1]] if parts[-1] else [])
+
+
 # -- writing one file of a worktree (code_view.revert_file) ----------------------------------
 
 FILE_MODES = frozenset({"100644", "100755", "120000"})  # a file, an executable, a link
@@ -1133,3 +1298,33 @@ def put_entry(worktree: str | Path, path: str, mode: str, oid: str, env: dict[st
         feed(worktree, scratch, "update-index", "--add", "-z", "--index-info", data=line)
         args = ("checkout-index", "--force", "-z", "--stdin")
         feed(worktree, scratch, *args, data=os.fsencode(path) + b"\0")
+
+
+def choose_files(worktree: str | Path, paths: list[str], env: dict[str, str]) -> None:
+    """Put these files in the index of `env` (GIT_INDEX_FILE) as the worktree has them, or take
+    out those it no longer has, as `git add` does: the project's filters run."""
+    listed = b"".join(os.fsencode(path) + b"\0" for path in paths)
+    feed(
+        worktree,
+        env,
+        "update-index",
+        "--add",
+        "--remove",
+        "--replace",
+        "-z",
+        "--stdin",
+        data=listed,
+    )
+
+
+def choose_blob(worktree: str | Path, path: str, mode: str, oid: str, env: dict[str, str]) -> None:
+    """Put the blob `oid` as `path` in the index of `env` (GIT_INDEX_FILE)."""
+    line = f"{mode} {oid}\t".encode() + os.fsencode(path) + b"\0"
+    feed(worktree, env, "update-index", "--add", "-z", "--index-info", data=line)
+
+
+def filtered(worktree: str | Path, path: str, env: dict[str, str]) -> bool:
+    """Whether the attributes name a filter driver for `path` (Git LFS, say): what is committed
+    is then not what the file holds."""
+    out = feed(worktree, env, "check-attr", "-z", "filter", "--", path)
+    return out.split(b"\0")[2:3] not in ([b"unspecified"], [b"unset"])
