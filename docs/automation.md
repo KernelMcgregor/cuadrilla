@@ -39,7 +39,7 @@ In the desktop app, Settings › **Automation** has the three as cards. A new pr
 | **Tries before asking you** | 1 | 3 | 5 |
 
 Change any of them and the profile is **Custom**, based on the preset you started from. Picking a
-preset takes your changes back, but keeps the list of branches to merge into.
+preset takes back the changes made at [that level](#where-a-profile-holds), but keeps the list of branches to merge into.
 
 ## The settings
 
@@ -74,8 +74,8 @@ checkout. Each shows in the chat with its result. A pull request is opened with 
 
 Each level holds over the one before it:
 
-1. **Your defaults**, in Settings › **Automation defaults**, for every project without a
-   profile of its own.
+1. **Your defaults**, in Settings › **Automation defaults**, for every project. One that changed a
+   single setting still follows them on the others; one that picked a preset has all of that preset.
 2. **The project's**, in Settings › **Automation**. The top bar shows it next to the project's name.
 3. **The chat's**, in the **Profile** row of New chat's settings, or of an open chat's composer.
    There you pick a preset, for this chat only.
@@ -136,6 +136,8 @@ checks: ["pnpm test", "pnpm lint"]
 The checks run after the lead's turn, when it changed something. What fails goes back to the
 lead. When **Tries before asking you** are used up, the chat asks you: **Let it try again**,
 **Go on anyway**, or, in a workflow, **Stop the workflow**. A message of yours starts the tries anew.
+What no agent can solve, such as a review whose turn failed, is asked about at once, with **Check
+again** in place of another try.
 
 A check that nothing here can make, such as Tests in a project without `checks`, holds no agent up.
 The chat says so once. It does hold up a merge.
@@ -155,7 +157,7 @@ On **Hands-on**, you and the agents go round until the change is right:
 3. **Say what is off.** Write in the chat, or [pick an element](../apps/desktop/README.md#selecting-an-element)
    of the page and comment on it. The same agents change the same branch, and the page loads
    again. A server that doesn't watch its files needs **Restart**.
-4. **Looks good.** That is your OK, and the Changes tab shows.
+4. **Looks good.** That is your OK. Where **Commit** is *You choose*, the Changes tab shows next.
 5. **Commit** the files and hunks you ticked, with a message drafted for you. The rest stays in the
    worktree.
 6. **Open PR**, in the chat's header: this branch into a base you pick, with a drafted title and
