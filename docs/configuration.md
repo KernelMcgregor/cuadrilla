@@ -788,8 +788,9 @@ Each entry of the registry holds:
 A skill that cannot be read (no frontmatter, invalid YAML, no name or description, a name that
 differs from its folder) is left out and listed under `problems` with the reason.
 
-`GET /api/skills?project=` gives a project's registry, read fresh from these sources, with each skill's usage in the project: how many of its agents
-it was routed to, and how many times its agents invoked it.
+`GET /api/skills?project=` gives a project's registry, read fresh from these sources, with each
+skill's usage in the project: how many of its agents it was routed to, and how many times its
+agents invoked it.
 
 ### Vendored sets
 
