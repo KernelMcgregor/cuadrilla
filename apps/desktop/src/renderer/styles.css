@@ -6480,7 +6480,7 @@ button.member-name:focus-visible {
   font-size: var(--text-sm);
 }
 
-.issues-side input[type="checkbox"] {
+:is(.issues-side, .changes) input[type="checkbox"] {
   display: grid;
   flex: none;
   place-items: center;
@@ -6493,13 +6493,13 @@ button.member-name:focus-visible {
   appearance: none;
 }
 
-.issues-side input[type="checkbox"]:checked {
+:is(.issues-side, .changes) input[type="checkbox"]:is(:checked, :indeterminate) {
   border-color: var(--accent);
   background: var(--accent);
 }
 
 /* The tick. */
-.issues-side input[type="checkbox"]:checked::before {
+:is(.issues-side, .changes) input[type="checkbox"]:is(:checked, :indeterminate)::before {
   width: 3px;
   height: 6px;
   margin-top: -2px;
@@ -6509,7 +6509,7 @@ button.member-name:focus-visible {
   transform: rotate(45deg);
 }
 
-.issues-side input[type="checkbox"]:focus-visible {
+:is(.issues-side, .changes) input[type="checkbox"]:focus-visible {
   outline-offset: 2px;
 }
 
@@ -9382,6 +9382,132 @@ button.member-name:focus-visible {
 .changes-diff > p:not(.pane-state) {
   margin: 0;
   padding: var(--space-3) 20px;
+}
+
+/* Choosing what to commit (docs/design/34). */
+.changes[data-choosing] .changes-files {
+  width: min(361px, 42%);
+}
+
+.changes .commit-row {
+  display: flex;
+  align-items: center;
+  height: 29px;
+  padding-left: var(--space-4);
+  border-radius: var(--radius-row);
+}
+
+.changes .commit-row:hover {
+  background: var(--surface-hover);
+}
+
+.changes .commit-row:has(> [aria-current]) {
+  background: var(--surface-selected);
+}
+
+.changes .commit-row > .ui-list-row {
+  flex: 1;
+  min-width: 0;
+  background: none;
+}
+
+.changes .commit-row[data-off] .ui-list-title {
+  color: var(--text-muted);
+}
+
+.changes[data-choosing] .changes-files > footer {
+  margin: 0 10px;
+  padding: 8px 4px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.commit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.commit-form > p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+/* A hook says why it refused on several lines. */
+.commit-form > .error {
+  max-height: 144px;
+  overflow: auto;
+  color: var(--failed);
+  white-space: pre-wrap;
+}
+
+.commit-message {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 10px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.commit-message:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.commit-message > :is(input, textarea) {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: var(--text-md);
+  line-height: 19px;
+}
+
+.commit-message > textarea {
+  max-height: 180px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 18px;
+  field-sizing: content;
+  resize: none;
+}
+
+/* The card around them shows the focus. */
+.commit-message > :focus-visible {
+  outline: none;
+}
+
+.commit-form > .ui-button {
+  box-sizing: border-box;
+  height: 30px;
+  justify-content: center;
+}
+
+.commit-hunk > header {
+  box-sizing: border-box;
+  display: flex;
+  gap: var(--space-4);
+  align-items: center;
+  height: 31px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-bar);
+  color: var(--text-muted);
+}
+
+.commit-hunk + .commit-hunk > header {
+  border-top: 1px solid var(--line);
+}
+
+.changes .commit-hunk > .diff-table {
+  margin: 7px 0;
+}
+
+.commit-hunk[data-off] > .diff-table {
+  opacity: 0.5;
 }
 
 /* A host's problem with Sign in to GitHub or GitLab (forge/SignIn.tsx). */

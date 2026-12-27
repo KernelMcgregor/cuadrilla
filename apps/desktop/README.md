@@ -629,6 +629,22 @@ against its base branch. The tab says how many lines were added and removed.
   as a change not yet committed (`POST /api/agents/<id>/code/revert`). What the file held is
   kept first: **Put `<file>` back** undoes the revert.
 
+While something is not committed and no agent of the chat is at work, the tab is where you commit
+it (`CommitPanel.tsx`, `uncommitted.ts`), whatever the chat's automation profile
+([ADR 0026](../../docs/adr/0026-automation-profiles.md#a-commit-of-what-you-choose-672)):
+
+- **A tick per file and per hunk**, all on, but for a new file whose name says that it holds a
+  secret (`.env`). A new, deleted or binary file goes whole. What you untick stays in the worktree,
+  and stays unticked after the commit.
+- **The message** is drafted from what you last asked for; change it as you like. **Commit**
+  (⌘Enter) makes one commit in each repository with something ticked, with its hooks. A file that
+  changed since you saw it is refused, and the changes are read again.
+- **Committed**, under them, has the files that the branch has already, with their diff against the
+  base. **Revert file** of a file not committed is in the **Split ▾** menu.
+
+While an agent works, the tab groups the files as above. Once everything is committed, it does so
+again.
+
 A chat has no changes to show until one of its agents needs a branch. The changes come from the
 service's code view (`GET /api/agents/<id>/code/changes` and `code/patch`), of the agent whose
 worktree is the chat's (`worktree_agent` in the chat list). They are read again when an agent of

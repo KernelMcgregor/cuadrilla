@@ -561,3 +561,65 @@ PASSKEY = {
         *(f"// The credential's field {n}." for n in range(1, 103)),
     )
 }
+
+
+# Ethera, a folder of two repos worked hands-on (screen 34). What Invoice export to CSV leaves to
+# commit: +34 -2, +41 and +28 in backend; +22 -5 and +60 in frontend.
+def _list(changed: bool) -> str:
+    def either(before: list[str], after: list[str]) -> list[str]:
+        return after if changed else before
+
+    return lines(
+        'import { Table } from "./Table";',
+        'import { Toolbar } from "./Toolbar";',
+        "",
+        *(f"// {n}" for n in range(4, 52)),
+        "export function InvoiceList({ filters }: Props) {",
+        "  const invoices = useInvoices(filters);",
+        *either([], ["  const exportUrl = `/invoices/export.csv?${toQuery(filters)}`;"]),
+        "  return (",
+        "    <main>",
+        "      <h1>Invoices</h1>",
+        *(f"      {{/* {n} */}}" for n in range(1, 6)),
+        *either(
+            ['      <Toolbar title="Invoices" />'],
+            [
+                '      <Toolbar title="Invoices">',
+                '        <a className="btn" href={exportUrl}>Export CSV</a>',
+                "      </Toolbar>",
+            ],
+        ),
+        *(f"      {{/* {n} */}}" for n in range(6, 14)),
+        *either([], ['      {console.log("filters", filters)}']),
+        *(f"      {{/* {n} */}}" for n in range(14, 24)),
+        *either(
+            [f"      <Column name={{{n}}} />" for n in range(1, 5)],
+            [f'      <Column key="{n}" name={{columns[{n}]}} />' for n in range(1, 18)],
+        ),
+        "    </main>",
+        "  );",
+        "}",
+    )
+
+
+INVOICES_TS = lines(
+    'import { Router } from "express";',
+    "",
+    "export const invoices = Router();",
+    'invoices.get("/", (_, res) => res.json([]));',
+    'invoices.get("/:id", (_, res) => res.json({}));',
+)
+ETHERA_BACKEND = {"src/routes/invoices.ts": INVOICES_TS}
+ETHERA_FRONTEND = {"src/InvoiceList.tsx": _list(False)}
+ETHERA_BACKEND_CHANGED = {
+    "src/routes/invoices.ts": lines(
+        *INVOICES_TS.splitlines()[:3],
+        *(f"invoices.use(step{n});" for n in range(1, 35)),
+    ),
+    "src/csv.ts": lines(*(f"export const column{n} = {n};" for n in range(1, 42))),
+    "src/routes/invoices.test.ts": lines(*(f'test("row {n}", row({n}));' for n in range(1, 29))),
+}
+ETHERA_FRONTEND_CHANGED = {
+    "src/InvoiceList.tsx": _list(True),
+    "src/debug/mockInvoices.ts": lines(*(f"export const mock{n} = {n};" for n in range(1, 61))),
+}

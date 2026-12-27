@@ -103,6 +103,7 @@ beforeEach(() => {
     if (!allowed(method, path)) throw new Error(`not allowed: ${method} ${path}`);
     if (method === "POST") return replies[path.split("/").at(-1)!].shift();
     if (path.endsWith("/code/changes")) return { ...list, files, total: files.length };
+    if (path.endsWith("/code/uncommitted")) return { message: "", repos: [] };
     if (path.endsWith("/code/commits")) {
       if (commits instanceof Error) throw commits;
       return commits;
@@ -417,6 +418,7 @@ describe("grouping the files", () => {
       }
       if (path.endsWith("/code/changes")) return { ...list, files, total: files.length };
       if (path.endsWith("/code/commits")) return commits;
+      if (path.endsWith("/code/uncommitted")) return { message: "", repos: [] };
       return patches[new URL(path, "http://x").searchParams.get("path")!] ?? { patch: "" };
     });
     open(state);

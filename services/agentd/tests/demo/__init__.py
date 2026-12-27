@@ -19,7 +19,8 @@ week of the real clock, which the service's own idle rules read.
 The scenes (apps/desktop/shots/screens.ts): `main`, OpenTicker as most screens show it; `later`,
 the same once Number roll has finished and opened #68 (screen 9); `empty`, the same with nothing
 learned, spent or tracked (screens 26 to 28); `no-git`, the sales-forecast folder (screen 10);
-`two-repos`, AlphaLox, a folder of two repos (screens 29 and 30); `welcome`, no folder open
+`two-repos`, AlphaLox, a folder of two repos (screens 29 and 30); `hands-on`, Ethera, a folder of
+two repos whose work you commit yourself (screen 34); `welcome`, no folder open
 (screen 21).
 """
 
@@ -44,7 +45,7 @@ def moment(real: datetime | None = None) -> datetime:
     return day if day <= real else day - timedelta(days=7)
 
 
-SCENES = ("main", "later", "empty", "no-git", "two-repos", "welcome")
+SCENES = ("main", "later", "empty", "no-git", "two-repos", "hands-on", "welcome")
 
 
 def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> dict[str, Any]:
@@ -61,6 +62,7 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
     )
     sales = repo.sales_forecast(src / "sales-forecast", now)
     alphalox = repo.alphalox(src / "AlphaLox", now)
+    ethera = repo.ethera(src / "Ethera", now)
     for other in ("my-app", "openfleet"):
         (src / other).mkdir(parents=True)
     agents.user(user / ".agents")
@@ -92,6 +94,11 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
         store.add_project(project)
         scenes.two_repos(Seed(store, project, now), alphalox)
         folder = alphalox
+    elif scene == "hands-on":
+        project = Project("Ethera", str(ethera), "", "claude", ts_ago(now, 60 * 24 * 12))
+        store.add_project(project)
+        scenes.hands_on(Seed(store, project, now), ethera)
+        folder = ethera
     else:
         project = Project(
             "OpenTicker", str(openticker), "main", "claude", ts_ago(now, 60 * 24 * 30)

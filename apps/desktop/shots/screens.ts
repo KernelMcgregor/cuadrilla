@@ -6,8 +6,9 @@ import { expect, type ElectronApplication, type Locator, type Page } from "@play
 /** Which window a screen is shot in: the demo's OpenTicker at the moment of most screens
  *  (`main`), the same project later, when Number roll has opened its pull request (`later`),
  *  the same with nothing learned, spent or tracked (`empty`), the folder without Git
- *  (`no-git`), the folder of two repos (`two-repos`), or no folder at all (`welcome`). */
-export type Scene = "main" | "later" | "empty" | "no-git" | "two-repos" | "welcome";
+ *  (`no-git`), the folder of two repos (`two-repos`), one worked
+ *  hands-on (`hands-on`), or no folder at all (`welcome`). */
+export type Scene = "main" | "later" | "empty" | "no-git" | "two-repos" | "hands-on" | "welcome";
 
 export interface Screen {
   /** The design image's name without `.png`, as in docs/design/. */
@@ -465,13 +466,28 @@ function nearest(name: string, near: string, uses: string[], issue: number): Scr
 // Hands-on to hands-off (M11), approved 2026-12-26.
 SCREENS.push(
   nearest("31-automation", "22-app-settings", ["settings"], 669),
-  nearest("32-ready-to-test", "07-tab-preview", ["preview", "chat"], 672),
+  nearest("32-ready-to-test", "07-tab-preview", ["preview", "chat"], 678),
   nearest("33-run-commands", "06-tab-terminal", ["terminal"], 676),
-  nearest("34-commit-choose", "05-tab-changes", ["changes"], 674),
+  {
+    name: "34-commit-choose",
+    scene: "hands-on",
+    uses: ["changes"],
+    show: async (page) => {
+      await tab(page, "Invoice export to CSV", /^Changes/);
+      await page.getByRole("button", { name: /InvoiceList\.tsx/ }).click();
+      await page.getByRole("checkbox", { name: "Commit src/debug/mockInvoices.ts" }).click();
+      await page.getByRole("checkbox", { name: "Commit hunk 3" }).click();
+      // The draft has a first line only; the design's has been written on.
+      const more = page.getByRole("textbox", { name: "Commit description" });
+      await more.fill("Adds GET /invoices/export.csv with the list's filters, and an Export CSV button.");
+      await more.blur();
+      await page.mouse.move(0, 0);
+    },
+  },
   nearest("35-open-pr", "09-tab-pull-request", ["pr", "chat"], 673),
-  nearest("36-skills-and-tools", "12-workflows-library", ["workflows", "skills"], 677),
-  nearest("37-skill-view", "14-workflow-roles", ["workflows", "skills"], 678),
-  nearest("38-skill-editor", "14-workflow-roles", ["workflows", "skills"], 678),
+  nearest("36-skills-and-tools", "12-workflows-library", ["workflows", "skills"], 674),
+  nearest("37-skill-view", "14-workflow-roles", ["workflows", "skills"], 677),
+  nearest("38-skill-editor", "14-workflow-roles", ["workflows", "skills"], 677),
   nearest("39-composer-profile", "25-new-chat-settings", ["chats"], 669),
 );
 

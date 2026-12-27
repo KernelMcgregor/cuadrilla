@@ -105,7 +105,8 @@ cuadrilla takes them itself, so they are the same with every program (`core/git_
 ## A commit of what you choose (#672)
 
 You can commit on the chat's branch under every profile (`core/commit_files.py`), so Hands-on does
-not have to send you to a terminal. The service side is built; its screens follow #666.
+not have to send you to a terminal. The Changes tab shows it
+(screen 34) while no agent of the chat is at work.
 
 - **What you choose from** is what differs from the branch's last commit, not from the chat's
   base as in Changes: files, and in a changed text file its hunks. The message is drafted as
