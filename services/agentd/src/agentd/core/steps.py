@@ -18,9 +18,10 @@ runner ending a turn and a sweep (`resume`) may drive the same chat at once. It 
   written but not started, a step done but the next one not written, a turn queued but never
   launched. These wait GRACE_SECONDS, so that they never race the process that is writing.
 
-A step is done when its team is idle, the owner has nothing open from it, and its lead's last
-turn succeeded with what the step declares: one of its `results` (given with the step_result
-tool, as data) and its `output` file. Missing either, the lead is asked once more. A failed
+A step is done when its team is idle, the owner has nothing open from it, its lead's last turn
+succeeded with what the step declares: one of its `results` (given with the step_result
+tool, as data) and its `output` file, and its work passes what *done* means in the chat's profile
+(core/done_means.py). Missing either, the lead is asked once more. A failed
 turn is retried once. A cap, a second failure or a second miss put the chat in Waiting on you
 with a decision of kind step_runs.KIND: Retry starts the step again, Stop ends the run.
 
@@ -79,7 +80,7 @@ from ..models import Agent, Project, Run, RunStatus
 from ..step_runs import StepRun, WorkflowRun
 from ..store import Store, pid_alive
 from ..textfmt import fit_line
-from . import access, git_steps, launcher, memories, read_only, step_parallel
+from . import access, done_means, git_steps, launcher, memories, read_only, step_parallel
 from .compaction import Launch
 
 GRACE_SECONDS = 60  # before a sweep takes over what another process may be writing
@@ -517,6 +518,8 @@ def _drive_step(
     if not missing:
         if why := _changed(store, step, lead):
             _wait(store, step, lead, why)
+            return False
+        if step.block is None and not done_means.settled(store, lead, last.id, launch):
             return False
         if not step_runs.finish(store, step, _session(store, lead)):
             return False
@@ -1406,6 +1409,23 @@ def prepare(
                 step_runs.answered(conn, step, outcome, comment or None)
 
     return recorded, decisions.Delivery(None, move)
+
+
+def prepare_stop(
+    store: Store, decision: decisions.Decision, agent: Agent
+) -> tuple[str, decisions.Delivery]:
+    """The owner stops the workflow where its step's work was not done (done_means.STOP). Raises
+    ValueError."""
+    led = step_runs.led_by(store, agent.id)
+    if led is None:
+        raise ValueError(f"decision #{decision.id}: the workflow has ended")
+    return STOP, _stopping(store, *led, agent, decision.id)
+
+
+def unfinished(store: Store, lead: Agent) -> bool:
+    """Whether the lead's step still has to hand over what it declares (core/done_stop.py)."""
+    led = step_runs.led_by(store, lead.id)
+    return led is not None and bool(_missing(store, *led, lead))
 
 
 def _stopping(

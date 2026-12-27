@@ -86,12 +86,13 @@ cuadrilla takes them itself, so they are the same with every program (`core/git_
   secret (`.env`, `.env.local`) stays out, and the chat names it. With `you`, the lead is told to commit nothing.
 - **Push** (`commit`) follows each commit. `pr` pushes only with the pull request.
 - **Pull request.** `draft` and `ready` open a draft once the chat is done, and push what follows
-  to it. `ready` takes it out of draft when the project's `checks` pass. One you closed stays closed.
+  to it. `ready` takes it out of draft when what *done means* asks for has passed, the review aside:
+  a pull request is where that happens. One you closed stays closed.
 - **Merge** (`listed`) goes into the chat's base branch when your list has it, the project allows it
   and what *done means* asks for has passed. The list is read again after the checks, just before
   the merge, so taking a branch off it applies at once; push and pull request follow the profile
-  the step started with. Neither runs its checks on changes that are not committed. A review, the Preview and your OK have nothing to prove them until #675, so a profile
-  that asks for one holds the merge, and the chat says so.
+  the step started with. Neither runs its checks on changes that are not committed. What passed
+  before is not run again on the same files ([Done means](#done-means-675)).
 - **A workflow's end is held to the profile too.** `merge` needs the dial and the list, besides the
   project's permission; `pull_request` opens a draft, or leaves it to you. A workflow whose end is
   `none` or `report`, or with `finish.pr: false`, opens and merges nothing, whatever the profile. A
@@ -122,13 +123,51 @@ not have to send you to a terminal. The Changes tab shows it
   out of its own commits, but here you decide.
 - **In a folder of several repositories** each gets a commit of its own.
 
+## Done means (#675)
+
+A step is done when its work passes the profile's `done_means`, never on the agent's word. The
+checks run after the lead's turn, in a process of their own (`core/done_means.py`,
+`core/done_check.py`), so they are the same with every program.
+
+- **When.** Before an agent step of a workflow counts as done; outside a running one, before the
+  Git steps. Only for work that changed since the last check that passed, so a step that plans or
+  reviews costs nothing. A read-only step is not checked. Nor is a parallel step by itself: the
+  next step answers for the joined work, or the chat once the workflow has ended.
+- **The commands** (`tests`, `lint`, `types`, `build`) are the project's `checks`, as committed on
+  its default branch. That list doesn't say which command is which, so any of the four runs them
+  all, each with its own result.
+- **The Preview** starts the worktree's first dev server (`.claude/launch.json`) and opens it in
+  the app's browser: an error in the console fails it.
+- **The review** is one agent per chat with the `reviewer` role, in a new session each time. It
+  reads the diff against what you asked for. It takes no place of the team's, and its lead hears
+  of it only as a failed check.
+- **Your OK** is a card in the chat, asked for last. Words instead of an OK go to the lead.
+- **Tries.** What failed is the lead's next turn. When the profile's `tries` are used up, a card
+  says what failed: let it try again, go on anyway, or stop the workflow. A message of yours
+  starts the tries anew. What no agent can solve, such as a review whose turn failed, is asked
+  about at once.
+- **What nothing can check** (no `checks` named, no dev server, no desktop app for the Preview)
+  holds no agent up. The chat says so once, and the check stays unproven.
+- **A step can change the checks** with `done_means: {add: [...], skip: [...]}`. The built-in
+  workflows whose next step is a review skip the review agent at the step before it.
+- **A result holds for the files it was made on.** It is kept with the id of their Git tree, the
+  same before and after the commit. So a merge needs every check of the profile, whatever a step
+  skipped, on the very files that are merged: what is missing runs then. That
+  holds for a workflow that ends in `merge` too, besides its own rules. "Go on anyway" and
+  overnight mode's OK prove nothing. Your OK stands when only the base branch was merged in since.
+- **Claude Code's Stop hook** runs the commands as the turn ends, so that a failure goes back in
+  the same turn, with its context. The issue had the hook written into the worktree and removed
+  again. It is given with `--settings` instead, as our other hooks are: nothing is left behind
+  after a crash, and the project's own settings stay as they are. The check after the turn is the
+  one that counts, so a session without hooks is checked too.
+
 ## Consequences
 
-- The Git steps follow the profile. The rest does not act on it yet: #670 maps permissions to each
-  program, #675 runs the checks and #679 finds what skills set.
+- #679 finds what skills set.
 - On the Review preset a pull request that a workflow opens is a draft, and a workflow that ends in
   a merge waits on you until the profile lists its base branch.
 - A project's `allow_merge` and protected branches (spec item 23) still hold: the profile can only
   narrow what they allow.
 - Changing your defaults changes every project that follows them, chats at work included, from
   their next step.
+- On Review, the default, each change of an agent costs a review agent's turn on top.

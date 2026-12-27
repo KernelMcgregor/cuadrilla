@@ -40,6 +40,9 @@ const WORDS: Record<string, string> = {
   max_rounds: "At most, in rounds",
   fresh_context: "Start each round afresh",
   caps: "Limits",
+  done_means: "Done means",
+  add: "Checks it adds",
+  skip: "Checks it leaves out",
   minutes: "Minutes",
   cost_usd: "Cost in dollars",
   read_only: "Read-only",
@@ -60,6 +63,8 @@ const CHOICES: Record<string, string> = {
   first: "The first that passes",
   merge: "Merge into base",
   none: "Nothing",
+  types: "Type check",
+  owner: "Your OK",
 };
 /** What the fields call the file's keys and choices. */
 export const WORDED: Pick<FormExtras, "word" | "choice"> = {

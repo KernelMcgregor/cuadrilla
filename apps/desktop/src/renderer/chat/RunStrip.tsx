@@ -11,6 +11,8 @@ import type { AgentView, LiveState } from "../tasks/state";
 import { titled, workflowTitle } from "../workflows/library";
 import { stepLooks } from "../workflows/graph";
 import type { RunStep, WorkflowRun } from "../workflows/runs";
+import type { Checks } from "./checks";
+import { CheckList } from "./CheckList";
 import { Face, type Who } from "./Lines";
 import { Steps, type Changed, type Worker } from "./Progress";
 
@@ -43,6 +45,7 @@ export function RunStrip({
   who,
   changed,
   tests,
+  checks = null,
   state,
   onShow,
 }: {
@@ -56,6 +59,8 @@ export function RunStrip({
   changed: Changed | null;
   /** How its last test run ended; null: none did. */
   tests: boolean | null;
+  /** The latest checks of its work; null: none ran. */
+  checks?: Checks | null;
   state: LiveState | null;
   /** Shows the agent's own conversation. */
   onShow(id: string): void;
@@ -128,6 +133,7 @@ export function RunStrip({
               {step.current && runner?.checklist && runner.checklist.total > 0 && (
                 <Steps steps={runner.checklist.steps} />
               )}
+              {step.current && step.kind === "agent" && checks !== null && <CheckList checks={checks} />}
             </Card>
           );
         })}

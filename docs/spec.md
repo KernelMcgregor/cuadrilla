@@ -130,7 +130,10 @@ version of the product. The detailed plan is the
     deny list, and neither a skill nor a chat adds a branch to merge into. cuadrilla commits,
     pushes, opens and merges itself, so these are the same with every program, and each shows in
     the chat with its result; no workflow, skill or chat gets work merged by it into a branch that
-    is not on your list. Under every profile you can also commit the files and hunks you choose
+    is not on your list. *Done* is checked by cuadrilla, never on an agent's word: the project's
+    checks, the Preview without console errors, a review agent with a fresh context, your OK. What
+    fails goes back to the agent up to the profile's tries, then the chat asks you; a merge needs
+    all of it on the very files that are merged. Under every profile you can also commit the files and hunks you choose
     yourself, on the chat's branch; the rest stays in its worktree. Each agent program gets the nearest of its own permission
     settings; a turn that would ask for approval stops and asks in the Inbox, where the program
     allows that ([ADR 0028](adr/0028-permissions-per-harness.md)). Profiles are kept only

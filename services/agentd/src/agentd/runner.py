@@ -61,6 +61,7 @@ from .core import (
     auto_pick,
     bus,
     costs,
+    done_means,
     folders,
     git_steps,
     lifecycle,
@@ -483,6 +484,7 @@ def execute(
     granted = capabilities.resolve(store, agent)
     preloaded, hidden = routed_skills(store, run.id, agent, lead=role.lead)
     if not compact:
+        done_means.turn_starts(store, agent)
         git_steps.note(store, run.id, agent)  # before the brief, which says who commits
     # Every process the CLI starts inherits this mark, also those that leave its session.
     token = f"{run.id}-{uuid.uuid4().hex}"
@@ -535,6 +537,7 @@ def execute(
         # commit guard among them; elsewhere the system prompt alone says who commits.
         no_commit=getattr(provider, "enforces_ownership", False)
         and task_workflow.commits_refused(store, agent),
+        stop_hook=() if compact else tuple(done_means.stop_hook(store, run.id, agent) or ()),
         may=approvals.level(store, agent),
         allowed_commands=tuple(sorted(each.what for each in allowed if each.command)),
         **settings.resolve(store, agent, role),

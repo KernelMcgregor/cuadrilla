@@ -10,9 +10,10 @@ tool calls), in the row shape of `/api/agents/<id>/events`, after the event id `
 (default: the agent's latest when the stream opens). Those frames carry no `id`, so the
 client's `Last-Event-ID` stays the state digest; a client resumes the events with `?after=`.
 
-With `?chat=<id>` it also sends `event: checklists`: `{"chat_id", "checklists"}`, how far each
-agent of the chat is, as `/api/projects/<name>/chats/<id>/checklists` tells it; at once when the
-stream opens, then on each change. And `event: record`: `{"chat_id", "entries", "more"}`, the
+With `?chat=<id>` it also sends `event: checklists`: `{"chat_id", "checklists", "checks"}`, how
+far each agent of the chat is, as `/api/projects/<name>/chats/<id>/checklists` tells it, and the
+latest checks of its work (`checks` of its `/steps`); at once when the stream opens, then on each
+change. And `event: record`: `{"chat_id", "entries", "more"}`, the
 latest page of its record as `/api/projects/<name>/chats/<id>/record` tells it, when the stream
 opens; then `{"chat_id", "entries"}`, only the entries that are new or changed (a tool use that
 ended, a batch of commands that grew). There is no cursor, since an entry changes in place: a

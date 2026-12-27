@@ -228,6 +228,9 @@ def state(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
         ],
         # The open ones, oldest first: the header count and the decisions dialog.
         "decisions": orch.list_decisions(),
+        # The chats whose work is checked now: no turn of theirs runs, so without them nothing here
+        # would change, and no page would read its chats again, when the checks end.
+        "checking": orch.checking(),
         # Overnight mode: on, until, and the morning summary not put away (core/overnight.py).
         "overnight": orch.overnight(),
         # The servers that run for the chats (watch_servers), for the Terminal and the Preview.
@@ -320,9 +323,10 @@ async def live_state(request: Request) -> Response:
         def checklists() -> dict[str, Any]:
             try:
                 now = orch.chat_checklists(project, chat_id)
+                checks = orch.chat_checks(project, chat_id)
             except OrchestratorError:  # deleted since
-                now = []
-            return {"chat_id": chat_id, "checklists": now}
+                now, checks = [], None
+            return {"chat_id": chat_id, "checklists": now, "checks": checks}
 
         def record() -> dict[str, Any]:
             try:

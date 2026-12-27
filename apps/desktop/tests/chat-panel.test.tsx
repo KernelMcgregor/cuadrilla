@@ -722,6 +722,61 @@ describe("the chat's workflow steps", () => {
   });
 });
 
+describe("the checks of the work", () => {
+  const CHECKS = {
+    id: 3,
+    state: "running",
+    attempt: 2,
+    tries: 3,
+    checks: [
+      { name: "command", text: "pnpm test", state: "passed" },
+      { name: "command", text: "pnpm lint", state: "failed" },
+      { name: "preview", text: "", state: "unchecked" },
+      { name: "review", text: "", state: "running" },
+      { name: "owner", text: "", state: "pending" },
+    ],
+  };
+  const listed = (panel: HTMLElement) =>
+    within(within(panel).getByRole("region", { name: "Checks" }))
+      .getAllByRole("listitem")
+      .map((item) => [item.textContent, item.dataset.state]);
+
+  it("shows each with how it stands, and which try it is", async () => {
+    steps = { run: null, checks: CHECKS };
+    await open();
+    const panel = await screen.findByRole("complementary", { name: "Progress" });
+    await waitFor(() =>
+      expect(listed(panel)).toEqual([
+        ["pnpm test", "done"],
+        ["pnpm lintFailed", "failed"],
+        ["Preview without errorsNot checked", "pending"],
+        ["Review agent", "in_progress"],
+        ["Your OK", "pending"],
+      ]),
+    );
+    expect(within(panel).getByText("try 2 of 3")).toBeTruthy();
+  });
+
+  it("shows them in the card of the step at work, for a workflow of the chat's own", async () => {
+    workflow = "three";
+    const run = workflowRun();
+    run.steps[1] = { ...run.steps[1], state: "running", current: true };
+    run.steps[2] = { ...run.steps[2], state: "pending", current: false };
+    steps = { run, checks: { ...CHECKS, attempt: 1 } };
+    await open();
+    const card = await screen.findByRole("group", { name: "Build" });
+    expect(listed(card)).toHaveLength(5);
+    expect(within(card).queryByText(/^try/)).toBeNull();
+  });
+
+  it("shows none when none ran", async () => {
+    steps = { run: null, checks: null };
+    await open();
+    await screen.findByRole("complementary", { name: "Progress" });
+    expect(screen.queryByRole("region", { name: "Checks" })).toBeNull();
+  });
+});
+
 describe("in a folder of several repositories", () => {
   const repo = (name: string, fields: Partial<ChatRepo> = {}): ChatRepo => ({
     ...{ name, branch: "chat/login", added: 2, removed: 1, merged: false, edited_by: null, tests: null },

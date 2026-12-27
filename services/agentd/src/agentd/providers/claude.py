@@ -304,6 +304,14 @@ def plan_hook(planning: Planning) -> dict:
     return _guard(plan_guard, str(planning.plans_dir), planning.agent_id, str(planning.record))
 
 
+def stop_hook(command: Sequence[str]) -> dict:
+    """The Stop entry that runs `command` as the turn ends (core/done_stop.py). Its answer
+    `{"decision": "block", "reason": ...}` on stdout has the turn go on; the CLI writes the
+    turn's result only once it lets the turn end."""
+    hook = {"type": "command", "command": shlex.join(command), "timeout": STOP_SECONDS}
+    return {"hooks": [hook]}
+
+
 def agent_settings(
     canary: Path, guards: Sequence[dict], plans_directory: str | None = None
 ) -> dict:
@@ -397,6 +405,7 @@ def loadout_flags(
     memory_rules: bool = True,
     task_list: bool = False,
     denied: Sequence[str] = (),
+    on_stop: Sequence[str] = (),
 ) -> list[str]:
     """CLI flags for a loadout. Needed on every turn: `--resume` does not remember them.
 
@@ -411,6 +420,8 @@ def loadout_flags(
     (memory_rules_settings); `cuadrilla chat` keeps it.
     `task_list`: add TASK_TOOLS to a restricted tool list, for an agent's checklist.
     `denied`: permission rules that refuse, in the same settings (deny_rules).
+    `on_stop`: the command of a Stop hook (stop_hook), which needs no canary: without it the work
+    is checked after the turn alone.
     """
     if owned is not None and canary is None:
         raise ValueError("owned paths are enforced by hooks: a canary must prove they run")
@@ -434,6 +445,8 @@ def loadout_flags(
     if canary is not None and guards:
         plans_directory = planning.setting if planning else None
         settings = agent_settings(canary, guards, plans_directory)
+    if on_stop:
+        settings["hooks"] = {**settings.get("hooks", {}), "Stop": [stop_hook(on_stop)]}
     if hidden_skills:
         settings |= skill_settings(hidden_skills)
     if denied:
@@ -530,6 +543,7 @@ class ClaudeProvider:
             memory_rules=False,
             task_list=True,
             denied=deny_rules(bool(ctx.planning)) if ctx.may else (),
+            on_stop=() if ctx.planning else ctx.stop_hook,
         )
         if ctx.model:
             argv += ["--model", ctx.model]
@@ -613,6 +627,7 @@ class ClaudeProvider:
         return f"/compact {words}" if words else "/compact"
 
 
+STOP_SECONDS = 7200  # the CLI ends a Stop hook that takes longer: a test suite may take long
 ASKED = "The owner is asked first; the turn stops here."
 SHELL_TOOL = "Bash"
 EDIT_TOOLS = {  # tool -> the name of its path in the input

@@ -98,9 +98,11 @@ def checklists(orch: Orchestrator, request: Request, body: dict[str, Any]) -> di
 
 @route("/api/projects/{name}/chats/{chat_id}/steps")
 def steps(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
-    """{run}: the chat's latest workflow run with steps (core/run_view.py); null: none."""
+    """{run, checks}: the chat's latest workflow run with steps (core/run_view.py), and its latest
+    checks of what *done* means (done_means.view); null: none."""
     path = request.path_params
-    return {"run": orch.chat_run(path["name"], path["chat_id"])}
+    given = (path["name"], path["chat_id"])
+    return {"run": orch.chat_run(*given), "checks": orch.chat_checks(*given)}
 
 
 @route("/api/projects/{name}/chats/{chat_id}/steps/{step}/file")

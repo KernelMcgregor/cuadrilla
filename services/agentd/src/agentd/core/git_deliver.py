@@ -4,12 +4,15 @@ the host and the project's checks may take minutes. One at a time for a chat.
 
 - **Push** (`push: commit`): the chat's branch, when it has commits the remote has not.
 - **Pull request** (`draft`, `ready`): pushes and opens a draft, or pushes to the open one. A pull
-  request the owner closed is not opened again. With `ready` it leaves draft once the project's
-  `checks` (rules.checks) pass.
-- **Merge** (`listed`): into the base branch, when the profile lists it and what *done means* asks
-  for has passed, by the same way and with the same refusals as a workflow's end
-  (step_end.merge_all). A review, the Preview and the owner's OK are not known here yet (#675), so a
-  profile that asks for one of them does not merge, and the chat says so.
+  request the owner closed is not opened again. With `ready` it leaves draft once what *done means*
+  asks for has passed, the review aside: a pull request is where that happens.
+- **Merge** (`listed`): into the base branch, when the profile lists it and all that *done means*
+  asks for has passed, by the same way and with the same refusals as a workflow's end
+  (step_end.merge_all).
+
+What passed counts for the very files of the commit only (done_rounds.passed); what has not is
+checked here (done_check.prove). The owner's OK is not asked for here: without it nothing is ready
+or merged, and the chat says so.
 
 The last two only for a chat whose workflow leaves them to the profile
 (task_workflow.profile_opens), and only while it is at rest: a chat that went on meanwhile comes
@@ -31,26 +34,22 @@ from typing import Any
 from .. import (
     automation,
     config,
+    copies,
     devserver,
+    done_rounds,
     git,
     hosts,
     preview,
     repo_trees,
-    rules,
     step_runs,
     task_workflow,
 )
 from ..models import Agent, Project
 from ..store import Store
 from ..textfmt import fit_line
-from . import git_steps, step_check, step_end, steps, usage
+from . import done_check, done_means, git_steps, step_end, steps, usage
+from .done_check import Moved
 from .step_end import Delivery
-
-COMMANDS = ("tests", "lint", "types", "build")  # of *done means*: the project's `checks`
-
-
-class Moved(Exception):
-    """The chat went on while its work was checked."""
 
 
 class Busy(Exception):
@@ -78,6 +77,8 @@ def deliver(store: Store, chat_id: str, mode: str, profile: dict[str, Any]) -> N
     with alone(chat_id):
         if mode == git_steps.DONE and steps.at_rest(store, chat_id) is None:
             return
+        if mode == git_steps.DONE and chat_id in done_rounds.checking(store):
+            return  # it comes here again once that has passed
         owner = git_steps.tree_of(store, lead)
         if owner is None:
             return
@@ -89,7 +90,9 @@ def deliver(store: Store, chat_id: str, mode: str, profile: dict[str, Any]) -> N
                 _Chat(store, lead, project, owner, profile, work).go(mode)
         except Moved:
             return
-        except (step_end.EndError, hosts.HostError, git.GitError, OSError) as exc:
+        except (
+            step_end.EndError, hosts.HostError, git.GitError, copies.CopyError, OSError,
+        ) as exc:  # fmt: skip
             text = f"{fit_line(str(exc), 600).rstrip('.')}. {git_steps.AGAIN}"
             git_steps.tell(store, lead, text, failed=True)
         except Exception as exc:
@@ -126,7 +129,6 @@ class _Chat:
     ) -> None:
         self.store, self.lead, self.project, self.owner = store, lead, project, owner
         self.profile, self.work = profile, work
-        self.passed: dict[str, str] | None = None  # the commits the project's checks passed on
         self.checked: dict[str, str] | None = None  # the commits they ran on last
         self.dirty: list[str] = []  # the branches whose worktree has changes not committed
         self.failed = False  # the checks ran and failed: the same commits would again
@@ -240,10 +242,8 @@ class _Chat:
 
     # -- ready and merge -------------------------------------------------------------------
 
-    def _wanted(self, known: tuple[str, ...]) -> str:
-        """What *done means* asks for beyond `known`, in words."""
-        left = [name for name in self.profile[automation.DONE_MEANS] if name not in known]
-        return ", ".join(automation.CHECKS[name] for name in left)
+    def _needs_ok(self) -> bool:
+        return done_check.needs_ok(self.store, self.lead, self.owner, self.profile)
 
     def _ready(self, drafts: list[tuple[Delivery, str]]) -> bool:
         """Take the drafts out of draft once the checks pass; whether they passed, or nothing
@@ -251,9 +251,8 @@ class _Chat:
         if not drafts:
             return True
         urls = " and ".join(url for _, url in drafts)
-        # The review is the merge's: a pull request is where it happens.
-        if left := self._wanted((*COMMANDS, "review")):
-            self.say(f"{urls} stays a draft: done also means {left}, which is yours to check.")
+        if self._needs_ok():
+            self.say(f"{urls} stays a draft: done also means your OK, which it does not have.")
             return False
         if self.dirty:  # the checks would run on more than the pull request has
             self.say(
@@ -262,7 +261,7 @@ class _Chat:
                 failed=True,
             )
             return False
-        if why := self._checks_fail():
+        if why := self._checks_fail(but=done_means.REVIEW):
             self.say(f"{urls} stays a draft: {why}. Ask for a fix here.", failed=True)
             return False
         for each, url in drafts:
@@ -270,25 +269,23 @@ class _Chat:
             self.say(f"The checks pass: the pull request {url}{each.where} is ready for review.")
         return True
 
-    def _checks_fail(self) -> str | None:
-        """Why the project's checks do not pass on the work as it is; None: they do."""
+    def _checks_fail(self, but: str = "") -> str | None:
+        """Why what *done means* asks for, but for `but` and the owner's OK, does not hold for
+        the work as it is; None: it does."""
         self._still()
         heads = self.heads()
-        if heads == self.passed:
-            return None
-        if not any(name in COMMANDS for name in self.profile[automation.DONE_MEANS]):
-            return "what done means for this chat has no check to run"
-        folder = task_workflow.task_dir(self.lead) / "history" / "checks"
-        try:
-            why = step_check.project_checks(self.store, self.lead, self.owner, folder)
-        except rules.RuleError as exc:
-            why = str(exc)
+        why = done_check.unproven(
+            self.store,
+            self.lead,
+            self.owner,
+            self.profile,
+            lambda: steps.at_rest(self.store, self.lead.id) is None,
+            but,
+        )
         self._still()
         if self.heads() != heads:
             raise Moved
         self.checked = heads
-        if why is None:
-            self.passed = heads
         self.failed = why is not None
         return why
 
@@ -302,8 +299,8 @@ class _Chat:
 
     def _merge(self, targets: list[Delivery]) -> None:
         names = " and ".join(f"`{each.branch}`{each.where}" for each in targets)
-        if left := self._wanted(COMMANDS):
-            self.say(f"Did not merge {names}: done also means {left}, which is yours to check.")
+        if self._needs_ok():
+            self.say(f"Did not merge {names}: done also means your OK, which it does not have.")
             return
         for each in targets:
             if each.branch in self.dirty:

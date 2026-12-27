@@ -32,7 +32,7 @@ from test_step_runner import (  # noqa: F401  (turns are queued and never run)
 
 from agentd import approvals, record, step_runs, task_workflow
 from agentd import git as plumbing
-from agentd.core import git_deliver, git_steps, launcher, step_check, steps
+from agentd.core import commands, done_review, git_deliver, git_steps, launcher, step_check, steps
 from agentd.models import Ask, RunStatus
 from agentd.service import Orchestrator
 
@@ -382,7 +382,7 @@ def test_a_branch_taken_off_the_list_while_the_checks_run_is_not_merged_into(
     def meanwhile(*_: Any) -> None:
         orch.set_automation_profile(project, merge_branches=[])
 
-    monkeypatch.setattr(step_check, "project_checks", meanwhile)
+    monkeypatch.setattr(commands, "run_one", meanwhile)
     lead = worked(orch, project, tree, delivering)
     assert git(repo, "rev-parse", "main") == before
     assert (
@@ -390,16 +390,47 @@ def test_a_branch_taken_off_the_list_while_the_checks_run_is_not_merged_into(
     )
 
 
-def test_a_review_that_nothing_proves_holds_the_merge(
-    orch: Orchestrator, project: str, tree: Path, repo: Path, delivering: list
+@pytest.mark.parametrize("state", ["passed", "failed", "error"])
+def test_the_review_is_made_before_a_merge_and_holds_it(
+    orch: Orchestrator,
+    project: str,
+    tree: Path,
+    repo: Path,
+    delivering: list,
+    monkeypatch: pytest.MonkeyPatch,
+    state: str,
 ) -> None:
     merging(orch, project, repo, ["main"], done_means=["tests", "review"])
+    note = None if state == "passed" else "The review asks for changes"
+    monkeypatch.setattr(done_review, "check", lambda *_: (state, note))
+    before = git(repo, "rev-parse", "main")
+    lead = worked(orch, project, tree, delivering)
+    assert (git(repo, "rev-parse", "main") != before) is (state == "passed")
+    if note:
+        assert said(orch, lead, record.ERROR) == [f"{note}. Not merged."]
+
+
+def test_a_merge_needs_the_owners_ok_when_done_means_it(
+    orch: Orchestrator, project: str, tree: Path, repo: Path, delivering: list
+) -> None:
+    merging(orch, project, repo, ["main"], done_means=["tests", "owner"])
     before = git(repo, "rev-parse", "main")
     lead = worked(orch, project, tree, delivering)
     assert git(repo, "rev-parse", "main") == before
     assert said(orch, lead)[-1] == (
-        "Did not merge `orch/chat`: done also means a review agent, which is yours to check."
+        "Did not merge `orch/chat`: done also means your OK, which it does not have."
     )
+
+
+def test_a_check_that_nothing_can_make_holds_the_merge(
+    orch: Orchestrator, project: str, tree: Path, repo: Path, delivering: list
+) -> None:
+    merging(orch, project, repo, ["main"])
+    committed(repo, ".agents/config.yaml", "allow_merge: true\n")
+    before = git(repo, "rev-parse", "main")
+    lead = worked(orch, project, tree, delivering)
+    assert git(repo, "rev-parse", "main") == before
+    assert "the project names no checks" in said(orch, lead, record.ERROR)[-1]
 
 
 def test_failing_checks_merge_nothing_and_are_not_run_again_on_the_same_commits(
@@ -538,7 +569,9 @@ def test_a_chat_that_works_again_is_not_merged(
     merging(orch, project, repo, ["main"])
     before = git(repo, "rev-parse", "main")
     monkeypatch.setattr(
-        step_check, "project_checks", lambda store, lead, *_: orch.send(lead.id, "More") and None
+        commands,
+        "run_one",
+        lambda *_: orch.send(orch.chat_list(project)[0]["id"], "More") and None,
     )
     lead = worked(orch, project, tree, delivering)
     assert git(repo, "rev-parse", "main") == before

@@ -251,6 +251,7 @@ class FakeProvider:
         return ["fake-small", "fake-large"]
 
     def invocation(self, ctx: RunContext) -> Invocation:
+        fakecli.work_counts_as_done()
         resumed = "resumed" if ctx.agent.session_id else "new"
         config = f"{ctx.model}/{ctx.effort}"
         canary = ctx.scratch / "canary" if ctx.loadout.memory else None

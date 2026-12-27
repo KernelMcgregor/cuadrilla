@@ -172,6 +172,11 @@ services/agentd/src/agentd/
     step_parallel.py the agents of parallel steps, their worktrees, and joining their work
     made_agents.py   the agents a step's lead makes itself: their role and what they may do
     step_check.py    the process that runs the commands a loop or a parallel step is judged by
+    commands.py      running the commands that check a chat's work
+    done_means.py    what *done* means for a chat's work: what to check after a turn, the tries,
+                     what goes back to the lead and what asks the owner
+    done_check.py    the process that runs those checks; done_review.py: the review agent;
+                     done_preview.py: the Preview; done_stop.py: Claude Code's Stop hook
     compaction.py    compacting a conversation, by hand and automatically
     archive.py       archiving, restoring and deleting agents; the automatic archive check
     setup.py         model and effort: settings, overrides, what the next turn uses; moving
@@ -253,6 +258,7 @@ services/agentd/src/agentd/
   edits.py         what a tool call changed in the files it wrote: the lines and the diff
   automation.py    automation profiles: presets, dials, and where each effective value comes from
                    (core/git_steps.py and core/git_deliver.py take their Git steps)
+  done_rounds.py   the record of the checks that say whether a chat's work is done
   chat_state.py    what is set on a chat: marked done, back to working, snoozed
   step_team.py     the agents a workflow's step may start (`sub_agents`)
   step_runs.py     the record of a chat's runs of a workflow with steps: pinned, a row per step

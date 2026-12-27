@@ -55,6 +55,7 @@ steps:
         max_at_once: 4
         worktrees: separate
     output: choice.md
+    done_means: {skip: [review]}  # the next step is the review
   - id: review
     agent:
       role: reviewer

@@ -150,8 +150,14 @@ class Dialect:
         target.write_text("edited by the fake claude\n")
         return "edited"
 
+    def reviews(self) -> bool:
+        """Whether it answers a review of the chat's work, which it approves."""
+        return '"verdict"' in (self.option("--json-schema") or "")
+
     def scenario(self, words: list[str]) -> tuple[list[dict], str] | None:
         """PLAN / PLAN_PARTIAL: ExitPlanMode through the matching PreToolUse hooks."""
+        if self.reviews():  # the request it quotes is no scenario of its own
+            return None
         if "PLAN" in words:
             plan = PLAN_TEXT
         elif "PLAN_PARTIAL" in words:
@@ -282,8 +288,7 @@ class Dialect:
         done = {"stdout": output, "stderr": "", "interrupted": False, "isImage": False}
         return self.call(call_id, "Bash", {"command": command}, output, done)
 
-    @staticmethod
-    def result(text: str, error: bool, usage: dict | None) -> list[dict]:
+    def result(self, text: str, error: bool, usage: dict | None) -> list[dict]:
         line = {
             "type": "result",
             "subtype": "error_during_execution" if error else "success",
@@ -291,6 +296,8 @@ class Dialect:
             "result": text,
             "session_id": SESSION,
         }
+        if not error and self.reviews():
+            line["structured_output"] = {"verdict": "APPROVE", "findings": [], "tests": "none"}
         if usage:  # this invocation's figures, per model
             line["total_cost_usd"] = usage["cost_usd"]
             line["model_usage_since_last_result"] = {

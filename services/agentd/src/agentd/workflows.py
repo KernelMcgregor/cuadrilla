@@ -543,6 +543,11 @@ def _check_steps(steps: list[dict[str, Any]], end: dict[str, Any]) -> None:
                         f"{where}.parallel.steps.{n}.loop: a loop goes on the whole parallel"
                         " block, not inside it"
                     )
+                if "done_means" in sub:
+                    raise _Invalid(
+                        f"{where}.parallel.steps.{n}.done_means: a parallel step is not checked by"
+                        " itself; put it on the step after the block"
+                    )
                 _check_agent(sub["agent"], f"{where}.parallel.steps.{n}.agent")
             if "until" in block and block.get("wait") != "first":
                 raise _Invalid(
