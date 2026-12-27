@@ -44,6 +44,7 @@ from .core import (
     launcher,
     lifecycle,
     memories,
+    open_pr,
     reads,
     role_editor,
     run_view,
@@ -918,6 +919,9 @@ class Orchestrator:
     delete_chat = chats.delete_chat
     auto_done = chats.auto_done
     chat_lead = chats.chat_lead
+    # its pull requests, opened by the owner (core/open_pr.py)
+    pull_request_drafts = open_pr.pull_request_drafts
+    open_pull_request = open_pr.open_pull_request
     # in a folder without Git (core/folders.py)
     chat_snapshots = folders.chat_snapshots
     undo_file = folders.undo_file

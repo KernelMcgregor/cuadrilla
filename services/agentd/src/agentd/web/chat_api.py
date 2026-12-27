@@ -2,7 +2,8 @@
 or working, snooze, archive, delete, and read a chat's record, its agents' checklists and its
 workflow run; and a workflow's runs in the folder (core/run_view.py). In a folder without Git
 (core/folders.py) also a chat's snapshots, undoing a file and applying its changes; the changes
-themselves are the code view's, of the chat's lead (code_api.py). `ROUTES` is mounted by app.py,
+themselves are the code view's, of the chat's lead (code_api.py). And its pull requests, opened by
+the owner (core/open_pr.py). `ROUTES` is mounted by app.py,
 behind its LocalOnly middleware like every route. Following up in a chat is a message to its lead
 (`POST /api/agents/{id}/messages`).
 
@@ -186,6 +187,28 @@ def delete(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[s
         return orch.delete_chat(path["name"], path["chat_id"], body.get("confirm") is True)
     except NeedsConfirmation as exc:
         return {"confirm": str(exc)}
+
+
+@route("/api/projects/{name}/chats/{chat_id}/pull-request")
+def pull_request(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """{repos}: what the owner's Open PR starts from, for each repository the chat changed, with
+    the pull request it has (core/open_pr.py). Asks the host."""
+    path = request.path_params
+    return orch.pull_request_drafts(path["name"], path["chat_id"])
+
+
+@route("/api/projects/{name}/chats/{chat_id}/pull-request", post=True)
+def open_pull_request(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """`base`, `title`, optionally `body`, and `repo` in a folder of several: pushes, then opens
+    it: {pull_request: {number, url, state, draft}}, the open one when there is one."""
+    path = request.path_params
+    text = body.get("body") or ""
+    if not isinstance(text, str):
+        raise OrchestratorError("'body' must be a text")
+    base, title = _text(body, "base") or "", _text(body, "title") or ""
+    repo = _text(body, "repo")
+    opened = orch.open_pull_request(path["name"], path["chat_id"], base, title, text, repo)
+    return {"pull_request": opened}
 
 
 @route("/api/projects/{name}/chats/{chat_id}/snapshots")

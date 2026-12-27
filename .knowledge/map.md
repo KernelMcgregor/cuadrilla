@@ -29,7 +29,7 @@ links. Paths are under `services/agentd/src/agentd/`; search for the symbol.
 - `automation_profiles` (`automation.py`): how much agents do without the owner, by level
   (defaults, project, chat); `resolve` gives each dial's effective value and its source.
   `core/git_steps.py` commits after a step or a turn by it, and starts `core/git_deliver.py`, which
-  pushes, opens the pull request and merges.
+  pushes, opens the pull request and merges. `core/open_pr.py` opens one when the owner asks.
 - `approvals.py`: what an agent may do without asking (`level`, pinned per step in
   `step_permissions`), and the decisions of kind `permission` a stopped turn asks the owner;
   `permissions.py`: the levels and the deny list, which each provider turns into its options.

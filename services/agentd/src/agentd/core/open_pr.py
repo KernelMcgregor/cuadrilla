@@ -1,0 +1,194 @@
+"""Open PR: the owner opens a chat's pull request, whatever its automation profile says (#673).
+
+`pull_request_drafts` is what the owner starts from, for each repository the chat changed: the base
+branch and the others to pick from, a title and a description from the chat, and the pull request
+the branch has. `open_pull_request` opens one, in one repository, with what the owner made of it. It
+pushes the branch first, and pushes to the open one when there is one: never a second. Unlike the
+profile's (core/git_deliver.py), it is no draft, and one closed before does not stop it.
+
+The branches are the remote's as last fetched. What fails is an OrchestratorError, for the owner to
+see where they clicked; only a pull request that opened is a line in the chat.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from .. import git, hosts, step_runs
+from ..errors import OrchestratorError
+from ..models import Agent
+from ..redact import redact
+from ..store import Store
+from ..textfmt import fit_line
+from . import git_deliver, git_steps, step_end
+from .chats import Facade, chat_lead
+from .step_end import Delivery
+
+BASE = "next"  # the base where the remote has it, else the default branch
+TITLE_CHARS = 120  # of a drafted title
+TITLE_LIMIT = 256  # of one the owner gives: GitHub's
+COMMITS = 50  # named in a drafted description
+
+
+def pull_request_drafts(orch: Facade, project_name: str, chat_id: str) -> dict[str, Any]:
+    """{repos: [{name, branch, base, branches, title, body, commits, uncommitted, pull_request,
+    blocked}]}, one for each repository the chat changed. `name`: null for the only one;
+    `commits`: how many the branch has that its own base has not; `uncommitted`: files a pull
+    request would lack; `pull_request`: {number, url, state, draft} or null; `blocked`: why none
+    can be opened now, or null."""
+    lead = chat_lead(orch, project_name, chat_id)
+    try:
+        return {"repos": [_draft(orch.store, lead, each) for each in _work(orch, lead)]}
+    except (step_end.EndError, git.GitError, OSError) as exc:
+        raise OrchestratorError(str(exc)) from None
+
+
+def open_pull_request(
+    orch: Facade,
+    project_name: str,
+    chat_id: str,
+    base: str,
+    title: str,
+    body: str,
+    repo: str | None = None,
+) -> dict[str, Any]:
+    """Push the chat's branch and open its pull request into `base`, or push to the open one:
+    {number, url, state, draft}. `repo`: which repository, in a folder of several."""
+    title = " ".join(title.split())
+    if not title:
+        raise OrchestratorError("a pull request needs a title")
+    if len(title) > TITLE_LIMIT:
+        raise OrchestratorError(f"a pull request's title has at most {TITLE_LIMIT} characters")
+    if not git.valid_branch(base):
+        raise OrchestratorError(f"`{base}` is not a branch's name")
+    lead = chat_lead(orch, project_name, chat_id)
+    try:
+        with git_deliver.alone(lead.id, wait=False):
+            each = _chosen(_work(orch, lead), repo)
+            return _open(orch.store, lead, each, base, title, body)
+    except BlockingIOError:
+        raise OrchestratorError(
+            "this chat's work is being pushed or checked right now: try again in a moment"
+        ) from None
+    except (step_end.EndError, hosts.HostError, git.GitError, OSError) as exc:
+        raise OrchestratorError(str(exc)) from None
+
+
+def _work(orch: Facade, lead: Agent) -> list[Delivery]:
+    project = orch.project(lead.project or "")
+    return step_end.deliveries_of(orch.store, lead, project, git_steps.tree_of(orch.store, lead))
+
+
+def _chosen(work: list[Delivery], repo: str | None) -> Delivery:
+    if not work:
+        raise OrchestratorError("the chat changed nothing in Git, so there is nothing to open")
+    if repo is None:
+        if len(work) > 1 or work[0].name:
+            raise OrchestratorError("say which repository: the folder holds several")
+        return work[0]
+    found = next((each for each in work if each.name == repo), None)
+    if found is None:
+        raise OrchestratorError(f"the chat changed nothing in `{repo}`")
+    return found
+
+
+def _open(
+    store: Store, lead: Agent, each: Delivery, base: str, title: str, body: str
+) -> dict[str, Any]:
+    if base == each.branch:
+        raise OrchestratorError(f"`{base}` cannot be merged into itself: pick another base")
+    remote = git.remote_of(each.repo)
+    if remote is None or not _commits(each):
+        raise OrchestratorError(_cannot(each, remote))
+    hosts.push(each.tree, remote, each.branch)
+    found = hosts.last_pull_request(each.tree, each.branch)
+    if found and found.state == "OPEN":
+        return _view(found)
+    url = hosts.new_pull_request(each.tree, each.branch, base, title, body)
+    text = f"Opened the pull request {url} of `{each.branch}` into `{base}`{each.where}."
+    git_steps.tell(store, lead, text)
+    return _view(hosts.PullRequest(url, False, "OPEN"))
+
+
+def _view(found: hosts.PullRequest) -> dict[str, Any]:
+    return {
+        "number": found.number,
+        "url": found.url,
+        "state": found.state.lower(),
+        "draft": found.draft,
+    }
+
+
+def _cannot(each: Delivery, remote: str | None) -> str:
+    if remote is None:
+        return f"the repository{each.where} has no remote to open a pull request on"
+    return f"the chat's branch{each.where} has no commit of its own yet"
+
+
+def _commits(each: Delivery) -> list[str]:
+    """The subjects of the commits the branch has and its own base has not, oldest first."""
+    span = f"{each.base}..refs/heads/{each.branch}"
+    args = ("log", "--reverse", "--no-merges", "--format=%s", span, "--")
+    return git.git(each.tree, *args, timeout=git.CHECK_TIMEOUT).splitlines()
+
+
+def _draft(store: Store, lead: Agent, each: Delivery) -> dict[str, Any]:
+    remote = git.remote_of(each.repo)
+    commits = _commits(each)
+    branches = _branches(each, remote) if remote else []
+    found, blocked = None, None
+    if remote is None or not commits:
+        blocked = _cannot(each, remote)
+    if remote:
+        try:
+            found = hosts.last_pull_request(each.tree, each.branch)
+        except hosts.HostError as exc:
+            blocked = blocked or str(exc)
+    return {
+        "name": each.name,
+        "branch": each.branch,
+        "base": _base(each, remote, branches),
+        "branches": branches,
+        # Redacted before it is cut: half a token would not be known as one.
+        "title": fit_line(redact(lead.title or lead.name), TITLE_CHARS),
+        "body": redact(_body(store, lead, commits)),
+        "commits": len(commits),
+        "uncommitted": len(git_deliver.unsaved(each)),
+        "pull_request": _view(found) if found else None,
+        "blocked": blocked,
+    }
+
+
+def _branches(each: Delivery, remote: str) -> list[str]:
+    """The remote's branches as last fetched, but for the chat's own, by name."""
+    top = f"refs/remotes/{remote}/"
+    args = ("for-each-ref", "--format=%(refname)", top)
+    found = git.git(each.repo, *args, timeout=git.CHECK_TIMEOUT).splitlines()
+    names = {ref.removeprefix(top) for ref in found}
+    return sorted(names - {"HEAD", each.branch})
+
+
+def _base(each: Delivery, remote: str | None, branches: list[str]) -> str | None:
+    """The base to start from; None: the owner picks one."""
+    if remote is None:
+        return None
+    if BASE in branches:
+        return BASE
+    try:
+        default = git.default_branch(each.repo).removeprefix(f"{remote}/")
+    except git.GitError:  # not known here: what the chat started from, when the remote has it
+        default = each.base.removeprefix(f"{remote}/")
+    return default if default in branches else None
+
+
+def _body(store: Store, lead: Agent, commits: list[str]) -> str:
+    """The description: the report of the chat's workflow, else what the owner asked for first
+    and the commits."""
+    run = step_runs.latest(store, lead.id)
+    if run is not None:
+        return step_end.report_text(store, run)
+    asked = next((turn.prompt for turn in store.runs_of(lead.id) if turn.prompt.strip()), "")
+    lines = [f"> {line}".rstrip() for line in asked.strip().splitlines()[: step_end.TASK_LINES]]
+    if commits:
+        lines += ["", "## Commits", "", *[f"- {subject}" for subject in commits[-COMMITS:]]]
+    return "\n".join(lines).strip() + "\n"
