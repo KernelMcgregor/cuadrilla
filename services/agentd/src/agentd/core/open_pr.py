@@ -4,7 +4,7 @@
 branch and the others to pick from, a title and a description from the chat, and the pull request
 the branch has. `open_pull_request` opens one, in one repository, with what the owner made of it. It
 pushes the branch first, and pushes to the open one when there is one: never a second. Unlike the
-profile's (core/git_deliver.py), it is no draft, and one closed before does not stop it.
+profile's (core/git_deliver.py), it is a draft only when the owner says so, and one closed before does not stop it.
 
 The branches are the remote's as last fetched. What fails is an OrchestratorError, for the owner to
 see where they clicked; only a pull request that opened is a line in the chat.
@@ -31,14 +31,21 @@ COMMITS = 50  # named in a drafted description
 
 
 def pull_request_drafts(orch: Facade, project_name: str, chat_id: str) -> dict[str, Any]:
-    """{repos: [{name, branch, base, branches, title, body, commits, uncommitted, pull_request,
-    blocked}]}, one for each repository the chat changed. `name`: null for the only one;
-    `commits`: how many the branch has that its own base has not; `uncommitted`: files a pull
-    request would lack; `pull_request`: {number, url, state, draft} or null; `blocked`: why none
+    """{title, body, repos: [{name, branch, base, branches, files, added, removed, commits,
+    uncommitted, pull_request, blocked}]}, a repository for each the chat changed; the title and
+    the description are the chat's, for all of them. `name`: null for the only one; `commits`: how
+    many the branch has that its own base has not, and `files`, `added` and `removed` what they
+    change; `uncommitted`: files a pull request would lack; `pull_request`: {number, url, state, draft} or null; `blocked`: why none
     can be opened now (the host can't be asked, too), or null."""
     lead = chat_lead(orch, project_name, chat_id)
     try:
-        return {"repos": [_draft(orch.store, lead, each) for each in _work(orch, lead)]}
+        work = _work(orch, lead)
+        return {
+            # Redacted before it is cut: half a token would not be known as one.
+            "title": fit_line(redact(lead.title or lead.name), TITLE_CHARS),
+            "body": redact(_body(orch.store, lead, work)),
+            "repos": [_draft(each) for each in work],
+        }
     except (step_end.EndError, git.GitError, OSError) as exc:
         raise OrchestratorError(str(exc)) from None
 
@@ -51,6 +58,7 @@ def open_pull_request(
     title: str,
     body: str,
     repo: str | None = None,
+    draft: bool = False,
 ) -> dict[str, Any]:
     """Push the chat's branch and open its pull request into `base`, or push to the open one:
     {number, url, state, draft, opened}. `opened`: false for one that was open already, which keeps
@@ -66,7 +74,7 @@ def open_pull_request(
     try:
         with git_deliver.alone(lead.id, wait=False):
             each = _chosen(_work(orch, lead), repo)
-            return _open(orch.store, lead, each, base, title, body)
+            return _open(orch.store, lead, each, base, title, body, draft)
     except git_deliver.Busy:
         raise OrchestratorError(
             "this chat's work is being pushed or checked right now: try again in a moment"
@@ -94,7 +102,7 @@ def _chosen(work: list[Delivery], repo: str | None) -> Delivery:
 
 
 def _open(
-    store: Store, lead: Agent, each: Delivery, base: str, title: str, body: str
+    store: Store, lead: Agent, each: Delivery, base: str, title: str, body: str, draft: bool
 ) -> dict[str, Any]:
     if base == each.branch:
         raise OrchestratorError(f"`{base}` cannot be merged into itself: pick another base")
@@ -105,10 +113,11 @@ def _open(
     found = hosts.last_pull_request(each.tree, each.branch)
     if found and found.state == "OPEN":
         return {**_view(found), "opened": False}
-    url = hosts.new_pull_request(each.tree, each.branch, base, title, body)
-    text = f"Opened the pull request {url} of `{each.branch}` into `{base}`{each.where}."
+    url = hosts.new_pull_request(each.tree, each.branch, base, title, body, draft)
+    kind = "draft pull request" if draft else "pull request"
+    text = f"Opened the {kind} {url} of `{each.branch}` into `{base}`{each.where}."
     git_steps.tell(store, lead, text)
-    return {**_view(hosts.PullRequest(url, False, "OPEN")), "opened": True}
+    return {**_view(hosts.PullRequest(url, draft, "OPEN")), "opened": True}
 
 
 def _view(found: hosts.PullRequest) -> dict[str, Any]:
@@ -133,7 +142,7 @@ def _commits(each: Delivery) -> list[str]:
     return git.git(each.tree, *args, timeout=git.CHECK_TIMEOUT).splitlines()
 
 
-def _draft(store: Store, lead: Agent, each: Delivery) -> dict[str, Any]:
+def _draft(each: Delivery) -> dict[str, Any]:
     remote = git.remote_of(each.repo)
     commits = _commits(each)
     branches = _branches(each, remote) if remote else []
@@ -150,9 +159,7 @@ def _draft(store: Store, lead: Agent, each: Delivery) -> dict[str, Any]:
         "branch": each.branch,
         "base": _base(each, remote, branches),
         "branches": branches,
-        # Redacted before it is cut: half a token would not be known as one.
-        "title": fit_line(redact(lead.title or lead.name), TITLE_CHARS),
-        "body": redact(_body(store, lead, commits)),
+        **_changes(each),
         "commits": len(commits),
         "uncommitted": len(git_deliver.unsaved(each)),
         "pull_request": _view(found) if found else None,
@@ -182,14 +189,30 @@ def _base(each: Delivery, remote: str | None, branches: list[str]) -> str | None
     return default if default in branches else None
 
 
-def _body(store: Store, lead: Agent, commits: list[str]) -> str:
+def _body(store: Store, lead: Agent, work: list[Delivery]) -> str:
     """The description: the report of the chat's workflow, else what the owner asked for first
-    and the commits."""
+    and the commits, by repository."""
     run = step_runs.latest(store, lead.id)
     if run is not None:
-        return step_end.report_text(store, run)
+        first, _, rest = step_end.report_text(store, run).partition("\n")
+        # Its first line is the chat's title, which the pull request has as its own.
+        return (rest if first.startswith("# ") else f"{first}\n{rest}").lstrip("\n")
     asked = next((turn.prompt for turn in store.runs_of(lead.id) if turn.prompt.strip()), "")
     lines = [f"> {line}".rstrip() for line in asked.strip().splitlines()[: step_end.TASK_LINES]]
-    if commits:
-        lines += ["", "## Commits", "", *[f"- {subject}" for subject in commits[-COMMITS:]]]
+    made = [(each.name, subjects) for each in work if (subjects := _commits(each))]
+    if made:
+        lines += ["", "## Commits"]
+    for name, subjects in made:
+        lines += ["", *([f"**{name}**", ""] if name else [])]
+        lines += [f"- {subject}" for subject in subjects[-COMMITS:]]
     return "\n".join(lines).strip() + "\n"
+
+
+def _changes(each: Delivery) -> dict[str, int]:
+    """What the branch's commits change against its own base, as a pull request shows it."""
+    span = f"{each.base}...refs/heads/{each.branch}"
+    args = ("diff", "--numstat", "--no-renames", "--no-ext-diff", span, "--")
+    rows = git.git(each.tree, *args, timeout=git.CHECK_TIMEOUT).splitlines()
+    counts = [row.split("\t")[:2] for row in rows]  # "-" for a binary file
+    added, removed = (sum(int(row[at]) for row in counts if row[at] != "-") for at in (0, 1))
+    return {"files": len(rows), "added": added, "removed": removed}

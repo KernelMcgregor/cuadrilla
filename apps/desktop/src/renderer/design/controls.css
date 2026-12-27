@@ -273,6 +273,43 @@
   color: var(--failed);
 }
 
+/* A switch: a checkbox with `role="switch"` in a label of this class. */
+.ui-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.ui-switch > input {
+  display: grid;
+  box-sizing: border-box;
+  width: 32px;
+  height: 18px;
+  padding: 2px;
+  border-radius: var(--radius-full);
+  background: var(--mark);
+  appearance: none;
+  cursor: inherit;
+}
+
+.ui-switch > input::before {
+  width: 14px;
+  height: 14px;
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  content: "";
+}
+
+.ui-switch > input:checked {
+  justify-items: end;
+  background: var(--accent);
+}
+
+.ui-switch > input:focus-visible {
+  outline-offset: 2px;
+}
+
 /* Segmented: one choice of a few, side by side. */
 .ui-segmented {
   display: inline-flex;
@@ -684,6 +721,20 @@
   border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: var(--shadow-dialog);
+}
+
+.ui-dialog[data-size="wide"] {
+  width: min(684px, calc(100vw - 32px));
+  padding: 17px 21px 19px;
+  border-radius: var(--radius-window);
+}
+
+.ui-dialog[data-size="wide"] .ui-dialog-head {
+  margin: 0 -4px 13px 0;
+}
+
+.ui-dialog[data-size="wide"] h2 {
+  font-size: var(--text-xl);
 }
 
 .ui-dialog[data-size="window"] {

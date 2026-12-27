@@ -468,7 +468,19 @@ SCREENS.push(
   nearest("32-ready-to-test", "07-tab-preview", ["preview", "chat"], 672),
   nearest("33-run-commands", "06-tab-terminal", ["terminal"], 676),
   nearest("34-commit-choose", "05-tab-changes", ["changes"], 674),
-  nearest("35-open-pr", "09-tab-pull-request", ["pr", "chat"], 673),
+  {
+    name: "35-open-pr",
+    scene: "two-repos",
+    uses: ["chats"],
+    show: async (page) => {
+      await tab(page, "Sign in with passkeys", /^Chat$/);
+      await page.getByRole("button", { name: "Open PR" }).click();
+      const dialog = page.getByRole("dialog", { name: "Open pull request" });
+      await expect(dialog.getByRole("button", { name: "Open 2 pull requests" })).toBeVisible();
+      await dialog.getByRole("textbox", { name: "Title" }).blur();
+      await page.mouse.move(0, 0);
+    },
+  },
   nearest("36-skills-and-tools", "12-workflows-library", ["workflows", "skills"], 677),
   nearest("37-skill-view", "14-workflow-roles", ["workflows", "skills"], 678),
   nearest("38-skill-editor", "14-workflow-roles", ["workflows", "skills"], 678),

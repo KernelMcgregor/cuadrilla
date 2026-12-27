@@ -18,8 +18,9 @@ export function Dialog({
   children,
 }: {
   title: string;
-  /** `window`: Settings, which draws its own title and close button, to its very edges. */
-  size?: "window";
+  /** `wide`: for more than a question. `window`: Settings, which draws its own title and close
+   *  button, to its very edges. */
+  size?: "wide" | "window";
   onClose(): void;
   children: ReactNode;
 }) {

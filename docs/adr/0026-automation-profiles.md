@@ -96,7 +96,7 @@ cuadrilla takes them itself, so they are the same with every program (`core/git_
   lead whose workflow has it ask you first (`gates.pr`) still asks, and opens it itself.
 - **Open PR (#673)** is the owner's own way, whatever the dial says (`core/open_pr.py`): this
   branch into a base, `next` where the remote has it, else the default branch, with a title and a
-  description drafted from the chat to edit first. It pushes, and opens one that is no draft, in
+  description drafted from the chat to edit first. It pushes, and opens one, a draft only if asked, in
   each changed repository the owner picks. One you closed does not stop it, and one that is open is
   pushed to. It never overlaps the profile's own delivery, so none is opened twice.
 - **In the chat.** Each step taken is a line, each failure an error with what to do. A failure

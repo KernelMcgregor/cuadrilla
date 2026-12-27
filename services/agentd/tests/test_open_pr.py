@@ -57,12 +57,15 @@ def test_the_draft_is_written_from_the_chat(
     (tree / "left.py").write_text("x\n")
     (tree / ".agents/tasks/x").mkdir(parents=True)
     (tree / ".agents/tasks/x/plan.md").write_text("no part of the work\n")
-    draft = only(orch, project, chat)
+    whole = orch.pull_request_drafts(project, chat)
+    [draft] = whole["repos"]
 
     assert draft["name"] is None and draft["branch"] == "orch/chat"
     assert draft["base"] == "main" and draft["branches"] == ["main"]
-    assert draft["title"] == "Build the login page"
-    assert "> Build the login page" in draft["body"]
+    assert whole["title"] == "Build the login page"
+    assert whole["body"].startswith("The workflow `ending` ran")  # no second title
+    assert "> Build the login page" in whole["body"]
+    assert (draft["files"], draft["added"], draft["removed"]) == (1, 1, 0)
     assert draft["commits"] == 1 and draft["uncommitted"] == 1
     assert draft["pull_request"] is None and draft["blocked"] is None
 
@@ -80,7 +83,7 @@ def test_a_token_in_the_chat_stays_out_of_the_draft(
     orch: Orchestrator, project: str, chat: str, remote: Path, gh: dict[str, Any]
 ) -> None:
     orch.rename_chat(project, chat, "Use ghp_" + "a" * 36)
-    draft = only(orch, project, chat)
+    draft = orch.pull_request_drafts(project, chat)
     assert "ghp_" not in draft["title"] + draft["body"]
 
 
@@ -132,6 +135,14 @@ def test_it_pushes_and_opens_what_you_wrote(
     assert gh["body"].read_text() == "Because.\n"
     assert opened == {"number": 7, "url": URL, "state": "open", "draft": False, "opened": True}
     assert said(orch, chat)[-1] == f"Opened the pull request {URL} of `orch/chat` into `next`."
+
+
+def test_it_opens_a_draft_when_you_say_so(
+    orch: Orchestrator, project: str, chat: str, remote: Path, gh: dict[str, Any]
+) -> None:
+    assert orch.open_pull_request(project, chat, "main", "x", "", draft=True)["draft"] is True
+    assert "--draft" in created(gh)[0]
+    assert said(orch, chat)[-1].startswith("Opened the draft pull request")
 
 
 def test_an_open_one_is_pushed_to_and_none_is_opened_twice(
@@ -204,7 +215,7 @@ def test_each_changed_repository_has_its_own(
 ) -> None:
     lead = orch.start_chat("my-app", "Build the login page")["chat"]["id"]
     _, root = workspace(orch, lead)
-    assert orch.pull_request_drafts("my-app", lead) == {"repos": []}
+    assert orch.pull_request_drafts("my-app", lead)["repos"] == []
     both(root)
     for name in ("backend", "frontend"):
         bare = tmp_path / f"{name}.git"
@@ -213,10 +224,13 @@ def test_each_changed_repository_has_its_own(
         run_git(folder / name, "push", "-q", "origin", "HEAD:main")
         run_git(folder / name, "remote", "set-head", "origin", "main")
 
-    drafts = orch.pull_request_drafts("my-app", lead)["repos"]
+    whole = orch.pull_request_drafts("my-app", lead)
+    drafts = whole["repos"]
     assert [each["name"] for each in drafts] == ["backend", "frontend"]
     assert [each["base"] for each in drafts] == ["main", "main"]
-    assert drafts[0]["body"] == "> Build the login page\n\n## Commits\n\n- api.txt\n"
+    assert whole["body"] == (
+        "> Build the login page\n\n## Commits\n\n**backend**\n\n- api.txt\n\n**frontend**\n\n- page.txt\n"
+    )
     with pytest.raises(OrchestratorError, match="which repository"):
         orch.open_pull_request("my-app", lead, "main", "x", "")
     orch.open_pull_request("my-app", lead, "main", "The API", "", "backend")
@@ -239,6 +253,8 @@ def test_the_routes(
     assert client.post(path, json={}, headers=foreign).status_code == 403
     wrong = client.post(path, json={"base": "main", "title": 3}, headers=ORIGIN)
     assert wrong.status_code == 400 and "'title'" in wrong.json()["error"]
+    wrong = client.post(path, json={"base": "main", "title": "x", "draft": 1}, headers=ORIGIN)
+    assert wrong.status_code == 400
     given = {"base": "main", "title": "Add the login", "body": "Why.\n"}
     done = client.post(path, json=given, headers=ORIGIN)
     assert done.json()["pull_request"]["number"] == 7
