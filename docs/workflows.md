@@ -2,7 +2,8 @@
 
 A workflow sets how a task runs (spec, "What it does" 4 and 24): the steps it goes through, which
 agents do each one and on which models, where it stops for you, what must hold before it goes on,
-and how it ends: a merge, a pull request, a report or nothing. A workflow is a YAML file, in the
+and how it ends: a merge, a pull request, a report or nothing. How far agents go without you is
+not in it but in the project's [automation profile](automation.md). A workflow is a YAML file, in the
 repository so that the team gets it with the code, or in your own folder. cuadrilla ships eleven,
 and you can write your own.
 
@@ -13,7 +14,8 @@ This page has, in order:
 - [the built-in workflows](#built-in-workflows), each with its steps and when to use it;
 - [workflows with steps](#workflows-with-steps): the blocks, rules and endings, and how a chat
   runs them;
-- [roles](#roles), the agents that steps and teams are made of;
+- [roles](#roles), the agents that steps and teams are made of, and the
+  [skills and tools](#skills-and-tools) they work with;
 - the [fields](#fields) of a team and what they do [at run time](#at-run-time);
 - where workflows are [looked up](#lookup), how they are [checked](#validation) and
   [chosen](#choosing-a-workflow), the [commands](#commands), and
@@ -614,7 +616,7 @@ checked. A parallel step cannot have `owns` yet.
 An agent step that changed the work is done only once that passes what *done means* in the chat's
 automation profile: the project's `checks`, the Preview, a review agent, your OK. What fails goes
 back to the step's lead, up to the profile's tries, and then the chat asks you
-([ADR 0026](adr/0026-automation-profiles.md#done-means-675)). A step can change which checks it
+([automation.md](automation.md#done-means)). A step can change which checks it
 needs:
 
 ```yaml
@@ -705,7 +707,7 @@ Merging also needs the project's permission (`allow_merge`), which is off by def
 goes into a protected branch: one the project lists in `protected_branches`, or one the host
 protects, which cuadrilla asks the host with `gh`. A host that cannot be asked (no `gh`, no
 sign-in, a host other than GitHub) counts as protecting it. Your
-[automation profile](adr/0026-automation-profiles.md) must let it merge too: its merge setting on
+[automation profile](automation.md#letting-it-merge) must let it merge too: its merge setting on
 listed branches, with the base branch on the list. The Review preset, where every project starts,
 merges nothing. If any of these stands in the way, the
 chat waits on you and says which. With no remote, only the project's list counts and a merge is
@@ -1100,6 +1102,31 @@ A workflow uses roles in four places:
   role that leads is refused there.
 - **Copying.** `cuadrilla workflow copy` takes the role files a workflow names to the other
   project, except the built-in and the vendored ones ([Copying and importing](#copying-and-importing)).
+
+## Skills and tools
+
+What an agent knows and can use comes from three places: its program's own tools, the files of the
+project and yours (skills, instructions, hooks, MCP servers), and its role. The desktop app
+shows all of it in Workflows › **Skills and tools**: each skill and instruction file, the programs
+that read it, and what each MCP server and hook runs
+([apps/desktop](../apps/desktop/README.md#skills-and-tools)).
+
+- **Give a role skills.** `skills` in a role's file, or in the workflow's `roles`, are what its
+  agents start with when their lead picks none
+  ([skill routing](configuration.md#skill-routing)). In the app, a role's **Tools and skills** offers
+  the folder's skills as you type.
+- **Give a role fewer tools.** `tools` in the same places sets its built-in tools.
+- **Write or change a skill.** **New skill** makes one in the project's `.claude/skills/`, and
+  **Edit** opens one of the project's. A plugin's skill or one of your own can only be read: **Copy to
+  this project** makes a copy to edit.
+- **Reach every program.** Each reads its own folders
+  ([the list](configuration.md#what-shapes-a-projects-agents)), so a skill only in `.claude/skills/`
+  is unknown to Codex and Gemini CLI. The page warns of it, and of two different skills with one name.
+
+A skill tells an agent how to do something. It is followed, not enforced: what must hold goes in a
+step's [rules](#rules) or in [done means](#done-means). When a skill of the project says otherwise than
+your automation profile on commits, pushes, pull requests, merges or permissions, the skill wins, and
+the page warns on it ([automation.md](automation.md#skills-and-the-profile)).
 
 ## Fields
 

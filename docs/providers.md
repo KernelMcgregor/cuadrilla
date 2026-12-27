@@ -479,8 +479,11 @@ run was tried.
 
 ## Permissions
 
-What an agent may do without asking comes from its project's or its chat's automation profile
-([ADR 0026](adr/0026-automation-profiles.md)), which has three levels. Each program gets the
+What an agent may do without asking comes from its project's or its chat's
+[automation profile](automation.md), which has three levels. It is the only setting of a profile
+that depends on the program: commits, pushes, pull requests, merges and the checks of *done means*
+are cuadrilla's own work. (Claude Code also runs the project's `checks` as its turn ends, so that a
+failure goes back in the same turn.) Each program gets the
 nearest of its own settings ([ADR 0028](adr/0028-permissions-per-harness.md)):
 
 | program | Read and edit files (Hands-on) | Edit files and run safe commands (Review) | Everything but the deny list (Autopilot) |

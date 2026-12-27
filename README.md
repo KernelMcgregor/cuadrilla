@@ -41,6 +41,16 @@ the `ORCH_*` variables, `~/.orchestrator`, `orch.db` and the agents' `orch/` bra
   context size, tokens and cost.
 - Model and effort per tier (orchestrator, lead, worker), per provider, globally or per
   project; per-agent overrides.
+- An automation profile per project, set in the desktop app: Hands-on (you test, commit and open
+  the pull request), Review (agents commit and open a draft) or Autopilot (they also merge into the
+  branches you list). A chat can have its own
+  ([docs/automation.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/automation.md)).
+- Work is done when it passes the project's checks and a review agent, or when you say so, not when
+  an agent does.
+- The hands-on loop in the desktop app: a finished change starts its Preview, you comment on the page, the same
+  agents change it, and you commit the files and hunks you choose and open the pull request.
+- One page with every skill, instruction file, hook, MCP server and role that shapes a project's
+  agents, which programs read each, and an editor for the project's skills.
 - Persistent task board per project, and a list of decisions that wait for you.
 - Automatic compaction of long conversations, automatic archiving of finished agents, keeping
   the machine awake while agents work, desktop notifications.
@@ -192,6 +202,7 @@ MCP tools are views on the same database. More: [docs/concepts.md](https://githu
 ## Documentation
 
 - [docs/concepts.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/concepts.md): orchestrator, leads, roles, worktrees, turns, results.
+- [docs/automation.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/automation.md): how far agents go without you: the presets, done means, the hands-on loop, skills.
 - [docs/usage.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/usage.md): every command and option, and the dashboard.
 - [docs/agents.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/agents.md): MCP tools, queue, dependencies, notifications, decisions, archiving, compaction, cost.
 - [docs/configuration.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/configuration.md): model and effort, settings, loadout, roles, providers, files.
