@@ -35,7 +35,8 @@ What runs them:
   `run_commands`, on this machine only, and the files no longer change it. `.claude/launch.json`
   keeps its own use for the service's dev servers.
 - **The service says what a chat runs, the app runs it.** For each command: its repository in the
-  chat's worktree, and its variables. Only the app's main process can ask, never its page.
+  chat's worktree, and its variables. The app's page can't ask for that, only
+  its main process.
 - **A port each.** `PORT` is the one the command asks for while nothing listens there, so the
   first chat gets the usual port, else one of the chat's range, counted from its end: the first is
   the `PORT` of the chat's agents.
@@ -44,7 +45,9 @@ What runs them:
 - **They end with the chat:** archived or deleted, its run commands stop. Its shells stay the
   owner's to close.
 - **Agents are told of the confirmed commands** in their context. When a task needs another one,
-  they run it and say so in the chat; they can't change the default.
+  they run it and say so in the chat. They have no tool that changes the default. The service's
+  local API does, and it can't tell a program an agent runs from the owner's: that is so for all
+  of it; #694 closes it for approvals first.
 
 ## Consequences
 

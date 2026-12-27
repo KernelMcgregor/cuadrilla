@@ -278,8 +278,9 @@ def system_prompt(
     runs: str = "",
 ) -> str:
     """The role prompt, the attribution rule and the agent's context, with the project's run
-    commands (`runs`, run_commands.brief), then, when given, a task lead's workflow section (task_workflow.brief), its Team (bus.team_prompt), its Memory
-    (memory_section) and its Identity (identity_section)."""
+    commands (`runs`, run_commands.brief), then, when given, a task lead's workflow section
+    (task_workflow.brief), its Team (bus.team_prompt), its Memory (memory_section) and its
+    Identity (identity_section)."""
     context = [
         f"You are agent `{agent.id}` (role: {agent.role})"
         + (f" in project `{project.name}`." if project else "."),

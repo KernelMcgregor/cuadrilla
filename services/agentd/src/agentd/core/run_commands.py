@@ -54,35 +54,44 @@ def commands_to_run(orch: Facade, agent_id: str, name: str | None = None) -> lis
     commands = run_commands.confirmed(orch.store, agent.project or "")
     if commands is None:
         raise OrchestratorError("Confirm the project's run commands first.")
-    chosen = [(at, each) for at, each in enumerate(commands) if name in (None, each.name)]
-    if name is not None and not chosen:
+    if name is not None and all(each.name != name for each in commands):
         raise OrchestratorError(f"The project has no run command {name}.")
     environment = chat_ports.environment(orch.store, agent.id)
     chat = environment.get(chat_ports.CHAT_ENV)
     own = chat_ports.range_of(orch.store, chat) if chat else None
+    ports = _ports(commands, own)  # of all of them, so that one alone takes no other's
     found = []
-    for at, each in chosen:
+    for each, port in zip(commands, ports, strict=True):
+        if name not in (None, each.name):
+            continue
         cwd = Path(agent.cwd, each.repo)
         if not cwd.is_dir():
             raise OrchestratorError(f"{each.name}: there is no folder {cwd}.")
         env = environment | {
-            "PORT": str(_port(each, at, len(commands), own)),
+            "PORT": str(port),
             chat_ports.RUN_ENV: chat_ports.run_mark(each.name),
         }
         found.append({"name": each.name, "command": each.command, "cwd": str(cwd), "env": env})
     return found
 
 
-def _port(command: run_commands.Command, at: int, count: int, own: chat_ports.Range | None) -> int:
-    """The port the command asks for, when nothing listens there (another chat's may), else its
-    own of the chat's: counted from the last, as the first is the PORT of the chat's agents. Only
-    a listener is looked for: one that just closed leaves its port bound a while."""
-    if command.port and not devserver.listened_on(command.port):
-        return command.port
-    if own:
-        # Its own first, then those no command of the project has.
-        mine = own.last - at
-        for port in (mine, *range(own.last - count, own.first - 1, -1)):
-            if not devserver.listened_on(port):
-                return port
-    return devserver.pick_port(None, set(), True)
+def _ports(commands: list[run_commands.Command], own: chat_ports.Range | None) -> list[int]:
+    """A port for each command, no two the same: the one it asks for, when nothing listens there
+    (another chat's may), else its own of the chat's: counted from the last, as the first is the
+    PORT of the chat's agents. Only a listener is looked for: one that just closed leaves its port
+    bound a while."""
+    taken = {each.port for each in commands if each.port}
+    ports = []
+    for at, each in enumerate(commands):
+        if each.port and not devserver.listened_on(each.port):
+            ports.append(each.port)
+            continue
+        # Its own first, then those that are no other command's.
+        mine = [own.last - at, *range(own.last - len(commands), own.first - 1, -1)] if own else []
+        port = next(
+            (one for one in mine if one not in taken and not devserver.listened_on(one)), None
+        )
+        port = port or devserver.pick_port(None, taken, True)
+        taken.add(port)
+        ports.append(port)
+    return ports

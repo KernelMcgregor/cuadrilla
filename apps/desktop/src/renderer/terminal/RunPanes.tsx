@@ -36,17 +36,21 @@ function useCall() {
 export function RunPanes({
   chat,
   runs,
+  unread,
   terminals,
 }: {
   chat: OpenChat;
   /** null: not read yet. */
   runs: RunCommands | null;
+  /** Why they could not be read. */
+  unread: string | null;
   terminals: TerminalInfo[];
 }) {
   const { error, busy, run } = useCall();
-  const failed = error !== null && (
+  const said = error ?? unread;
+  const failed = said !== null && (
     <p className="terminal-error" role="alert">
-      {error}
+      {said}
     </p>
   );
   const start = () =>

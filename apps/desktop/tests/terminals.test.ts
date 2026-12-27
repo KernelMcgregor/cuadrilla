@@ -4,6 +4,7 @@ import {
   agentGone,
   CLOSE_GRACE_MS,
   findAgent,
+  GROUP_POLL_MS,
   OscWatcher,
   SCROLLBACK_LIMIT,
   programName,
@@ -78,11 +79,14 @@ function setup(env: Record<string, string> = { SHELL: "/bin/zsh", HOME: "/home/d
   const timers: { ms: number; done: () => void }[] = [];
   // What runs in the foreground of the shell; null at its prompt.
   const program = { command: null as string | null, asked: 0, fails: false };
+  // What a run command started, once its shell has ended.
+  const group = { alive: false, signals: [] as string[] };
   // Worktrees agentd has not made yet.
   const missing = new Set<string>();
   const deps: TerminalDeps = {
     spawn: (file, args, options) => {
       const pty = new FakePty(file, args, options);
+      pty.pid += ptys.length;
       ptys.push(pty);
       return pty;
     },
@@ -91,6 +95,11 @@ function setup(env: Record<string, string> = { SHELL: "/bin/zsh", HOME: "/home/d
       program.asked++;
       if (program.fails) throw new Error("spawn ps ENOENT");
       return program.command;
+    },
+    groupAlive: () => group.alive,
+    killGroup: (pid, signal) => {
+      group.signals.push(signal);
+      ptys.filter((pty) => pty.pid === pid).forEach((pty) => pty.kill(signal));
     },
     wait: (ms) => new Promise<void>((done) => timers.push({ ms, done })),
     env,
@@ -105,7 +114,7 @@ function setup(env: Record<string, string> = { SHELL: "/bin/zsh", HOME: "/home/d
     for (const timer of timers.splice(0)) timer.done();
     await settled();
   };
-  return { manager, ptys, data, changes, driver, timers, elapse, missing, program };
+  return { manager, ptys, data, changes, driver, timers, elapse, missing, program, group };
 }
 
 /** agentd's take-over and hand-back as the manager sees them. */
@@ -717,6 +726,37 @@ describe("Run commands", () => {
     expect(ptys).toHaveLength(2);
   });
 
+  it("waits for the server its script left behind, and kills it in the end", async () => {
+    const { manager, ptys, driver, group, elapse } = setup();
+    driver.commands = [command("backend", "20009")];
+    await manager.run(LEAD);
+    group.alive = true;
+    const restarted = manager.restart(manager.list()[0].id);
+    await settled();
+    ptys[0].end(129);
+    await settled();
+    expect(ptys).toHaveLength(1);
+    for (let polls = 0; polls <= CLOSE_GRACE_MS / GROUP_POLL_MS; polls++) await elapse();
+    expect(group.signals).toEqual(["SIGHUP", "SIGKILL"]);
+    group.alive = false;
+    await elapse();
+    await restarted;
+    expect(ptys).toHaveLength(2);
+  });
+
+  it("runs them again only once those that were stopped have ended", async () => {
+    const { manager, ptys, driver } = setup();
+    driver.commands = [command("backend", "20009")];
+    await manager.run(LEAD);
+    void manager.close(manager.list()[0].id);
+    const again = manager.run(LEAD);
+    await settled();
+    expect(ptys).toHaveLength(1);
+    ptys[0].end(129);
+    await again;
+    expect(ptys).toHaveLength(2);
+  });
+
   it("leaves one running that is no longer the project's", async () => {
     const { manager, ptys, driver } = setup();
     driver.commands = [command("backend", "20009")];
@@ -756,7 +796,8 @@ describe("Run commands", () => {
     expect(agentGone(null, LEAD)).toBe(false);
     expect(agentGone({ projects, archived: [] }, LEAD)).toBe(false);
     expect(agentGone({ projects, archived: [LEAD] }, LEAD)).toBe(true);
-    expect(agentGone({ projects: [] }, LEAD)).toBe(true);
+    expect(agentGone({ projects: [{ agents: [] }] }, LEAD)).toBe(true);
+    expect(agentGone({ projects: [], archived: [] }, LEAD)).toBe(false);
   });
 
   it("opens a shell in a repository of the folder, and nowhere else", async () => {

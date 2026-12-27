@@ -290,6 +290,18 @@ def test_each_command_gets_its_folder_and_a_port_of_the_chat(
     assert int(again[0]["env"]["PORT"]) == own.last - 2
 
 
+def test_no_two_commands_get_the_same_port(orch: Orchestrator, project: str) -> None:
+    lead, _ = chat(orch, project)
+    own = chat_ports.range_of(orch.store, lead)
+    assert own is not None
+    # The second asks for the port that would be the first's own.
+    second = {**WEB, "name": "api", "port": own.last}
+    orch.confirm_project_commands(project, [WEB, second])
+    ports = [int(each["env"]["PORT"]) for each in orch.commands_to_run(lead)]
+    assert ports == [own.last - 2, own.last]
+    assert orch.commands_to_run(lead, "web")[0]["env"]["PORT"] == str(ports[0])
+
+
 def test_two_chats_run_the_same_command_side_by_side(orch: Orchestrator, project: str) -> None:
     one, _ = chat(orch, project)
     two, _ = chat(orch, project)
@@ -359,6 +371,7 @@ def test_the_api_reads_confirms_and_says_what_to_start(orch: Orchestrator, proje
     headers = {"Origin": "http://127.0.0.1", "Content-Type": "application/json"}
     path = f"/api/projects/{project}/run-commands"
     assert client.get(path).json()["confirmed"] is False
+    assert client.get(path, headers={"sec-fetch-site": "cross-site"}).status_code == 403
 
     kept = client.post(path, json={"commands": [WEB]}, headers=headers).json()
     assert kept["commands"] == [WEB]

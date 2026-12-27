@@ -946,7 +946,7 @@ app = Starlette(
         *chat_api.ROUTES,
         *code_api.ROUTES,
         *memory_api.ROUTES,
-        *run_api.ROUTES,
+        *run_api.routes(own_site),
         *workflow_api.ROUTES,
     ],
     middleware=[Middleware(LocalOnly)],

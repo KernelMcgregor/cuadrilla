@@ -32,6 +32,10 @@ export interface TerminalDeps {
   /** The command line of the program in the foreground of the shell with this pid; null while
    *  the shell itself waits at its prompt, and "" for a program whose command can't be read. */
   foreground(pid: number): Promise<string | null>;
+  /** Whether a process of the terminal started with this pid is left: it leads their group. */
+  groupAlive(pid: number): boolean;
+  /** Signals all of them. */
+  killGroup(pid: number, signal: string): void;
   wait(ms: number): Promise<void>;
   env: NodeJS.ProcessEnv;
   platform: NodeJS.Platform;
@@ -114,10 +118,10 @@ export function findAgent(state: unknown, id: string): AgentInfo | null {
 }
 
 /** Whether the live state says that the agent was archived or deleted. One without projects says
- *  nothing of it. */
+ *  nothing of it, nor does an empty one. */
 export function agentGone(state: unknown, id: string): boolean {
   const { projects, archived } = (state ?? {}) as { projects?: unknown; archived?: unknown };
-  if (!Array.isArray(projects)) return false;
+  if (!Array.isArray(projects) || projects.length === 0) return false;
   return (Array.isArray(archived) && archived.includes(id)) || findAgent(state, id) === null;
 }
 
@@ -131,6 +135,8 @@ export interface TerminalEvents {
  *  CLI still writes (ADR 0005). */
 export const CLOSE_GRACE_MS = 5000;
 export const KILL_GRACE_MS = 2000;
+/** How often the rest of a run command's processes are looked at, once its shell has ended. */
+export const GROUP_POLL_MS = 50;
 /** How long Open terminal waits for a new agent's worktree, and how often it looks. */
 export const WORKTREE_WAIT_MS = 10_000;
 export const WORKTREE_POLL_MS = 250;
@@ -238,6 +244,8 @@ interface Terminal {
 export class TerminalManager {
   private terminals = new Map<string, Terminal>();
   private next = 1;
+  /** Run commands that were closed and are still ending: they may hold their ports. */
+  private ending = new Set<Promise<unknown>>();
 
   constructor(
     private deps: TerminalDeps,
@@ -271,6 +279,7 @@ export class TerminalManager {
   async run(agentId: string): Promise<void> {
     const agent = await this.settled(agentId);
     this.checkWorktree(agent);
+    await Promise.all(this.ending);
     for (const each of await this.driver.runCommands(agentId)) {
       const before = this.command(agentId, each.name);
       if (before === undefined || before.ended) this.startCommand(agent, each, before);
@@ -287,8 +296,7 @@ export class TerminalManager {
     if (agent === null) throw new Error(`no agent ${agentId}`);
     // Asked before it ends: a command that is no longer the project's keeps running.
     await this.driver.runCommands(agentId, title);
-    if (!terminal.ended) terminal.pty.kill();
-    if (!(await this.end(terminal))) throw new Error(`${title} did not end`);
+    if (!(await this.endCommand(terminal))) throw new Error(`${title} did not end`);
     // Again, now that its port is free.
     const [command] = await this.driver.runCommands(agentId, title);
     // Closed, or started again by another click, meanwhile.
@@ -407,10 +415,15 @@ export class TerminalManager {
     const terminal = this.terminals.get(id);
     if (!terminal) return Promise.resolve();
     this.terminals.delete(id);
+    if (terminal.info.kind === "run") {
+      const ended = this.endCommand(terminal).then(() => void this.ending.delete(ended));
+      this.ending.add(ended);
+      this.changed();
+      return ended;
+    }
     if (!terminal.ended) terminal.pty.kill();
     this.changed();
-    if (terminal.info.kind === "takeover") return this.endTakeover(terminal);
-    return terminal.info.kind === "run" ? this.end(terminal).then(() => {}) : Promise.resolve();
+    return terminal.info.kind === "takeover" ? this.endTakeover(terminal) : Promise.resolve();
   }
 
   /** Close every terminal, for the app's quit: resolves once the take-overs are handed back. */
@@ -538,6 +551,21 @@ export class TerminalManager {
       await ended(KILL_GRACE_MS);
     }
     return terminal.ended;
+  }
+
+  /** Ends a run command with all it started: a server may outlive the script that started it, and
+   *  its port with it. Whether they have ended. */
+  private async endCommand(terminal: Terminal): Promise<boolean> {
+    if (terminal.ended) return true; // its pid may be another's by now
+    const { pid } = terminal.pty;
+    this.deps.killGroup(pid, "SIGHUP");
+    if (!(await this.end(terminal))) return false;
+    for (let waited = 0; this.deps.groupAlive(pid); waited += GROUP_POLL_MS) {
+      if (waited === CLOSE_GRACE_MS) this.deps.killGroup(pid, "SIGKILL");
+      if (waited >= CLOSE_GRACE_MS + KILL_GRACE_MS) return false;
+      await this.deps.wait(GROUP_POLL_MS);
+    }
+    return true;
   }
 
   private async endTakeover(terminal: Terminal): Promise<void> {

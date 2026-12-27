@@ -47,7 +47,7 @@ export async function confirmRuns(project: string, commands: RunCommand[] | null
   for (const listener of listeners) listener();
 }
 
-/** The project's commands; null until they are read, and from an older service. They are read
+/** The project's commands; null until they are read. They are read
  *  again with each of the service's `starts` (useLiveState). */
 export function useRunCommands(
   project: string,

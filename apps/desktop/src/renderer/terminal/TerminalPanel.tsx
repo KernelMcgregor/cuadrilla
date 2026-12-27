@@ -101,7 +101,7 @@ function ChatTerminals({
   shown: TerminalInfo | null;
 }) {
   const { starts } = useLiveState();
-  const { runs } = useRunCommands(chat.project, starts);
+  const { runs, error: unread } = useRunCommands(chat.project, starts);
   const openSettings = useOpenSettings();
   // What failed, and the terminal in front then: it goes with it.
   const [error, setError] = useState<{ on: string | null; text: string } | null>(null);
@@ -213,7 +213,7 @@ function ChatTerminals({
           </div>
           {failed}
           {shown === null ? (
-            <RunPanes chat={chat} runs={runs} terminals={commands} />
+            <RunPanes chat={chat} runs={runs} unread={unread} terminals={commands} />
           ) : (
             <TerminalView key={shown.id} id={shown.id} />
           )}
