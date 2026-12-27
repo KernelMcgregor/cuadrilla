@@ -143,7 +143,7 @@ it("says that overnight mode holds a dial, which can't be changed meanwhile", as
 
 it("has the project's page and your defaults in Settings, and Escape closes only a menu", async () => {
   const close = vi.fn();
-  render(<SettingsDialog section="Automation" actions={{ openWorkflows() {} }} onClose={close} />);
+  render(<SettingsDialog section="Automation" actions={{ openWorkflows() {}, openSkills() {} }} onClose={close} />);
   await card("Review");
   expect(screen.getByRole("heading", { name: "my-app" })).toBeTruthy();
   await userEvent.click(screen.getByRole("button", { name: "Add a check" }));

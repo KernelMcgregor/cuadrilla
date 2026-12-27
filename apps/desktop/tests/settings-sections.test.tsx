@@ -103,7 +103,7 @@ it("lets agents change GitHub's issues, and keeps the board's columns", async ()
 
 it("waits for the service instead of showing settings nobody has read", async () => {
   window.openfleet.agentd.current = async () => null;
-  render(<SettingsDialog section="Chats" actions={{ openWorkflows() {} }} onClose={() => {}} />);
+  render(<SettingsDialog section="Chats" actions={{ openWorkflows() {}, openSkills() {} }} onClose={() => {}} />);
   expect(await screen.findByText("Waiting for the service.")).toBeTruthy();
   expect(screen.queryByLabelText("Move to Done")).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: "Keyboard" }));

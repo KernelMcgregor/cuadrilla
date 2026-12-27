@@ -262,7 +262,11 @@ test("every screen passes axe in both themes and shows the focus", async () => {
     await workflows.getByRole("button", { name: "Roles", exact: true }).click();
     await expect(workflows.getByRole("form", { name: "lead" })).toBeVisible();
     await check("Roles");
-    await workflows.getByRole("button", { name: "Workflows", exact: true }).click();
+    await workflows.getByRole("button", { name: "Skills", exact: true }).click();
+    await workflows.getByRole("button", { name: /^Tools/ }).click();
+    await expect(workflows.getByRole("region", { name: "Tools: Claude Code" })).toBeVisible();
+    await check("Skills and tools");
+    await workflows.getByRole("tab", { name: "Workflows" }).click();
     await standard.click();
     await check("Workflow editor");
     await workflows.getByLabel("Workflow canvas").getByText("Build", { exact: true }).click();

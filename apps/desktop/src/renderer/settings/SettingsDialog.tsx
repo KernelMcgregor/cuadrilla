@@ -8,7 +8,6 @@ import { AppearanceSettings } from "../design/AppearanceSettings";
 import { Button, IconButton } from "../design/Button";
 import { Dialog } from "../design/Dialog";
 import { List, ListRow } from "../design/List";
-import { SkillsPanel } from "../skills/SkillsPanel";
 import { useLiveState } from "../tasks/useLiveState";
 import { AdvancedSettings, ChatsSettings } from "./ChatsSettings";
 import { FolderSettings } from "./FolderSettings";
@@ -66,6 +65,8 @@ export const SETTINGS_FOUND: readonly (readonly [name: string, section: SectionT
 export interface SettingsActions {
   /** Closes Settings and shows the Workflows view. */
   openWorkflows(): void;
+  /** The same, on its Skills and tools. */
+  openSkills(): void;
 }
 
 /** What a section is drawn from. */
@@ -80,12 +81,12 @@ const SECTIONS: Record<SectionTitle, (props: SectionProps) => ReactNode> = {
   "Automation defaults": () => <AutomationSettings />,
   General: () => <GeneralSettings />,
   Appearance: () => <AppearanceSettings />,
-  "Agents and models": () => (
+  "Agents and models": ({ openSkills }) => (
     <>
       <FolderSettings />
       <section className="settings-skills" aria-labelledby="settings-skills">
         <h3 id="settings-skills">Skills</h3>
-        <SkillsPanel />
+        <Button onClick={openSkills}>Open Skills and tools</Button>
       </section>
     </>
   ),

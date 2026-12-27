@@ -35,6 +35,7 @@ import {
   SquareTerminal,
   Terminal,
   Trash2,
+  TriangleAlert,
   Undo2,
   User,
   X,
@@ -85,6 +86,7 @@ const ICONS = {
   stash: Archive,
   undo: Undo2,
   usage: Bars,
+  warning: TriangleAlert,
   workflows: Steps,
   you: User,
 } satisfies Record<string, LucideIcon>;

@@ -355,6 +355,19 @@ describe("the window", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(view("Workflows").getAttribute("aria-current")).toBe("page");
   });
+
+  it("goes from Settings' Skills to Workflows' Skills and tools", async () => {
+    current = live([]);
+    await renderApp();
+    await userEvent.click(view("Settings"));
+    const settings = screen.getByRole("dialog", { name: "Settings" });
+    await userEvent.click(within(settings).getByRole("button", { name: "Agents and models" }));
+    await userEvent.click(within(settings).getByRole("button", { name: "Open Skills and tools" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(view("Workflows").getAttribute("aria-current")).toBe("page");
+    const workflows = screen.getByRole("main", { name: "Workflows" });
+    expect(within(workflows).getByRole("heading", { name: "Skills and tools" })).toBeTruthy();
+  });
 });
 
 describe("the top bar", () => {

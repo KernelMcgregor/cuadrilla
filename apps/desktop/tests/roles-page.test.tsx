@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { RoleRow } from "../src/renderer/workflows/roles";
 import { WorkflowsPanel } from "../src/renderer/workflows/WorkflowsPanel";
+import { inventory, skill } from "./fixtures/inventory";
 import { agent, live } from "./fixtures/live";
 
 const role = (name: string, fields: Partial<RoleRow> = {}): RoleRow => ({
@@ -48,6 +49,9 @@ beforeEach(() => {
   };
   call = vi.fn(async (_method: string, path: string, body?: never) => {
     if (path.startsWith("/api/workflows")) return { workflows: [], targets: ["repo", "user"] };
+    if (path.startsWith("/api/inventory")) {
+      return inventory({ skills: [skill(".claude/skills/a11y-review/SKILL.md")] });
+    }
     if (path === "/api/roles/save") return save(body!);
     if (path.startsWith("/api/roles")) {
       return { roles, problems: ["broken.md: no frontmatter"], targets: ["repo", "user"] };
@@ -212,4 +216,20 @@ it("says when the roles cannot be read, and reads them again", async () => {
   call.mockImplementation(answer);
   await user.click(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByRole("form", { name: "lead" })).toBeTruthy();
+});
+
+it("offers the folder's skills as you type, and takes one with the keyboard or the mouse", async () => {
+  const user = await openRoles();
+  await user.click(screen.getByRole("button", { name: /^frontend/ }));
+  const tools = field("Tools and skills");
+  await user.type(tools, "Read, a11");
+  await screen.findByRole("option", { name: /a11y-review/ });
+  await user.keyboard("{ArrowDown}{Enter}");
+  expect(tools.value).toBe("Read · skills: a11y-review");
+  expect(saves()).toHaveLength(0);
+  expect(screen.queryByRole("listbox")).toBeNull();
+  await user.clear(tools);
+  await user.type(tools, "skills: ");
+  await user.click(screen.getByRole("option", { name: /a11y-review/ }));
+  expect(tools.value).toBe("skills: a11y-review");
 });

@@ -549,3 +549,49 @@ def test_the_route(orch: Orchestrator, project: str) -> None:
     assert client.get(f"/api/inventory?project={project}", headers=evil).status_code == 403
     with pytest.raises(OrchestratorError):
         orch.inventory("nope")
+
+
+def test_a_skills_text(orch: Orchestrator, project: str) -> None:
+    path = skill(Path(orch.project(project).path) / ".codex" / "skills", "deploy")
+    path.write_text("---\nname: deploy\n---\n\n# Deploy\n\nUse ghp_" + "a" * 36 + ".\n")
+    text = orch.skill_text(project, str(path))["text"]
+    assert text.startswith("# Deploy\n\nUse ")
+    assert "ghp_a" not in text
+
+
+def test_only_a_listed_skills_text(orch: Orchestrator, project: str, tmp_path: Path) -> None:
+    root = Path(orch.project(project).path)
+    listed = skill(root / ".claude" / "skills", "deploy")
+    others = [
+        write(root / "notes.md", "---\nname: x\n---\nmine"),
+        skill(tmp_path / "elsewhere", "other"),
+        root / ".claude" / "skills" / "gone" / "SKILL.md",
+        listed.parent / ".." / "deploy" / "SKILL.md",
+    ]
+    for path in others:
+        with pytest.raises(OrchestratorError, match="no skill"):
+            orch.skill_text(project, str(path))
+
+
+def test_which_skills_a_role_can_take(orch: Orchestrator, project: str, homes: Path) -> None:
+    root = Path(orch.project(project).path)
+    skill(root / ".claude" / "skills", "deploy")
+    skill(root / ".codex" / "skills", "codex-only")
+    skill(homes / ".claude" / "skills", "mine")
+    rows = by_name(orch.inventory(project)["skills"])
+    assert {name: row["routable"] for name, row in rows.items()} == {
+        "deploy": True,
+        "codex-only": False,
+        "mine": True,
+    }
+
+
+def test_the_route_of_a_skills_text(orch: Orchestrator, project: str) -> None:
+    path = skill(Path(orch.project(project).path) / ".claude" / "skills", "deploy")
+    client = TestClient(app, base_url="http://localhost")
+    asked = {"project": project, "path": str(path)}
+    reply = client.get("/api/inventory/skill", params=asked)
+    assert reply.json() == {"text": "Do it.\n"}
+    assert client.get("/api/inventory/skill", params={"project": project}).status_code == 400
+    evil = {"origin": "http://evil.test"}
+    assert client.get("/api/inventory/skill", params=asked, headers=evil).status_code == 403

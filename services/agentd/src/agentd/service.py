@@ -740,6 +740,7 @@ class Orchestrator:
     # -- what shapes a project's agents, read from the disk (core/inventory.py) --
 
     inventory = inventories.inventory
+    skill_text = inventories.skill_text
 
     # -- settings (core/setup.py) ----------------------------------------
 
