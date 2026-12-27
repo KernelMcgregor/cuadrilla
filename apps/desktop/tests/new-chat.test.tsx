@@ -26,6 +26,7 @@ import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
 import { noGit } from "./fixtures/git";
 import { live } from "./fixtures/live";
+import { profile } from "./fixtures/profile";
 
 const RUNNING: ServiceStatus = {
   state: "running",
@@ -203,6 +204,32 @@ describe("NewChat", () => {
     await user.click((await list(user, "Workflow")).getByRole("menuitem", { name: "Manage workflows…" }));
     expect(manage).toHaveBeenCalled();
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("gives this chat a profile of its own, and none when it is the folder's", async () => {
+    call.mockImplementation(async (method: string, path: string) => {
+      if (method === "POST") return { chat: { id: "fix-login-3f2a" } };
+      if (path === "/api/automation?project=my-app") return profile("review");
+      return { workflows: WORKFLOWS };
+    });
+    const { user } = setup();
+    await user.click(settings());
+    const row = await panel().findByRole("button", { name: /^Profile/ });
+    expect(row.textContent).toBe("ProfileReviewthis chat only");
+    let menu = await list(user, "Profile");
+    expect(options(menu)).toEqual(["Hands-on", "Review", "Autopilot"]);
+    await user.click(menu.getByRole("menuitemradio", { name: "Autopilot" }));
+    expect(panel().getByRole("button", { name: /^Profile/ }).textContent).toContain("Autopilot");
+    await user.type(box(), "Ship it{Enter}");
+    await waitFor(() =>
+      expect(posted()).toEqual([["POST", CHATS, { message: "Ship it", profile: "autopilot" }]]),
+    );
+
+    // The next chat starts from the folder's again, and picking that one sends nothing.
+    menu = await list(user, "Profile");
+    await user.click(menu.getByRole("menuitemradio", { name: "Review", checked: true }));
+    await user.type(box(), "And this{Enter}");
+    await waitFor(() => expect(posted().at(-1)).toEqual(["POST", CHATS, { message: "And this" }]));
   });
 
   it("goes back a step with Escape or Back, then closes; so does a click elsewhere", async () => {

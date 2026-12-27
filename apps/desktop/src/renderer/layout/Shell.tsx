@@ -204,7 +204,9 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
               folder={folder}
               head={head}
               state={state}
+              starts={starts}
               onSearch={() => setPalette(true)}
+              onAutomation={() => setSettings("Automation")}
             />
             {layout === null ? (
               <p className="placeholder loading">Loading the layout…</p>

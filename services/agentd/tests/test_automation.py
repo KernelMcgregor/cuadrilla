@@ -267,6 +267,29 @@ def test_a_profile_goes_with_its_chat_and_its_project(
     assert rows(orch) == 1 and orch.automation_profile()["preset"] == "hands-on"
 
 
+def test_a_chat_starts_with_a_profile_of_its_own_before_its_first_turn(
+    orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen = []
+
+    def launch(store: Any, run: Any) -> None:
+        seen.append(automation.resolve(store, project, run.agent_id).preset)
+
+    monkeypatch.setattr(launcher, "launch", launch)
+    chat = orch.start_chat(project, "Fix the login", profile="autopilot")["chat"]["id"]
+    assert seen == ["autopilot"]
+    assert orch.automation_profile(project, chat)["own"]["preset"] == "autopilot"
+    assert orch.automation_profile(project)["preset"] == "review"
+    assert lines(orch, chat) == []
+
+
+def test_a_chat_with_a_wrong_profile_does_not_start(client: TestClient, project: str) -> None:
+    path = f"/api/projects/{project}/chats"
+    reply = client.post(path, json={"message": "Fix it", "profile": "fast"}, headers=ORIGIN)
+    assert reply.status_code == 400 and "preset must be one of" in reply.json()["error"]
+    assert client.get(path).json()["chats"] == []
+
+
 # -- HTTP --------------------------------------------------------------------------------------
 
 

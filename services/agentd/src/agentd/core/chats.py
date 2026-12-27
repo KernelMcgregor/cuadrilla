@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from .. import (
+    automation,
     chat_ports,
     chat_state,
     checklists,
@@ -381,13 +382,15 @@ def start_chat(
     effort: str | None = None,
     branch: str | None = None,
     repo: str | None = None,
+    profile: str | None = None,
     trial: bool = False,
 ) -> dict[str, Any]:
     """Start a chat from its first message: a lead without a worktree, in a folder without Git
     with a copy of it (see the module), with
     the project's defaults for what is not given, titled from the message. `branch`: the
     local branch its worktrees start from, else the project's base branch; in a folder of several
-    repositories, the one of `repo` that its worktree there starts from. `trial`: the
+    repositories, the one of `repo` that its worktree there starts from. `profile`: an
+    automation preset for this chat alone, else the project's profile. `trial`: the
     workflow editor's try of `workflow`, one with steps, on an issue: titled `Trial: …`, and
     its end checks the rules and delivers nothing (core/step_end.py). Returns {chat, run_id,
     note}; `note`: what choosing the provider had to tell, else null."""
@@ -403,6 +406,11 @@ def start_chat(
         raise OrchestratorError("'repo' says which repository 'branch' is in: name one")
     if trial and not workflow:
         raise OrchestratorError("a trial names the workflow it tries")
+    if profile is not None:
+        try:
+            automation.check_preset(profile)
+        except ValueError as exc:
+            raise OrchestratorError(str(exc)) from None
     title = title_of(f"{TRIAL_TITLE}{title_of(message)}" if trial else message)
     lead, run = orch.spawn(
         project_name,
@@ -417,6 +425,7 @@ def start_chat(
         provider=provider,
         model=model,
         effort=effort,
+        profile=profile,
         trial=trial,
     )
     reader, found = _find(orch, project_name, lead.id)

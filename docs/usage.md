@@ -862,8 +862,10 @@ convenient from scripts:
   repository it ran in and how it ended itself, such as one in a pipe); elsewhere it is empty.
 - `POST /api/projects/<name>/chats` with `{"message": "How does the login work?"}` starts a
   chat, titled from the message. Optional: `"workflow"` (default: the repo's), `"provider"`,
-  `"model"`, `"effort"` and `"branch"`, the local branch the chat's worktrees start from
-  (default: the project's base branch; refused in a folder without Git). In a folder with several
+  `"model"`, `"effort"`, `"profile"` (`hands-on`, `review` or `autopilot`: this chat's own
+  [automation profile](adr/0026-automation-profiles.md)) and `"branch"`, the local branch the
+  chat's worktrees start from (default: the project's base branch; refused in a folder without
+  Git). In a folder with several
   repositories `"repo"` names the one the branch is in. The reply has the
   `chat`, the `run_id` and a `note` (`null`, or a provider fallback). Follow up with
   `POST /api/agents/<chat id>/messages` and `{"message": "..."}`.

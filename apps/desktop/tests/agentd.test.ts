@@ -16,6 +16,10 @@ describe("allowed", () => {
     expect(allowed("POST", "/api/overnight/other")).toBe(false);
     expect(allowed("GET", "/api/inventory?project=my-app")).toBe(true);
     expect(allowed("GET", "/api/inventory/skill?project=my-app&path=%2Fa%2FSKILL.md")).toBe(true);
+    expect(allowed("GET", "/api/automation")).toBe(true);
+    expect(allowed("GET", "/api/automation?project=my+app&chat=fix-login-3f2a")).toBe(true);
+    expect(allowed("POST", "/api/automation")).toBe(true);
+    expect(allowed("POST", "/api/automation/other")).toBe(false);
     expect(allowed("GET", "/api/workflows")).toBe(true);
     expect(allowed("GET", "/api/workflows?project=my-app")).toBe(true);
     expect(allowed("GET", "/api/workflows/schema")).toBe(true);

@@ -59,6 +59,12 @@ of two repos (backend and frontend), stands in for a project you work hands-on. 
 changes a setting wins over the profile, labelled "Set by skill" with its line and a switch to
 let the profile win; the deny list and merging into unlisted branches never move.
 
+Where screens 22 and 31 differ, 31 wins: the Settings window's size, and its sections in two
+groups, the project's and those of all projects, with no line at the foot. The app has a few more
+sections than 31 draws: Automation defaults, Workflows, Chats and Advanced. The project's profile
+is in the top bar of every screen, not only of 31 to 39. Screen 31 is shot on OpenTicker, with
+Hands-on as the preset sets it: what a skill sets shows there from #679 on.
+
 | # | Screen | Image |
 | --- | --- | --- |
 | 31 | Project settings › Automation: the presets, their settings, and a skill that overrides one | [31-automation.png](31-automation.png) |

@@ -31,6 +31,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from agentd import automation
 from agentd.models import Project
 
 from . import agents, desktop, ethera, forge, repo, scenes
@@ -95,6 +96,8 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
         project = Project(named, str(alphalox), "", "claude", ts_ago(now, 60 * 24 * 12))
         store.add_project(project)
         scenes.two_repos(Seed(store, project, now), alphalox)
+        if scene == "hands-on":
+            automation.change(store, project.name, None, preset="hands-on")
         folder = alphalox
     else:
         project = Project(
