@@ -40,7 +40,8 @@ afterEach(cleanup);
 
 const show = (chat: ListedChat, agents: AgentView[]) =>
   render(<ChatHeader chat={chat} project="my-app" state={live(agents)} />);
-const posts = () => call.mock.calls.map(([, path]) => path);
+const posts = () =>
+  call.mock.calls.filter(([method]) => method === "POST").map(([, path]) => path);
 
 describe("ChatHeader", () => {
   it("says the chat's title, branch, what its lead runs on and its workers", () => {
