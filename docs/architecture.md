@@ -247,6 +247,7 @@ services/agentd/src/agentd/
                    and the summary a new session starts from
   edits.py         what a tool call changed in the files it wrote: the lines and the diff
   automation.py    automation profiles: presets, dials, and where each effective value comes from
+                   (core/git_steps.py and core/git_deliver.py take their Git steps)
   chat_state.py    what is set on a chat: marked done, back to working, snoozed
   step_team.py     the agents a workflow's step may start (`sub_agents`)
   step_runs.py     the record of a chat's runs of a workflow with steps: pinned, a row per step

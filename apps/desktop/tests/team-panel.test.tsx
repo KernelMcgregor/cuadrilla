@@ -348,6 +348,13 @@ describe("TeamPanel", () => {
     expect(within(rows[1]).getByText("LoginChanged").tagName).toBe("CODE");
   });
 
+  it("draws a message's Markdown", async () => {
+    messages[LEAD].push(said(5, CORE, LEAD, "**Done:**\n- the API\n- its tests"));
+    const log = await open();
+    expect(within(log).getByText("Done:").tagName).toBe("STRONG");
+    expect(within(log).getByText("its tests").tagName).toBe("LI");
+  });
+
   it("says so when there are no messages", async () => {
     messages = {};
     selectAgent(LEAD);

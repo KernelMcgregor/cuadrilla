@@ -1,4 +1,4 @@
-"""What agents may do without asking (permissions.py, approvals.py, ADR 0027): each program's own
+"""What agents may do without asking (permissions.py, approvals.py, ADR 0028): each program's own
 options at each level, the deny list in all of them, and a turn that stops to ask the owner in
 the Inbox and goes on with their answer. The fake CLIs play the programs."""
 
@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 import tomllib
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -19,7 +20,7 @@ from fakeprovider import (
 )
 from starlette.testclient import TestClient
 
-from agentd import approvals, automation, config, decisions, permissions, providers, runner
+from agentd import approvals, automation, config, decisions, git, permissions, providers, runner
 from agentd.core import overnight as overnight_ops
 from agentd.errors import OrchestratorError
 from agentd.models import Agent, Ask, RunStatus
@@ -259,7 +260,9 @@ def test_it_stops_asks_in_the_inbox_and_goes_on_once_allowed(
     assert run.status is RunStatus.DONE, run.error
     (asked,) = waiting(orch)
     assert run.result == approvals.stopped(decisions.get(orch.store, asked["id"]))
-    assert asked["question"] == "May it run this command?\necho one >> ran.txt && echo two"
+    assert asked["question"] == (
+        "May it run this command?\n```\necho one >> ran.txt && echo two\n```"
+    )
     assert asked["options"] == [approvals.ALLOW, approvals.DENY]
     assert asked["candidate"] is None and "until you answer" in asked["without_answer"]
     assert not (cwd / "ran.txt").exists() and not (cwd / "later.txt").exists()
@@ -293,6 +296,26 @@ def test_what_is_refused_stays_refused_and_is_asked_again(orch: Orchestrator, fa
     turn(orch, agent.id, "RUN touch made.txt")
     assert len(waiting(orch)) == 1
     assert not (Path(orch.agent(agent.id).cwd) / "made.txt").exists()
+
+
+def test_the_git_steps_wait_for_the_answer(orch: Orchestrator, fakes: str) -> None:
+    orch.set_automation_profile(fakes, dials={"commit": "step"})
+    lead = orch.create_agent(fakes, role="lead", provider="claude", worktree=True)
+    orch.store.set_plan_state(lead.id, None)
+
+    turn(orch, lead.id, 'WRITE made.txt "x"\nRUN npm test')
+    cwd = Path(orch.agent(lead.id).cwd)
+    (asked,) = waiting(orch)
+    assert (cwd / "made.txt").exists()
+    time.sleep(1)  # the Git steps come right after a turn
+    assert "made.txt" in git.git(cwd, "status", "--short")
+
+    orch.answer_decision(asked["id"], approvals.DENY)
+    turn(orch, lead.id)
+    deadline = time.monotonic() + 20
+    while "made.txt" in git.git(cwd, "status", "--short"):
+        assert time.monotonic() < deadline, "nothing was committed"
+        time.sleep(0.1)
 
 
 def test_a_program_that_does_not_stop_is_ended(
@@ -356,13 +379,19 @@ def test_a_card_hides_secrets_and_shows_the_whole_request() -> None:
     shown = approvals.words(Ask.of("Bash", {"command": f"GH_TOKEN={secret} gh pr list"}))
     assert secret not in shown and "gh pr list" in shown
     long = "x" * 9000 + " && make deploy"  # what is allowed is shown to its end
-    assert approvals.words(Ask.of("Bash", {"command": long})).endswith(" && make deploy")
+    assert approvals.words(Ask.of("Bash", {"command": long})).endswith(" && make deploy\n```")
     assert approvals.words(Ask.of("Edit", {"file_path": "/etc/hosts"})).startswith(
         "May it change this file?"
     )
     assert approvals.words(Ask.of("mcp__db__query", {"sql": "x"})) == (
-        'May it use mcp__db__query?\n{"sql": "x"}'
+        'May it use mcp__db__query?\n```\n{"sql": "x"}\n```'
     )
+
+
+def test_a_command_with_backticks_stays_code() -> None:
+    command = "echo ```; rm *_old_*"
+    shown = approvals.words(Ask.of("Bash", {"command": command}))
+    assert shown == f"May it run this command?\n````\n{command}\n````"
 
 
 def test_an_agent_cannot_answer_for_the_owner(

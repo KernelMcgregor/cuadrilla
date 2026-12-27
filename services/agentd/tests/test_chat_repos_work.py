@@ -14,7 +14,7 @@ from agentd import copies, repo_trees
 from agentd.models import FileEdit, ToolCall
 from agentd.service import Orchestrator, OrchestratorError
 
-pytestmark = pytest.mark.usefixtures("team_chats")
+pytestmark = pytest.mark.usefixtures("team_chats", "owner_commits")
 
 
 def work(root: Path) -> None:

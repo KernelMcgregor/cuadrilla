@@ -1,5 +1,5 @@
 """The owner's approval for what a chat's profile does not let its agents do by themselves
-(ADR 0027). Agents run with nobody at the terminal, so a turn whose program would ask stops, and
+(ADR 0028). Agents run with nobody at the terminal, so a turn whose program would ask stops, and
 a decision of kind KIND asks in the Inbox instead.
 
 What the owner allows is allowed in that chat: the same command, file or page, for each of its
@@ -13,6 +13,7 @@ workflow (table `step_permissions`), and once per turn outside one.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from . import automation, decisions, permissions, step_runs
@@ -91,7 +92,15 @@ def words(ask: Ask) -> str:
     """What the agent would do, as the card asks it: in full, as that is what gets allowed."""
     given = ask.input if isinstance(ask.input, dict) else {}
     doing = next((said for key, said in WORDS.items() if given.get(key) == ask.what), None)
-    return f"May it {doing or f'use {ask.tool}'}?\n{redact(ask.what)}"
+    return f"May it {doing or f'use {ask.tool}'}?\n{_code(redact(ask.what))}"
+
+
+def _code(text: str) -> str:
+    """The text as a block of code: a card's question is drawn as Markdown, which would hide
+    characters of a command. The fence is longer than any run of backticks in it."""
+    longest = max((len(run) for run in re.findall("`+", text)), default=0)
+    fence = "`" * max(3, longest + 1)
+    return f"{fence}\n{text}\n{fence}"
 
 
 def ask(store: Store, agent: Agent, request: Ask) -> decisions.Decision:
@@ -111,10 +120,11 @@ def ask(store: Store, agent: Agent, request: Ask) -> decisions.Decision:
 
 def stopped(decision: decisions.Decision) -> str:
     """The answer of a turn that stopped to ask, for its lead and its chat."""
-    asked = decision.question
-    asked = asked if len(asked) <= BRIEF else f"{asked[:BRIEF]}…"
+    what = redact(_asked(decision).what)
+    what = what if len(what) <= BRIEF else f"{what[:BRIEF]}…"
+    asked = decision.question.partition("\n")[0]
     return (
-        f"Stopped to ask the owner (decision #{decision.id}): {asked}\n"
+        f"Stopped to ask the owner (decision #{decision.id}): {asked}\n{_code(what)}\n"
         "Nothing of it was done. The agent goes on once the owner has answered."
     )
 

@@ -1,4 +1,4 @@
-# ADR 0027: The profile's permissions in each program
+# ADR 0028: The profile's permissions in each program
 
 **Status:** accepted, 2026-12-26
 

@@ -481,7 +481,7 @@ run was tried.
 
 What an agent may do without asking comes from its project's or its chat's automation profile
 ([ADR 0026](adr/0026-automation-profiles.md)), which has three levels. Each program gets the
-nearest of its own settings ([ADR 0027](adr/0027-permissions-per-harness.md)):
+nearest of its own settings ([ADR 0028](adr/0028-permissions-per-harness.md)):
 
 | program | Read and edit files (Hands-on) | Edit files and run safe commands (Review) | Everything but the deny list (Autopilot) |
 |---|---|---|---|

@@ -305,6 +305,10 @@ body {
   tab-size: 4;
 }
 
+.file-text > .ui-markdown {
+  line-height: 1.5;
+}
+
 /* Overnight mode: its button in the top bar, the switch under it, and in Settings. */
 .overnight-corner {
   position: relative;
@@ -2351,8 +2355,7 @@ div.chat-settings-row {
   margin-top: 0;
 }
 
-.plan-lines > li[data-kind="code"],
-.plan-lines > li[data-kind="fence"] {
+.plan-lines > li[data-kind="code"] + li[data-kind="code"] {
   margin-top: 0;
 }
 
@@ -2452,8 +2455,23 @@ div.chat-settings-row {
   content: "•";
 }
 
+/* A task's box, in the place of its bullet. */
+.plan .md-bullet[data-task="true"]::before {
+  content: none;
+}
+
+.plan .md-bullet > input {
+  width: 13px;
+  margin: 0 5px 0 -4px;
+  text-indent: 0;
+  vertical-align: -2px;
+}
+
 .plan .md-code {
   display: block;
+  min-height: 1lh;
+  padding: 0 10px;
+  background: var(--surface-bar);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -2899,7 +2917,6 @@ div.chat-settings-row {
 .memory-body {
   margin: 7px 0 2px;
   line-height: 20.4px;
-  white-space: pre-wrap;
 }
 
 .memory-detail > h4 {
@@ -4555,6 +4572,10 @@ div.chat-settings-row {
   overflow-wrap: anywhere;
 }
 
+.chat .ui-markdown {
+  line-height: 1.45;
+}
+
 .conversation-view .conversation > .line.you {
   align-self: flex-start;
   display: flex;
@@ -6002,8 +6023,6 @@ button.member-name:focus-visible {
 
 .team-view .message .body {
   line-height: 1.5;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 .team-view .message-file {
@@ -6774,8 +6793,6 @@ button.member-name:focus-visible {
   margin-bottom: 11px;
   color: var(--text-muted);
   line-height: 20px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 .issue-facts {
@@ -7725,8 +7742,6 @@ button.member-name:focus-visible {
   margin-top: var(--space-3);
   overflow: auto;
   line-height: 20px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
   user-select: text;
 }
 

@@ -248,6 +248,52 @@ def merge_commit(worktree: str | Path, commit: str, message: str) -> list[str]:
     return files.splitlines()
 
 
+UNFINISHED = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD")
+
+
+def commit_all(
+    worktree: str | Path,
+    branch: str,
+    message: str,
+    leave: tuple[str, ...] = (),
+    secrets: tuple[str, ...] = (),
+) -> tuple[str, int, list[str]] | None:
+    """Commit every change in the worktree on `branch`, untracked files included, but nothing below
+    the folders `leave` and no new file that one of the ignore patterns `secrets` matches: the
+    commit, how many files it has and the secret ones left out; None: nothing to commit. The project's own hooks run. Raises GitError, also when another branch or none is
+    checked out there, or a merge is not finished: its conflicts would be committed."""
+    env = own_env()
+    found = head_branch(worktree)
+    if found != branch:
+        raise GitError(f"{worktree} has {f'`{found}`' if found else 'no branch'} checked out")
+    for name in UNFINISHED:
+        if _run(worktree, ("rev-parse", "--quiet", "--verify", name), CHECK_TIMEOUT, env)[0] == 0:
+            raise GitError("a merge, a cherry-pick or a revert is not finished there")
+    # Mostly nothing is left: seen without the index's lock, which others may want.
+    if not _changes(worktree, CHECK_TIMEOUT, env):
+        return None
+    # What an agent staged is unstaged first: it may be among what is left out.
+    git(worktree, "reset", "--quiet", timeout=CHECK_TIMEOUT, env=env)
+    root = git(worktree, "rev-parse", "--show-toplevel", timeout=CHECK_TIMEOUT, env=env)
+    left: list[str] = []
+    if secrets:
+        new = ("ls-files", "--others", "-z")
+        shown = git(root, *new, "--exclude-standard", timeout=CHECK_TIMEOUT, env=env)
+        match = [f"--exclude={pattern}" for pattern in secrets]
+        named = git(root, *new, "--ignored", *match, timeout=CHECK_TIMEOUT, env=env)
+        left = sorted(set(filter(None, shown.split("\0"))) & set(named.split("\0")))
+    kept = [f":(exclude,top){folder}" for folder in leave]
+    kept += [f":(exclude,top,literal){path}" for path in left]
+    git(worktree, "add", "--all", "--", ":/", *kept, timeout=MERGE_TIMEOUT, env=env)
+    staged = ("diff", "--cached", "--name-only", "--no-renames", "-z")
+    files = git(worktree, *staged, timeout=CHECK_TIMEOUT, env=env).split("\0")
+    if not any(files):
+        return None
+    git(worktree, "commit", "--quiet", "-m", message, timeout=MERGE_TIMEOUT, env=env)
+    head = git(worktree, "rev-parse", "HEAD", timeout=CHECK_TIMEOUT, env=env)
+    return head, len([name for name in files if name]), left
+
+
 def is_ancestor(repo: str | Path, commit: str, tip: str) -> bool:
     """Whether `tip` has `commit` in its history. Raises GitError."""
     code, _, err = _run(repo, ("merge-base", "--is-ancestor", commit, tip), CHECK_TIMEOUT)

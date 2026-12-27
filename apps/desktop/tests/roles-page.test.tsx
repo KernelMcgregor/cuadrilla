@@ -83,6 +83,12 @@ async function openRoles() {
   return user;
 }
 
+it("draws a description's Markdown on its card", async () => {
+  roles = [role("reviewer", { description: "Reads **every** diff" })];
+  await openRoles();
+  expect(within(cards()[0]).getByText("every").tagName).toBe("STRONG");
+});
+
 it("lists the roles, the lead first and picked, and filters them by source", async () => {
   const user = await openRoles();
   expect(cards().map((card) => card.textContent)).toEqual([

@@ -72,13 +72,14 @@ from .. import (
     settings,
     step_runs,
     task_workflow,
+    workflow_picks,
     workflows,
 )
 from ..models import Agent, Project, Run, RunStatus
 from ..step_runs import StepRun, WorkflowRun
 from ..store import Store, pid_alive
 from ..textfmt import fit_line
-from . import access, launcher, memories, read_only, step_parallel
+from . import access, git_steps, launcher, memories, read_only, step_parallel
 from .compaction import Launch
 
 GRACE_SECONDS = 60  # before a sweep takes over what another process may be writing
@@ -517,7 +518,11 @@ def _drive_step(
         if why := _changed(store, step, lead):
             _wait(store, step, lead, why)
             return False
-        return step_runs.finish(store, step, _session(store, lead))
+        if not step_runs.finish(store, step, _session(store, lead)):
+            return False
+        if step.block is None:  # a parallel step's agent commits its own work, to be joined
+            git_steps.step_done(store, run, step, lead)
+        return True
     if capped:
         _wait(store, step, lead, f"{capped}, without {missing}")
     elif _claim(store, step, "nudged"):
@@ -615,6 +620,7 @@ def _drive_end(store: Store, run: WorkflowRun, row: StepRun, lead: Agent, sweep:
         _release(store, run)
         if row.note:
             _note(store, run, row.note)
+        git_steps.run_done(store, run, lead)
 
 
 def _release(store: Store, run: WorkflowRun) -> None:
@@ -1048,6 +1054,7 @@ def _join(
         step_runs.set_work(store, block, None)
         raise
     if step_runs.finish(store, block):  # which gives the claim back, so nobody joins it again
+        git_steps.step_done(store, run, block, lead)
         _advance(store, run, _again(store, block), lead, launch)
 
 
@@ -1105,6 +1112,19 @@ def _busy(store: Store, lead: Agent) -> bool:
         decision.agent_id in team and decision.kind != memories.KIND
         for decision in decisions.listing(store)
     )
+
+
+def at_rest(store: Store, agent_id: str) -> Agent | None:
+    """The lead of the agent's chat while no workflow with steps runs in it, its lead is not
+    picking one, and nobody of its team works or waits on the owner; None otherwise, and for an
+    agent of no chat."""
+    lead = task_workflow.chat_lead(store, agent_id)
+    if lead is None or workflow_picks.picking(store, lead.id):
+        return None
+    run = step_runs.latest(store, lead.id)
+    if (run and run.status == step_runs.RUNNING) or _busy(store, lead):
+        return None
+    return lead
 
 
 def team_ids(store: Store, lead: Agent) -> list[str]:

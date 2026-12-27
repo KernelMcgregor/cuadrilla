@@ -92,25 +92,40 @@
   height: var(--icon-sm);
 }
 
-/* What an agent wrote (Markdown.tsx). */
+/* Text that is Markdown (Markdown.tsx). Its line height is that of the view around it. */
 .ui-markdown {
   display: grid;
   gap: 8px;
-  line-height: 1.45;
+  white-space: normal;
   overflow-wrap: anywhere;
 }
 
 .ui-markdown > * {
   min-width: 0;
+}
+
+.ui-markdown :is(p, ul, ol, pre, table, blockquote, hr) {
   margin: 0;
 }
 
-.ui-markdown p {
-  white-space: pre-wrap;
+.ui-markdown :is(li, blockquote) > :is(p, ul, ol, pre, table, blockquote):not(:first-child) {
+  margin-top: 6px;
+}
+
+.ui-markdown li > :is(ul, ol):not(:first-child) {
+  margin-top: 3px;
 }
 
 .ui-markdown :is(strong, .md-title) {
   font-weight: var(--weight-strong);
+}
+
+.ui-markdown .md-title[data-level="1"] {
+  font-size: var(--text-xl);
+}
+
+.ui-markdown .md-title[data-level="2"] {
+  font-size: var(--text-lg);
 }
 
 .ui-markdown :is(ul, ol) {
@@ -119,15 +134,56 @@
   padding-left: 20px;
 }
 
-.ui-markdown > pre {
+.ui-markdown .task-list-item {
+  list-style: none;
+}
+
+/* In the place of the item's bullet. */
+.ui-markdown .task-list-item input {
+  margin: 0 5px 0 -18px;
+  vertical-align: -2px;
+}
+
+.ui-markdown a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.ui-markdown pre {
   padding: 8px 10px;
   overflow: auto;
   border: 1px solid var(--line);
   border-radius: var(--radius-row);
   background: var(--surface-bar);
+  font-size: var(--text-fine);
+  white-space: pre;
+  overflow-wrap: normal;
 }
 
-.ui-markdown > table {
+.ui-markdown pre code {
+  font-size: inherit;
+}
+
+.ui-markdown blockquote {
+  padding-left: 10px;
+  border-left: 2px solid var(--line);
+  color: var(--text-muted);
+}
+
+.ui-markdown hr {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.ui-markdown img {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-row);
+}
+
+.ui-markdown table {
   justify-self: start;
   border: 1px solid var(--line);
   border-collapse: collapse;

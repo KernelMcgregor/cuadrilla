@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/renderer/App";
 import { closeNewChat } from "../src/renderer/chats/newChatStore";
 import { DEFAULT_LAYOUT } from "../src/renderer/layout/model";
+import { FileView } from "../src/renderer/palette/FileView";
 import { selectAgent } from "../src/renderer/session/selection";
 import "./fixtures/resize";
 import { fakeDictation } from "./fixtures/dictation";
@@ -330,6 +331,16 @@ describe("what Enter opens", () => {
     await userEvent.click(screen.getByRole("button", { name: "Close README.md" }));
     expect(shownTab()).toBe("Chat");
     expect(screen.queryByRole("tab", { name: "README.md" })).toBeNull();
+  });
+
+  it("a Markdown file drawn, and any other as its text", async () => {
+    window.openfleet.folder.readFile = async () => "# Setup\n\nRun **this**.";
+    await open();
+    await userEvent.type(box(), "readme{Enter}");
+    expect((await screen.findByText("this")).tagName).toBe("STRONG");
+    cleanup();
+    render(<FileView path="notes.txt" />);
+    expect((await screen.findByLabelText("notes.txt")).textContent).toBe("# Setup\n\nRun **this**.");
   });
 
   it("why a file can't be shown", async () => {

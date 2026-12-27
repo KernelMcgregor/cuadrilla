@@ -251,7 +251,10 @@ def announce(store: Store, decision_id: int) -> Decision:
     where = decision.project or desktop.display_name(store, decision.agent_id)
     several = len(decision.questions)
     more = f" (and {several - 1} more)" if several > 1 else ""
-    text = f"Decision needed ({where}): {fit_line(decision.question, QUESTION_CHARS)}{more}"
+    # A request for approval has what it is about below its first line, however long that is.
+    asked = decision.question
+    asked = asked.partition("\n")[0] if decision.kind == PERMISSION else asked
+    text = f"Decision needed ({where}): {asked}{more}"
     desktop.show(store, text, decision.agent_id, decision.id)
     return decision
 

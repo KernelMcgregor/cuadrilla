@@ -13,6 +13,7 @@ import { ago, type ListedChat } from "../chats/list";
 import { pullsOf, useBranchPulls } from "../chats/pulls";
 import { Dot } from "../design/Badge";
 import { Button } from "../design/Button";
+import { Markdown } from "../design/Markdown";
 import { Dictation } from "../dictation/Dictation";
 import { useDraft } from "../layout/drafts";
 import { useReveal } from "../layout/reveal";
@@ -325,9 +326,9 @@ function Questions({ decision, busy, send, onRead, see }: Answering) {
     return (
       <>
         {questions.map((asked, n) => (
-          <p key={n} className="body">
-            {asked.question}
-          </p>
+          <div key={n} className="body">
+            <Markdown text={asked.question} />
+          </div>
         ))}
         <div className="options">
           <Button
@@ -356,7 +357,9 @@ function Questions({ decision, busy, send, onRead, see }: Answering) {
         const label = many ? `Answer ${n + 1}` : "Answer";
         return (
           <fieldset key={n} disabled={busy}>
-            <legend className="body">{asked.question}</legend>
+            <legend className="body">
+              <Markdown text={asked.question} inline />
+            </legend>
             {asked.options.length > 0 && (
               <div
                 className="options"
@@ -371,13 +374,15 @@ function Questions({ decision, busy, send, onRead, see }: Answering) {
                     data-recommended={option === asked.recommendation}
                     onClick={() => set(n, option)}
                   >
-                    {option}
+                    <Markdown text={option} inline links={false} />
                   </button>
                 ))}
               </div>
             )}
             {asked.recommendation && (
-              <p className="recommendation">Recommended: {asked.recommendation}</p>
+              <p className="recommendation">
+                Recommended: <Markdown text={asked.recommendation} inline />
+              </p>
             )}
             <span className="answer">
               <textarea
@@ -403,7 +408,9 @@ function Questions({ decision, busy, send, onRead, see }: Answering) {
         </p>
       )}
       {decision.without_answer && (
-        <p className="note">Without an answer: {decision.without_answer}</p>
+        <p className="note">
+          Without an answer: <Markdown text={decision.without_answer} inline />
+        </p>
       )}
       <div className="options">
         <Button variant="primary" type="submit" disabled={busy || dictating}>
@@ -421,7 +428,9 @@ function Memory({ decision, busy, send }: Answering) {
   return (
     <>
       {entry.title && <p className="body entry">{entry.title}</p>}
-      <p className="body">{entry.body || decision.question}</p>
+      <div className="body">
+        <Markdown text={entry.body || (decision.question ?? "")} />
+      </div>
       <div className="options" role="group" aria-label="Remember where">
         {(decision.options ?? []).map((option) => (
           <Button

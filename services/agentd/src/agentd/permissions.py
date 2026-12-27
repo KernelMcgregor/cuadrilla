@@ -1,4 +1,4 @@
-"""What agents may do without asking the owner, as each program is told (ADR 0027): the levels
+"""What agents may do without asking the owner, as each program is told (ADR 0028): the levels
 of an automation profile's `permissions` dial (automation.py), and the deny list, which holds at
 every level and which neither a chat nor a skill can change.
 

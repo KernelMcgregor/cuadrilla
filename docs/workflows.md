@@ -483,9 +483,10 @@ advisor, a Haiku explorer and test runner, and agents it makes itself for a slic
 did not build it, judges the work against the spec and writes `approval.md`.
 
 The end merges into the base branch when the approver approved, `checks_pass` and
-`no_new_dependencies` hold, and the project allows it. Otherwise the chat waits on you with the
-reason (`otherwise: ask`). Give the project `checks` and `allow_merge: true` in
-`.agents/config.yaml` for it to merge; a protected branch is never merged into
+`no_new_dependencies` hold, and the project and your automation profile allow it. Otherwise the
+chat waits on you with the reason (`otherwise: ask`). Give the project `checks` and
+`allow_merge: true` in `.agents/config.yaml`, and list the base branch in your automation profile,
+for it to merge; a protected branch is never merged into
 ([Endings](#endings)). Use it for work you want done hands-off, with you as the escape hatch.
 
 ### `loop-until-green`
@@ -663,7 +664,9 @@ rules and its action run in a process of their own, as a loop's do, while the ch
 - **`pull_request`** needs every change committed first: a file left uncommitted in the chat's
   worktree waits on you before the rules run. It then pushes the chat's branch to the remote
   (`origin`, else the only one) and opens a pull request into the base branch with the GitHub CLI
-  (`gh`), signed in as you, with the report as its description. It looks for an open pull request
+  (`gh`), signed in as you, with the report as its description. The pull request is a draft; the
+  chat's [automation profile](adr/0026-automation-profiles.md#the-git-steps-671) can take it out of
+  draft when the checks pass, or leave opening it to you, and then the end pushes nothing. It looks for an open pull request
   of the branch first, so an end that runs again pushes to it and opens no second one. A push or
   a `gh` that fails, or no `gh` installed, waits on you with the reason. A branch with no commit
   of its own opens nothing.
@@ -680,7 +683,10 @@ rules and its action run in a process of their own, as a loop's do, while the ch
 Merging also needs the project's permission (`allow_merge`), which is off by default, and never
 goes into a protected branch: one the project lists in `protected_branches`, or one the host
 protects, which cuadrilla asks the host with `gh`. A host that cannot be asked (no `gh`, no
-sign-in, a host other than GitHub) counts as protecting it. If either stands in the way, the
+sign-in, a host other than GitHub) counts as protecting it. Your
+[automation profile](adr/0026-automation-profiles.md) must let it merge too: its merge setting on
+listed branches, with the base branch on the list. The Review preset, where every project starts,
+merges nothing. If any of these stands in the way, the
 chat waits on you and says which. With no remote, only the project's list counts and a merge is
 a local one, and an end that opens a pull request leaves the chat In review
 with its branch. In a folder without Git both leave it In review with its changes for you to
@@ -1207,7 +1213,8 @@ section that states the questions and pull request gates:
   mode needs a provider that can hold a plan for review (Claude): a lead on another one starts
   without the gate.
 - `pr`: `true` (the default) has the lead ask you with `request_decision` before it opens a
-  pull request; `false` lets it open one when the work is checked.
+  pull request; `false` leaves it to the chat's
+  [automation profile](adr/0026-automation-profiles.md#the-git-steps-671).
 
 Outside a chat, the built-in `default` turns every gate on, so a new Claude lead plans first;
 in a chat, its plan is a step and you approve it at a gate.

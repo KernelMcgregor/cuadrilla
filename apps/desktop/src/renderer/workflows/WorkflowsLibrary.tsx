@@ -8,6 +8,7 @@ import { useRef, type ChangeEvent, type ReactNode } from "react";
 import { Button } from "../design/Button";
 import { Empty } from "../design/Empty";
 import { Icon } from "../design/Icon";
+import { Markdown } from "../design/Markdown";
 import { Menu, type MenuItem } from "../design/Menu";
 import {
   listed,
@@ -214,7 +215,7 @@ function Card({
           <Menu label={`More for ${row.name}`} items={items} />
         </header>
         <p className="workflow-card-description" title={row.description}>
-          {summary(row.description)}
+          <Markdown text={summary(row.description)} inline />
         </p>
         {steps.length > 0 && (
           <ol className="workflow-steps" aria-label="Steps">

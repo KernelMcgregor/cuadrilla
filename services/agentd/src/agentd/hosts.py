@@ -1,5 +1,5 @@
 """The repository's host, for the ending of a workflow that opens a pull request
-(core/step_end.py): push a branch to the remote, and find or open its pull request with the
+(core/step_end.py) and the Git steps of an automation profile (core/git_deliver.py): push a branch to the remote, and find or open its pull request with the
 GitHub CLI (`gh`), signed in as you. Nothing here holds a token: git and `gh` use your own
 sign-ins, as the desktop app's pull requests do.
 
@@ -12,6 +12,7 @@ import json
 import os
 import shutil
 import subprocess
+from dataclasses import dataclass
 from pathlib import Path
 
 from . import git
@@ -86,9 +87,38 @@ def open_pull_request(worktree: str | Path, branch: str) -> str | None:
     return str(found[0]["url"]) if found else None
 
 
-def new_pull_request(worktree: str | Path, branch: str, base: str, title: str, body: str) -> str:
+@dataclass(frozen=True)
+class PullRequest:
+    url: str
+    draft: bool
+    state: str  # as `gh` says it: OPEN, CLOSED, MERGED
+
+
+def last_pull_request(worktree: str | Path, branch: str) -> PullRequest | None:
+    """The branch's open pull request, else its newest one; None: it never had one. Raises
+    HostError."""
+    args = ("pr", "list", "--head", branch, "--state", "all", "--json", "url,isDraft,state")
+    try:
+        found = [
+            PullRequest(str(each["url"]), bool(each["isDraft"]), str(each["state"]))
+            for each in json.loads(_gh(worktree, *args) or "[]")
+        ]
+    except ValueError, KeyError, TypeError:
+        raise HostError("`gh pr list` gave an answer that cannot be read") from None
+    return next((each for each in found if each.state == "OPEN"), found[0] if found else None)
+
+
+def mark_ready(worktree: str | Path, url: str) -> None:
+    """Take a pull request out of draft. Raises HostError."""
+    _gh(worktree, "pr", "ready", url)
+
+
+def new_pull_request(
+    worktree: str | Path, branch: str, base: str, title: str, body: str, draft: bool = False
+) -> str:
     """Open a pull request of the branch into `base`: its address. Raises HostError."""
     args = ("pr", "create", "--head", branch, "--base", base, "--title", title)
+    args += ("--draft",) if draft else ()
     out = _gh(worktree, *args, "--body-file", "-", text=body)
     lines = [line for line in out.splitlines() if line.startswith("http")]
     return lines[-1] if lines else out.strip()

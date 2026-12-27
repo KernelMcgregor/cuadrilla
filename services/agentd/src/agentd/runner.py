@@ -61,6 +61,7 @@ from .core import (
     bus,
     costs,
     folders,
+    git_steps,
     lifecycle,
     memories,
     read_only,
@@ -476,6 +477,8 @@ def execute(
     # tools keep its prompt cache (an "off" wiring must reach it as well).
     granted = capabilities.resolve(store, agent)
     preloaded, hidden = routed_skills(store, run.id, agent, lead=role.lead)
+    if not compact:
+        git_steps.note(store, run.id, agent)  # before the brief, which says who commits
     # Every process the CLI starts inherits this mark, also those that leave its session.
     token = f"{run.id}-{uuid.uuid4().hex}"
     mark = f"{TURN_ENV}={token}"

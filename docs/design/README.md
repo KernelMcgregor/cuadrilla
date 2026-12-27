@@ -116,4 +116,5 @@ and a dialog's dimmed backdrop counts as a change of every pixel behind it, so a
 verdict. The visual review compares the two images of each screen a pull request changes and
 lists every difference: layout, spacing, type sizes and weights, colours, icons, borders and
 radii, missing and extra parts, text. A difference is a blocker unless the issue names it as
-intended.
+intended. Markdown's own characters (`**`, a table's pipes) in a text whose source is Markdown are a
+blocker too ([spec](../spec.md), item 27).

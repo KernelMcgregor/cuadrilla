@@ -36,9 +36,17 @@ from test_step_runner import (  # noqa: F401  (turns are queued and never run)
 )
 
 from agentd import hosts, step_runs, task_workflow, workflows
-from agentd.core import step_check, step_end, steps
+from agentd.core import launcher, step_check, step_end, steps
 from agentd.errors import OrchestratorError
 from agentd.service import Orchestrator
+
+
+@pytest.fixture(autouse=True)
+def may_merge(orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The owner's profile lets cuadrilla merge into `main`, and what it does after the end
+    (core/git_deliver.py, tests/test_git_steps.py) is not started."""
+    orch.set_automation_profile(project, dials={"merge": "listed"}, merge_branches=["main"])
+    monkeypatch.setattr(launcher, "launch_deliver", lambda *given: 1)
 
 
 def ending(action: str, **end: Any) -> dict[str, Any]:
@@ -222,11 +230,12 @@ def test_a_pull_request_is_pushed_and_opened_into_the_base(
     listed, created = gh["calls"]()
     assert listed == "pr list --head orch/chat --state open --json url"
     assert created.startswith("pr create --head orch/chat --base main --title Build the login")
+    assert " --draft " in created  # the Review preset's
     body = gh["body"].read_text()
     assert "## Steps" in body and "Its conditions held: `allowed_paths: ['src/**']`" in body
     assert "1 file changed against `main`, 1 lines added and 0 removed." in body
     assert notes(orch, lead)[-1].endswith(
-        "it opened the pull request https://github.com/example/my-app/pull/7 of `orch/chat`"
+        "it opened the draft pull request https://github.com/example/my-app/pull/7 of `orch/chat`"
         " into `main`."
     )
     assert state(orch, project, lead) == "in_review"
