@@ -204,6 +204,7 @@ services/agentd/src/agentd/
                      the MCP servers added in cuadrilla
     chats.py         a project's chats (its tasks) for the IDE: listing, searching, starting, renaming, archiving,
                      deleting; their states and the idle rule
+    ready.py         the chats whose change waits for the owner to try it (Ready to test)
     open_pr.py       a chat's pull requests, opened by the owner: the draft, opening one
     worktrees.py     finished chats' worktrees: removing them, checking them out again
     worktree_sweep.py  the process that removes them

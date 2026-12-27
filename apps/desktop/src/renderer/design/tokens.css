@@ -51,6 +51,7 @@
   --surface-said: light-dark(#f4f4f5, #232328);
   --surface-live: light-dark(#f6f6f7, #1f1f24);
   --surface-review: light-dark(#eff6ff, #172136);
+  --surface-ready: light-dark(#f0faf4, #14231a);
   --line: light-dark(#e7e7eb, #2a2a30);
   /* A card on the content's own surface. */
   --line-soft: light-dark(#efeff2, #26262b);

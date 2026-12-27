@@ -170,7 +170,7 @@ function across(chat: ListedChat, team: readonly AgentView[], { total, pulls }: 
 
 /** One line of what is happening in the chat. `checklists`: its agents', when they are known;
  *  `pull`: the number of its open pull request; `several`: set in a folder of several
- *  repositories. */
+ *  repositories; `ready`: its change waits for you to try it. */
 export function summary(
   chat: ListedChat,
   agents: readonly AgentView[],
@@ -178,7 +178,9 @@ export function summary(
   checklists: readonly Checklist[] = [],
   pull: number | null = null,
   several: Across | null = null,
+  ready = false,
 ): string {
+  if (ready) return "Ready to test";
   const team = teamOf(chat.id, agents);
   const said = several === null ? "" : across(chat, team, several);
   if (said !== "") return said;

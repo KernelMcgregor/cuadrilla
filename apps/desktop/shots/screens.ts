@@ -61,6 +61,38 @@ async function tab(page: Page, chatTitle: string, title: RegExp): Promise<void> 
   await expect(wanted).toHaveAttribute("aria-selected", "true");
 }
 
+/** Points at the preview's first `selector`, `from` its corner, until the box about it shows. */
+async function pickElement(
+  page: Page,
+  app: ElectronApplication,
+  selector: string,
+  from: { x: number; y: number },
+): Promise<Locator> {
+  const picker = page.getByRole("button", { name: "Pick an element" });
+  const ask = page.getByRole("dialog", { name: "Change this element" });
+  await expect(picker).toBeEnabled();
+  await picker.click();
+  // Clicked, as a mouse would, until the inspector is on and takes it.
+  await expect(async () => {
+    await app.evaluate(
+      async ({ webContents }, { selector, from }) => {
+        const site = webContents.getAllWebContents().find((c) => /^http:\/\/localhost:/.test(c.getURL()));
+        if (!site) return;
+        const box = (await site.executeJavaScript(
+          `(({ x, y }) => ({ x, y }))(document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect())`,
+        )) as { x: number; y: number };
+        const at = { x: Math.round(box.x + from.x), y: Math.round(box.y + from.y) };
+        site.sendInputEvent({ type: "mouseMove", ...at });
+        site.sendInputEvent({ type: "mouseDown", ...at, button: "left", clickCount: 1 });
+        site.sendInputEvent({ type: "mouseUp", ...at, button: "left", clickCount: 1 });
+      },
+      { selector, from },
+    );
+    await expect(ask).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 20_000 });
+  return ask;
+}
+
 /** Number roll's Terminal tab with `pnpm dev` in it, once the service has found its server. */
 async function devServer(page: Page): Promise<Locator> {
   await tab(page, NUMBER_ROLL, /^Terminal$/);
@@ -190,25 +222,7 @@ export const SCREENS: Screen[] = [
       await devServer(page);
       await tab(page, NUMBER_ROLL, /^Preview$/);
       await page.getByRole("button", { name: /^Open localhost:/ }).click();
-      const picker = page.getByRole("button", { name: "Pick an element" });
-      const ask = page.getByRole("dialog", { name: "Change this element" });
-      await expect(picker).toBeEnabled();
-      await picker.click();
-      // Clicked, as a mouse would, until the inspector is on and takes it.
-      await expect(async () => {
-        await app.evaluate(async ({ webContents }) => {
-          const site = webContents.getAllWebContents().find((c) => /^http:\/\/localhost:/.test(c.getURL()));
-          if (!site) return;
-          const at = (await site.executeJavaScript(
-            "(({ x, y }) => ({ x: Math.round(x + 20), y: Math.round(y + 10) }))" +
-              "(document.querySelector('.value').getBoundingClientRect())",
-          )) as { x: number; y: number };
-          site.sendInputEvent({ type: "mouseMove", ...at });
-          site.sendInputEvent({ type: "mouseDown", ...at, button: "left", clickCount: 1 });
-          site.sendInputEvent({ type: "mouseUp", ...at, button: "left", clickCount: 1 });
-        });
-        await expect(ask).toBeVisible({ timeout: 1_000 });
-      }).toPass({ timeout: 20_000 });
+      await pickElement(page, app, ".value", { x: 20, y: 10 });
     },
   },
   {
@@ -456,24 +470,6 @@ async function skillsAndTools(page: Page): Promise<void> {
   await expect(page.getByRole("region", { name: "Skills: This repo" })).toBeVisible();
 }
 
-/** A screen the app has nowhere to show yet, shot as the nearest screen it has: `near`'s
- *  scene and steps, marked missing with the issue that builds it. The steps run a second time in
- *  the same window, so not those of a screen that starts something: its terminals and its
- *  preview are still there (06 and 07). */
-function nearest(name: string, near: string, uses: string[], issue: number): Screen {
-  const like = SCREENS.find((screen) => screen.name === near);
-  if (!like) throw new Error(`no screen ${near}`);
-  return {
-    name,
-    scene: like.scene,
-    uses,
-    show: like.show,
-    like: near,
-    missing: `shot as ${near} until #${issue} builds it`,
-    ...(like.changes ? { changes: true as const } : {}),
-  };
-}
-
 // Hands-on to hands-off (M11), approved 2026-12-26.
 SCREENS.push(
   {
@@ -493,15 +489,31 @@ SCREENS.push(
     },
     changes: true,
   },
-  nearest("32-ready-to-test", "01-chat-busy", ["preview", "chat"], 678),
+  {
+    name: "32-ready-to-test",
+    scene: "hands-on",
+    uses: ["preview", "chat", "chats"],
+    show: async (page, { app }) => {
+      await tab(page, "Invoice export to CSV", /^Chat$/);
+      const bar = page.getByRole("region", { name: "Ready to test" });
+      // Its commands start as the chat opens, and its page once the front end answers.
+      await expect(bar).toContainText(/backend :\d+ · frontend :\d+/, { timeout: 30_000 });
+      await page.getByRole("tab", { name: "Preview" }).click();
+      await expect(page.getByRole("textbox", { name: "URL" })).toHaveValue(/\/invoices$/, { timeout: 30_000 });
+      const ask = await pickElement(page, app, "button", { x: 40, y: 15 });
+      const words = ask.getByRole("textbox", { name: "What to change" });
+      await words.fill("Export only the filtered invoices, not all of them.");
+      await words.blur();
+    },
+  },
   {
     name: "33-run-commands",
     scene: "hands-on",
     uses: ["terminal", "runs"],
     show: async (page) => {
       await tab(page, "Invoice export to CSV", /^Terminal$/);
-      await page.getByRole("button", { name: "Run commands" }).or(page.getByRole("tab", { name: "Run commands" })).click();
-      await page.getByRole("button", { name: "Run", exact: true }).click();
+      await page.getByRole("tab", { name: "Run commands" }).click();
+      // They run since the chat was opened: it is ready to test.
       const pills = page.getByRole("tablist", { name: "Terminals" }).locator("..");
       for (const [at, repo] of ["backend", "frontend"].entries()) {
         await expect(page.getByRole("region", { name: repo }).locator(".xterm")).toContainText("localhost:");

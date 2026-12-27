@@ -53,6 +53,7 @@ class Round:
     decision: int | None
     started_at: str
     ended_at: str | None
+    tried_at: str | None = None
 
     @classmethod
     def of(cls, row: sqlite3.Row) -> Round:
@@ -121,6 +122,17 @@ def is_checked(conn: sqlite3.Connection, chat_id: str) -> bool:
     return conn.execute(query, (chat_id, RUNNING, TURN)).fetchone() is not None
 
 
+def to_try(store: Store) -> list[Round]:
+    """The latest round after a turn of each chat, where the work only waits for the owner's OK, or
+    passed and they have not said yet that it looks good."""
+    return _find(
+        store,
+        "id IN (SELECT MAX(id) FROM done_rounds WHERE by = ? GROUP BY chat_id)"
+        " AND ((status = ? AND outcome = ?) OR (status = ? AND outcome = ? AND tried_at IS NULL))",
+        TURN, ASKED, NEEDS_OK, ENDED, PASSED,
+    )  # fmt: skip
+
+
 def begin(
     store: Store,
     chat_id: str,
@@ -185,6 +197,17 @@ def end(
 def move(conn: sqlite3.Connection, found: Round, status: str, **values: Any) -> bool:
     """On `conn`: the round, if it is still as `found` has it, goes on to `status`."""
     return _set(conn, found.id, {"status": status, **values}, found.status)
+
+
+def tried(store: Store, found: Round) -> bool:
+    """The owner tried the work of the round that passed and it looks good; False when the round
+    was started again meanwhile, for other work."""
+    with store.connection() as conn:
+        cursor = conn.execute(
+            "UPDATE done_rounds SET tried_at = ? WHERE id = ? AND status = ? AND work = ?",
+            (now(), found.id, ENDED, found.work),
+        )
+    return cursor.rowcount == 1
 
 
 def take_over(store: Store, found: Round, pid: int) -> bool:

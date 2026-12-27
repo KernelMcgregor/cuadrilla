@@ -470,6 +470,9 @@ const api = {
     /** A new tab on the worktree's session, in front; its id. */
     open: (worktree: string, url?: string): Promise<string> =>
       invoke("preview:open", worktree, url),
+    /** The Preview of a chat that is ready to test: its run commands and its page, once per
+     *  change. Throws why the commands could not be run. */
+    start: (chatId: string): Promise<void> => invoke("preview:start", chatId),
     navigate: (id: string, url: string): Promise<void> => invoke("preview:navigate", id, url),
     back: (id: string): Promise<void> => invoke("preview:back", id),
     forward: (id: string): Promise<void> => invoke("preview:forward", id),

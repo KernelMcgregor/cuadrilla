@@ -88,6 +88,13 @@ describe("ChatHeader", () => {
     expect(screen.getByText("Lead · claude · Opus · waiting on you")).toBeTruthy();
   });
 
+  it("says who is in a chat that is ready to test, which the bar under it says", () => {
+    const ready = { chat: CHAT.id, project: "my-app", round: 1, since: null, preview: true, commits: "you" };
+    const state = live([{ ...LEAD, status: "done" }, CORE], { ready: [ready] });
+    render(<ChatHeader chat={{ ...CHAT, state: "waiting" }} project="my-app" state={state} />);
+    expect(screen.getByText("Lead · claude · Opus · 1 worker")).toBeTruthy();
+  });
+
   it("stops the working agents, the workers before the lead", async () => {
     show(CHAT, [LEAD, CORE]);
     await userEvent.click(screen.getByRole("button", { name: "Stop" }));

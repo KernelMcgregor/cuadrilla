@@ -65,6 +65,9 @@ sections than 31 draws: Automation defaults, Workflows, Chats and Advanced. The 
 is in the top bar of every screen, not only of 31 to 39. Screen 31 is shot on OpenTicker, with
 Hands-on as the preset sets it and a `release` skill as Ethera's.
 
+Screen 32 leaves out the page-size menu of screen 7; the app keeps it, so that a change can be tried
+at a phone's size. Its chat is under Waiting on you, as the chat's state is (ADR 0015).
+
 | # | Screen | Image |
 | --- | --- | --- |
 | 31 | Project settings › Automation: the presets, their settings, and a skill that overrides one | [31-automation.png](31-automation.png) |

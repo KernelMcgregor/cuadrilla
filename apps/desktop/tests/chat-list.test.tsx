@@ -126,6 +126,12 @@ describe("summary", () => {
     expect(says(WAITING)).toBe("Waits for your answer");
   });
 
+  it("says that a change is ready to test, whatever state the chat is in", () => {
+    for (const one of [WAITING, REVIEW]) {
+      expect(summary(one, AGENTS, DECISIONS, [], 66, null, true)).toBe("Ready to test");
+    }
+  });
+
   it("says how a chat in review or done got there", () => {
     expect(says(REVIEW)).toBe("3 agents finished");
     expect(says({ ...REVIEW, agents: 1 })).toBe("Agent finished");

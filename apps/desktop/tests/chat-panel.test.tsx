@@ -14,7 +14,7 @@ import { ChatPanel } from "../src/renderer/chat/ChatPanel";
 import type { RecordEntry } from "../src/renderer/chat/record";
 import { offerAttachment } from "../src/renderer/session/offered";
 import { RevealContext } from "../src/renderer/layout/reveal";
-import { selectAgent, selectedAgent } from "../src/renderer/session/selection";
+import { selectAgent, selectedAgent, writeIn } from "../src/renderer/session/selection";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
 import { noGit, noIssues } from "./fixtures/git";
@@ -576,6 +576,26 @@ describe("ChatPanel", () => {
     expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Message to fix-login" }));
     await userEvent.click(within(bar).getByRole("button", { name: "Mark done" }));
     expect(call).toHaveBeenCalledWith("POST", `${CHAT}/done`, {});
+  });
+
+  it("says that the change is ready to test in place of In review, and takes your answer", async () => {
+    review = true;
+    await open();
+    const ready = { chat: "lead-1a2b", project: "my-app", round: 4, since: null, preview: true, commits: "step" };
+    act(() => pushState({ ...STATE, ready: [ready] }));
+    const bar = await screen.findByRole("region", { name: "Ready to test" });
+    expect(bar.textContent).toContain("chat/login");
+    expect(screen.queryByRole("region", { name: "In review" })).toBeNull();
+    await userEvent.click(within(bar).getByRole("button", { name: "Something is off" }));
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Message to fix-login" }));
+    await userEvent.click(within(bar).getByRole("button", { name: "Looks good" }));
+    expect(call).toHaveBeenCalledWith("POST", `${CHAT}/looks-good`, { round: 4 });
+  });
+
+  it("puts the cursor in the composer when the Preview sent you there", async () => {
+    writeIn("lead-1a2b");
+    await open();
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Message to fix-login" }));
   });
 
   it("shows the plan you approved under the reply before it, and its text on asking", async () => {

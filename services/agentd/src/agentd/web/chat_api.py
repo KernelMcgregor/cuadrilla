@@ -166,6 +166,17 @@ def done(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str
         return {"confirm": str(exc)}
 
 
+@route("/api/projects/{name}/chats/{chat_id}/looks-good", post=True)
+def looks_good(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """The owner tried the chat's change, `round` of the live state's `ready`, and it is right:
+    {chat_id}. Refused once the chat went on (core/ready.py)."""
+    path = request.path_params
+    round_id = body.get("round")
+    if not isinstance(round_id, int) or isinstance(round_id, bool):
+        raise OrchestratorError("'round' must be a number")
+    return orch.looks_good(path["name"], path["chat_id"], round_id)
+
+
 @route("/api/projects/{name}/chats/{chat_id}/working", post=True)
 def working(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
     """Back to working: {chat}."""

@@ -74,6 +74,7 @@ export function fakePreview(): FakePreview {
       push();
       return id;
     }),
+    start: vi.fn(async (chatId: string) => void record("start", [chatId])),
     navigate: vi.fn(async (id: string, url: string) => {
       record("navigate", [id, url]);
       find(id).url = load(url);

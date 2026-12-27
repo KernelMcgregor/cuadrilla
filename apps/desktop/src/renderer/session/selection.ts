@@ -21,5 +21,19 @@ export function onSelectAgent(listener: (id: string) => void): () => void {
   return () => listeners.delete(listener);
 }
 
+// The chat whose composer another tab sends you to: its Chat tab puts the cursor there as it opens.
+let writing: string | null = null;
+
+export function writeIn(chatId: string): void {
+  writing = chatId;
+}
+
+/** Whether you were sent to this chat's composer; once. */
+export function takeWriting(chatId: string): boolean {
+  const wanted = writing === chatId;
+  if (wanted) writing = null;
+  return wanted;
+}
+
 export const useSelectedAgent = (): string | null =>
   useSyncExternalStore(onSelectAgent, selectedAgent);

@@ -19,7 +19,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from agentd import workflows
+from agentd import done_rounds, workflows
+from agentd.core import done_means
 from agentd.models import Agent, Project
 from agentd.store import Store
 
@@ -320,6 +321,39 @@ class Seed:
                     f"INSERT INTO agent_repos ({', '.join(row)}) VALUES ({marks})",
                     tuple(row.values()),
                 )
+
+    def ready(self, chat: str, run: int, minutes: float) -> None:
+        """Ready to test: after the lead's turn `run`, the work only waits for the owner's OK."""
+        with self.store.transaction() as conn:
+            decision = conn.execute(
+                "INSERT INTO decisions (agent_id, project, question, options, state, created_at,"
+                " kind) VALUES (?, ?, 'Is this done?', ?, 'open', ?, ?)",
+                (
+                    chat,
+                    self.project.name,
+                    json.dumps([done_means.OK]),
+                    self.at(minutes),
+                    done_means.KIND,
+                ),
+            ).lastrowid
+            check = {"name": done_means.OWNER, "state": done_rounds.WAITING, "note": None}
+            conn.execute(
+                "INSERT INTO done_rounds (chat_id, run_id, by, attempt, tries, work, wants, checks,"
+                " status, outcome, decision, started_at, ended_at)"
+                " VALUES (?, ?, ?, 1, 1, '{}', ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    chat,
+                    run,
+                    done_rounds.TURN,
+                    json.dumps([done_means.OWNER]),
+                    json.dumps([check]),
+                    done_rounds.ASKED,
+                    done_rounds.NEEDS_OK,
+                    decision,
+                    self.at(minutes),
+                    self.at(minutes),
+                ),
+            )
 
     def done(self, chat: str, minutes: float) -> None:
         """Marked done by the owner; after the chat's turns, which wake a chat."""

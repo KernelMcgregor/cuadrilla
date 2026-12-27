@@ -133,7 +133,10 @@ version of the product. The detailed plan is the
     is not on your list. *Done* is checked by cuadrilla, never on an agent's word: the project's
     checks, the Preview without console errors, a review agent with a fresh context, your OK. What
     fails goes back to the agent up to the profile's tries, then the chat asks you; a merge needs
-    all of it on the very files that are merged. Under every profile you can also commit the files and hunks you choose
+    all of it on the very files that are merged. A change that waits for you to try it is **Ready to
+    test**: where the profile says so its Preview starts by itself on the chat's branch, you comment
+    in the chat or on the page, and the same agents change the same branch until you say that it
+    looks good or open its pull request. Under every profile you can also commit the files and hunks you choose
     yourself, on the chat's branch; the rest stays in its worktree. Each agent program gets the nearest of its own permission
     settings; a turn that would ask for approval stops and asks in the Inbox, where the program
     allows that ([ADR 0028](adr/0028-permissions-per-harness.md)). Profiles are kept only

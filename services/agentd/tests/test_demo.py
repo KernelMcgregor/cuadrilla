@@ -256,3 +256,10 @@ def test_ethera_has_the_designs_skills(tmp_path: Path, monkeypatch: pytest.Monke
     ]
     assert (len(found["instructions"]), len(found["hooks"]), len(found["mcp_servers"])) == (3, 2, 2)
     assert found["problems"] == []
+
+
+def test_ethera_has_a_change_ready_to_test(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    demo(tmp_path, monkeypatch, "hands-on")
+    [ready] = get("/api/state")["ready"]
+    assert (ready["chat"], ready["agent"], ready["preview"]) == ("invoice-csv", "invoice-csv", True)
+    assert chats("Ethera")["Invoice export to CSV"]["state"] == "waiting"

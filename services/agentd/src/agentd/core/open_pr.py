@@ -7,6 +7,8 @@ pushes the branch first, and pushes to the open one when there is one: never a s
 profile's (core/git_deliver.py), it is a draft only when the owner says so, and one closed
 before does not stop it.
 
+It also ends the trying of the chat's work (core/ready.py): a pull request of it is your OK.
+
 The branches are the remote's as last fetched. What fails is an OrchestratorError, for the owner to
 see where they clicked; only a pull request that opened is a line in the chat.
 """
@@ -21,7 +23,7 @@ from ..models import Agent
 from ..redact import redact
 from ..store import Store
 from ..textfmt import fit_line
-from . import git_deliver, git_steps, step_end
+from . import git_deliver, git_steps, ready, step_end
 from .chats import Facade, chat_lead
 from .step_end import Delivery
 
@@ -75,13 +77,15 @@ def open_pull_request(
     try:
         with git_deliver.alone(lead.id, wait=False):
             each = _chosen(_work(orch, lead), repo)
-            return _open(orch.store, lead, each, base, title, body, draft)
+            opened = _open(orch.store, lead, each, base, title, body, draft)
     except git_deliver.Busy:
         raise OrchestratorError(
             "this chat's work is being pushed or checked right now: try again in a moment"
         ) from None
     except (step_end.EndError, hosts.HostError, git.GitError, OSError) as exc:
         raise OrchestratorError(str(exc)) from None
+    ready.delivered(orch, lead)
+    return opened
 
 
 def _work(orch: Facade, lead: Agent) -> list[Delivery]:

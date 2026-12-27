@@ -147,6 +147,19 @@ export interface ServerView {
   since: string | null;
 }
 
+/** A chat whose change waits for you to try it (`ready_to_test` in agentd's core/ready.py). */
+export interface ReadyView {
+  chat: string;
+  project: string | null;
+  /** The checks that made it ready, and when they ended. */
+  round: number;
+  since: string | null;
+  /** Its Preview starts by itself. */
+  preview: boolean;
+  /** Who commits, by the profile: `you` or `step`. */
+  commits: string;
+}
+
 export interface LiveState {
   projects: ProjectView[];
   archived: string[];
@@ -155,6 +168,8 @@ export interface LiveState {
   settings?: SettingsView;
   /** Older agentd: none. */
   servers: ServerView[];
+  /** Older agentd: none. */
+  ready?: ReadyView[];
   /** Overnight mode (overnight/overnight.ts); older agentd: none. */
   overnight?: OvernightView;
 }
@@ -177,6 +192,7 @@ export function asLiveState(raw: unknown): LiveState | null {
     servers: list<ServerView>(body.servers).filter(
       (each) => typeof each?.chat === "string" && typeof each.port === "number",
     ),
+    ready: list<ReadyView>(body.ready).filter((each) => typeof each?.chat === "string"),
     ...(overnight !== null && { overnight }),
   };
 }
