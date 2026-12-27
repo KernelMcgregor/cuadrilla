@@ -6,6 +6,7 @@
 - [Loadout](#loadout)
 - [Roles](#roles)
 - [Skill registry](#skill-registry)
+- [What shapes a project's agents](#what-shapes-a-projects-agents)
 - [Providers and permissions](#providers-and-permissions)
 - [Environment variables](#environment-variables)
 - [Files](#files)
@@ -857,6 +858,45 @@ template. It is built into cuadrilla (`services/agentd/src/agentd/lead_skills/le
 a lead has it in any project; a repo, user or reviewed vendored `lead-task` wins over the
 built-in one, to tailor it. Built-in skills reach leads only, and are not in a project's
 registry.
+
+## What shapes a project's agents
+
+`GET /api/inventory?project=` lists what each harness finds on its own for a project: skills,
+instruction files, hooks, MCP servers, built-in tools and roles. It is read from the disk on each
+call and never stored, so a file added outside cuadrilla shows up. It only lists: what an agent
+loads of it is still decided by its [loadout](#loadout), and routing uses the
+[skill registry](#skill-registry).
+
+It looks in the project's folder, in each repository of a folder of several, in your own folders
+(`~/.claude`, `~/.agents`, `~/.codex` and the other harnesses' own) and in the Claude Code plugins
+that are on for the project. Folders below a repository's top, such as a package's own
+`.claude/skills/`, are not searched. Each entry has its `source` (`repo` with the repository's
+name, `user`, `plugin`, or `app` for an MCP server added in cuadrilla), its `file` and `path`, and
+`harnesses`, those that read it.
+
+| list | what it holds |
+|---|---|
+| `skills` | name, description and frontmatter; `files`, every folder that leads to it. A plugin's is named `plugin:skill` |
+| `instructions` | `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.claude/rules/`, `.cursor/rules/`, Copilot's instructions and your own ones |
+| `hooks` | from each harness's settings: the event, the matcher, what it runs and whether it is `on`. OpenCode has none |
+| `mcp_servers` | its command or its URL's host, the names of its variables and headers, and whether it is `on`; `tools` when its configuration names them, else null |
+| `tools` | each harness's built-in tools. `all_tools` of a harness is false where its documentation gives no full list |
+| `roles` | [roles](#roles), as on the Roles page |
+| `warnings` | `same_name`: different skills with one name. `one_harness`: a skill only in one harness's folder, with the harnesses that don't read it (`missing`) |
+| `problems` | files that could not be read, and why |
+
+A server's arguments, its variable and header values, and the path and login of a URL can hold
+secrets, so none of them is listed. A hook's command is, cut when it is long and without tokens
+of well-known formats. A server that `~/.claude.json` keeps for one project counts as yours
+(`user`). The skill folders and who reads them:
+
+| folder | read by |
+|---|---|
+| `.claude/skills/` | Claude Code, OpenCode, Cursor, Grok Build, Copilot |
+| `.agents/skills/` | Codex, OpenCode, Cursor, Gemini CLI, Antigravity CLI, Copilot; yours in `~/.agents/skills/` also Grok Build |
+| `.codex/skills/` | Codex, Cursor |
+| `.cursor/skills/`, `.opencode/skills/`, `.gemini/skills/`, `.grok/skills/` | that harness; yours in `~/.gemini/skills/` also Antigravity CLI |
+| `.github/skills/` | Copilot |
 
 ## Providers and permissions
 

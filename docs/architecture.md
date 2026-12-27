@@ -190,6 +190,8 @@ services/agentd/src/agentd/
     memories.py      memory as the owner sees it: entries with their flags, edit, delete
     corrections.py   a memory card for a correction the owner gave twice
     skill_list.py    a project's skill registry with each skill's usage, for the IDE
+    inventory.py     what shapes a project's agents: the files each harness reads, the roles and
+                     the MCP servers added in cuadrilla
     chats.py         a project's chats (its tasks) for the IDE: listing, searching, starting, renaming, archiving,
                      deleting; their states and the idle rule
     worktrees.py     finished chats' worktrees: removing them, checking them out again
@@ -249,6 +251,8 @@ services/agentd/src/agentd/
   archon.py        Archon's workflow files, converted to ours
   messages.py      messages between agents: the message bus's inbox
   skills.py        the skill registry: every skill an agent could be given
+  harness_files.py what each harness reads: its folders, files and built-in tools
+  inventory.py     what shapes a project's agents, read from those files on each call
   skill_routing.py the skills of a sub-agent's slice, preloaded; the rest hidden
   redact.py        tokens of well-known formats, left out of tool input and output
   keep_awake.py    sleep inhibitor

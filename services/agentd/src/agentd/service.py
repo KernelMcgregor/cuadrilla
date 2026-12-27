@@ -58,6 +58,7 @@ from .core import archive as archiving
 from .core import automation as automation_ops
 from .core import code_view as code_views
 from .core import devservers as dev_server_ops
+from .core import inventory as inventories
 from .core import ledger as ledgers
 from .core import mcp as mcp_entries
 from .core import notices as notice_reads
@@ -721,6 +722,10 @@ class Orchestrator:
     # -- the skill registry with each skill's usage (core/skill_list.py) --
 
     skill_list = skill_list.skill_list
+
+    # -- what shapes a project's agents, read from the disk (core/inventory.py) --
+
+    inventory = inventories.inventory
 
     # -- settings (core/setup.py) ----------------------------------------
 
