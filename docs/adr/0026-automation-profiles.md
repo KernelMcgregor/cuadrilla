@@ -71,10 +71,38 @@ What a level stores:
 - **The API:** `GET /api/automation?project=&chat=` and `POST /api/automation`, with `project` and
   `chat` naming the level, and `preset`, `dials` and `merge_branches` to change it.
 
+## The Git steps (#671)
+
+cuadrilla takes them itself, so they are the same with every program (`core/git_steps.py`,
+`core/git_deliver.py`).
+
+- **When.** After each step of a workflow; outside a running one, when the chat is at rest after a
+  turn that succeeded. Only in a chat with a worktree of its own, never in your checkout.
+- **Commit** (`step`) takes what the step left uncommitted, with a message that names the step, or
+  the first line of what you asked. A read-only step, a parallel step (its agent commits, to be
+  joined) and a merge with conflicts are left alone. A new file whose name says that it holds a
+  secret (`.env`, `.env.local`) stays out, and the chat names it. With `you`, the lead is told to commit nothing.
+- **Push** (`commit`) follows each commit. `pr` pushes only with the pull request.
+- **Pull request.** `draft` and `ready` open a draft once the chat is done, and push what follows
+  to it. `ready` takes it out of draft when the project's `checks` pass. One you closed stays closed.
+- **Merge** (`listed`) goes into the chat's base branch when your list has it, the project allows it
+  and what *done means* asks for has passed. The list is read again after the checks, just before
+  the merge, so taking a branch off it applies at once; push and pull request follow the profile
+  the step started with. Neither runs its checks on changes that are not committed. A review, the Preview and your OK have nothing to prove them until #675, so a profile
+  that asks for one holds the merge, and the chat says so.
+- **A workflow's end is held to the profile too.** `merge` needs the dial and the list, besides the
+  project's permission; `pull_request` opens a draft, or leaves it to you. A workflow whose end is
+  `none` or `report`, or with `finish.pr: false`, opens and merges nothing, whatever the profile. A
+  lead whose workflow has it ask you first (`gates.pr`) still asks, and opens it itself.
+- **In the chat.** Each step taken is a line, each failure an error with what to do. A failure
+  doesn't stop the chat; the step is tried again after the next turn.
+
 ## Consequences
 
-- This holds the profile and does not act on it yet: #670 maps permissions to each program, #671
-  does the Git steps, #675 runs the checks and #679 finds what skills set.
+- The Git steps follow the profile. The rest does not act on it yet: #670 maps permissions to each
+  program, #675 runs the checks and #679 finds what skills set.
+- On the Review preset a pull request that a workflow opens is a draft, and a workflow that ends in
+  a merge waits on you until the profile lists its base branch.
 - A project's `allow_merge` and protected branches (spec item 23) still hold: the profile can only
   narrow what they allow.
 - Changing your defaults changes every project that follows them, chats at work included, from

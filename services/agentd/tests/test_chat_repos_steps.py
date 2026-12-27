@@ -163,7 +163,13 @@ def test_a_pull_request_opens_in_each_changed_repository(
     assert "`backend`: 1 file changed against `trunk`" in body
 
 
+def may_merge(orch: Orchestrator) -> None:
+    branches = ["trunk", "main"]
+    orch.set_automation_profile("my-app", dials={"merge": "listed"}, merge_branches=branches)
+
+
 def test_a_merge_goes_into_every_repository(orch: Orchestrator, folder: Path) -> None:
+    may_merge(orch)
     for name in ("backend", "frontend"):
         config_of(folder / name, "allow_merge: true\n")
     lead, _ = ended(orch, folder, {"action": "merge"}, both)
@@ -176,6 +182,9 @@ def test_a_merge_goes_into_every_repository(orch: Orchestrator, folder: Path) ->
 def test_a_merge_refused_in_one_repository_merges_none(
     orch: Orchestrator, folder: Path, refusal: str
 ) -> None:
+    may_merge(orch)
+    if refusal == "uncommitted":  # and what is left is not committed for the owner
+        orch.set_automation_profile("my-app", dials={"commit": "you"})
     config_of(folder / "backend", "allow_merge: true\n")
     config_of(folder / "frontend", f"allow_merge: {str(refusal != 'permission').lower()}\n")
 
@@ -198,6 +207,7 @@ def test_a_merge_refused_in_one_repository_merges_none(
 def test_a_merge_that_stopped_half_way_says_what_it_did(
     orch: Orchestrator, folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    may_merge(orch)
     for name in ("backend", "frontend"):
         config_of(folder / name, "allow_merge: true\n")
     lead, _ = ended(orch, folder, {"action": "merge"}, both)

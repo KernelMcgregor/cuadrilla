@@ -24,6 +24,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from .. import devserver, git, preview, repo_trees, rules, step_runs
+from ..models import Agent
 from ..step_runs import StepRun, WorkflowRun
 from ..store import Store
 from . import lifecycle, step_end, steps
@@ -69,7 +70,8 @@ def failure(
             if rule == rules.COMMAND:
                 why = _run_all([(condition[rule], cwd)], logs)
             elif rule == rules.CHECKS:
-                why = _run_all(_checks(store, run, step, cwd), logs)
+                lead = store.get_agent(run.chat_id)
+                why = _run_all(_checks(store, lead, steps.worktree_of(store, run, step), cwd), logs)
             elif rule is not None:
                 why = changes.failure(condition)
             else:
@@ -90,16 +92,25 @@ def end(store: Store, run: WorkflowRun, step: StepRun) -> tuple[str | None, str 
         return str(exc), str(exc)
 
 
-def _checks(store: Store, run: WorkflowRun, step: StepRun, cwd: str) -> list[tuple[str, str]]:
-    """The project's checks, as its default branch has them, each with where it runs. In a folder
+def project_checks(store: Store, lead: Agent, owner: Agent, folder: Path) -> str | None:
+    """Run the project's checks on the chat's work, in the worktree of `owner`, their output in
+    `folder`: which one failed and why; None: all passed. Raises RuleError when it names none."""
+    logs = iter(folder / f"check-{n}.log" for n in range(1, 10_000))
+    return _run_all(_checks(store, lead, owner, owner.cwd), logs)
+
+
+def _checks(
+    store: Store, lead: Agent | None, tree: Agent | None, cwd: str
+) -> list[tuple[str, str]]:
+    """The project's checks, as its default branch has them, each with where it runs (`tree`: the
+    agent whose worktree has the work). In a folder
     of several repositories: those of each repository the work changed in
     its worktree, and for one that names none the folder's own, in the workspace; while it changed
     none, those of every repository that names some. Raises RuleError."""
-    lead = store.get_agent(run.chat_id)
     project = store.get_project(lead.project) if lead and lead.project else None
     if project is None:
         raise rules.RuleError("the chat has no project")
-    owner = None if project.git else steps.worktree_of(store, run, step)
+    owner = None if project.git else tree
     trees = repo_trees.read(store, owner) if owner else []
     if not owner or not trees:
         return [(command, cwd) for command in rules.checks(project.path, project.git)]

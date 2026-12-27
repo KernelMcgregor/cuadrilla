@@ -566,6 +566,13 @@ def project(orch: Orchestrator, repo: Path) -> str:
 
 
 @pytest.fixture
+def owner_commits(orch: Orchestrator) -> None:
+    """The owner takes the Git steps (the Hands-on profile), so that what a test leaves in a
+    chat's worktree stays as it is when a turn ends (core/git_steps.py)."""
+    orch.set_automation_profile(preset="hands-on")
+
+
+@pytest.fixture
 def team_chats(monkeypatch: pytest.MonkeyPatch) -> str:
     """Chats on Auto name `team`, a workflow of the user's without steps: the
     built-in default's team. Such a chat runs as one team, with no step and no pick, as a chat

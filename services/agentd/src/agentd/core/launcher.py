@@ -64,6 +64,13 @@ def launch_check(step_run: int) -> int:
     return _detached(["agentd.core.step_check", str(step_run)], f"step-{step_run}.check.log")
 
 
+def launch_deliver(chat_id: str, mode: str, profile: str) -> int:
+    """Start the process that pushes, opens and merges what a chat did, as its automation profile
+    says (core/git_deliver.py), which outlives this one; its pid."""
+    module = ["agentd.core.git_deliver", chat_id, mode, profile]
+    return _detached(module, f"deliver-{chat_id}.log")
+
+
 def launch_sweep() -> int:
     """Start the process that removes finished chats' worktrees (core/worktree_sweep.py), which
     outlives this one; its pid."""

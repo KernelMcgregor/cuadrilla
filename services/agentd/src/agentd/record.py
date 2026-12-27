@@ -205,6 +205,11 @@ def chat_note(conn: sqlite3.Connection, chat_id: str, text: str) -> None:
     _add(conn, chat_id, NOTE, SYSTEM, text)
 
 
+def chat_error(conn: sqlite3.Connection, chat_id: str, text: str) -> None:
+    """Something of cuadrilla's own that failed in the chat, about no turn of it."""
+    _add(conn, chat_id, ERROR, SYSTEM, text)
+
+
 def _edits(edits: list[FileEdit]) -> str:
     """The files of an edit as they are kept (JSON): tokens of known formats left out, each diff
     cut after a whole line."""
@@ -429,11 +434,11 @@ def _turns(store: Store, agent: Agent, run_id: int) -> list[list[Entry]]:
     with store.connection() as conn:
         rows = conn.execute(
             "SELECT * FROM chat_record WHERE run_id IS NOT ?"
-            " AND NOT (kind = ? AND run_id IS NULL) AND (agent_id = ?"  # chat_note: no turn
+            " AND NOT (kind IN (?, ?) AND run_id IS NULL) AND (agent_id = ?"  # chat_note: no turn
             " OR (kind = ? AND (recipient = ? OR author = ?)))"
             " AND (message_id IS NULL OR author = ? OR message_id IN (SELECT id FROM messages"
             " WHERE delivered_at IS NOT NULL AND delivered_run_id IS NOT ?)) ORDER BY id",
-            (run_id, NOTE, agent.id, TEAM, agent.id, agent.id, agent.id, run_id),
+            (run_id, NOTE, ERROR, agent.id, TEAM, agent.id, agent.id, agent.id, run_id),
         ).fetchall()
     turns: dict[Any, list[Entry]] = {}
     for entry in map(Entry.from_row, rows):

@@ -16,7 +16,7 @@ from agentd.models import Agent, FileEdit
 from agentd.service import NeedsConfirmation, Orchestrator, OrchestratorError
 
 # Chats on Auto run as one team, without a pick (conftest.team_chats).
-pytestmark = pytest.mark.usefixtures("team_chats")
+pytestmark = pytest.mark.usefixtures("team_chats", "owner_commits")
 
 
 def run_git(root: Path, *args: str) -> str:
@@ -163,6 +163,7 @@ def test_a_repository_that_cannot_have_a_worktree_is_named_and_left_out(
 def test_an_agent_is_told_its_repositories_and_who_commits(
     orch: Orchestrator, folder: Path
 ) -> None:
+    orch.set_automation_profile(preset="review")  # its agents commit
     started = orch.start_chat("my-app", "hello", provider="fake")
     lead = orch.agent(started["chat"]["id"])
     assert orch.wait([lead.id], timeout=60)[0]
