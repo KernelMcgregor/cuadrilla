@@ -200,7 +200,7 @@ def pull_request(orch: Orchestrator, request: Request, body: dict[str, Any]) -> 
 @route("/api/projects/{name}/chats/{chat_id}/pull-request", post=True)
 def open_pull_request(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
     """`base`, `title`, optionally `body`, and `repo` in a folder of several: pushes, then opens
-    it: {pull_request: {number, url, state, draft}}, the open one when there is one."""
+    it: {pull_request: {number, url, state, draft, opened}}; `opened` false: it was open already."""
     path = request.path_params
     text = body.get("body") or ""
     if not isinstance(text, str):

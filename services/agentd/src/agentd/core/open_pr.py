@@ -35,7 +35,7 @@ def pull_request_drafts(orch: Facade, project_name: str, chat_id: str) -> dict[s
     blocked}]}, one for each repository the chat changed. `name`: null for the only one;
     `commits`: how many the branch has that its own base has not; `uncommitted`: files a pull
     request would lack; `pull_request`: {number, url, state, draft} or null; `blocked`: why none
-    can be opened now, or null."""
+    can be opened now (the host can't be asked, too), or null."""
     lead = chat_lead(orch, project_name, chat_id)
     try:
         return {"repos": [_draft(orch.store, lead, each) for each in _work(orch, lead)]}
@@ -53,7 +53,8 @@ def open_pull_request(
     repo: str | None = None,
 ) -> dict[str, Any]:
     """Push the chat's branch and open its pull request into `base`, or push to the open one:
-    {number, url, state, draft}. `repo`: which repository, in a folder of several."""
+    {number, url, state, draft, opened}. `opened`: false for one that was open already, which keeps
+    its own base, title and description. `repo`: which repository, in a folder of several."""
     title = " ".join(title.split())
     if not title:
         raise OrchestratorError("a pull request needs a title")
@@ -66,7 +67,7 @@ def open_pull_request(
         with git_deliver.alone(lead.id, wait=False):
             each = _chosen(_work(orch, lead), repo)
             return _open(orch.store, lead, each, base, title, body)
-    except BlockingIOError:
+    except git_deliver.Busy:
         raise OrchestratorError(
             "this chat's work is being pushed or checked right now: try again in a moment"
         ) from None
@@ -103,11 +104,11 @@ def _open(
     hosts.push(each.tree, remote, each.branch)
     found = hosts.last_pull_request(each.tree, each.branch)
     if found and found.state == "OPEN":
-        return _view(found)
+        return {**_view(found), "opened": False}
     url = hosts.new_pull_request(each.tree, each.branch, base, title, body)
     text = f"Opened the pull request {url} of `{each.branch}` into `{base}`{each.where}."
     git_steps.tell(store, lead, text)
-    return _view(hosts.PullRequest(url, False, "OPEN"))
+    return {**_view(hosts.PullRequest(url, False, "OPEN")), "opened": True}
 
 
 def _view(found: hosts.PullRequest) -> dict[str, Any]:

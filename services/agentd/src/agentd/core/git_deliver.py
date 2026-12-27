@@ -53,12 +53,19 @@ class Moved(Exception):
     """The chat went on while its work was checked."""
 
 
+class Busy(Exception):
+    """Another delivery of the chat is going on."""
+
+
 @contextlib.contextmanager
 def alone(chat_id: str, wait: bool = True) -> Iterator[None]:
     """Hold the chat's deliveries: the profile's and the owner's (core/open_pr.py) never overlap.
-    Without `wait`, raises BlockingIOError while another one holds them."""
+    Without `wait`, raises Busy while another one holds them."""
     with open(config.runtime_dir() / f"deliver-{chat_id}.lock", "w") as file:
-        fcntl.flock(file, fcntl.LOCK_EX if wait else fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            fcntl.flock(file, fcntl.LOCK_EX if wait else fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise Busy from None
         yield
 
 

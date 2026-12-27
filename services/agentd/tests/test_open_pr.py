@@ -130,7 +130,7 @@ def test_it_pushes_and_opens_what_you_wrote(
         "pr create --head orch/chat --base next --title Add the login --body-file -"
     ]
     assert gh["body"].read_text() == "Because.\n"
-    assert opened == {"number": 7, "url": URL, "state": "open", "draft": False}
+    assert opened == {"number": 7, "url": URL, "state": "open", "draft": False, "opened": True}
     assert said(orch, chat)[-1] == f"Opened the pull request {URL} of `orch/chat` into `next`."
 
 
@@ -138,7 +138,8 @@ def test_an_open_one_is_pushed_to_and_none_is_opened_twice(
     orch: Orchestrator, project: str, chat: str, tree: Path, remote: Path, gh: dict[str, Any]
 ) -> None:
     on_host(gh, draft=True)
-    assert orch.open_pull_request(project, chat, "main", "Again", "")["draft"] is True
+    found = orch.open_pull_request(project, chat, "main", "Again", "")
+    assert found["draft"] is True and found["opened"] is False
     assert created(gh) == []
     assert git(remote, "rev-parse", "orch/chat") == git(tree, "rev-parse", "HEAD")
 
