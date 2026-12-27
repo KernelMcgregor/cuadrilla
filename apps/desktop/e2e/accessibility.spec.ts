@@ -32,6 +32,23 @@ updated: 2026-12-01T09:00:00.000Z
 Signing in fails after a password reset.
 `;
 
+const SKILL = `---
+name: deploy
+description: Ships it.
+---
+# Deploy
+
+1. Run \`pnpm ship\`
+
+| Don't | Because |
+|---|---|
+| Skip the tests | They find bugs |
+
+\`\`\`sh
+pnpm ship
+\`\`\`
+`;
+
 const MEMORY = `## use-pnpm: Install with pnpm
 - type: decision
 - scope: learned
@@ -57,6 +74,8 @@ test("every screen passes axe in both themes and shows the focus", async () => {
   writeFileSync(join(path, ".agents", "issues", "T-1-fix-the-login.md"), ISSUE);
   mkdirSync(join(path, ".knowledge", "learned"), { recursive: true });
   writeFileSync(join(path, ".knowledge", "learned", "tools.md"), MEMORY);
+  mkdirSync(join(path, ".claude", "skills", "deploy"), { recursive: true });
+  writeFileSync(join(path, ".claude", "skills", "deploy", "SKILL.md"), SKILL);
   writeFileSync(join(path, "notes.md"), "The first note.");
   const recordings = join(dir, "forge.json");
   writeFileSync(recordings, "{}");
@@ -266,6 +285,14 @@ test("every screen passes axe in both themes and shows the focus", async () => {
     await workflows.getByRole("button", { name: /^Tools/ }).click();
     await expect(workflows.getByRole("region", { name: "Tools: Claude Code" })).toBeVisible();
     await check("Skills and tools");
+    await workflows.getByRole("button", { name: /^Skills/ }).last().click();
+    await workflows.getByRole("button", { name: /^deploy/ }).click();
+    await check("A skill");
+    await workflows.getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(workflows.getByRole("toolbar", { name: "Formatting" })).toBeVisible();
+    await page.mouse.move(0, 0); // off Save, which is where Edit was
+    await check("A skill's editor");
+    await workflows.getByRole("button", { name: "Cancel" }).click();
     await workflows.getByRole("tab", { name: "Workflows" }).click();
     await standard.click();
     await check("Workflow editor");

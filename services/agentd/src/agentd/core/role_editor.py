@@ -236,7 +236,7 @@ def _edited(path: Path, now: roles.Role, wanted: roles.Role) -> str:
     if "tools" in edits and "disallowedTools" in meta:
         edits["disallowedTools"] = None  # taken from the tools already
     for key, value in edits.items():
-        header = _set_key(header, key, value, lines)
+        header = set_key(header, key, value, lines)
     if now.prompt != wanted.prompt:
         body = f"{wanted.prompt}\n"
     text = f"---\n{header}---\n{body}"
@@ -251,7 +251,7 @@ def _edited(path: Path, now: roles.Role, wanted: roles.Role) -> str:
     return f"---\n{header}---\n{body}"
 
 
-def _set_key(header: str, key: str, value: Any, lines: bool) -> str:
+def set_key(header: str, key: str, value: Any, lines: bool) -> str:
     """The frontmatter with the key's own lines replaced, added at the end, or taken out."""
     if value is None:
         written = ""

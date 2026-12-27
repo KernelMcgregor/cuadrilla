@@ -49,6 +49,7 @@ from .core import (
     reads,
     role_editor,
     run_view,
+    skill_editor,
     skill_list,
     steps,
     takeover,
@@ -764,7 +765,11 @@ class Orchestrator:
     # -- what shapes a project's agents, read from the disk (core/inventory.py) --
 
     inventory = inventories.inventory
-    skill_text = inventories.skill_text
+
+    # the IDE's skill editor (core/skill_editor.py)
+    skill_text = skill_editor.skill_text
+    skill_save = skill_editor.skill_save
+    skill_copy = skill_editor.skill_copy
 
     # -- settings (core/setup.py) ----------------------------------------
 
