@@ -3,6 +3,7 @@
 
 import { createContext, useContext } from "react";
 
+import type { SectionTitle } from "../settings/SettingsDialog";
 import type { TabId } from "./model";
 
 export const RevealContext = createContext<(id: TabId) => void>(() => {});
@@ -13,3 +14,9 @@ export const useReveal = (): ((id: TabId) => void) => useContext(RevealContext);
 export const OpenWorkflowContext = createContext<(name: string) => void>(() => {});
 
 export const useOpenWorkflow = (): ((name: string) => void) => useContext(OpenWorkflowContext);
+
+/** Opens Settings at a section. */
+export const OpenSettingsContext = createContext<(section: SectionTitle) => void>(() => {});
+
+export const useOpenSettings = (): ((section: SectionTitle) => void) =>
+  useContext(OpenSettingsContext);

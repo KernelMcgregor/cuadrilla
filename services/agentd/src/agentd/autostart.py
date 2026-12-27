@@ -44,6 +44,7 @@ ENV_EXCLUDED = (
     "ORCH_TURN",
     "ORCH_CHAT",
     "ORCH_PORTS",
+    "ORCH_RUN",
     config.TURN_HOME_ENV,
     config.NOTIFICATIONS_ENV,
 )

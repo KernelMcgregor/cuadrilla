@@ -86,7 +86,11 @@ version of the product. The detailed plan is the
     after a confirmation ([ADR 0020](adr/0020-merge-from-the-app.md)). The app polls while it is
     open; changes made in cuadrilla show at once.
 20. **Ports per chat.** Each chat has its own port range and `PORT`, so chats can run the same
-    dev server side by side; servers are detected and offered in Preview.
+    dev server side by side; servers are detected and offered in Preview. What a project runs to be
+    tried is found once in each repository's files, and you confirm or edit it
+    ([ADR 0029](adr/0029-run-commands.md)): nothing found runs before that. A chat runs the
+    commands in its worktree, each in a terminal of its own with its port. An agent may run others
+    when its task needs it, and says so in the chat; the confirmed ones stay the default.
 21. **Memory learned from your corrections.** The same correction twice suggests a memory, with
     your words as evidence, for this project or all projects; nothing is saved without your OK
     ([ADR 0017](adr/0017-memory-from-corrections.md)).

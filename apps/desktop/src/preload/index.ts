@@ -382,10 +382,21 @@ const api = {
   terminal: {
     /** The agent's live terminal, or a new shell in its worktree (always a new one with
      *  `another`); a thrown error says why not. */
-    async open(agentId: string, another = false): Promise<TerminalInfo> {
-      const result: CallResult = await ipcRenderer.invoke("terminal:open", agentId, another);
+    async open(agentId: string, another = false, repo: string | null = null): Promise<TerminalInfo> {
+      const result: CallResult = await ipcRenderer.invoke("terminal:open", agentId, another, repo);
       if (!result.ok) throw new Error(result.error);
       return result.data as TerminalInfo;
+    },
+    /** Run the project's confirmed run commands in the agent's worktree, a terminal each; those
+     *  that run already are left alone. */
+    async run(agentId: string): Promise<void> {
+      const result: CallResult = await ipcRenderer.invoke("terminal:run", agentId);
+      if (!result.ok) throw new Error(result.error);
+    },
+    /** End a run command and start it again in the same terminal. */
+    async restart(id: string): Promise<void> {
+      const result: CallResult = await ipcRenderer.invoke("terminal:restart", id);
+      if (!result.ok) throw new Error(result.error);
     },
     /** Take the agent's conversation over in a terminal (agentd holds its turns meanwhile);
      *  a thrown error says why not, such as a turn that is running. */

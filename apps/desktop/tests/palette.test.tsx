@@ -391,6 +391,7 @@ describe("commands", () => {
       // No chat is open: no Plan.
       "Show Pull request",
       "Settings: automation",
+      "Settings: run commands",
       "Settings: general",
       "Settings: appearanceCtrl+,",
       "Settings: agents and models",

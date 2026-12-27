@@ -2408,6 +2408,178 @@ div.chat-settings-row {
   padding: 0 11px;
 }
 
+/* The run commands side by side (docs/design/33): a pane per command, its head over its terminal. */
+.terminal-pills > .ui-menu > .ui-button {
+  box-sizing: border-box;
+  height: 28px;
+  padding: 0 10px;
+  border-color: transparent;
+  background: none;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.terminal-pills > .ui-menu > .ui-menu-items {
+  right: auto;
+  left: 0;
+}
+
+.terminal-bar > .ui-button {
+  flex: none;
+  height: 28px;
+  padding: 0 11px;
+  font-size: var(--text-sm);
+}
+
+.terminal-pill[data-runs] .ui-dot {
+  margin-right: var(--space-1);
+}
+
+.run-panes {
+  display: grid;
+  flex: 1;
+  grid-auto-columns: minmax(360px, 1fr);
+  grid-auto-flow: column;
+  min-height: 0;
+  overflow: auto hidden;
+}
+
+.run-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid var(--line);
+}
+
+.run-pane > header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-4);
+  box-sizing: border-box;
+  height: 39px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.run-pane > header > code {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.run-pane > header > .ui-button {
+  flex: none;
+  height: 20px;
+  min-height: 0;
+  padding: 0 11px;
+  font-size: var(--text-sm);
+}
+
+.run-pane > header > .run-port {
+  padding: 0 7px;
+  font-size: var(--text-xs);
+}
+
+.run-pane > .terminal-view {
+  padding: 12px 0 0 14px;
+}
+
+.run-pane > .terminal-error {
+  margin: var(--space-4) 14px 0;
+}
+
+.run-list {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.run-list > div {
+  display: flex;
+  gap: var(--space-5);
+}
+
+.run-list dt {
+  font-weight: var(--weight-strong);
+}
+
+.run-list dd {
+  margin: 0;
+  color: var(--text-muted);
+  font-family: var(--font-code);
+  font-size: var(--text-sm);
+}
+
+/* Settings > Run commands: a row per command. */
+.run-commands {
+  padding-top: 14px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.run-commands > :is(.error, .placeholder) {
+  margin: 0 0 12px;
+}
+
+.run-commands table {
+  width: 100%;
+  margin-bottom: 12px;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.run-commands th {
+  width: 150px;
+  padding: 0 8px 6px 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-normal);
+  text-align: left;
+}
+
+.run-commands table[data-several="false"] th:nth-child(2),
+.run-commands table[data-several="true"] th:nth-child(3) {
+  width: auto;
+}
+
+.run-commands th:last-of-type {
+  width: 70px;
+}
+
+.run-commands thead td {
+  width: 32px;
+}
+
+.run-commands tbody td {
+  padding: 0 8px 8px 0;
+}
+
+.run-commands tbody td:last-child {
+  padding-right: 0;
+}
+
+.run-commands td :is(input, select, .ui-select) {
+  width: 100%;
+  height: 30px;
+}
+
+.run-command-line {
+  font-family: var(--font-code);
+  font-size: var(--text-sm);
+}
+
+.run-commands-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
 /* The line at the foot of a tab: a fact at each end. */
 .tab-foot {
   display: flex;
