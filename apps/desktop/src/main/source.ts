@@ -1,7 +1,8 @@
 // The Source control view's data and its actions, as in VS Code (ADR 0013): the window's folder's
 // branch, its uncommitted changes, the commits to push and to pull; Fetch, Pull and Push, and Add
-// remote for a folder without one; and Stage and Unstage, a file or a hunk of it, Discard and Commit. Always the window's own
-// folder; a file the renderer names must be one of its changes. `git` is injected, so the tests run it against a local bare remote.
+// remote for a folder without one; and Stage and Unstage, a file or a hunk of it, Discard and
+// Commit. Always the window's own folder; a file the renderer names must be one of its changes.
+// `git` is injected, so the tests run it against a local bare remote.
 
 import { existsSync } from "node:fs";
 import { isAbsolute, join } from "node:path";

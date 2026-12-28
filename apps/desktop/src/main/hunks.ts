@@ -63,7 +63,7 @@ export function splitPatch(patch: string): Patch | null {
   const name = lines.slice(0, start).find((line) => line.startsWith("+++ "))?.slice(4);
   // `/dev/null` when it is deleted. Git quotes a name that has unusual characters.
   if (name === undefined || !/^"?b\//.test(name)) return null;
-  const old = name.replace("b/", "a/");
+  const old = name.replace(/^("?)b\//, "$1a/");
   // Only the lines: a changed mode or name isn't the hunk's.
   const file = `diff --git ${old.replace(/\t$/, "")} ${name.replace(/\t$/, "")}\n--- ${old}\n+++ ${name}\n`;
   const hunks: Patch["hunks"] = [];

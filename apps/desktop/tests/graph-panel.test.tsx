@@ -26,7 +26,7 @@ import { noForge } from "./fixtures/signIn";
 // Monaco draws nothing in jsdom.
 const shown = vi.hoisted(() => vi.fn());
 vi.mock("../src/renderer/source/monaco", () => ({
-  createDiff: () => ({ show: shown, split() {}, dark() {}, dispose() {} }),
+  createDiff: () => ({ show: (texts: object) => (shown(texts), []), split() {}, dark() {}, dispose() {} }),
 }));
 
 const RUNNING: ServiceStatus = {

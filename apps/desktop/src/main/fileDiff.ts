@@ -122,7 +122,8 @@ export async function readFileDiff(
     if (path.endsWith("/")) return { kind: "failed", error: "A folder, not a file." };
     const [before, after] = sides(run, found.top, found.change, side);
     const texts = await Promise.all([before(), after()]);
-    // Without them the file can still be staged whole.
+    // Without them the file can still be staged whole. One read of a file that changed since the
+    // texts were is right at the next read, and refused until then (hunks.ts).
     hunks = await readHunks(run, found.top, found.change, side).catch(() => []);
     return texts;
   });
