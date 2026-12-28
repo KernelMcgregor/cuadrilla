@@ -46,8 +46,8 @@ What runs them:
   owner's to close.
 - **Agents are told of the confirmed commands** in their context. When a task needs another one,
   they run it and say so in the chat. They have no tool that changes the default. The service's
-  local API does, and it can't tell a program an agent runs from the owner's: that is so for all
-  of it; #694 closes it for approvals first.
+  local API does, and only with the owner's secret when the app started the service (#694,
+  [ADR 0028](0028-permissions-per-harness.md)): the app's next Run runs what is kept.
 
 ## Consequences
 

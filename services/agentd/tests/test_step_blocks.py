@@ -20,7 +20,7 @@ from test_step_runner import (
     state,
 )
 
-from agentd import decisions, mcp_server, record, runner, step_runs, task_workflow
+from agentd import decisions, mcp_server, owner, record, runner, step_runs, task_workflow
 from agentd.core import archive, commands, folders, inbox, launcher, step_check, steps
 from agentd.errors import OrchestratorError
 from agentd.models import Agent, RunStatus
@@ -153,6 +153,16 @@ def test_only_the_owner_answers_a_gate(
     with pytest.raises(OrchestratorError, match="only the owner"):
         orch.answer_decision(asked.id, "Approve")
     assert current(orch, lead).status == step_runs.WAITING
+
+    # The app's service holds the owner's secret: without it, ORCH_TURN unset or not, refused.
+    monkeypatch.delenv("ORCH_TURN")
+    monkeypatch.setenv(owner.ENV, "s3cret")
+    for proof in (None, "guess"):
+        with pytest.raises(OrchestratorError, match="answer it in the app"):
+            orch.answer_decision(asked.id, "Approve", proof=proof)
+    assert current(orch, lead).status == step_runs.WAITING
+    orch.answer_decision(asked.id, "Approve", proof="s3cret")
+    assert current(orch, lead).status != step_runs.WAITING
 
 
 def test_a_message_at_a_gate_is_answered_and_the_next_step_waits_for_that_turn(

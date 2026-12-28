@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 from starlette.testclient import TestClient
 
-from agentd import chat_ports, git, run_commands, runner
+from agentd import chat_ports, git, owner, run_commands, runner
 from agentd.core import launcher
 from agentd.errors import OrchestratorError
 from agentd.models import Project
@@ -383,3 +383,21 @@ def test_the_api_reads_confirms_and_says_what_to_start(orch: Orchestrator, proje
     refused = client.post(start, json={"name": 1}, headers=headers)
     assert (refused.status_code, refused.json()) == (400, {"error": "'name' must be a text"})
     assert client.post(path, json={}, headers=headers).status_code == 400
+
+
+def test_the_apps_service_keeps_run_commands_only_with_the_owners_secret(
+    orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An agent's program could change what the app's next Run runs (#694)."""
+    monkeypatch.setenv(owner.ENV, "s3cret")
+    client = TestClient(web.app, base_url="http://127.0.0.1")
+    headers = {"Origin": "http://127.0.0.1", "Content-Type": "application/json"}
+    path = f"/api/projects/{project}/run-commands"
+    for given in (headers, {**headers, owner.HEADER: "guess"}):
+        refused = client.post(path, json={"commands": [WEB]}, headers=given)
+        assert refused.status_code == 400
+        assert refused.json()["error"].endswith("answer it in the app")
+    assert client.get(path).json()["confirmed"] is False
+
+    kept = client.post(path, json={"commands": [WEB]}, headers={**headers, owner.HEADER: "s3cret"})
+    assert kept.json()["commands"] == [WEB]

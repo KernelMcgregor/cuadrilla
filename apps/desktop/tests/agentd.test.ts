@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { AgentdClient, allowed, type AgentdDeps, SseParser } from "../src/main/agentd";
+import {
+  AgentdClient,
+  allowed,
+  type AgentdDeps,
+  OWNER_HEADER,
+  SseParser,
+} from "../src/main/agentd";
 
 const BASE = "http://127.0.0.1:9123";
 
@@ -286,6 +292,14 @@ describe("AgentdClient.call", () => {
       "Content-Type": "application/json",
       Origin: BASE,
     });
+  });
+
+  it("sends the owner's secret it was given, and none without one", async () => {
+    const { deps, sent } = fakeDeps(() => reply(200, {}));
+    await new AgentdClient(deps, BASE, "s3cret").call("POST", "/api/decisions/7/answer", { answer: 1 });
+    await new AgentdClient(deps, BASE).call("POST", "/api/decisions/7/answer", { answer: 1 });
+    expect(sent[0].init.headers).toMatchObject({ [OWNER_HEADER]: "s3cret" });
+    expect(Object.keys(sent[1].init.headers as object)).not.toContain(OWNER_HEADER);
   });
 
   it("sends a GET without a body", async () => {

@@ -9,6 +9,7 @@ from typing import Any
 from starlette.requests import Request
 from starlette.routing import Route
 
+from .. import owner
 from ..service import Orchestrator, OrchestratorError
 from .board_api import api
 
@@ -22,7 +23,8 @@ def confirm(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[
     """`commands`: [{repo, name, command, port}], or null to find them again."""
     if not isinstance(body, dict) or "commands" not in body:
         raise OrchestratorError("give 'commands'")
-    return orch.confirm_project_commands(request.path_params["name"], body["commands"])
+    proof = request.headers.get(owner.HEADER)  # the desktop app's (owner.py)
+    return orch.confirm_project_commands(request.path_params["name"], body["commands"], proof)
 
 
 def to_run(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
