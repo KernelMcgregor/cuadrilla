@@ -462,9 +462,9 @@ None of it has been tried with a signed-in CLI yet.
 
 | | |
 |---|---|
-| efforts | `off`, `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `dynamic` (a model takes only its own) |
-| cost | not reported: Factory reports credits |
-| role prompt | every turn (`--append-system-prompt-file`) |
+| efforts | `off`, `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `dynamic` |
+| cost | not reported |
+| role prompt | every turn |
 | compaction | none: the Compact button and `cuadrilla compact` refuse a Factory Droid agent |
 | loadout | none |
 | attribution | the Factory Droid line |
@@ -487,7 +487,7 @@ What else to know:
   check counts the key as a login. A sign-in may be kept in the keychain, which isn't read, so
   without the key the status is `unknown`.
 - **Model and effort.** The picker offers a few of the models Factory lists; any model id that
-  `droid exec --help` names works (`-m`). The effort is `-r`.
+  `droid exec --help` names works (`-m`). The effort is `-r`; a model takes only its own levels.
 - **Configuration.** Droid takes MCP servers only from `mcp.json` in its home (`~/.factory`) and
   in the project. So each agent has a Factory home of its own (`FACTORY_HOME_OVERRIDE`). For each
   turn it holds your `mcp.json` with the `orch` server added. Everything else in it is a link to
@@ -565,8 +565,10 @@ What does not match, by program:
   cuadrilla can turn into a question: the turn goes on without it.
 - **Factory Droid** has rules that match the first words of a command, with no wildcard between
   them. They block `git push --force`, but not `git push origin --force` or `rm -rf /`. Its
-  `--auto high` allows forced pushes, so Autopilot keeps `medium`, which refuses them by itself.
-  Droid's `medium` runs builds, tests, commits and pushes, and decides by itself what else is safe.
+  `--auto high` allows forced pushes, so Autopilot keeps `medium`, which refuses them by itself
+  (by Factory's documentation; not yet seen in a run). Droid's `medium` runs builds, tests,
+  commits and pushes, and decides by itself what else is safe: the spellings its rules miss are
+  left to that judgement.
 
 The level is read as a turn starts; in a workflow with steps, as the step starts, for every turn
 of it. `cuadrilla spawn --permission <mode>` sets one agent's mode whatever the profile says; the deny
@@ -588,7 +590,8 @@ Claude Code, OpenCode, Gemini CLI, Antigravity CLI and Grok Build get all of it 
 document whether it holds in its freest mode, so it never runs in that one). Cursor gets the
 commands without arguments, and Codex none: their sandboxes stay on instead. Factory Droid gets
 the patterns that a command's first words can match (`sudo`, `git push --force`, `npm publish`,
-...), and stays at `--auto medium`, which refuses forced pushes and `sudo` by itself. The list looks at
+...), and stays at `--auto medium`, which by Factory's documentation refuses forced pushes and
+`sudo` by itself. The list looks at
 the command an agent runs, in its usual spelling. It doesn't see a script that does one of these
 things, and it misses other spellings: `rm -rf /*`, `git push origin :branch`, flags run together
 as in `-uf`, or a call through `bash -c`. It guards against accidents and is no sandbox.
