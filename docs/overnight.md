@@ -22,8 +22,9 @@ carries it as `overnight`. The commands are in [usage.md](usage.md#overnight-mod
   approved it without you", and the run's report says "approved by overnight mode". A gate that
   was already waiting when you turned it on passes at the service's next tick, within about 15
   seconds.
-- **Plan reviews.** A lead whose workflow has the plan gate starts without it: it writes its plan
-  to its task folder and goes ahead. A plan that was already waiting for your review is approved.
+- **Plan reviews.** The profile's [Plan first](automation.md#plan-first) is *No* while it is on. A
+  lead whose workflow has the plan gate starts without it: it writes its plan to its task folder
+  and goes ahead. A plan that was already waiting for your review is approved.
 - **Questions.** Leads and their teams are told to decide rather than wait, and to write down
   each assumption. A question an agent asks anyway (`request_decision`) gets the agent's own
   recommendation as its answer, or the first option when it gave none. The agent is told that

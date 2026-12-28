@@ -74,6 +74,24 @@ What a level stores:
   `chat` naming the level, and `preset`, `dials` and `merge_branches` to change it, and for a
   project `profile_wins`. It gives the `conflicts` with skills too.
 
+## Plan first (#711)
+
+Read as a chat's work starts (`plan_first.py`).
+
+- **A workflow with a plan of its own wins:** a gate between two of its steps, or `gates.plan`. There
+  is never a second plan.
+- **`always`** starts the lead in plan review ([plans.md](../plans.md)). On a program without plan mode
+  its answer is the plan, taken when it has every required section, and the same review waits in the
+  Inbox. It is never skipped silently.
+- **`large`** is the lead's judgement, from the request, before it changes a file: more than one
+  repository, more than about five files, or a schema or API change. It says in one line what it
+  chose. We don't measure it: nothing is known of a change's size before it is made.
+- **An answer, not a tool,** hands the plan over: it works on programs that take no MCP servers, and
+  the plan is in the chat as a message.
+- **A workflow that starts with parallel steps** has no lead at work, so each step's agent plans its
+  part, for you.
+- **Overnight mode** keeps `no`.
+
 ## The Git steps (#671)
 
 cuadrilla takes them itself, so they are the same with every program (`core/git_steps.py`,

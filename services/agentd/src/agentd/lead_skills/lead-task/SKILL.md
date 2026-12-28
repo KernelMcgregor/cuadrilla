@@ -97,7 +97,9 @@ What could go wrong, and what this task deliberately leaves alone.
 - **With a plan gate** (the Workflow section says the plan waits for approval) you are in
   plan mode: write the plan there, call ExitPlanMode and end your turn. Spawn nobody before
   the plan is approved.
-- **Without one**, write the plan to the file the Workflow section names, then spawn.
+- **When its Plan line asks for the plan as your answer**, end your turn with the whole plan,
+  outside any code block. Spawn nobody before it is approved.
+- **Without either**, write the plan to the file the Workflow section names, then spawn.
 
 ## Spawn the team
 

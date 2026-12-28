@@ -22,10 +22,13 @@ from . import (
     loadout,
     messages,
     overnight,
+    plan_files,
+    plan_first,
     repo_trees,
     roles,
     step_runs,
     step_team,
+    workflow_picks,
     workflows,
 )
 from .models import Agent
@@ -278,6 +281,50 @@ def profile_opens(store: Store, lead: Agent) -> bool:
     return not in_effect(store, Gates.of(workflow.gates)).pr
 
 
+def plan_dial(store: Store, agent: Agent) -> str:
+    """Whether the agent plans first now, as its chat's profile says (plan_first.value): NO for
+    any agent but a chat's lead and the agent of a parallel step, and before a chat on Auto has
+    picked its workflow."""
+    chat = chat_lead(store, agent.id)
+    if chat is None or workflow_picks.picking(store, chat.id):
+        return plan_first.NO
+    team = None
+    if agent.id == chat.id and step_runs.latest(store, chat.id) is None:
+        try:
+            team = workflow_of(store, chat)
+        except workflows.WorkflowError:  # its turn says why
+            return plan_first.NO
+    return plan_first.value(store, agent, chat, team)
+
+
+def start_planning(store: Store, agent: Agent) -> None:
+    """As the agent's work starts: put it in plan review when the dial says always."""
+    if agent.plan_state is None and plan_dial(store, agent) == plan_first.ALWAYS:
+        store.set_plan_state(agent.id, plan_files.PLANNING)
+
+
+def plans_by_answer(store: Store, agent: Agent) -> bool:
+    """Whether the answer of the agent's turn is its plan, once it has a plan's sections: in plan
+    review on a program that cannot hold a plan, and while it may judge its task large. Never for
+    an agent outside a chat's own work."""
+    if agent.plan_state is None:
+        return plan_dial(store, agent) == plan_first.LARGE
+    if plan_files.holds(agent.provider):
+        return False
+    chat = chat_lead(store, agent.id)
+    return chat is not None and (chat.id == agent.id or runs_parallel_step(store, agent))
+
+
+def plan_lines(store: Store, agent: Agent) -> list[str]:
+    """In a step's brief: what the Plan first dial asks of its agent, or the plan it had
+    approved."""
+    said = plan_first.line(store, agent, plan_dial(store, agent))
+    if said is None:
+        return []
+    after = " What this step hands over comes after that." if agent.plan_state else ""
+    return [f"- Plan: {said}.{after}"]
+
+
 OWNER_COMMITS = (
     "none, the owner commits this work: leave every change uncommitted, unless they ask you to"
     " commit"
@@ -422,12 +469,17 @@ def _brief(store: Store, agent: Agent) -> str:
     questions = lead_questions(gates)
     if (run := step_runs.latest(store, agent.id)) is not None:
         return step_brief(store, agent, run, workflow, questions, with_git)
-    plan = (
-        "your plan waits for the user's approval (plan mode)"
-        if gates.plan
-        else "your plan needs no approval: write it to"
+    free = (
+        "your plan needs no approval: write it to"
         f" `./.agents/tasks/{agent.id}/plans/{agent.id}-plan.md`, then go ahead"
     )
+    if gates.plan and plan_files.holds(agent.provider):
+        plan = "your plan waits for the user's approval (plan mode)"
+    else:
+        said = plan_first.line(store, agent, plan_dial(store, agent))
+        plan = free if said is None else said
+        if said == plan_first.JUDGE:
+            plan = f"{said}; {free}"
     if not finish.pr:
         pr = "this task opens none: report the checked work instead"
     elif gates.pr:
@@ -516,6 +568,7 @@ def step_brief(
         "You lead this step in a session of its own: earlier steps hand over through files,"
         " not through this conversation, and the next step starts with a new one.",
         *_step_lines(store, run, step, f"./.agents/tasks/{lead.id}"),
+        *plan_lines(store, lead),
     ]
     sub = step_team.current(store, lead.id)
     commits = (
@@ -592,6 +645,7 @@ def parallel_brief(
         f"You do this step at the same time as {', '.join(beside)}, each in {where} of its own"
         " that starts from the chat's work.",
         *_step_lines(store, run, step, str(task_dir(lead))),
+        *plan_lines(store, agent),
         member_questions(store, agent, lead),
         *_parallel_team_lines(store, agent),
         f"- Commits: {commits} {taken}",

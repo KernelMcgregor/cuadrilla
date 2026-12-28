@@ -21,6 +21,9 @@ The answers (`prepare`):
 - Keep planning: the agent stays in plan mode, in its session, and gets the reviewer's
   comments, each quoting the plan line it is about (`> line`, then the comment).
 
+On a program that cannot hold a plan (`holds`), and for a lead that judged its task large
+(plan_first.py), the turn's answer is the plan (`from_answer`); all that follows is the same.
+
 Approved plans stay in the task folder. The IDE reads a plan decision's plan and its earlier
 versions (`view`), and saves the owner's edits to it before Approve with my edits (`save`).
 """
@@ -37,9 +40,22 @@ from typing import Any
 from . import decisions, plan_guard
 from .decisions import Decision, Delivery
 from .models import Agent
+from .plan_files import (  # noqa: F401 (the names of a plan review, wherever they are)
+    PLANNING,
+    RECORD,
+    REVIEW,
+    from_answer,
+    holds,
+    last,
+    latest,
+    plans_dir,
+    record_of,
+    relative_plans_dir,
+    reviewer,
+    task_id,
+)
 from .store import Store
 
-PLANNING, REVIEW = "planning", "review"
 KIND = "plan"
 APPROVE, APPROVE_EDITED, KEEP_PLANNING = "Approve", "Approve with my edits", "Keep planning"
 CHOICES = (APPROVE, APPROVE_EDITED, KEEP_PLANNING)
@@ -47,29 +63,6 @@ DIFF_CHARS = 6000
 PLAN_CHARS = 200_000  # the owner's edited plan, saved from the IDE
 OWNER = "the owner"
 SUPERSEDED = "a newer plan was submitted"
-
-
-def task_id(store: Store, agent: Agent) -> str:
-    """Whose task folder the agent's plans go to: its lead's (reviewer's) or its own."""
-    lead = reviewer(store, agent)
-    return lead.id if lead else agent.id
-
-
-def plans_dir(store: Store, agent: Agent) -> Path:
-    """The task folder's plans directory, in the agent's working directory."""
-    return Path(agent.cwd) / ".agents" / "tasks" / task_id(store, agent) / "plans"
-
-
-def relative_plans_dir(store: Store, agent: Agent) -> str:
-    """The same, as Claude Code's `plansDirectory` setting takes it."""
-    return f"./.agents/tasks/{task_id(store, agent)}/plans"
-
-
-def reviewer(store: Store, agent: Agent) -> Agent | None:
-    """The lead that reviews the agent's plans; None: the owner. An agent's parent in a
-    project is a lead (only leads spawn there); the top-level orchestrator has none."""
-    parent = store.get_agent(agent.parent_id) if agent.parent_id else None
-    return parent if parent is not None and parent.project is not None else None
 
 
 def submitted_note(agent: Agent, path: str, lead: Agent | None) -> str:
@@ -162,15 +155,6 @@ def edits(path: Path) -> str:
     return diff if len(diff) <= DIFF_CHARS else diff[:DIFF_CHARS] + "\n[diff cut]\n"
 
 
-def latest(store: Store, agent: Agent) -> Path:
-    """The agent's last submitted plan. Raises ValueError when it has none."""
-    folder = plans_dir(store, agent)
-    found = plan_guard.numbered(str(folder), agent.id)
-    if not found:
-        raise ValueError(f"{agent.id} has no plan in {folder}")
-    return Path(found[max(found)])
-
-
 def heading(plan: str) -> str | None:
     """The plan's title: its first `# ` heading, without trailing `#`s; None without one."""
     found = re.search(r"^#\s+(.+?)\s*#*\s*$", plan, flags=re.MULTILINE)
@@ -245,11 +229,19 @@ def execute_message(path: Path, by: str, diff: str) -> str:
     return text
 
 
-def keep_planning_message(path: Path, by: str, notes: list[tuple[str, str]]) -> str:
+def keep_planning_message(
+    path: Path, by: str, notes: list[tuple[str, str]], held: bool = True
+) -> str:
+    """`held`: the agent's program holds its plan (`holds`); else its answer is the plan."""
+    then = (
+        "call ExitPlanMode with the revised plan"
+        if held
+        else "change nothing and end your turn with the whole revised plan as your answer"
+    )
     body = "\n\n".join(f"> {quote}\n{comment}" for quote, comment in notes)
     return (
-        f"{by[:1].upper() + by[1:]} sent your plan ({path}) back: keep planning, then call "
-        f"ExitPlanMode with the revised plan.\n\n{body}"
+        f"{by[:1].upper() + by[1:]} sent your plan ({path}) back: keep planning, then "
+        f"{then}.\n\n{body}"
     )
 
 
@@ -262,7 +254,7 @@ def prepare(store: Store, agent: Agent, given: Any, by: str = OWNER) -> tuple[st
     path = latest(store, agent)
     if choice == KEEP_PLANNING:
         notes = comments(path.read_text(encoding="utf-8"), text)
-        message = keep_planning_message(path, by, notes)
+        message = keep_planning_message(path, by, notes, holds(agent.provider))
         return f"{choice}\n{text}", _delivery(store, agent, message, PLANNING, agent.session_id)
     diff = edits(path)
     if choice == APPROVE_EDITED and not diff:

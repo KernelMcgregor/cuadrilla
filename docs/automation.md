@@ -45,10 +45,7 @@ preset takes back the changes made at [that level](#where-a-profile-holds), but 
 
 - **Agents may** is what agents do without asking you. A few things are refused at every level: the
   [deny list](providers.md#the-deny-list).
-- **Plan first** has no effect yet
-  ([#711](https://github.com/KernelMcgregor/cuadrilla/issues/711)). Whether agents plan first comes
-  from the chat's workflow, as in [`default`](workflows.md#default), or from
-  [plan review](plans.md).
+- **Plan first** is whether a chat starts with a plan that you approve ([below](#plan-first)).
 - **Preview starts by itself** runs the project's
   [run commands](configuration.md#run-commands) and opens the page when a change is
   [ready to test](#the-hands-on-loop).
@@ -69,6 +66,28 @@ preset takes back the changes made at [that level](#where-a-profile-holds), but 
 cuadrilla takes these Git steps itself, only in a chat with a worktree of its own and never in your
 checkout. Each shows in the chat with its result. A pull request is opened with the GitHub CLI
 (`gh`), so on GitHub only.
+
+### Plan first
+
+It is read as a chat's work starts, in its first step. A later change doesn't bring a plan into work
+that is under way.
+
+- **Always.** The lead writes a plan and changes nothing until you approve it.
+- **Large tasks.** The lead judges your request before it changes a file, and says in a line whether
+  it plans and why. It plans when it expects to change more than one repository, more than about five
+  files, or a schema or an API. This is the lead's own judgement; nothing checks it.
+- **No.** It goes ahead.
+
+**A workflow with a plan of its own wins**, so you never approve two. That is one with a gate between
+two of its steps, as in [`default`](workflows.md#default), or, without steps, with
+[`gates.plan`](workflows.md#gates). A gate after the last step approves the work, not a plan. When a
+workflow starts with [parallel steps](workflows.md#parallel-steps), each one's agent plans its own
+part.
+
+The plan waits in the Inbox as a [plan review](plans.md) on every program. On *Always*, Claude Code
+writes it in plan mode, which refuses changes. Any other program has no such mode: the lead is told
+to change nothing and gets no file-writing tools where the program lets cuadrilla choose them, and
+its answer in the chat is the plan. On *Large tasks* the answer is the plan on every program.
 
 ## Where a profile holds
 

@@ -253,6 +253,8 @@ services/agentd/src/agentd/
   settings.py      tiers and settings, global and per project
   board.py         task board: one item's rules
   decisions.py     decisions
+  plan_first.py    the profile's Plan first, read as a chat's work starts
+  plan_files.py    where a plan review is, and its files
   plans.py         plan review: the reviewer, the answers, the task folder
   record.py        the full record of every chat, in one shape for every provider: writing, search,
                    and the summary a new session starts from
