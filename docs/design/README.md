@@ -82,6 +82,10 @@ at a phone's size. Its chat is under Waiting on you, as the chat's state is (ADR
 | 38 | A skill in the writing editor, with a Markdown toggle | [38-skill-editor.png](38-skill-editor.png) |
 | 39 | The composer's settings, with a profile for this chat only | [39-composer-profile.png](39-composer-profile.png) |
 
+Source control keeps the list of screens 16 and 29, with no ticks. Its diff has, above each hunk, a
+header as screen 34's, with **Stage hunk** or **Unstage hunk** in place of the tick (#703). Screen 29
+doesn't draw it.
+
 ## What they settle
 
 - **Chats.** A window is a folder and a chat is a task. A chat is Working, Waiting on you, In

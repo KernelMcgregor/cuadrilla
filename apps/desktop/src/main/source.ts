@@ -1,11 +1,12 @@
 // The Source control view's data and its actions, as in VS Code (ADR 0013): the window's folder's
 // branch, its uncommitted changes, the commits to push and to pull; Fetch, Pull and Push, and Add
-// remote for a folder without one; and Stage, Unstage, Discard and Commit. Always the window's own
+// remote for a folder without one; and Stage and Unstage, a file or a hunk of it, Discard and Commit. Always the window's own
 // folder; a file the renderer names must be one of its changes. `git` is injected, so the tests run it against a local bare remote.
 
 import { existsSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import type { GitRunner } from "./git";
+import { applyHunk, type Hunk } from "./hunks";
 
 /** A place git can clone from or push to: a URL, `git@host:owner/my-app.git` or an absolute
  * path. Never an option (`--upload-pack=…`), nor `ext::…`, which is a command, not a place. */
@@ -334,6 +335,20 @@ export class SourceControl {
       await this.onFiles(args, files, top);
       return null;
     });
+  }
+
+  /** Stages one hunk of a file, as its diff lists them (hunks.ts). */
+  stageHunk(folder: string, path: string, hunk: Hunk): Promise<SyncResult> {
+    return this.onChanges(folder, [path], "unstaged", ([change], top) =>
+      applyHunk(this.run, this.act, top, change, "unstaged", hunk),
+    );
+  }
+
+  /** Takes one hunk of a file out of what is staged. */
+  unstageHunk(folder: string, path: string, hunk: Hunk): Promise<SyncResult> {
+    return this.onChanges(folder, [path], "staged", ([change], top) =>
+      applyHunk(this.run, this.act, top, change, "staged", hunk),
+    );
   }
 
   /** Puts a file back to what is staged of it, or to the last commit. A new one goes to the

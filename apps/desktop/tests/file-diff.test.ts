@@ -18,7 +18,8 @@ const git = (...args: string[]) =>
   execFileSync("git", args, { cwd: repo, env: GIT_ENV, encoding: "utf8", stdio: "pipe" });
 const write = (file: string, text: string) => writeFileSync(join(repo, file), text);
 const diff = (path: string, side: Side) => readFileDiff(runGit, repo, path, side);
-const text = (before: string, after: string) => ({ kind: "text", before, after });
+const text = (before: string, after: string) =>
+  expect.objectContaining({ kind: "text", before, after });
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "file-diff-"));

@@ -1,11 +1,14 @@
 // The file picked in Source control, before and after, as docs/design/29-source-two-repos.png
 // draws it: a bar with the repository's switcher, the file, its lines added and removed, Split or
-// Inline, and Stage or Unstage; under it Monaco's diff editor (monaco.ts). What can't be drawn
-// says so in its place.
+// Inline, and Stage or Unstage; under it Monaco's diff editor (monaco.ts), with a header above each
+// hunk, as 34-commit-choose.png draws them, to stage or unstage that hunk alone. What can't be
+// drawn says so in its place.
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 import type { FileDiff } from "../../main/fileDiff";
+import type { Hunk } from "../../main/hunks";
 import type { Change } from "../../main/source";
 import { useDark } from "../design/appearance";
 import { Button } from "../design/Button";
@@ -61,6 +64,7 @@ export function DiffView({
     ),
   );
   const action = side === "staged" ? "unstage" : "stage";
+  const label = side === "staged" ? "Unstage" : "Stage";
   return (
     <DiffPane
       lead={switcher}
@@ -69,12 +73,23 @@ export function DiffView({
       read={read}
       look={look}
       onLook={onLook}
+      hunkAction={(hunk, index) => (
+        <Button
+          aria-label={`${label} hunk ${index + 1}`}
+          disabled={run.busy !== null}
+          onClick={() =>
+            void onRun(repo ?? "", "changes", () => git[`${action}Hunk`](path, hunk, repo))
+          }
+        >
+          {label} hunk
+        </Button>
+      )}
     >
       <Button
         disabled={run.busy !== null}
         onClick={() => void onRun(repo ?? "", "changes", () => git[action]([path], repo))}
       >
-        {side === "staged" ? "Unstage" : "Stage"}
+        {label}
       </Button>
     </DiffPane>
   );
@@ -88,6 +103,7 @@ export function DiffPane({
   read,
   look,
   onLook,
+  hunkAction,
   children,
 }: {
   /** What comes before the file in the bar. */
@@ -99,6 +115,8 @@ export function DiffPane({
   read: FileDiff | undefined;
   look: Look;
   onLook(look: Look): void;
+  /** What can be done with one of its hunks, in the hunk's header. */
+  hunkAction?(hunk: Hunk, index: number): ReactNode;
   /** What can be done with it, at the bar's end. */
   children?: ReactNode;
 }) {
@@ -124,7 +142,13 @@ export function DiffPane({
               <span>{after}</span>
             </div>
           )}
-          <Drawn path={path} read={read} look={look} onCounts={setCounts} />
+          <Drawn
+            path={path}
+            read={read}
+            look={look}
+            onCounts={setCounts}
+            hunkAction={hunkAction}
+          />
         </>
       ) : (
         <Instead read={read} />
@@ -150,16 +174,20 @@ function Drawn({
   read,
   look,
   onCounts,
+  hunkAction,
 }: {
   path: string;
   read: Extract<FileDiff, { kind: "text" }>;
   look: Look;
   onCounts(counts: { added: number; removed: number }): void;
+  hunkAction?(hunk: Hunk, index: number): ReactNode;
 }) {
   const dark = useDark();
   const host = useRef<HTMLDivElement>(null);
   const [diff, setDiff] = useState<Diff | null>(null);
   const [failed, setFailed] = useState(false);
+  // Each hunk with its place above its lines.
+  const [hunks, setHunks] = useState<{ hunk: Hunk; place: HTMLElement }[]>([]);
   // What it is made with; later changes go through the effects below.
   const first = useRef({ look, dark, onCounts });
 
@@ -180,7 +208,12 @@ function Drawn({
       made?.dispose();
     };
   }, [path]);
-  useEffect(() => diff?.show(read), [diff, read]);
+  useEffect(() => {
+    if (diff === null) return;
+    const { before, after, hunks = [] } = read;
+    const places = diff.show({ before, after, hunks: hunks.map((hunk) => hunk.header) });
+    setHunks(places.map((place, index) => ({ hunk: hunks[index], place })));
+  }, [diff, read]);
   useEffect(() => diff?.split(look === "split"), [diff, look]);
   useEffect(() => diff?.dark(dark), [diff, dark]);
 
@@ -194,6 +227,16 @@ function Drawn({
   return (
     <div className="diff-editor" data-look={look} ref={host}>
       {diff === null && <p className="pane-state">Reading the diff…</p>}
+      {hunks.map(({ hunk, place }, index) =>
+        createPortal(
+          <>
+            <code>{hunk.header}</code>
+            {hunkAction?.(hunk, index)}
+          </>,
+          place,
+          String(index),
+        ),
+      )}
     </div>
   );
 }

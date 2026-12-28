@@ -28,6 +28,7 @@ import type { Folder, OpenResult, ShownFolder } from "../main/folders";
 import type { CommitDetails } from "../main/commit";
 import type { FileDiff, Side } from "../main/fileDiff";
 import type { GitGraph, GitHead } from "../main/git";
+import type { Hunk } from "../main/hunks";
 import type { SourceState, SyncAction, SyncResult } from "../main/source";
 import type { PreviewLog } from "../main/previewLog";
 import type { PreviewTab, Rect, Size, Still } from "../main/previews";
@@ -241,6 +242,11 @@ const api = {
       ipcRenderer.invoke("git:stage", paths, repo),
     unstage: (paths: string[], repo?: string): Promise<SyncResult> =>
       ipcRenderer.invoke("git:unstage", paths, repo),
+    /** The same for one hunk of a file, as `diff` lists them; refused once it has changed. */
+    stageHunk: (path: string, hunk: Hunk, repo?: string): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:stageHunk", path, hunk, repo),
+    unstageHunk: (path: string, hunk: Hunk, repo?: string): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:unstageHunk", path, hunk, repo),
     /** Undoes what isn't staged of a file; a new file goes to the Trash. */
     discard: (path: string, repo?: string): Promise<SyncResult> =>
       ipcRenderer.invoke("git:discard", path, repo),

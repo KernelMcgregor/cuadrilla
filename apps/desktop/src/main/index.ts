@@ -44,6 +44,7 @@ import {
 import { type CommitDetails, readCommit, readCommitDiff } from "./commit";
 import { type FileDiff, readFileDiff } from "./fileDiff";
 import { findProject, type GitHead, readGraph, readHead } from "./git";
+import type { Hunk } from "./hunks";
 import { startBridge } from "./browserBridge";
 import { DictationManager, EngineStore, hintsFrom, KeyStore, type Socket } from "./dictation";
 import { findServer, LocalEngine, serverDeps } from "./whisper";
@@ -588,6 +589,23 @@ async function main(): Promise<void> {
       if (!isPaths(paths)) return { ok: false, error: `git:${action} needs the files` };
       return source[action](path, paths);
     });
+  }
+  const isHunk = (value: unknown): value is Hunk =>
+    typeof value === "object" &&
+    value !== null &&
+    isText((value as Hunk).header) &&
+    isText((value as Hunk).id);
+  for (const action of ["stageHunk", "unstageHunk"] as const) {
+    ipcMain.handle(
+      `git:${action}`,
+      async (event, file: unknown, hunk: unknown, repo: unknown): Promise<SyncResult> => {
+        const path = await windowRepo(event.sender, repo);
+        if (path === null) return { ok: false, error: "This window has no such repository." };
+        if (!isText(file) || !isHunk(hunk))
+          return { ok: false, error: `git:${action} needs a file and a hunk` };
+        return source[action](path, file, hunk);
+      },
+    );
   }
   ipcMain.handle("git:discard", async (event, file: unknown, repo: unknown): Promise<SyncResult> => {
     const path = await windowRepo(event.sender, repo);

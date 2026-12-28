@@ -15,6 +15,8 @@ export function noGit(): OpenfleetApi["git"] {
     diff: async () => ({ kind: "gone" }),
     stage: async () => ({ ok: false, error: "no git" }),
     unstage: async () => ({ ok: false, error: "no git" }),
+    stageHunk: async () => ({ ok: false, error: "no git" }),
+    unstageHunk: async () => ({ ok: false, error: "no git" }),
     discard: async () => ({ ok: false, error: "no git" }),
     commit: async () => ({ ok: false, error: "no git" }),
     branches: async () => null,

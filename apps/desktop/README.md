@@ -866,6 +866,11 @@ on a file shows it before and after in Monaco's diff editor, read-only, opened a
 **Split** side by side or **Inline**. A staged file is compared with the last commit (HEAD); one in
 Changes, with what is staged of it, else with the last commit; one in conflict, with yours.
 **Stage** or **Unstage** is in the bar, and the diff then follows the file to its other group.
+Above each hunk, a header says where it is (`@@ -14,3 +14,5 @@`), with **Stage hunk** or **Unstage
+hunk**: only that hunk goes into the next commit, or out of it, and the file on the disk stays as it
+is (`git apply --cached`, with `--reverse` to unstage; `src/main/hunks.ts`). Changes with more than
+two unchanged lines between them are hunks of their own. One that changed since it was drawn is
+refused. A new, deleted, binary or conflicted file has no hunk headers: it is staged whole.
 A click on the same file, or Escape, brings the graph back; so does committing it. A binary file
 and one over 2 MB say so instead (`src/main/fileDiff.ts`).
 

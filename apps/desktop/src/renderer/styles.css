@@ -10017,6 +10017,7 @@ button.member-name:focus-visible {
 
 /* Monaco's editor (source/monaco.ts): its font and size are read from here. */
 .diff-editor {
+  position: relative;
   box-sizing: border-box;
   flex: 1;
   min-height: 0;
@@ -10024,6 +10025,11 @@ button.member-name:focus-visible {
   overflow: hidden;
   font-family: var(--font-code);
   font-size: var(--text-sm);
+}
+
+/* The first header is right under the bar. */
+.diff-editor[data-hunks] {
+  padding-top: 0;
 }
 
 /* The line between the sides, over the first text line too. */
@@ -10069,6 +10075,50 @@ button.member-name:focus-visible {
 
 .diff-editor .monaco-diff-editor.side-by-side .margin-view-overlays > div {
   background: var(--surface);
+}
+
+/* Above each hunk, its header: a band in both sides' text (source/monaco.ts), and over the two what
+   it says and its button. The pointer goes through to the editor but on the button. */
+.diff-hunk-zone {
+  background: var(--surface);
+}
+
+.diff-hunk-band {
+  box-sizing: border-box;
+  height: 31px;
+  border: solid var(--line);
+  border-width: 1px 0;
+  background: var(--surface-bar);
+}
+
+.diff-hunks {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+}
+
+.diff-hunk {
+  position: absolute;
+  top: -100px;
+  right: 0;
+  left: 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 31px;
+  padding: 0 28px;
+  color: var(--text-muted);
+}
+
+.diff-hunk > .ui-button {
+  box-sizing: border-box;
+  height: 23px;
+  padding: 0 9px;
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  pointer-events: auto;
 }
 
 /* The commit graph (graph/): its bar, and a row per commit, the lanes beside it. */

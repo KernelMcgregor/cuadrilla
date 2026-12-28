@@ -1,6 +1,6 @@
 // Source control in the built app, on a real repository: a changed file opens in Monaco's diff
 // editor, whose worker runs under the page's own policy, then it is staged and committed, and found
-// again in the commit graph. Changes are stashed and applied, and a branch is created, switched away
+// again in the commit graph. One hunk of two is staged and committed alone. Changes are stashed and applied, and a branch is created, switched away
 // from and deleted.
 
 import { execFileSync } from "node:child_process";
@@ -54,8 +54,8 @@ test("shows a file's diff, stages it and commits it", async () => {
     await diff.getByRole("button", { name: "Inline" }).click();
     await expect(diff.locator(".monaco-diff-editor")).not.toHaveClass(/side-by-side/);
 
-    await diff.getByRole("button", { name: "Stage" }).click();
-    await expect(diff.getByRole("button", { name: "Unstage" })).toBeVisible();
+    await diff.getByRole("button", { name: "Stage", exact: true }).click();
+    await expect(diff.getByRole("button", { name: "Unstage", exact: true })).toBeVisible();
     await expect(page.getByRole("region", { name: "Staged" })).toContainText("notes.txt");
 
     const message = page.getByRole("textbox", { name: "Commit message" });
@@ -72,10 +72,81 @@ test("shows a file's diff, stages it and commits it", async () => {
     await row.getByRole("button", { name: "Forty, and a half" }).click();
     await row.getByRole("button", { name: "notes.txt", exact: true }).click();
     await expect(diff.locator(".counts")).toHaveText("+2 −1", { timeout: 15_000 });
-    await expect(diff.getByRole("button", { name: "Unstage" })).toBeHidden();
+    await expect(diff.getByRole("button", { name: /^Unstage/ })).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(row.getByRole("button", { name: "notes.txt", exact: true })).toBeFocused();
     expect(refused).toEqual([]);
+  } finally {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("stages one hunk of a file and commits it without the other", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "desktop-e2e-"));
+  const path = repo(dir);
+  const git = (...args: string[]) =>
+    execFileSync("git", args, { cwd: path, encoding: "utf8" }).trim();
+  git("config", "user.name", "Dev");
+  git("config", "user.email", "dev@example.com");
+  git("config", "commit.gpgsign", "false");
+  const text = (fifth: string, last: string) =>
+    Array.from({ length: 90 }, (_, i) =>
+      i === 4 ? fifth : i === 79 ? last : `line ${i + 1}`,
+    ).join("\n");
+  writeFileSync(join(path, "notes.txt"), text("line 5", "line 80"));
+  git("add", "notes.txt");
+  git("commit", "-q", "-m", "notes");
+  writeFileSync(join(path, "notes.txt"), text("five", "eighty"));
+
+  const app = await launch(join(dir, "home"), await freePort());
+  try {
+    const page = await app.firstWindow();
+    await expect(page.getByTestId("service-state")).toHaveAttribute("data-state", "running", {
+      timeout: 60_000,
+    });
+    await openFolder(app, page, path);
+    await page
+      .getByRole("navigation", { name: "Views" })
+      .getByRole("button", { name: "Source control" })
+      .click();
+
+    const changes = page.getByRole("region", { name: "Changes", exact: true });
+    const staged = page.getByRole("region", { name: "Staged" });
+    await changes.getByRole("button", { name: "notes.txt", exact: true }).click();
+    const diff = page.getByRole("region", { name: "Diff of notes.txt" });
+    const first = diff.getByRole("button", { name: "Stage hunk 1" });
+    const second = diff.getByRole("button", { name: "Stage hunk 2" });
+    await expect(first).toBeInViewport({ timeout: 15_000 });
+    await expect(second).not.toBeInViewport();
+    // Tabbed to, the second scrolls into view; inline, both are there too.
+    await second.focus();
+    await expect(second).toBeInViewport();
+    await expect(diff.locator(".editor.modified")).toContainText("eighty");
+    await diff.getByRole("button", { name: "Inline" }).click();
+    await second.focus();
+    await second.click();
+    await expect(staged).toContainText("notes.txt");
+    await expect(second).toHaveCount(0);
+    await expect(first).toHaveCount(1);
+    expect(git("show", ":0:notes.txt")).toBe(text("line 5", "eighty"));
+
+    // And out again, and in.
+    await staged.getByRole("button", { name: "notes.txt", exact: true }).click();
+    await diff.getByRole("button", { name: "Unstage hunk 1" }).click();
+    await expect(staged).toBeHidden();
+    expect(git("diff", "--cached", "--name-only")).toBe("");
+    await second.focus();
+    await second.click();
+    await expect(staged).toContainText("notes.txt");
+
+    const message = page.getByRole("textbox", { name: "Commit message" });
+    await message.fill("Eighty");
+    await message.press(process.platform === "darwin" ? "Meta+Enter" : "Control+Enter");
+    await expect(staged).toBeHidden({ timeout: 15_000 });
+    expect(git("show", "HEAD:notes.txt")).toBe(text("line 5", "eighty"));
+    expect(git("show", ":0:notes.txt")).toBe(text("line 5", "eighty"));
+    expect(git("status", "--porcelain")).toBe("M notes.txt");
   } finally {
     await app.close();
     rmSync(dir, { recursive: true, force: true });
