@@ -43,8 +43,18 @@ What happens at a request for approval:
 - **Allowed means in that chat, and only the same request:** the same command, file or page. It
   is kept as the answered decision. OpenCode and Gemini CLI match each command of a list by itself,
   so there each part is allowed too. The command line refuses an answer from an agent's turn, as
-  it does for a workflow's step; the service can't tell an agent that calls it directly from the
-  owner.
+  it does for a workflow's step.
+- **Only the app answers for the owner** (#694). An agent that may run any command could unset
+  `ORCH_TURN`, or call the service on the loopback. So the desktop app makes a second random
+  secret at start, the owner's, and passes it to the service it starts only, as it does the browser
+  tools' ([ADR 0005](0005-agent-browser-tools.md)). The service takes it out of its environment
+  before it serves, so no runner, turn or command inherits it, and the app's main process sends it
+  in a header (`X-Openfleet-Owner`) on its calls. A service that holds it refuses, without it, an
+  answer for a workflow's step or to a request for approval. Overnight mode's own answers come from
+  the service and pass. The browser dashboard can't hold the secret, since anything on the machine
+  can load it, so with the app's service it is refused there and says to answer in the app. A
+  service started without the app holds none and can't tell. `cuadrilla decide` writes the state
+  itself, as any program of the owner's could, so it refuses inside a turn only.
 - **Overnight mode refuses.** It keeps what agents may do as it is ([ADR 0018](0018-overnight-mode.md)),
   and the agent goes on instead of waiting until morning.
 - **Read once per step** (table `step_permissions`), else once per turn, as ADR 0026 says.
@@ -57,6 +67,10 @@ What happens at a request for approval:
 - Codex, Cursor, Antigravity CLI and Grok Build refuse without a question in the Inbox. That needs
   their refusals to be seen in a real run first.
 - The deny list reads commands in their usual spelling, not what a script does. It is no sandbox.
+- An agent still runs as the owner: it can write the state's files, or read a process's
+  environment where the system lets it. The secret closes the service's door, not those.
+- A service left running by an earlier run of the app keeps that run's secret, and refuses the
+  new app's answers until it restarts.
 - On Review, what Claude Code's `auto` check blocks is refused and the turn goes on, as before; it
   asks only where the CLI itself would show a prompt.
 - Factory Droid (#692) asks in the Inbox when it stops at an action above its level. Its rules

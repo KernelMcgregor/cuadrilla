@@ -19,6 +19,7 @@ from . import (
     git,
     messages,
     overnight,
+    owner,
     plans,
     providers,
     step_runs,
@@ -396,14 +397,17 @@ class Orchestrator:
         return {decision.id for decision in decisions.listing(self.store)}
 
     def answer_decision(
-        self, decision_id: int, answer: Any, by: str | None = None
+        self, decision_id: int, answer: Any, by: str | None = None, proof: str | None = None
     ) -> dict[str, Any]:
         """Answer an open decision (an option number picks that option); the answer goes
         to the agent as a user message. A plan review's answer is checked and worded by
         plans.prepare, a memory card's by memories.prepare (which writes the entry). A
         question's answers are then proposed for memory (memories.propose_answers), unless
-        `by` says who answered instead of the owner (overnight.BY)."""
+        `by` says who answered instead of the owner (overnight.BY). `proof`: what the caller
+        gave of the owner's secret, which an answer for a workflow's step or to a request for
+        approval needs from a service that holds one (owner.py)."""
         asked = decisions.get(self.store, decision_id)
+        owners = by == overnight.BY or owner.confirmed(proof)
         prepare = None
         if asked is not None and asked.kind == memories.KIND:
 
@@ -413,6 +417,10 @@ class Orchestrator:
         elif asked is not None and asked.kind == step_runs.KIND:
             if os.environ.get(devserver.TURN_ENV):  # the command line, run by an agent's turn
                 raise OrchestratorError("only the owner answers for a workflow's step")
+            if not owners:
+                raise OrchestratorError(
+                    f"only the owner answers for a workflow's step: {owner.IN_THE_APP}"
+                )
             if isinstance(answer, list):  # the command line gives a list of answers
                 if len(answer) != 1:
                     raise OrchestratorError("a step's question takes one answer")
@@ -437,6 +445,10 @@ class Orchestrator:
         elif asked is not None and asked.kind == approvals.KIND:
             if os.environ.get(devserver.TURN_ENV):  # the command line, run by an agent's turn
                 raise OrchestratorError("only the owner answers what an agent may do")
+            if not owners:
+                raise OrchestratorError(
+                    f"only the owner answers what an agent may do: {owner.IN_THE_APP}"
+                )
             if isinstance(answer, list):  # the command line gives a list of answers
                 if len(answer) != 1:
                     raise OrchestratorError("a request for approval takes one answer")

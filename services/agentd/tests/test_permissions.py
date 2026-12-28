@@ -5,6 +5,7 @@ the Inbox and goes on with their answer. The fake CLIs play the programs."""
 from __future__ import annotations
 
 import json
+import os
 import re
 import tomllib
 from datetime import UTC, datetime, timedelta
@@ -20,13 +21,24 @@ from fakeprovider import (
 )
 from starlette.testclient import TestClient
 
-from agentd import approvals, automation, config, decisions, permissions, providers, runner
+from agentd import (
+    approvals,
+    automation,
+    config,
+    decisions,
+    overnight,
+    owner,
+    permissions,
+    providers,
+    runner,
+)
 from agentd.core import overnight as overnight_ops
 from agentd.errors import OrchestratorError
 from agentd.models import Agent, Ask, RunStatus
 from agentd.permissions import ALL_BUT_DENIED, EDIT, SAFE_COMMANDS
 from agentd.providers.base import Planning, RunContext
 from agentd.service import Orchestrator
+from agentd.web import serve
 from agentd.web.app import app
 
 LEVELS = (EDIT, SAFE_COMMANDS, ALL_BUT_DENIED)
@@ -423,6 +435,53 @@ def test_the_owner_answers_over_http(orch: Orchestrator, fakes: str) -> None:
     assert reply.status_code == 200, reply.text
     assert approvals.allowed(orch.store, agent)
     turn(orch, agent.id)
+
+
+def test_the_apps_service_takes_an_answer_only_with_the_owners_secret(
+    orch: Orchestrator, fakes: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An agent can unset ORCH_TURN and call the service; it never holds the app's secret."""
+    monkeypatch.setattr(owner, "_taken", None)
+    monkeypatch.setenv(owner.ENV, "s3cret")
+    serve.make("127.0.0.1", 0)  # the service takes the secret out of its environment
+    assert owner.ENV not in os.environ and owner.held() == "s3cret"
+    agent = orch.create_agent(fakes, role="worker", provider="claude")
+    asked = approvals.ask(orch.store, agent, Ask.of("Bash", {"command": "npm test"}))
+    client = TestClient(app, base_url="http://localhost")
+    path, origin = f"/api/decisions/{asked.id}/answer", {"origin": "http://localhost"}
+
+    for headers in (origin, {**origin, owner.HEADER: "guess"}):
+        reply = client.post(path, json={"answer": approvals.ALLOW}, headers=headers)
+        assert reply.status_code == 400
+        assert reply.json()["error"].endswith("answer it in the app")
+    assert decisions.get(orch.store, asked.id).answer is None
+
+    reply = client.post(
+        path, json={"answer": approvals.ALLOW}, headers={**origin, owner.HEADER: "s3cret"}
+    )
+    assert reply.status_code == 200, reply.text
+    assert approvals.allowed(orch.store, agent)
+
+
+def test_overnight_mode_still_answers_in_the_apps_service(
+    orch: Orchestrator, fakes: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(owner.ENV, "s3cret")
+    agent = orch.create_agent(fakes, role="worker", provider="claude")
+    asked = approvals.ask(orch.store, agent, Ask.of("Bash", {"command": "npm test"}))
+    orch.answer_decision(asked.id, approvals.DENY, by=overnight.BY)
+    assert decisions.get(orch.store, asked.id).answered_by == overnight.BY
+
+
+def test_a_turn_never_gets_the_owners_secret(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(owner.ENV, "s3cret")
+    invocation = built("claude", tmp_path, None)
+    agent = Agent(
+        id="fix-login-3f2a", project="my-app", name="a", role="worker", provider="claude", cwd="/w"
+    )
+    assert owner.ENV not in runner._child_env(invocation, agent, "token")
 
 
 # -- when a change applies ----------------------------------------------------------------------

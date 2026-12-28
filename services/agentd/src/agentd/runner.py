@@ -43,6 +43,7 @@ from . import (
     memory_prompt,
     messages,
     notify,
+    owner,
     plans,
     preview,
     providers,
@@ -1185,6 +1186,7 @@ def _child_env(
     env.update(invocation.env)
     # The desktop's secret signs for agents (preview.py); what an agent runs never sees it.
     env.pop(preview.SECRET_ENV, None)
+    env.pop(owner.ENV, None)  # the owner's (owner.py), in case a process kept it
     # Who runs the commands of this turn, for the command (grants: what it may give); a
     # sub-agent's runner inherits its lead's id from the lead's MCP server.
     env["ORCH_AGENT_ID"] = agent.id
