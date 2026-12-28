@@ -687,11 +687,13 @@ rules and its action run in a process of their own, as a loop's do, while the ch
 - **`pull_request`** needs every change committed first: a file left uncommitted in the chat's
   worktree waits on you before the rules run. It then pushes the chat's branch to the remote
   (`origin`, else the only one) and opens a pull request into the base branch with the GitHub CLI
-  (`gh`), or a merge request with the GitLab CLI (`glab`) when the remote is on GitLab, signed in as you, with the report as its description. The pull request is a draft; the
-  chat's [automation profile](adr/0026-automation-profiles.md#the-git-steps-671) can take it out of
-  draft when the checks pass, or leave opening it to you, and then the end pushes nothing. It looks for an open pull request
-  of the branch first, so an end that runs again pushes to it and opens no second one. A push or
-  a `gh` that fails, or no `gh` installed, waits on you with the reason. A branch with no commit
+  (`gh`), or a merge request with the GitLab CLI (`glab`) when the remote is on GitLab, signed
+  in as you, with the report as its description. The pull request is a draft; the chat's
+  [automation profile](adr/0026-automation-profiles.md#the-git-steps-671) can take it out of
+  draft when the checks pass, or leave opening it to you, and then the end pushes nothing. It
+  looks for an open pull request of the branch first, so an end that runs again pushes to it and
+  opens no second one. A push or a `gh` or `glab` that fails, or none installed, waits on you
+  with the reason. A branch with no commit
   of its own opens nothing.
 - **`merge`** needs every change committed too, and the project's permission. It first merges the
   base branch as it is now (fetched from the remote) into the chat's branch, so the rules are
@@ -706,8 +708,8 @@ rules and its action run in a process of their own, as a loop's do, while the ch
 Merging also needs the project's permission (`allow_merge`), which is off by default, and never
 goes into a protected branch: one the project lists in `protected_branches`, or one the host
 protects, which cuadrilla asks the host with `gh`, or `glab` on GitLab. A host that cannot be
-asked (no `gh` or `glab`, no sign-in, a host other than GitHub and GitLab) counts as protecting it. Your
-[automation profile](automation.md#letting-it-merge) must let it merge too: its merge setting on
+asked (no `gh` or `glab`, no sign-in, a host other than GitHub and GitLab) counts as protecting
+it. Your [automation profile](automation.md#letting-it-merge) must let it merge too: its merge setting on
 listed branches, with the base branch on the list. The Review preset, where every project starts,
 merges nothing. If any of these stands in the way, the
 chat waits on you and says which. With no remote, only the project's list counts and a merge is

@@ -28,7 +28,8 @@ GH_PLACES = ("/opt/homebrew/bin/gh", "/usr/local/bin/gh", "/usr/bin/gh")
 GLAB_PLACES = ("/opt/homebrew/bin/glab", "/usr/local/bin/glab", "/usr/bin/glab")
 # The host of a remote URL: `git@host:path`, `https://user@host:443/path`, `ssh://git@host/path`.
 _HOST = re.compile(r"^(?:[a-z][a-z0-9+.-]*://)?(?:[^@/\s]+@)?([^:/\s]+)", re.IGNORECASE)
-# GitLab's merge request states, as `gh` says a pull request's.
+# GitLab's merge request states, as `gh` says a pull request's. A locked one is closed for discussion
+# and can't be merged or reopened from here, so it counts as closed.
 _GITLAB_STATES = {"opened": "OPEN", "merged": "MERGED", "closed": "CLOSED", "locked": "CLOSED"}
 
 
