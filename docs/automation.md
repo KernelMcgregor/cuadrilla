@@ -65,7 +65,8 @@ preset takes back the changes made at [that level](#where-a-profile-holds), but 
 
 cuadrilla takes these Git steps itself, only in a chat with a worktree of its own and never in your
 checkout. Each shows in the chat with its result. A pull request is opened with the GitHub CLI
-(`gh`), so on GitHub only.
+(`gh`), or with the GitLab CLI (`glab`) as a merge request when the remote is on GitLab
+(`gitlab.com`, or a host named `gitlab.…`).
 
 ### Plan first
 

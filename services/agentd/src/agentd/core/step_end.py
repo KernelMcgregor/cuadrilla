@@ -4,7 +4,7 @@ core/steps.py's.
 
 - `none` does nothing, and `report` writes the run's report (`report_text`) to the task folder.
 - `pull_request` pushes the chat's branch and opens a pull request into its base branch with
-  `gh` (hosts.py), unless the chat's automation profile leaves that to the owner. It opens a
+  `gh` or `glab` (hosts.py), unless the chat's automation profile leaves that to the owner. It opens a
   draft: the profile may take it out of draft once the checks pass (core/git_deliver.py). It
   looks for an open one first, so an end that runs again, after a crash or a Try again, opens
   none twice. With no remote, no Git or nothing changed, it opens none and says why.
