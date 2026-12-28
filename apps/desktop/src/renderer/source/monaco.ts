@@ -200,7 +200,11 @@ export function createDiff(
     );
   };
   let headers: readonly string[] = [];
+  /** Whether it went to the first change, as it does when it opens. */
+  let opened = false;
   const reveal = (index: number) => {
+    // You are somewhere already: it no longer goes to the first change once it is compared.
+    opened = true;
     const header = headers[index] ?? "";
     const view = editor.getModifiedEditor();
     const top = view.getTopForLineNumber((hunkAfter(header)?.[1] ?? 0) + 1, true) + gapOver(header);
@@ -223,7 +227,6 @@ export function createDiff(
   };
 
   // It opens at the first change, with a line above it; a later text of the same file stays where you scrolled.
-  let opened = false;
   let filled = false;
   const compared = editor.onDidUpdateDiff(() => {
     const changes = editor.getLineChanges();
