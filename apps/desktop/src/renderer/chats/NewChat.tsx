@@ -13,6 +13,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 
 import type { ListedIssue } from "../../main/trackers";
 import { issueLabel } from "../../main/issueRules";
+import { ChatConflicts } from "../automation/ChatConflicts";
 import { type Preset, profileChoice, useProfile } from "../automation/automation";
 import { Button, IconButton } from "../design/Button";
 import { Icon } from "../design/Icon";
@@ -90,7 +91,12 @@ export function NewChat({
   const name = project?.name;
   const git = project !== undefined && project.git !== false;
   const base = project?.base_branch ?? "";
-  const { profile } = useProfile(name === undefined ? null : { project: name }, starts);
+  const ofProject = useProfile(name === undefined ? null : { project: name }, starts);
+  const { profile } = ofProject;
+  const ofChat = useProfile(
+    name === undefined || ownProfile === null ? null : { project: name, preset: ownProfile },
+    starts,
+  );
 
   // Only programs that can run here are offered; a choice that no longer can is dropped, with
   // its model and effort, which belong to it.
@@ -395,6 +401,7 @@ export function NewChat({
               profile={
                 profile && profileChoice(profile, ownProfile ?? profile.preset, setOwnProfile)
               }
+              conflicts={<ChatConflicts chat={ofChat.profile} project={ofProject} />}
               model={programs.length > 0 ? modelChoice : null}
               effort={
                 efforts.length > 0

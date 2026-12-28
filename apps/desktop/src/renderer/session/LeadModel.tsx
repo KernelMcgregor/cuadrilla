@@ -4,6 +4,7 @@
 
 import { useState } from "react";
 
+import { ChatConflicts } from "../automation/ChatConflicts";
 import { profileChoice, useProfile } from "../automation/automation";
 import { problem } from "../chats/api";
 import { ChatSettings } from "../chats/ChatSettings";
@@ -55,6 +56,7 @@ export function LeadModel({
         above
         summary={words}
         profile={profile}
+        conflicts={<ChatConflicts chat={chat.profile} project={project} />}
         model={
           models.length === 0
             ? null

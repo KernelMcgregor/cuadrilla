@@ -72,7 +72,8 @@ What a level stores:
   never lets agents do more.
 - **The API:** `GET /api/automation?project=&chat=` and `POST /api/automation`, with `project` and
   `chat` naming the level, and `preset`, `dials` and `merge_branches` to change it, and for a
-  project `profile_wins`. It gives the `conflicts` with skills too.
+  project `profile_wins`. It gives the `conflicts` with skills too. `GET` with `project` and `preset`
+  gives the profile that a new chat would have on that preset (#710).
 
 ## Plan first (#711)
 
@@ -219,9 +220,10 @@ Skills win, visibly (`skill_lines.py`, `automation.with_skills`).
   ready one, so it conflicts only with *you open it*, and then sets a draft. The first skill in
   conflict has the dial.
 - **Shown.** The Automation page quotes each conflict's line and says *Set by skill*; Skills and
-  tools warns on the skill. A chat with a profile of its own names in a line what a skill sets over it.
+  tools warns on the skill. A chat with a profile of its own names in a line what a skill sets over it,
+  and quotes its conflicts under the Profile row of its settings, with the same switch (#710).
 - **Profile wins,** a switch per conflict, gives the dial back to you for that project. It is kept by
-  dial and the skill's file in a table of its own (`skill_overrules`), so an edit of the skill does
+  dial and the skill's file, for the project also when you turn it on from a chat, in a table of its own (`skill_overrules`), so an edit of the skill does
   not undo it. The project's agents are then told not to follow the skill on that matter, since they
   read it too.
 - **What never moves:** the deny list, and the branches to merge into. A skill that merges, with no

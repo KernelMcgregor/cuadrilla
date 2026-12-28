@@ -601,6 +601,20 @@ SCREENS.push(
     uses: ["chats", "automation"],
     show: newChat,
   },
+  {
+    // Its project is on Review, which the skill agrees with: only this chat has the conflict.
+    name: "40-chat-skill-conflict",
+    scene: "main",
+    uses: ["chats", "automation"],
+    show: async (page) => {
+      await newChat(page);
+      const panel = page.getByRole("dialog", { name: "Chat settings" });
+      await panel.getByRole("button", { name: /^Profile/ }).click();
+      await panel.getByRole("menuitemradio", { name: "Hands-on" }).click();
+      await expect(panel.getByRole("switch", { name: /profile wins/ })).toBeVisible();
+      await page.mouse.move(0, 0);
+    },
+  },
 );
 
 /** The screens a change to these files (paths from the repo's root) can alter: every screen

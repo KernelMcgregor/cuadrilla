@@ -258,6 +258,43 @@ def test_a_chat_says_what_a_skill_sets_over_its_own_profile(
     ]
 
 
+def test_a_conflict_that_only_a_chat_has_shows_there_and_the_project_settles_it(
+    orch: Orchestrator, client: TestClient, project: str
+) -> None:
+    write_skill(orch, project)
+    orch.set_automation_profile(project, preset="autopilot")
+    assert orch.automation_profile(project)["conflicts"] == []
+
+    def new_chat() -> dict[str, Any]:
+        level = {"project": project, "preset": "hands-on"}
+        return client.get("/api/automation", params=level).json()
+
+    before = new_chat()
+    assert before["level"] == "chat" and before["own"]["preset"] == "hands-on"
+    assert [each["file"] for each in before["conflicts"]] == [RELEASE]
+    assert dial(before, "pull_request") == ("ready", "skill")
+
+    chat = orch.start_chat(project, "Fix the login", profile="hands-on")["chat"]["id"]
+    assert orch.automation_profile(project, chat)["conflicts"] == before["conflicts"]
+    wins = {"dial": "pull_request", "file": RELEASE, "on": True}
+    orch.set_automation_profile(project, profile_wins=wins)
+    for view in (orch.automation_profile(project, chat), new_chat()):
+        assert dial(view, "pull_request") == ("you", "preset")
+        assert [each["profile_wins"] for each in view["conflicts"]] == [True]
+
+
+def test_only_a_new_chat_of_a_project_is_read_on_a_preset(
+    client: TestClient, project: str, chat: str
+) -> None:
+    for level in (
+        {"preset": "review"},
+        {"project": project, "chat": chat, "preset": "review"},
+        {"project": project, "preset": "careless"},
+        {"project": project, "preset": ""},
+    ):
+        assert client.get("/api/automation", params=level).status_code == 400
+
+
 def test_the_agents_are_told_which_skill_not_to_follow(
     orch: Orchestrator, project: str, chat: str
 ) -> None:

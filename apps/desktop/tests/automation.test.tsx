@@ -211,3 +211,49 @@ it("changes an open chat's profile, and goes back to the project's", async () =>
     { project: "my-app", chat: "lead-1a2b", preset: null },
   ]);
 });
+
+const RELEASE = {
+  dial: "pull_request",
+  value: "ready",
+  skill: "release",
+  file: ".claude/skills/release/SKILL.md",
+  line: "When the tests pass, open a pull request.",
+};
+
+it("shows a conflict that only the chat has, and lets the profile win from there", async () => {
+  const chats = (profile_wins: boolean) =>
+    profile("hands-on", {}, { conflicts: [{ ...RELEASE, profile_wins }] });
+  kept[PROJECT] = profile("autopilot");
+  kept[CHAT] = chats(false);
+  onPost = ({ profile_wins }) => (kept[CHAT] = chats((profile_wins as { on: boolean }).on));
+  const state = live([agent("lead-1a2b")]);
+  render(<LeadModel agent={state.projects[0].agents[0]} state={state} starts={0} />);
+  await userEvent.click(await screen.findByRole("button", { name: /^Runs with: / }));
+  expect(screen.getByText(RELEASE.line)).toBeTruthy();
+  const wins = () => screen.getByRole("switch", { name: /^Pull request: profile wins over the release skill/ });
+  expect(wins().getAttribute("aria-checked")).toBe("false");
+  await userEvent.click(wins());
+  // The project keeps the switch, so the change names no chat.
+  expect(posted()).toEqual([
+    { project: "my-app", profile_wins: { dial: "pull_request", file: RELEASE.file, on: true } },
+  ]);
+  await waitFor(() => expect(wins().getAttribute("aria-checked")).toBe("true"));
+
+  onPost = () => {
+    throw new Error("the service did not answer");
+  };
+  await userEvent.click(wins());
+  expect((await screen.findByRole("alert")).textContent).toBe("the service did not answer");
+  expect(wins().getAttribute("aria-checked")).toBe("true");
+});
+
+it("leaves the conflicts of a chat that follows its project to the project's page", async () => {
+  const conflicts = [{ ...RELEASE, profile_wins: false }];
+  kept[PROJECT] = profile("hands-on", {}, { conflicts });
+  kept[CHAT] = profile("hands-on", {}, { conflicts, own: false });
+  const state = live([agent("lead-1a2b")]);
+  render(<LeadModel agent={state.projects[0].agents[0]} state={state} starts={0} />);
+  await userEvent.click(await screen.findByRole("button", { name: /^Runs with: / }));
+  await screen.findByRole("button", { name: /^Profile/ });
+  expect(screen.queryByText(RELEASE.line)).toBeNull();
+});

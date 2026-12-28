@@ -35,6 +35,8 @@ export interface Conflict {
 export interface Profile {
   preset: Shown;
   basedOn: Preset;
+  /** Whether something was chosen at this very level: else the level before it holds. */
+  own: boolean;
   /** Each dial's value, and where it comes from (`overnight`: overnight mode holds it;
    *  `skill`: the one named does). */
   dials: Record<string, { value: unknown; source: string; skill?: string }>;
@@ -47,6 +49,8 @@ export interface Profile {
 export interface Level {
   project?: string;
   chat?: string;
+  /** Only to read: the profile of a chat not started yet, on this preset. */
+  preset?: Preset;
 }
 
 export interface Changes {
@@ -67,6 +71,7 @@ export function asProfile(raw: unknown): Profile | null {
     dials?: unknown;
     merge_branches?: { value?: unknown };
     conflicts?: unknown;
+    own?: { preset?: unknown; dials?: object } | null;
   } | null;
   if (typeof body !== "object" || body === null) return null;
   if (!isPreset(body.based_on) || !(isPreset(body.preset) || body.preset === "custom")) return null;
@@ -75,6 +80,7 @@ export function asProfile(raw: unknown): Profile | null {
   return {
     preset: body.preset,
     basedOn: body.based_on,
+    own: body.own?.preset != null || Object.keys(body.own?.dials ?? {}).length > 0,
     dials: body.dials as Profile["dials"],
     branches: Array.isArray(branches) ? (branches as string[]) : [],
     conflicts: Array.isArray(body.conflicts) ? (body.conflicts as Conflict[]) : [],
@@ -83,10 +89,11 @@ export function asProfile(raw: unknown): Profile | null {
 
 const listeners = new Set<() => void>();
 
-const pathOf = ({ project, chat }: Level) => {
+const pathOf = ({ project, chat, preset }: Level) => {
   const query = new URLSearchParams({
     ...(project !== undefined && { project }),
     ...(chat !== undefined && { chat }),
+    ...(preset !== undefined && { preset }),
   }).toString();
   return `/api/automation${query === "" ? "" : `?${query}`}`;
 };

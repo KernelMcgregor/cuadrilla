@@ -26,8 +26,10 @@ def _level(given: Any) -> tuple[str | None, str | None]:
 
 
 def read(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
-    """`?project=&chat=`: the effective profile, each dial with its source."""
-    return orch.automation_profile(*_level(request.query_params))
+    """`?project=&chat=`: the effective profile, each dial with its source. `?project=&preset=`:
+    the one a new chat would have on that preset."""
+    query = request.query_params
+    return orch.automation_profile(*_level(query), preset=query.get("preset"))
 
 
 def change(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:

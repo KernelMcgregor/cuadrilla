@@ -4,7 +4,7 @@
 // more to choose from opens its list in the same panel; picking, or Back, returns to the rows.
 // Escape goes back a step, then closes; a click or the focus elsewhere closes it.
 
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { Button, IconButton } from "../design/Button";
 import { Icon } from "../design/Icon";
@@ -44,6 +44,7 @@ const LEAST = 160;
 export function ChatSettings({
   summary,
   profile,
+  conflicts,
   model,
   effort,
   workflow,
@@ -55,6 +56,8 @@ export function ChatSettings({
   /** The button's text: "Opus 5.5 · High · Auto". */
   summary: string;
   profile: Choice | null;
+  /** Under the profile's row: what the project's skills say otherwise (ChatConflicts). */
+  conflicts?: ReactNode;
   model: Choice | null;
   effort?: EffortChoice | null;
   workflow?: Choice;
@@ -201,6 +204,7 @@ export function ChatSettings({
           {list === null ? (
             <>
               {profile !== null && row(profile)}
+              {profile !== null && conflicts}
               {model !== null && row(model)}
               {effort != null && (
                 <div className="chat-settings-row">

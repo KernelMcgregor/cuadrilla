@@ -235,6 +235,7 @@ The deny list and the branches to merge into never move. But a skill that arrive
 repository you clone, can raise what agents may do up to that list. Look at Settings ›
 **Automation** after you open a project you don't know.
 
-A chat with a profile of its own names in a line what a skill sets over it. The **Profile wins** switch
-is for the project's profile only
-([#710](https://github.com/KernelMcgregor/cuadrilla/issues/710)).
+A chat with a profile of its own can disagree with a skill that the project's profile agrees with. It
+names in a line what the skill sets, and its settings, in New chat and in an open chat's composer,
+show the skill's line under the **Profile** row, with **Profile wins in this project**. That is the same switch as
+on the project's page: it holds for every chat of the project whose profile the skill disagrees with.

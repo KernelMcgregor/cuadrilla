@@ -376,14 +376,18 @@ def resolve(
     project: str | None = None,
     chat_id: str | None = None,
     skills: Iterable[SkillDial] | None = None,
+    preset: str | None = None,
 ) -> Profile:
     """The effective profile of the chat, of the project, or of the owner's defaults. `skills`:
-    what the project's say, read now when not given. While overnight mode is on, no plan waits
-    (overnight.py); every other dial holds."""
+    what the project's say, read now when not given. `preset`: what a chat of the project would
+    have if it started on it. While overnight mode is on, no plan waits (overnight.py); every
+    other dial holds. Raises ValueError for an unknown preset."""
     said = skills_of(store, project) if skills is None else skills
     with store.connection() as conn:
         levels = _levels(conn, project, chat_id)
         overruled = _overruled(conn, project)
+    if preset is not None:
+        levels.append((CHAT, Level(check_preset(preset))))
     profile = with_skills(combine(levels), said, overruled)
     if overnight.active(store):
         profile.dials[PLAN_FIRST] = {"value": "no", "source": OVERNIGHT}
