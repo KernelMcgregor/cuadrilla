@@ -98,7 +98,7 @@ roles' values ([Precedence](#precedence)).
 
 The `advisor` names a model for Claude Code's advisor tool: the agent runs on its own model
 and consults the advisor (normally a stronger model) when it needs a second opinion. cuadrilla
-passes it to Claude as `--advisor <model>`; Codex, OpenCode, Cursor, Gemini CLI, Antigravity CLI and Grok Build have no advisor and ignore it.
+passes it to Claude as `--advisor <model>`; Codex, OpenCode, Cursor, Gemini CLI, Antigravity CLI, Grok Build and Factory Droid have no advisor and ignore it.
 It comes from a task's workflow role, the [per-role settings](#per-role-models-role_models)
 or the role file's `advisor` field (for agents of the role's provider), in that order; the
 tiers name none. Claude Code itself leaves out an advisor that is less capable than the
