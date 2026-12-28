@@ -1,7 +1,7 @@
 # Providers
 
 A *provider* is the coding-agent CLI (the harness) that runs an agent's turns. cuadrilla
-supports seven: Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Antigravity CLI and Grok Build. It checks which of them this machine can
+supports eight: Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Antigravity CLI, Grok Build and Factory Droid. It checks which of them this machine can
 start, and new agents and projects get one of those.
 
 - [Supported harnesses](#supported-harnesses)
@@ -14,6 +14,7 @@ start, and new agents and projects get one of those.
   - [Antigravity CLI (`agy`)](#antigravity-cli-agy)
   - [Which Google CLI](#which-google-cli)
   - [Grok Build (`grok`)](#grok-build-grok)
+  - [Factory Droid (`droid`)](#factory-droid-droid)
 - [Permissions](#permissions)
   - [The deny list](#the-deny-list)
   - [When an agent needs your approval](#when-an-agent-needs-your-approval)
@@ -37,8 +38,9 @@ start, and new agents and projects get one of those.
 | Gemini CLI | `gemini` | `gemini` |
 | Antigravity CLI | `agy` | `agy` |
 | Grok Build | `grok` | `grok` |
+| Factory Droid | `droid` | `droid` |
 
-The registry order (`claude`, `codex`, `opencode`, `cursor`, `gemini`, `agy`, `grok`, then [other providers](#other-providers)) is the
+The registry order (`claude`, `codex`, `opencode`, `cursor`, `gemini`, `agy`, `grok`, `droid`, then [other providers](#other-providers)) is the
 order in which "the first available one" is chosen. Model and effort are set per provider
 ([configuration.md](configuration.md#model-and-effort)).
 
@@ -451,6 +453,56 @@ What else to know:
 - **The prompt** is in a private file (`--prompt-file`, with `--verbatim`), removed with the
   turn: it is not in the process list, and it has no size limit.
 
+### Factory Droid (`droid`)
+
+Factory's coding agent CLI, run as `droid exec -f <file> -o stream-json`. Its flags and
+autonomy levels come from Factory's documentation. The fields of its stream, its words when it
+stops for want of autonomy and `FACTORY_HOME_OVERRIDE` come from the published binary 1.42.0.
+None of it has been tried with a signed-in CLI yet.
+
+| | |
+|---|---|
+| efforts | `off`, `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `dynamic` (a model takes only its own) |
+| cost | not reported: Factory reports credits |
+| role prompt | every turn (`--append-system-prompt-file`) |
+| compaction | none: the Compact button and `cuadrilla compact` refuse a Factory Droid agent |
+| loadout | none |
+| attribution | the Factory Droid line |
+| permissions | by the [profile](#permissions), else `--auto medium`; its own levels with `--permission low`, `medium` or `high` |
+
+Limits:
+
+- reports Factory credits, not a cost: budgets do not count its turns
+- cannot compact: Droid compacts on its own, and that is not reported
+- does not report the context size
+- asks for an answer schema in the prompt without enforcing it
+- takes no MCP servers added in cuadrilla (`mcp:<name>`) yet, as Codex; the `orch` server it does
+- of the loadout nothing applies: the user's Droid settings, AGENTS.md files, MCP servers, skills and hooks load as in the user's own sessions
+- stays at autonomy `medium` on Autopilot: its rules cannot block all of the deny list
+- has no sandbox unless the user's settings turn one on
+
+What else to know:
+
+- **Login.** `droid` signs you in on its first interactive start, or set `FACTORY_API_KEY`. The
+  check counts the key as a login. A sign-in may be kept in the keychain, which isn't read, so
+  without the key the status is `unknown`.
+- **Model and effort.** The picker offers a few of the models Factory lists; any model id that
+  `droid exec --help` names works (`-m`). The effort is `-r`.
+- **Configuration.** Droid takes MCP servers only from `mcp.json` in its home (`~/.factory`) and
+  in the project. So each agent has a Factory home of its own (`FACTORY_HOME_OVERRIDE`). For each
+  turn it holds your `mcp.json` with the `orch` server added. Everything else in it is a link to
+  your own Factory home, so your login, settings and sessions are used as they are, and your files
+  aren't changed.
+- **Permissions.** See [Permissions](#permissions). The deny list goes in as `block` rules of a
+  `--settings` file for the turn, and a command you allowed in the chat as an `allow` rule.
+- **Commands and edits in the chat's record.** Droid doesn't report a command's exit code, so the
+  record leaves the outcome of a command that ran open. cuadrilla takes from an edit only the path
+  of its file, and makes the diff from the files themselves.
+- **Sessions** are kept with your own (`~/.factory/sessions`). A later turn continues one with
+  `-s <id>`, and `cuadrilla attach` opens it with `droid --resume <id>`.
+- **The prompt and the role prompt** are private files, removed with the turn, so they aren't in
+  the process list.
+
 More on these: [agents.md](agents.md#context-and-compaction),
 [architecture.md](architecture.md#platform-support-and-limitations).
 `cuadrilla providers --json` lists the same limits for each provider.
@@ -468,6 +520,7 @@ An agent's checklist is the task list, todos or plan its own program keeps
 | Cursor | its todos |
 | Gemini CLI | `write_todos`, which 0.74.1 offers to Gemini 2 models only |
 | Grok Build | its plan |
+| Factory Droid | none is reported |
 | Antigravity CLI | none is reported |
 
 An agent that keeps no list, by its program or by its own choice, is shown its lead's plan
@@ -495,6 +548,7 @@ nearest of its own settings ([ADR 0028](adr/0028-permissions-per-harness.md)):
 | Gemini CLI | `--approval-mode auto_edit`; shell commands ask | and a policy that allows shell commands | `--approval-mode yolo` |
 | Antigravity CLI | `toolPermission: request-review`; shell commands are skipped | `toolPermission: always-proceed` | the same |
 | Grok Build | `dontAsk`, no rule for shell commands | and a rule that allows them | `--always-approve` |
+| Factory Droid | `--auto low` | `--auto medium` | the same |
 
 A program goes past its own approvals only where its deny rules still hold. Where they don't
 reach far enough, the program keeps its sandbox or its narrower mode, and Autopilot adds nothing.
@@ -509,8 +563,10 @@ What does not match, by program:
   from Review on they run every command that the deny list leaves.
 - **Antigravity CLI, Grok Build, Cursor and Codex** don't report what they refuse in a way that
   cuadrilla can turn into a question: the turn goes on without it.
-- **Factory Droid** isn't supported yet. Its levels would be `droid exec --auto low`, `medium` and
-  `high`.
+- **Factory Droid** has rules that match the first words of a command, with no wildcard between
+  them. They block `git push --force`, but not `git push origin --force` or `rm -rf /`. Its
+  `--auto high` allows forced pushes, so Autopilot keeps `medium`, which refuses them by itself.
+  Droid's `medium` runs builds, tests, commits and pushes, and decides by itself what else is safe.
 
 The level is read as a turn starts; in a workflow with steps, as the step starts, for every turn
 of it. `cuadrilla spawn --permission <mode>` sets one agent's mode whatever the profile says; the deny
@@ -530,15 +586,18 @@ These are refused at every level, and no chat or skill can change that:
 
 Claude Code, OpenCode, Gemini CLI, Antigravity CLI and Grok Build get all of it (Antigravity CLI doesn't
 document whether it holds in its freest mode, so it never runs in that one). Cursor gets the
-commands without arguments, and Codex none: their sandboxes stay on instead. The list looks at
+commands without arguments, and Codex none: their sandboxes stay on instead. Factory Droid gets
+the patterns that a command's first words can match (`sudo`, `git push --force`, `npm publish`,
+...), and stays at `--auto medium`, which refuses forced pushes and `sudo` by itself. The list looks at
 the command an agent runs, in its usual spelling. It doesn't see a script that does one of these
 things, and it misses other spellings: `rm -rf /*`, `git push origin :branch`, flags run together
 as in `-uf`, or a call through `bash -c`. It guards against accidents and is no sandbox.
 
 ### When an agent needs your approval
 
-Agents run with nobody at the terminal. When Claude Code, OpenCode or Gemini CLI would ask, the turn
-stops and the Inbox asks you, with the command, file or page:
+Agents run with nobody at the terminal. When Claude Code, OpenCode or Gemini CLI would ask, or
+Factory Droid stops at an action above its level, the turn stops and the Inbox asks you, with the
+command, file or page:
 
 - **Allow it in this chat**: the agent does it and goes on. The same request doesn't ask again in
   that chat: the same command, or any change to the same file. OpenCode and Gemini CLI look at each
@@ -549,7 +608,9 @@ stops and the Inbox asks you, with the command, file or page:
 A workflow's step waits meanwhile. The answer is yours to give: `cuadrilla decide` refuses inside
 an agent's turn. That too guards against accidents: agents run as you, and one that may run any
 command could reach the service another way. [Overnight mode](overnight.md) answers *Don't allow it*, so it never raises what agents may
-do. OpenCode and Gemini CLI ask this way for shell commands only.
+do. OpenCode and Gemini CLI ask this way for shell commands only. Factory Droid asks about the
+call it stopped at. A command you allow there may also run with more arguments after it: Droid's
+rules match the first words of a command.
 
 ## Availability
 
@@ -580,7 +641,7 @@ chosen as one list ([usage.md](usage.md)).
 | `available` | the CLI was found and answered `--version` | yes |
 | `not_installed` | the CLI was not found, its `#!` interpreter (such as `node`) is missing, it could not be started, or its version is older than the provider's `min_version` (opencode: 2.2.3, Cursor: 2026.1, Gemini CLI: 0.74, Grok Build: 2.0) | no |
 | `not_logged_in` | the provider's own login check failed; opencode has one, where only a failing `opencode auth list` counts, and Cursor, where `cursor-agent status` shows no login and no key is set, and Gemini CLI, where neither its settings nor the environment name a login, and Grok Build, where neither its `auth.json` nor `XAI_API_KEY` is there | no |
-| `unknown` | the CLI was found but `--version` failed or did not answer within 5 seconds, the provider names no CLI, opencode's `opencode auth list` lists no login, Cursor has a key but no login or had its headless mode turned off, Gemini CLI is set to sign in with Google, or the check has not run yet | yes |
+| `unknown` | the CLI was found but `--version` failed or did not answer within 5 seconds, the provider names no CLI, opencode's `opencode auth list` lists no login, Cursor has a key but no login or had its headless mode turned off, Gemini CLI is set to sign in with Google, Factory Droid has no `FACTORY_API_KEY` (its sign-in isn't checked), or the check has not run yet | yes |
 
 `unknown` can be chosen: the check could not tell, and the turn shows whether the CLI works.
 

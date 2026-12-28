@@ -20,7 +20,7 @@ overrides. Every setting can also be changed in the dashboard's **Models and eff
 ### Tiers
 
 Model and effort are configured per tier and per provider (`claude`, `codex`, `opencode`,
-`cursor`, `gemini`, `agy`, `grok`),
+`cursor`, `gemini`, `agy`, `grok`, `droid`),
 because model names and effort levels differ between providers:
 
 | tier | agents |
@@ -43,7 +43,8 @@ Effort levels: Claude `low`, `medium`, `high`, `xhigh`, `max`; Codex `low`, `med
 `xhigh`; OpenCode `low`, `medium`, `high`, `max`; Cursor `low`, `medium`, `high`, `xhigh`, `max`;
 Gemini CLI none; Antigravity CLI `low`, `medium`, `high`, `xhigh`, `max`; Grok Build `none`,
 `minimal`, `low`, `medium`, `high`, `xhigh`, `max` (a model takes only the levels its own menu
-offers).
+offers); Factory Droid `off`, `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `dynamic`
+(each model takes its own).
 
 An OpenCode model is `provider/model`, as `opencode models` lists it. The effort becomes the
 model's variant: model `openrouter/openai/gpt-4.1-mini` with effort `high` runs as
@@ -903,7 +904,7 @@ of well-known formats. A server that `~/.claude.json` keeps for one project coun
 | `.claude/skills/` | Claude Code, OpenCode, Cursor, Grok Build, Copilot |
 | `.agents/skills/` | Codex, OpenCode, Cursor, Gemini CLI, Antigravity CLI, Copilot; yours in `~/.agents/skills/` also Grok Build |
 | `.codex/skills/` | Codex, Cursor |
-| `.cursor/skills/`, `.opencode/skills/`, `.gemini/skills/`, `.grok/skills/` | that harness; yours in `~/.gemini/skills/` also Antigravity CLI |
+| `.cursor/skills/`, `.opencode/skills/`, `.gemini/skills/`, `.grok/skills/`, `.factory/skills/` | that harness; yours in `~/.gemini/skills/` also Antigravity CLI |
 | `.github/skills/` | Copilot |
 
 ## Providers and permissions
@@ -913,7 +914,7 @@ A new agent's provider is, first hit wins: `--provider` (or `provider` in `spawn
 (`cuadrilla project add --provider`, default: the first available provider; changed with
 `cuadrilla project provider`). An explicit provider must be available here
 (`cuadrilla providers`). When the role's or the project's is not, the agent runs on the first available one
-in the order `claude`, `codex`, `opencode`, `cursor`, `gemini`, `agy`, `grok`, then the providers of `ORCH_PROVIDERS`; the reply and the
+in the order `claude`, `codex`, `opencode`, `cursor`, `gemini`, `agy`, `grok`, `droid`, then the providers of `ORCH_PROVIDERS`; the reply and the
 agent's log say so. The orchestrator agent uses the provider chosen before its first message
 (`cuadrilla model orchestrator --provider`), else the `provider` of the `orchestrator` role (an
 override in `~/.orchestrator/roles/orchestrator.md`), else the first available one; it is fixed
@@ -927,7 +928,7 @@ What agents may do without asking comes from the project's [automation profile](
 read and edit files; edit files and run safe commands (the default); everything but the deny list.
 Each program gets the nearest of its own settings, and an action that needs your approval stops
 the turn and asks in the Inbox where the program allows that
-([providers.md](providers.md#permissions)). OpenCode, Gemini CLI, Antigravity CLI and Grok Build have
+([providers.md](providers.md#permissions)). OpenCode, Gemini CLI, Antigravity CLI, Grok Build and Factory Droid have
 no sandbox unless your own settings turn one on; Codex and Cursor agents always run in theirs.
 `cuadrilla spawn --permission <mode>` sets another mode for one agent.
 
@@ -1056,6 +1057,8 @@ looked at.
 | `GEMINI_CLI_HOME` | the folder whose `.gemini` holds Gemini CLI's settings, login and sessions (its own variable); passed on to turns and to the `orch` MCP server of leads |
 | `GROK_HOME` | Grok Build's home: its settings, login and sessions (its own variable); a Grok Build agent's turn gets a home of its own, linked to yours; passed on to turns and to the `orch` MCP server of leads |
 | `XAI_API_KEY` | Grok Build's API key (its own variable): the login check counts it as a login |
+| `FACTORY_HOME_OVERRIDE` | Factory Droid's home, `~/.factory` by default: its settings, MCP servers and sessions (its own variable); a Factory Droid agent's turn gets a home of its own, linked to yours; passed on to turns and to the `orch` MCP server of leads |
+| `FACTORY_API_KEY` | Factory Droid's API key (its own variable): the login check counts it as a login |
 | `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `OPENCODE_DB` | where opencode finds its config, its data and its database (opencode's own variables); passed on to turns and to the `orch` MCP server of leads |
 | `PYWEBVIEW_GUI` | the pywebview backend of `cuadrilla app` on Linux (pywebview's own variable; default Qt) |
 

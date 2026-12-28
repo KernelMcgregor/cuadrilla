@@ -1496,7 +1496,7 @@ def spawn(
         typer.Option(
             help="Claude permission mode / Codex sandbox mode / opencode: default or auto /"
             " Cursor: default or force / Gemini CLI, Antigravity CLI: default or yolo /"
-            " Grok Build: default or always-approve."
+            " Grok Build: default or always-approve / Factory Droid: low, medium or high."
         ),
     ] = None,
     granted: Annotated[

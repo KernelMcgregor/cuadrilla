@@ -23,7 +23,8 @@ start one detached runner process (`python -m agentd.runner <run-id>`) per turn.
 runner waits for dependencies, creates the worktree if needed, runs `claude -p
 --output-format stream-json`, `codex exec --json`, `opencode run --format json`, `cursor-agent -p
 --output-format stream-json`, `gemini --output-format stream-json`, `agy --output-format
-stream-json` or `grok --prompt-file <file> --output-format streaming-json`, and turns the output into uniform events. Every turn is its own process, and the command line, the
+stream-json`, `grok --prompt-file <file> --output-format streaming-json` or `droid exec -f
+<file> -o stream-json`, and turns the output into uniform events. Every turn is its own process, and the command line, the
 dashboard and the MCP server read the same database, so they can be used side by side.
 
 The CLI runs in the runner's process group, but what it starts need not stay there. An
@@ -72,7 +73,7 @@ registered with `ORCH_PROVIDERS="name=package.module:Class"`. Details:
 Which providers can run is checked per process (`core/availability.py`): each CLI is looked
 for on `PATH` and in the usual install directories and asked `--version`, opencode also
 `auth list`, Cursor `status` and Antigravity CLI `login --status` (`providers/locate.py`),
-Gemini CLI's login is read from its settings, Grok Build's from whether its login file or key is there, and the result is kept for 5 minutes, not in the database, because
+Gemini CLI's login is read from its settings, Grok Build's from whether its login file or key is there, Factory Droid's from whether its key is set, and the result is kept for 5 minutes, not in the database, because
 the command line, the service and the MCP servers can each see another `PATH`. New agents and
 projects get an available provider. Details: [providers.md](providers.md).
 
@@ -119,6 +120,11 @@ projects get an available provider. Details: [providers.md](providers.md).
   documentation and the published binary and has not run with a signed-in CLI yet. It
   reports a cost only when xAI reports a complete one, and no context size, cannot be
   compacted, and no loadout key applies to it. It has no sandbox.
+- **Factory Droid.** Its limits are listed in its `limits` attribute (`providers/droid.py`) and in
+  [providers.md](providers.md#factory-droid-droid). The provider was written from Factory's
+  documentation and the published binary and has not run with a signed-in CLI yet. It reports
+  Factory credits rather than a cost, and no context size, cannot be compacted, and no loadout
+  key applies to it. It has no sandbox, and stays at autonomy `medium` on Autopilot.
 - **Role prompts.** A Codex, Cursor, Gemini CLI, Antigravity CLI or Grok Build agent receives its role prompt in the first turn of its session
   and keeps that version; a running `cuadrilla chat` session keeps the prompt it started with.
   Headless Claude and OpenCode agents receive the current role prompt with every turn.
@@ -226,7 +232,7 @@ services/agentd/src/agentd/
   runner.py        one turn in its own detached process
   store.py         SQLite (WAL): the only shared state
   providers/       __init__.py (the registry, `BUILTIN`), base.py (protocol), claude.py,
-                   codex.py, opencode.py, cursor.py, gemini.py, agy.py, grok.py, locate.py (finding a CLI, the `--version`
+                   codex.py, opencode.py, cursor.py, gemini.py, agy.py, grok.py, droid.py, locate.py (finding a CLI, the `--version`
                    and login checks),
                    kit.py (building blocks the providers share)
   repo_trees.py    the worktrees of a folder's repositories in a chat's workspace (ADR 0024)

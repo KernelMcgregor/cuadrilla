@@ -122,6 +122,7 @@ settings.
 | OpenCode | asks for shell commands | runs shell commands | all of it | for shell commands |
 | Gemini CLI | asks for shell commands | runs shell commands | all of it | for shell commands |
 | Grok Build | refuses shell commands | runs shell commands | all of it | no |
+| Factory Droid | edits files, stops at commands | runs what its `medium` level allows; no more on Autopilot | commands by their first words | when it stops |
 | Antigravity CLI | skips shell commands | runs shell commands; no more on Autopilot | all of it | no |
 | Cursor | runs commands in its sandbox | the same | commands without arguments | no |
 | Codex | runs commands in its sandbox | the same | none, its sandbox stays on | no |

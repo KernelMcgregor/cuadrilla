@@ -4,7 +4,7 @@ A provider's own command line (its invocation) runs with `python engine.py <dial
 place of its executable (`launch`); the arguments, stdin and environment are the ones the
 provider built. The engine (engine.py) records what the CLI was started with and plays the
 scenario that the words of the prompt describe; the dialect (claude.py, codex.py, opencode.py,
-cursor.py, gemini.py, agy.py, grok.py) reads the CLI's own options and input and writes the
+cursor.py, gemini.py, agy.py, grok.py, droid.py) reads the CLI's own options and input and writes the
 abstract events as the CLI's own output lines.
 
 What it records: one JSON line per launch in `fake-<dialect>.jsonl` in the run's scratch
@@ -64,6 +64,7 @@ DIALECTS = (
     "gemini",
     "agy",
     "grok",
+    "droid",
 )  # a module of this package each
 EXECUTABLES = {"cursor": "cursor-agent"}  # a CLI whose command is not its dialect's name
 
