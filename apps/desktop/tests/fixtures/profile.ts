@@ -47,7 +47,8 @@ export function profile(
     branches = [],
     overnight = false,
     conflicts = [],
-  }: { branches?: string[]; overnight?: boolean; conflicts?: Conflict[] } = {},
+    own = true,
+  }: { branches?: string[]; overnight?: boolean; conflicts?: Conflict[]; own?: boolean } = {},
 ) {
   const dials: Profile["dials"] = Object.fromEntries(
     Object.entries({ ...PRESETS[basedOn], ...changed }).map(([name, value]) => [
@@ -65,5 +66,6 @@ export function profile(
     dials,
     merge_branches: { value: branches, source: "project" },
     conflicts,
+    own: { preset: own ? basedOn : null, dials: own ? changed : {}, merge_branches: null },
   };
 }

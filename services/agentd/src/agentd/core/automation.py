@@ -31,20 +31,34 @@ def _check(orch: Facade, project: str | None, chat_id: str | None) -> tuple[str 
 
 
 def automation_profile(
-    orch: Facade, project: str | None = None, chat_id: str | None = None
+    orch: Facade,
+    project: str | None = None,
+    chat_id: str | None = None,
+    preset: str | None = None,
 ) -> dict[str, Any]:
     """The effective profile (automation.Profile) of the chat, of the project, or, with
     neither, of the owner's defaults: {level, preset, based_on, dials: {dial: {value, source,
     skill?}}, merge_branches: {value, source}, conflicts: [automation.Conflict], own: {preset,
     dials, merge_branches}, presets}.
     `level`: `defaults`, `project` or `chat`; `own`: what was chosen at that level alone;
-    `presets`: each preset's dials."""
+    `presets`: each preset's dials. `preset`: the profile of a chat not started yet, as if it
+    started on this one in the project."""
     project, chat_id = _check(orch, project, chat_id)
-    level = automation.CHAT if chat_id else automation.PROJECT if project else automation.DEFAULTS
+    if preset is not None and (project is None or chat_id):
+        raise OrchestratorError("'preset' is for a new chat: name its project, and no chat")
+    try:
+        profile = automation.resolve(orch.store, project, chat_id, preset=preset)
+    except ValueError as exc:
+        raise OrchestratorError(str(exc)) from None
+    chat = chat_id or preset is not None
+    level = automation.CHAT if chat else automation.PROJECT if project else automation.DEFAULTS
+    own = (
+        automation.own(orch.store, project, chat_id) if preset is None else automation.Level(preset)
+    )
     return {
         "level": level,
-        **automation.resolve(orch.store, project, chat_id).to_dict(),
-        "own": automation.own(orch.store, project, chat_id).to_dict(),
+        **profile.to_dict(),
+        "own": own.to_dict(),
         "presets": automation.PRESETS,
     }
 

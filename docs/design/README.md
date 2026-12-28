@@ -81,6 +81,10 @@ at a phone's size. Its chat is under Waiting on you, as the chat's state is (ADR
 | 37 | A skill, rendered | [37-skill-view.png](37-skill-view.png) |
 | 38 | A skill in the writing editor, with a Markdown toggle | [38-skill-editor.png](38-skill-editor.png) |
 | 39 | The composer's settings, with a profile for this chat only | [39-composer-profile.png](39-composer-profile.png) |
+| 40 | The same, with a skill that says otherwise than the chat's profile (#710) | [40-chat-skill-conflict.png](40-chat-skill-conflict.png) |
+
+Screen 40 is the app's own shot, proposed in #710: the owner chose its layout, and has yet to approve the
+image.
 
 ## What they settle
 

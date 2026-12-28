@@ -413,7 +413,9 @@ takes the changes back.
 
 A chat may have a profile of its own: the **Profile** row of [New chat](#new-chat)'s settings, and
 of the button in an open chat's composer. A change in an open chat counts from its next step, and
-shows as a line in the chat.
+shows as a line in the chat. Where a skill says otherwise than that profile, its line shows under the
+row with **Profile wins in this project**, the project's own switch (`ChatConflicts.tsx`,
+`docs/design/40`).
 
 ### Appearance
 

@@ -232,6 +232,36 @@ describe("NewChat", () => {
     await waitFor(() => expect(posted().at(-1)).toEqual(["POST", CHATS, { message: "And this" }]));
   });
 
+  it("shows what a skill says otherwise than the profile picked for the chat", async () => {
+    const conflict = {
+      dial: "pull_request",
+      value: "ready",
+      skill: "release",
+      file: ".claude/skills/release/SKILL.md",
+      line: "When the tests pass, open a pull request.",
+      profile_wins: false,
+    };
+    const project = "/api/automation?project=my-app";
+    call.mockImplementation(async (method: string, path: string) => {
+      if (method === "POST") return null;
+      if (path === project) return profile("autopilot");
+      if (path === `${project}&preset=hands-on`) {
+        return profile("hands-on", {}, { conflicts: [conflict] });
+      }
+      return { workflows: WORKFLOWS };
+    });
+    const { user } = setup();
+    await user.click(settings());
+    await panel().findByRole("button", { name: /^Profile/ });
+    expect(panel().queryByRole("switch")).toBeNull();
+    const menu = await list(user, "Profile");
+    await user.click(menu.getByRole("menuitemradio", { name: "Hands-on" }));
+    expect(await panel().findByText(conflict.line)).toBeTruthy();
+    await user.click(panel().getByRole("switch", { name: /profile wins over the release skill/ }));
+    const profile_wins = { dial: conflict.dial, file: conflict.file, on: true };
+    expect(posted()).toEqual([["POST", "/api/automation", { project: "my-app", profile_wins }]]);
+  });
+
   it("goes back a step with Escape or Back, then closes; so does a click elsewhere", async () => {
     const { user } = setup();
     await list(user, "Workflow");
