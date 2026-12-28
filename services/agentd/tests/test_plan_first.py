@@ -25,9 +25,10 @@ from agentd import (
     providers,
     record,
     step_runs,
+    task_workflow,
     workflows,
 )
-from agentd.core import launcher
+from agentd.core import launcher, steps
 from agentd.models import RunStatus
 from agentd.service import Orchestrator
 
@@ -236,6 +237,30 @@ def test_a_turn_without_its_plan_is_asked_for_it_and_never_ends_the_step(
 
     orch.answer_decision(asked.id, "Stop the workflow")
     assert orch.agent(lead).plan_state is None
+
+
+@pytest.mark.usefixtures("unrun")
+def test_a_lead_that_went_ahead_is_not_asked_to_judge_again(
+    orch: Orchestrator, project: str
+) -> None:
+    lead = chat(orch, project, "large")
+    orch.create_agent(project, name="map", parent_id=lead, worktree=False)
+    assert task_workflow.plans_by_answer(orch.store, orch.agent(lead))  # it may still read first
+
+    orch.create_agent(project, name="build", parent_id=lead, worktree=True)
+
+    assert not task_workflow.plans_by_answer(orch.store, orch.agent(lead))
+    assert plan_first.JUDGE not in brief(orch, lead)
+
+
+@pytest.mark.usefixtures("unrun")
+def test_a_stopped_run_leaves_no_plan_to_review(orch: Orchestrator, project: str) -> None:
+    lead = chat(orch, project, "always")
+    plans.submitted(orch.store, orch.agent(lead), "plan.md")
+
+    steps.stop_run(orch.store, lead)
+
+    assert not decisions.listing(orch.store) and orch.agent(lead).plan_state is None
 
 
 @pytest.mark.usefixtures("unrun")

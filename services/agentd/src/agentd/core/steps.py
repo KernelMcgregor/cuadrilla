@@ -642,6 +642,7 @@ def _release(store: Store, run: WorkflowRun) -> None:
     """After the run ended: the chat's lead goes on without the owned paths of its last step, and
     out of the plan review a stopped run left it in."""
     store.set_plan_state(run.chat_id, None)
+    decisions.withdraw_kind(store, run.chat_id, plans.KIND, "the workflow has ended")
     store.set_owned_paths(run.chat_id, None)
 
 

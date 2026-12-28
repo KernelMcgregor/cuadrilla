@@ -294,7 +294,13 @@ def plan_dial(store: Store, agent: Agent) -> str:
             team = workflow_of(store, chat)
         except workflows.WorkflowError:  # its turn says why
             return plan_first.NO
-    return plan_first.value(store, agent, chat, team)
+    dial = plan_first.value(store, agent, chat, team)
+    # A worker's worktree: the lead judged its task small and went ahead, so no later answer of
+    # its is a plan.
+    if dial == plan_first.LARGE and agent.id == chat.id:
+        below = [each for each in members(store, chat) if each.owns_worktree]
+        return plan_first.NO if below else dial
+    return dial
 
 
 def start_planning(store: Store, agent: Agent) -> None:
