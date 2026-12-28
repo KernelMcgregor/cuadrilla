@@ -34,7 +34,8 @@ What happens at a request for approval:
 - **Past its approvals only where the deny list holds.** Verified with Claude Code 2.1.330;
   documented for OpenCode and Grok Build; by the order of its policy tiers for Gemini CLI. Codex
   takes no deny list for a turn, Cursor's names no arguments, and Antigravity CLI doesn't say
-  whether it holds, so these three keep their sandbox or mode on Autopilot.
+  whether it holds, so these three keep their sandbox or mode on Autopilot. Factory Droid's rules
+  match a command's first words only, so it keeps `--auto medium` on Autopilot too (#692).
 - **A turn that needs approval stops and asks** with a decision of kind `permission`. Claude Code
   asks on its stream, so the runner keeps its stdin open and answers there. OpenCode and Gemini CLI
   refuse with a text of their own, on which the runner ends the turn. If a program doesn't stop,
@@ -72,4 +73,6 @@ What happens at a request for approval:
   new app's answers until it restarts.
 - On Review, what Claude Code's `auto` check blocks is refused and the turn goes on, as before; it
   asks only where the CLI itself would show a prompt.
-- Factory Droid has no provider yet; its levels are named in the documentation.
+- Factory Droid (#692) asks in the Inbox when it stops at an action above its level. Its rules
+  block the deny list only in the spellings that start a command; the others are left to its
+  `medium` level's own judgement.

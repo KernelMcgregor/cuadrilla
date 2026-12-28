@@ -4,7 +4,7 @@ MCP servers, and the tools it is built with. Facts only; inventory.py reads the 
 From each CLI's documentation (December 2026): code.claude.com/docs, learn.chatgpt.com/docs
 (Codex; its skill folders also from its source, ext/skills/src/host_roots.rs), opencode.ai/docs,
 docs.grok.com/build (Grok Build, and Cursor under "agents-window"), geminicli.com/docs,
-antigravity.google/docs and docs.github.com/copilot. A change there is a change of these tables.
+antigravity.google/docs, docs.factory.com (Factory Droid) and docs.github.com/copilot. A change there is a change of these tables.
 
 A path is from the repository's top, or, for the user's, from one of the folders of `homes`:
 `{codex}/skills`. Copilot is no harness of cuadrilla: it is here for the folders it shares.
@@ -17,10 +17,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import config
-from .providers import codex, gemini, grok
+from .providers import codex, droid, gemini, grok
 
 CLAUDE, CODEX, OPENCODE, CURSOR = "claude", "codex", "opencode", "cursor"
-GEMINI, AGY, GROK, COPILOT = "gemini", "agy", "grok", "copilot"
+GEMINI, AGY, GROK, DROID, COPILOT = "gemini", "agy", "grok", "droid", "copilot"
 COPILOT_LABEL = "GitHub Copilot"
 
 
@@ -41,6 +41,7 @@ def homes() -> dict[str, Path]:
         "gemini": gemini.user_dir(),
         "agy": home / ".gemini",
         "grok": grok.user_home(),
+        "factory": droid.user_home(),
     }
 
 
@@ -68,6 +69,7 @@ SKILLS = (
     Source(".cursor/skills", (CURSOR,), CURSOR),
     Source(".gemini/skills", (GEMINI,), GEMINI),
     Source(".grok/skills", (GROK,), GROK),
+    Source(".factory/skills", (DROID,), DROID),
     Source(".github/skills", (COPILOT,), COPILOT),
 )
 USER_SKILLS = (
@@ -80,6 +82,7 @@ USER_SKILLS = (
     Source("{agy}/config/skills", (AGY,), AGY),
     Source("{agy}/antigravity-cli/skills", (AGY,), AGY),
     Source("{grok}/skills", (GROK,), GROK),
+    Source("{factory}/skills", (DROID,), DROID),
 )
 SYNCED = "synced"  # {claude}/skills/synced: Claude Code's copy of the skills of claude.ai
 
@@ -93,7 +96,7 @@ INSTRUCTIONS = (
     Source("CLAUDE.md", (CLAUDE, OPENCODE, CURSOR, GROK)),
     Source(".claude/CLAUDE.md", (CLAUDE,)),
     Source("CLAUDE.local.md", (CLAUDE, GROK)),
-    Source("AGENTS.md", (CLAUDE, CODEX, OPENCODE, CURSOR, GEMINI, AGY, GROK, COPILOT)),
+    Source("AGENTS.md", (CLAUDE, CODEX, OPENCODE, CURSOR, GEMINI, AGY, GROK, DROID, COPILOT)),
     Source("AGENTS.override.md", (CODEX,)),
     Source("GEMINI.md", (GEMINI, AGY)),
     Source(".claude/rules/**/*.md", (CLAUDE, GROK)),
@@ -125,6 +128,7 @@ HOOKS = (
     Source(".gemini/settings.json", (GEMINI,)),
     Source(".agents/hooks.json", (AGY,)),
     Source(".grok/hooks/*.json", (GROK,)),
+    Source(".factory/settings.json", (DROID,)),
 )
 USER_HOOKS = (
     Source("{claude}/settings.json", (CLAUDE,)),
@@ -134,6 +138,7 @@ USER_HOOKS = (
     Source("{gemini}/settings.json", (GEMINI,)),
     Source("{agy}/config/hooks.json", (AGY,)),
     Source("{grok}/hooks/*.json", (GROK,)),
+    Source("{factory}/settings.json", (DROID,)),
 )
 
 # -- MCP servers: `mcpServers`, `mcp_servers` (TOML) or OpenCode's `mcp` -------------------------
@@ -149,6 +154,7 @@ MCP = (
     Source(".gemini/settings.json", (GEMINI,)),
     Source(".agents/mcp_config.json", (AGY,)),
     Source(".grok/config.toml", (GROK,)),
+    Source(".factory/mcp.json", (DROID,)),
 )
 CLAUDE_STATE = "{claude_state}/.claude.json"  # also holds each project's own servers
 USER_MCP = (
@@ -160,13 +166,14 @@ USER_MCP = (
     Source("{gemini}/settings.json", (GEMINI,)),
     Source("{agy}/config/mcp_config.json", (AGY,)),
     Source("{grok}/config.toml", (GROK,)),
+    Source("{factory}/mcp.json", (DROID,)),
 )
 
 # -- built-in tools: what each lets an agent do ------------------------------------------------
 
-# Codex, Cursor, Antigravity and Grok Build publish no full list: theirs are those their
+# Codex, Cursor, Antigravity, Grok Build and Factory Droid publish no full list: theirs are those their
 # documentation names (Codex: also its source, core/src/tools/handlers).
-TOOLS_IN_PART = (CODEX, CURSOR, AGY, GROK)
+TOOLS_IN_PART = (CODEX, CURSOR, AGY, GROK, DROID)
 TOOLS: dict[str, dict[str, str]] = {
     CLAUDE: {
         "Agent": "Start a sub-agent with a context of its own",
@@ -280,5 +287,16 @@ TOOLS: dict[str, dict[str, str]] = {
         "Read": "Read files",
         "WebFetch": "Read a web page",
         "WebSearch": "Search the web",
+    },
+    DROID: {
+        "ApplyPatch": "Change files with a patch",
+        "Create": "Create a file",
+        "Edit": "Change part of a file",
+        "Execute": "Run shell commands",
+        "Glob": "Find files by name",
+        "Grep": "Search in files",
+        "LS": "List a folder",
+        "Read": "Read a file",
+        "TodoWrite": "Keep a checklist",
     },
 }

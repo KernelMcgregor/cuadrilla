@@ -39,6 +39,10 @@ def isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # of fake_system holds the default one).
     monkeypatch.delenv("GROK_HOME", raising=False)
     monkeypatch.delenv("ORCH_GROK_USER_HOME", raising=False)
+    # Nor a real Factory home, for the same reason, nor a real Factory key.
+    monkeypatch.delenv("FACTORY_HOME_OVERRIDE", raising=False)
+    monkeypatch.delenv("ORCH_DROID_USER_HOME", raising=False)
+    monkeypatch.delenv("FACTORY_API_KEY", raising=False)
     monkeypatch.delenv("ORCH_AGENT_ID", raising=False)
     # Neither the turn's home of an agent running the tests nor the switch: the tests of the
     # desktop paths need them unset (the fake osascript and notify-send keep them off the desktop).
@@ -451,7 +455,7 @@ def faked_probe(provider) -> locate.Probe:
 
 
 # Stands in for every built-in provider's CLI (`claude`, `codex`, `opencode`, `cursor-agent`,
-# `gemini`, `agy`, `grok`)
+# `gemini`, `agy`, `grok`, `droid`)
 # in every process of the suite, children included (a
 # runner, an MCP server, a `cuadrilla web` a test starts: none of them has this process's
 # patches). `--version` answers; anything else fails at once. Appends one line per call to

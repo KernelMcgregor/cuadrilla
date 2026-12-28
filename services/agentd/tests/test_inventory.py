@@ -169,7 +169,7 @@ def test_a_skill_in_one_harnesss_folder_is_warned_of(repo: Path) -> None:
 
     assert (warning["kind"], warning["name"]) == ("one_harness", "check")
     assert warning["harness"] == "claude"
-    assert warning["missing"] == ["codex", "gemini", "agy"]
+    assert warning["missing"] == ["codex", "gemini", "agy", "droid"]
 
 
 def test_each_repo_of_a_folder(tmp_path: Path) -> None:

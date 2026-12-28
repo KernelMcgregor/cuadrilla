@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 from fakeprovider import (
     FakeClaude,
+    FakeDroid,
     FakeGemini,
     FakeOpencode,
     claude_runs,
@@ -228,14 +229,28 @@ def test_grok_allows_commands_or_approves_all_but_the_deny_list(tmp_path: Path) 
         assert "Bash(sudo *)" in options(argv, "--deny")
 
 
+def test_droid_edits_or_runs_commands_and_blocks_the_deny_list(tmp_path: Path) -> None:
+    for may in LEVELS:
+        invocation = built("droid", tmp_path, may)
+        assert option(invocation.argv, "--auto") == ("low" if may == EDIT else "medium")
+        settings = Path(option(invocation.argv, "--settings"))
+        rules = json.loads(invocation.private_files[settings])
+        assert {"block"} == {r["decision"] for r in rules["permissionRules"]["rules"]}
+
+
 # -- a turn that would ask ----------------------------------------------------------------------
 
 
 @pytest.fixture
 def fakes(orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch) -> str:
-    """The fake Claude Code, OpenCode and Gemini CLI, here and in runners. Returns the project,
-    whose agents may only edit."""
-    found = {"claude": FakeClaude, "opencode": FakeOpencode, "gemini": FakeGemini}
+    """The fake Claude Code, OpenCode, Gemini CLI and Factory Droid, here and in runners. Returns
+    the project, whose agents may only edit."""
+    found = {
+        "claude": FakeClaude,
+        "opencode": FakeOpencode,
+        "gemini": FakeGemini,
+        "droid": FakeDroid,
+    }
     names = [f"{name}=fakeprovider:{each.__name__}" for name, each in found.items()]
     monkeypatch.setenv("ORCH_PROVIDERS", ",".join(["fake=fakeprovider:FakeProvider", *names]))
     for name, each in found.items():
@@ -257,7 +272,7 @@ def waiting(orch: Orchestrator) -> list[dict]:
 
 
 @pytest.mark.parametrize("role", ["worker", "lead"])
-@pytest.mark.parametrize("provider", ["claude", "opencode", "gemini"])
+@pytest.mark.parametrize("provider", ["claude", "opencode", "gemini", "droid"])
 def test_it_stops_asks_in_the_inbox_and_goes_on_once_allowed(
     orch: Orchestrator, fakes: str, provider: str, role: str
 ) -> None:
@@ -340,7 +355,7 @@ def test_the_deny_list_is_refused_without_asking_on_autopilot(
     orch: Orchestrator, fakes: str
 ) -> None:
     orch.set_automation_profile(fakes, preset="autopilot")
-    for provider in ("claude", "opencode", "gemini"):
+    for provider in ("claude", "opencode", "gemini", "droid"):
         agent = orch.create_agent(fakes, role="worker", provider=provider)
         run = turn(orch, agent.id, "RUN sudo -n true\nRUN touch made.txt")
         assert "RUN sudo -n true -> den" in run.result, run.result

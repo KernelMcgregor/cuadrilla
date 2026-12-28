@@ -90,6 +90,7 @@ from .providers import McpServer, RunContext, locate
 from .providers.base import (
     ASK,
     NOTIFICATION_RESULT,
+    STDERR_FILE,
     Ask,
     Invocation,
     Planning,
@@ -564,7 +565,7 @@ def execute(
         invocation = _plain(provider, plain_ctx)
     note_invocation(store, run.id, agent.id, invocation)
 
-    stderr_path = scratch / "stderr.log"
+    stderr_path = scratch / STDERR_FILE
     last_text, results, errors, reported_model, session_id = "", [], [], None, None
     # The size after the last model request (None after a compaction no request followed),
     # a compaction seen, and the context window per model from the results.

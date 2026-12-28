@@ -10,6 +10,7 @@ from .base import Invocation, McpServer, Provider, RunContext
 from .claude import ClaudeProvider
 from .codex import CodexProvider
 from .cursor import CursorProvider
+from .droid import DroidProvider
 from .gemini import GeminiProvider
 from .grok import GrokProvider
 from .opencode import OpencodeProvider
@@ -23,6 +24,7 @@ BUILTIN = (
     GeminiProvider,
     AgyProvider,
     GrokProvider,
+    DroidProvider,
 )
 PROVIDERS: dict[str, Provider] = {cls.name: cls() for cls in BUILTIN}
 

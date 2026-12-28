@@ -39,6 +39,10 @@ from ..redact import redact
 # lead's turn the way the answer to the prompt does.
 NOTIFICATION_RESULT = "notification_result"
 
+# The file of a turn's scratch directory (RunContext.scratch) that the CLI's stderr goes to: a
+# provider whose CLI tells only there why it stopped may read it as the stream ends.
+STDERR_FILE = "stderr.log"
+
 
 @dataclass
 class McpServer:
