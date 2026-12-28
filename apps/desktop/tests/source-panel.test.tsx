@@ -37,11 +37,12 @@ const drawn = vi.hoisted(() => ({
   dispose: vi.fn(),
 }));
 vi.mock("../src/renderer/source/monaco", () => ({
-  createDiff: (_host: unknown, _options: unknown, onCounts: (counts: object) => void) => ({
+  createDiff: (host: HTMLElement, _options: unknown, onCounts: (counts: object) => void) => ({
     ...drawn,
-    show: (texts: object) => {
-      drawn.show(texts);
+    show: (shown: { hunks: string[] }) => {
+      drawn.show(shown);
       onCounts({ added: 3, removed: 1 });
+      return shown.hunks.map(() => host.appendChild(document.createElement("div")));
     },
   }),
 }));
@@ -792,7 +793,7 @@ describe("The diff of a file", () => {
     expect(await within(diff).findByText("+3")).toBeTruthy();
     expect(within(diff).getByText("HEAD")).toBeTruthy();
     expect(within(diff).getByText("Staged")).toBeTruthy();
-    expect(drawn.show).toHaveBeenLastCalledWith({ kind: "text", before: "1", after: "2" });
+    expect(drawn.show).toHaveBeenLastCalledWith({ before: "1", after: "2", hunks: [] });
     expect(screen.queryByText("c6 work")).toBeNull();
     await userEvent.click(within(diff).getByRole("button", { name: "Inline" }));
     expect(drawn.split).toHaveBeenLastCalledWith(false);
@@ -809,6 +810,33 @@ describe("The diff of a file", () => {
     await diffOf("src/b.ts");
     await userEvent.keyboard("{Escape}");
     expect(await screen.findByText("c6 work")).toBeTruthy();
+  });
+
+  it("stages one hunk, and unstages one", async () => {
+    const hunks = [
+      { header: "@@ -1,2 +1,3 @@", id: "one" },
+      { header: "@@ -9 +10 @@", id: "two" },
+    ];
+    read.mockResolvedValue({ kind: "text", before: "1", after: "2", hunks });
+    const stageHunk = vi.fn(async (): Promise<SyncResult> => ({ ok: true }));
+    const error = "That hunk of src/a.ts has changed since. Look at it again.";
+    const unstageHunk = vi.fn(async (): Promise<SyncResult> => ({ ok: false, error }));
+    Object.assign(window.openfleet.git, { stageHunk, unstageHunk });
+    show();
+    await open(/^b\.ts/);
+    const diff = await diffOf("src/b.ts");
+    expect(await within(diff).findByText("@@ -9 +10 @@")).toBeTruthy();
+    const reads = read.mock.calls.length;
+    await userEvent.click(within(diff).getByRole("button", { name: "Stage hunk 2" }));
+    expect(stageHunk).toHaveBeenCalledWith("src/b.ts", hunks[1], undefined);
+    // The rest of the file is still there to stage, read again.
+    await waitFor(() => expect(read.mock.calls.length).toBeGreaterThan(reads));
+    expect(await diffOf("src/b.ts")).toBeTruthy();
+    await open(/^a\.ts/);
+    const staged = await diffOf("src/a.ts");
+    await userEvent.click(await within(staged).findByRole("button", { name: "Unstage hunk 1" }));
+    expect(unstageHunk).toHaveBeenCalledWith("src/a.ts", hunks[0], undefined);
+    expect(await within(side()).findByText(error)).toBeTruthy();
   });
 
   it("follows a file that was staged, and closes once it is committed", async () => {
@@ -966,11 +994,17 @@ describe("SourcePanel with several repositories", () => {
     }
     expect(screen.queryByRole("button", { name: "Fetch" })).toBeNull();
     // A file there opens in its own repository.
-    const diff = vi.fn(async (): Promise<FileDiff> => ({ kind: "text", before: "1", after: "2" }));
-    Object.assign(window.openfleet.git, { diff });
+    const hunk = { header: "@@ -1 +1 @@", id: "one" };
+    const diff = vi.fn(
+      async (): Promise<FileDiff> => ({ kind: "text", before: "1", after: "2", hunks: [hunk] }),
+    );
+    const stageHunk = vi.fn(async (): Promise<SyncResult> => ({ ok: true }));
+    Object.assign(window.openfleet.git, { diff, stageHunk });
     await userEvent.click(screen.getByRole("button", { name: "backend.ts" }));
     await screen.findByRole("region", { name: "Diff of backend.ts" });
     expect(diff).toHaveBeenCalledWith("backend.ts", "unstaged", "backend");
+    await userEvent.click(await screen.findByRole("button", { name: "Stage hunk 1" }));
+    expect(stageHunk).toHaveBeenCalledWith("backend.ts", hunk, "backend");
     expect(screen.getByTestId("source-branch").textContent).toBe("feat/auth");
   });
 

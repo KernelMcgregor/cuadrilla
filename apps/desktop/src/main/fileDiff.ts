@@ -8,12 +8,19 @@ import { open, readlink, realpath } from "node:fs/promises";
 import { dirname, join, sep } from "node:path";
 
 import type { GitRunner } from "./git";
+import { type Hunk, readHunks } from "./hunks";
 import { type Change, findChange } from "./source";
 
 export type Side = "staged" | "unstaged";
 
 export type FileDiff =
-  | { kind: "text"; before: string; after: string }
+  | {
+      kind: "text";
+      before: string;
+      after: string;
+      /** Those that can be staged, or unstaged, one by one; a commit's file has none. */
+      hunks?: Hunk[];
+    }
   | { kind: "binary" }
   | { kind: "large" }
   /** It has no change on that side now. */
@@ -107,12 +114,18 @@ export async function readFileDiff(
   path: string,
   side: Side,
 ): Promise<FileDiff> {
-  return compared(async () => {
+  let hunks: Hunk[] = [];
+  const read = await compared(async () => {
     const found = await findChange(run, folder, path);
     if (found === null || found.change[side] === null) return { kind: "gone" };
     // Another repository in this one, or a folder with too many new files to list.
     if (path.endsWith("/")) return { kind: "failed", error: "A folder, not a file." };
     const [before, after] = sides(run, found.top, found.change, side);
-    return Promise.all([before(), after()]);
+    const texts = await Promise.all([before(), after()]);
+    // Without them the file can still be staged whole. One read of a file that changed since the
+    // texts were is right at the next read, and refused until then (hunks.ts).
+    hunks = await readHunks(run, found.top, found.change, side).catch(() => []);
+    return texts;
   });
+  return read.kind === "text" ? { ...read, hunks } : read;
 }
