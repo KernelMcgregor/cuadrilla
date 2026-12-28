@@ -20,9 +20,9 @@ runner ending a turn and a sweep (`resume`) may drive the same chat at once. It 
 
 A step is done when its team is idle, the owner has nothing open from it, its lead's last turn
 succeeded with what the step declares: one of its `results` (given with the step_result
-tool, as data) and its `output` file, no plan of it is under way (plan_first.py), and its work passes what *done* means in the chat's profile
-(core/done_means.py). Missing either, the lead is asked once more. A failed
-turn is retried once. A cap, a second failure or a second miss put the chat in Waiting on you
+tool, as data) and its `output` file, no plan of it is still to be approved (plan_first.py), and
+its work passes what *done* means in the chat's profile (core/done_means.py). Missing any, the
+lead is asked once more. A failed turn is retried once. A cap, a second failure or a second miss put the chat in Waiting on you
 with a decision of kind step_runs.KIND: Retry starts the step again, Stop ends the run.
 
 A gate (`_open_gate`) waits with a decision of the same kind: Approve goes on, Send back runs the

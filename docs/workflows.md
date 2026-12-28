@@ -1259,7 +1259,8 @@ section that states the questions and pull request gates:
   the `## Workflow` section names the file it writes its plan to,
   `.agents/tasks/<task>/plans/<task>-plan.md`, before it spawns anyone. Plan
   mode needs a provider that can hold a plan for review (Claude): a lead on another one starts
-  without the gate.
+  without the gate. In a chat, the profile's [Plan first](automation.md#plan-first) holds where
+  this gate is off or can't hold.
 - `pr`: `true` (the default) has the lead ask you with `request_decision` before it opens a
   pull request; `false` leaves it to the chat's
   [automation profile](adr/0026-automation-profiles.md#the-git-steps-671).

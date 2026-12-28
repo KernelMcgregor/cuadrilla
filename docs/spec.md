@@ -126,7 +126,8 @@ version of the product. The detailed plan is the
     work; *done means* decides when a step is finished; skills are followed, not enforced. Your
     defaults apply to every project without a profile of its own, and start on Review. A chat may
     override its project's profile; a change made mid-chat applies from the next step and shows as
-    a line in the chat. A skill of the project that says otherwise wins over a dial, with its line
+    a line in the chat. Plan first is read as a chat's work starts, and a workflow with a plan of
+    its own wins, so there is never a second one. A skill of the project that says otherwise wins over a dial, with its line
     quoted and a switch to let the profile win in that project, but never over the
     deny list, and neither a skill nor a chat adds a branch to merge into. cuadrilla commits, pushes, opens and merges itself, so these are the same with every program, and each shows in
     the chat with its result; no workflow, skill or chat gets work merged by it into a branch that
