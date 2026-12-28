@@ -20,9 +20,9 @@ runner ending a turn and a sweep (`resume`) may drive the same chat at once. It 
 
 A step is done when its team is idle, the owner has nothing open from it, its lead's last turn
 succeeded with what the step declares: one of its `results` (given with the step_result
-tool, as data) and its `output` file, and its work passes what *done* means in the chat's profile
-(core/done_means.py). Missing either, the lead is asked once more. A failed
-turn is retried once. A cap, a second failure or a second miss put the chat in Waiting on you
+tool, as data) and its `output` file, no plan of it is still to be approved (plan_first.py), and
+its work passes what *done* means in the chat's profile (core/done_means.py). Missing any, the
+lead is asked once more. A failed turn is retried once. A cap, a second failure or a second miss put the chat in Waiting on you
 with a decision of kind step_runs.KIND: Retry starts the step again, Stop ends the run.
 
 A gate (`_open_gate`) waits with a decision of the same kind: Approve goes on, Send back runs the
@@ -65,6 +65,8 @@ from .. import (
     git,
     overnight,
     ownership_guard,
+    plan_first,
+    plans,
     providers,
     record,
     repo_trees,
@@ -202,7 +204,14 @@ def begin(
     assert step is not None
     if "agent" in run.definition_of(step):
         seat(store, run, step, lead)
+        _plan_first(store, lead)
     return step
+
+
+def _plan_first(store: Store, seated: Agent) -> None:
+    """The step's agent plans first when the chat's profile says so (plan_first.py)."""
+    if (agent := store.get_agent(seated.id)) is not None:  # with the step's program
+        task_workflow.start_planning(store, agent)
 
 
 def first_message(store: Store, lead: Agent, task: str, launch: Launch) -> Run:
@@ -514,6 +523,8 @@ def _drive_step(
         if capped:
             _wait(store, step, lead, capped)
         return False
+    if plans.record_of(last.id).exists():
+        return False  # it submitted a plan, and the answer to that starts its next turn
     missing = _missing(store, run, step, lead)
     if not missing:
         if why := _changed(store, step, lead):
@@ -545,6 +556,7 @@ def _start(store: Store, run: WorkflowRun, step: StepRun, lead: Agent, launch: L
     except (StepError, OSError) as exc:
         _wait(store, step, lead, str(exc))
         return
+    _plan_first(store, lead)
     _queue(store, run, step, lead, launch, _start_prompt(run, step))
 
 
@@ -627,7 +639,10 @@ def _drive_end(store: Store, run: WorkflowRun, row: StepRun, lead: Agent, sweep:
 
 
 def _release(store: Store, run: WorkflowRun) -> None:
-    """After the run ended: the chat's lead goes on without the owned paths of its last step."""
+    """After the run ended: the chat's lead goes on without the owned paths of its last step, and
+    out of the plan review a stopped run left it in."""
+    store.set_plan_state(run.chat_id, None)
+    decisions.withdraw_kind(store, run.chat_id, plans.KIND, "the workflow has ended")
     store.set_owned_paths(run.chat_id, None)
 
 
@@ -1142,6 +1157,8 @@ def _missing(store: Store, run: WorkflowRun, step: StepRun, lead: Agent) -> str 
     `lead`: its agent."""
     definition = run.definition_of(step)
     chat = lead if step.block is None else store.get_agent(run.chat_id)
+    if lead.plan_state is not None:  # what it hands over comes after its approval
+        return f"a plan for the owner's approval, with its `##` sections ({plan_first.SECTIONS})"
     missing = []
     if definition.get("results") and step.result is None:
         missing.append(f"a result ({', '.join(definition['results'])}) given with step_result")
@@ -1197,8 +1214,11 @@ def cap_reached(
 
 
 def _ended(turns: list[step_runs.Turn]) -> int:
-    """How many of the turns have ended (a turn cap counts those)."""
-    return sum(1 for turn in turns if not turn.status.active)
+    """How many of the turns have ended (a turn cap counts those), but for one that submitted a
+    plan: the owner's approval has the work itself still to come."""
+    return sum(
+        1 for turn in turns if not turn.status.active and not plans.record_of(turn.id).exists()
+    )
 
 
 def minutes_left(step: StepRun, minutes: int) -> float:

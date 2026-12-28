@@ -120,27 +120,30 @@ version of the product. The detailed plan is the
     It turns itself off at that time and leaves a morning summary.
 26. **Automation profiles** ([ADR 0026](adr/0026-automation-profiles.md)). Each project has one:
     **Hands-on**, **Review** or **Autopilot**, and **Custom** as soon as a dial differs from its
-    preset. The dials: what agents may do without asking, plan first, whether the Preview starts
-    by itself, commit, push, pull request, merge, what *done* means, and how many tries. The
-    profile decides when agents start and what happens around them; a workflow decides how they
-    work; *done means* decides when a step is finished; skills are followed, not enforced. Your
-    defaults apply to every project without a profile of its own, and start on Review. A chat may
-    override its project's profile; a change made mid-chat applies from the next step and shows as
-    a line in the chat. A skill of the project that says otherwise wins over a dial, with its line
-    quoted and a switch to let the profile win in that project, but never over the
-    deny list, and neither a skill nor a chat adds a branch to merge into. cuadrilla commits, pushes, opens and merges itself, so these are the same with every program, and each shows in
+    preset. The dials: what agents may do without asking, plan first, whether the Preview starts by
+    itself, commit, push, pull request, merge, what *done* means, and how many tries. The profile
+    decides when agents start and what happens around them; a workflow decides how they work; *done
+    means* decides when a step is finished; skills are followed, not enforced. Your defaults apply
+    to every project without a profile of its own, and start on Review. A chat may override its
+    project's profile; a change made mid-chat applies from the next step and shows as a line in the
+    chat. Plan first is read as a chat's work starts, and a workflow with a plan of its own wins,
+    so there is never a second one. A skill of the project that says otherwise wins over a dial,
+    with its line quoted and a switch to let the profile win in that project, but never over the
+    deny list, and neither a skill nor a chat adds a branch to merge into. cuadrilla commits,
+    pushes, opens and merges itself, so these are the same with every program, and each shows in
     the chat with its result; no workflow, skill or chat gets work merged by it into a branch that
     is not on your list. *Done* is checked by cuadrilla, never on an agent's word: the project's
     checks, the Preview without console errors, a review agent with a fresh context, your OK. What
     fails goes back to the agent up to the profile's tries, then the chat asks you; a merge needs
-    all of it on the very files that are merged. A change that waits for you to try it is **Ready to
-    test**: where the profile says so its Preview starts by itself on the chat's branch, you comment
-    in the chat or on the page, and the same agents change the same branch until you say that it
-    looks good or open its pull request. Under every profile you can also commit the files and hunks you choose
-    yourself, on the chat's branch; the rest stays in its worktree. Each agent program gets the nearest of its own permission
-    settings; a turn that would ask for approval stops and asks in the Inbox, where the program
-    allows that ([ADR 0028](adr/0028-permissions-per-harness.md)). Profiles are kept only
-    on your Mac, never in the repo. Overnight mode (item 25) is a temporary switch over them.
+    all of it on the very files that are merged. A change that waits for you to try it is **Ready
+    to test**: where the profile says so its Preview starts by itself on the chat's branch, you
+    comment in the chat or on the page, and the same agents change the same branch until you say
+    that it looks good or open its pull request. Under every profile you can also commit the files
+    and hunks you choose yourself, on the chat's branch; the rest stays in its worktree. Each agent
+    program gets the nearest of its own permission settings; a turn that would ask for approval
+    stops and asks in the Inbox, where the program allows that ([ADR
+    0028](adr/0028-permissions-per-harness.md)). Profiles are kept only on your Mac, never in the
+    repo. Overnight mode (item 25) is a temporary switch over them.
 27. **Text that is Markdown is drawn as Markdown** ([ADR 0027](adr/0027-markdown-drawn.md)). Where
     a text comes from decides, never its characters. Drawn: the bodies of issues, pull requests
     and comments from GitHub and GitLab, Linear's descriptions and comments, local issues, agents'

@@ -286,7 +286,7 @@ def create_agent(
     # The workflow's plan gate: the lead plans first, for the owner's approval, on a provider
     # that can hold a plan for review (on another one it starts without the gate).
     if role_def.lead and gates.plan and not plan:
-        plan = getattr(providers.get(provider_name), "reviews_plans", False)
+        plan = plans.holds(provider_name)
     if plan:
         check_reviews_plans(provider_name)
     draft = Agent(id="", project=project.name, name="", role=role, provider=provider_name, cwd="")
@@ -472,7 +472,7 @@ def check_enforces(provider_name: str) -> None:
 
 def check_reviews_plans(provider_name: str) -> None:
     """Refuse a provider that cannot hold a plan for review, for an agent in plan review."""
-    if not getattr(providers.get(provider_name), "reviews_plans", False):
+    if not plans.holds(provider_name):
         raise OrchestratorError(
             f"{provider_name} cannot hold a plan for review; use a provider that can (claude)"
         )
@@ -660,6 +660,9 @@ def spawn(orch: Facade, project_name: str, task: str, **options: Any) -> tuple[A
         agent = orch.agent(agent.id)
         if "parallel" in workflow.steps[0]:  # no lead takes the first message: the block does
             return agent, steps.first_message(orch.store, agent, task, orch._launch)
+    else:
+        task_workflow.start_planning(orch.store, agent)
+        agent = replace(agent, plan_state=orch.agent(agent.id).plan_state)
     run = orch.send(agent.id, task, after, output_schema, sender=sender, notify=notify_mode)
     if step is not None:
         steps.started(orch.store, step, run.id)

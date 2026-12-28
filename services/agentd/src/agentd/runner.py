@@ -22,7 +22,7 @@ import sys
 import threading
 import time
 import uuid
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -168,12 +168,13 @@ def prepare_workspace(
     return [] if shared_git.is_relative_to(cwd) else [str(shared_git)]
 
 
-def keep_out_of_git(cwd: Path) -> None:
-    """Give each of worktrees.WORKING_DIRS a `.gitignore` of `*`, so `git add -A` leaves the
-    agent's identity file and notes out of its commits; the tracked `.gitignore` and `info/exclude`
-    (which the user's own checkout shares) stay as they are. One already there is kept, and
-    nothing is written through a link, which could point outside the working directory."""
-    for folder in worktrees.WORKING_DIRS:
+def keep_out_of_git(cwd: Path, folders: Sequence[str] = worktrees.WORKING_DIRS) -> None:
+    """Give each of `folders` (the agent's own, by default worktrees.WORKING_DIRS) a `.gitignore`
+    of `*`, so `git add -A` leaves its files, such as the agent's identity file and notes, out of
+    its commits; the tracked `.gitignore` and `info/exclude` (which the user's own checkout
+    shares) stay as they are. One already there is kept, and nothing is written through a link,
+    which could point outside the working directory."""
+    for folder in folders:
         path = cwd / folder / ".gitignore"
         steps = [cwd / ".agents", cwd / folder, path]
         if path.exists() or any(step.is_symlink() for step in steps):
@@ -428,7 +429,8 @@ def execute(
     provider = providers.get(agent.provider)
     if agent.owned_paths and not getattr(provider, "enforces_ownership", False):
         raise TurnRefused(OWNERSHIP_UNENFORCED.format(provider=agent.provider))
-    if agent.plan_state and not getattr(provider, "reviews_plans", False):
+    by_answer = task_workflow.plans_by_answer(store, agent)
+    if agent.plan_state and not (plans.holds(agent.provider) or by_answer):
         raise TurnRefused(PLAN_UNSUPPORTED.format(provider=agent.provider))
     kind = store.meta(run.id).kind
     compact = kind == COMPACT
@@ -466,6 +468,8 @@ def execute(
     writable = prepare_workspace(agent, project, trees)
     if handover := steps.handover_dir(store, agent):
         writable.append(handover)
+        if agent.plan_state or by_answer:  # its plan is no work of the step's, to be committed
+            keep_out_of_git(Path(agent.cwd), [f".agents/tasks/{agent.id}"])
     if task_roles(store, agent, project):
         role = task_workflow.role_of(store, agent, project_path)
     scratch = config.run_dir(run.id)
@@ -477,7 +481,8 @@ def execute(
     )
     if compact:  # the CLI's own `/compact` is a slash command; the rest of the loadout stays
         resolved = dataclasses.replace(resolved, slash_commands=True)
-    if steps.reads_only(store, agent):  # whatever the role or a loadout file grants
+    # Whatever the role or a loadout file grants. A planning turn in plan mode needs its own.
+    if steps.reads_only(store, agent) or (agent.plan_state and by_answer):
         resolved = dataclasses.replace(resolved, tools=read_only.tools(resolved.tools))
     # Every kind of turn, compactions too: one is a turn of the same session, and the same
     # tools keep its prompt cache (an "off" wiring must reach it as well).
@@ -790,6 +795,12 @@ def execute(
         store.add_event(run.id, agent.id, "info", submitted)
         if result and not result.is_error and code == 0:
             result = dataclasses.replace(result, text=submitted)
+    elif by_answer and not compact and not refused and code == 0 and result and not result.is_error:
+        answer = result.text or last_text  # the plan itself, which stays in the chat
+        if path := plans.from_answer(store, agent, run.id, answer):
+            note = plans.submitted(store, store.get_agent(agent.id) or agent, path)[0]
+            store.add_event(run.id, agent.id, "info", note)
+            record.note(store, run, note)
     if refused:  # the owner is asked in the Inbox, and the answer starts the next turn
         text = approvals.stopped(approvals.ask(store, agent, refused))
         result = dataclasses.replace(
@@ -1106,14 +1117,15 @@ OWNERSHIP_SLOW = (
 
 def planning(store: Store, agent: Agent, scratch: Path) -> Planning | None:
     """The turn's plan review, for an agent planning or waiting for its review: until it is
-    approved, every turn of the agent runs in plan mode."""
-    if agent.plan_state not in (plans.PLANNING, plans.REVIEW):
+    approved, every turn of the agent runs in plan mode. None on a program without one, where the
+    turn's answer is the plan."""
+    if agent.plan_state not in (plans.PLANNING, plans.REVIEW) or not plans.holds(agent.provider):
         return None
     return Planning(
         agent_id=agent.id,
         plans_dir=plans.plans_dir(store, agent),
         setting=plans.relative_plans_dir(store, agent),
-        record=scratch / "plan-submitted",
+        record=scratch / plans.RECORD,
     )
 
 

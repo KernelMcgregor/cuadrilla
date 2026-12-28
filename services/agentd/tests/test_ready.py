@@ -37,7 +37,7 @@ DONE_MEANS = True  # conftest.work_counts_as_done
 @pytest.fixture
 def lead(orch: Orchestrator, project: str, tree: Path, checking: list[int]) -> str:
     """A chat of a Hands-on project that has changed a file and waits for the owner to try it."""
-    orch.set_automation_profile(project, preset="hands-on")
+    orch.set_automation_profile(project, preset="hands-on", dials={"plan_first": "no"})
     lead = chat(orch, project)
     (tree / "login.py").write_text("x\n")
     turn(orch, lead)
@@ -121,7 +121,7 @@ def test_a_comment_to_a_worker_is_checked_and_asked_about_again(
 def test_a_step_of_a_workflow_asks_again_after_a_comment_to_a_worker(
     orch: Orchestrator, project: str, tree: Path, checking: list[int]
 ) -> None:
-    orch.set_automation_profile(project, preset="hands-on")
+    orch.set_automation_profile(project, preset="hands-on", dials={"plan_first": "no"})
     lead = start(orch, project, flow("short", BUILD, team=SHARED))
     (tree / "login.py").write_text("x\n")
     end_turn(orch)

@@ -293,6 +293,16 @@ def from_data(data: dict[str, Any], source: str = "", origin: str = "") -> Workf
     )
 
 
+def plans_itself(workflow: Workflow) -> bool:
+    """Whether the workflow has the owner approve a plan of its own: a gate between two of its
+    steps, or, without steps, `gates.plan`. The Plan first dial is not read then
+    (plan_first.py)."""
+    if not workflow.stepped:
+        return workflow.gates.get("plan") is True
+    work = [n for n, step in enumerate(workflow.steps) if "agent" in step or "parallel" in step]
+    return any("gate" in step and work[0] < n < work[-1] for n, step in enumerate(workflow.steps))
+
+
 def as_team(workflow: Workflow) -> Workflow | None:
     """The workflow as a lead that runs no steps takes it: one lead and its team
     (docs/workflows.md#outside-a-chat). A file with steps keeps its roles, messaging,

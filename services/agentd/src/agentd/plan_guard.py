@@ -86,6 +86,12 @@ def submit(call: Any, plans_dir: str, agent_id: str, record: str) -> str:
         return (
             f"The plan is not complete. Add these sections, then call ExitPlanMode again: {wanted}"
         )
+    return SUBMITTED.format(path=write(plan, plans_dir, agent_id, record))
+
+
+def write(plan: str, plans_dir: str, agent_id: str, record: str) -> str:
+    """Write a complete plan as the agent's next one, with its untouched copy, and its path to
+    `record`; returns the path."""
     os.makedirs(plans_dir, exist_ok=True)
     path = next_path(plans_dir, agent_id)
     text = plan if plan.endswith("\n") else plan + "\n"
@@ -94,7 +100,7 @@ def submit(call: Any, plans_dir: str, agent_id: str, record: str) -> str:
             file.write(text)
     with open(record, "w", encoding="utf-8") as file:
         file.write(path)
-    return SUBMITTED.format(path=path)
+    return path
 
 
 def main(argv: Sequence[str]) -> int:

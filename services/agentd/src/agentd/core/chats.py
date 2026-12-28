@@ -245,8 +245,11 @@ class _Reader:
         return self._shared[lead.id]
 
     def _plans(self, lead: Agent) -> bool:
-        """Whether the chat's lead plans for the owner's review first (its workflow's plan gate):
-        never in a run with steps, whose plan is a step's; else as its team does."""
+        """Whether the chat's lead plans for the owner's review first: it is in plan review (its
+        profile's Plan first, or its workflow's plan gate), or its team has the plan gate. A plan
+        that is a step's is none."""
+        if lead.plan_state is not None:
+            return True
         if lead.id not in self._planned:
             try:
                 gates = task_workflow.of_lead(self.store, lead, self.project.path).gates
@@ -283,7 +286,7 @@ def chat_list(
     done, also while its agents still finish, else null. `lead.status` tells how the lead's
     last turn ended.
     `workflow` is null while the lead of a chat on Auto picks it (core/auto_pick.py).
-    `plans`: its workflow has a plan gate. `branch`, `worktree` and `worktree_agent` (whose it is,
+    `plans`: its lead is in plan review, or its workflow has a plan gate. `branch`, `worktree` and `worktree_agent` (whose it is,
     maybe archived) are null while the chat has none; `copy` (folders.view), in a folder without
     Git, is what `worktree` is then. `repos`: in a folder of several repositories, those the chat
     changed, as of its last turn (repo_trees.measure): [{name, branch, base, added, removed,

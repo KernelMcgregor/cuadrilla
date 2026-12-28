@@ -253,7 +253,7 @@ A tab shows only when it has something to show (`tabsThatApply` in `src/renderer
 | Chat, Changes, Terminal | Always |
 | Team | The open chat has more than one agent |
 | Preview | A server runs on the chat's ports, one of its worktrees has a `.claude/launch.json`, or a page of its worktrees is open |
-| Plan | The chat's workflow plans (it has a plan gate), or a plan of its agents waits for you or was just answered |
+| Plan | The chat's lead is in plan review or its workflow has a plan gate, or a plan of its agents waits for you or was just answered |
 | Pull request | The folder is a Git repository with a remote (`readHead` in `src/main/git.ts`) |
 
 **`+`** at the end of the tabs adds any tab that doesn't show. A tab you added stays, in every
