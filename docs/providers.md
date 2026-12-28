@@ -546,9 +546,12 @@ stops and the Inbox asks you, with the command, file or page:
 - **Don't allow it**: the agent goes on without it. Any other answer refuses too, and the agent
   gets your words.
 
-A workflow's step waits meanwhile. The answer is yours to give: `cuadrilla decide` refuses inside
-an agent's turn. That too guards against accidents: agents run as you, and one that may run any
-command could reach the service another way. [Overnight mode](overnight.md) answers *Don't allow it*, so it never raises what agents may
+A workflow's step waits meanwhile. The answer is yours to give. When the desktop app started the
+service, it takes the answer, and the answer for a workflow's step, only with a secret that the app
+holds and agents never get, so answer in the app: the browser dashboard is refused there. A
+service you started yourself can't tell. `cuadrilla decide` refuses inside an agent's turn, which
+guards against accidents only: agents run as you and can write the state's files
+([ADR 0028](adr/0028-permissions-per-harness.md)). [Overnight mode](overnight.md) answers *Don't allow it*, so it never raises what agents may
 do. OpenCode and Gemini CLI ask this way for shell commands only.
 
 ## Availability

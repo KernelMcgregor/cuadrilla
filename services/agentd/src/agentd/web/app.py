@@ -29,7 +29,7 @@ from starlette.responses import HTMLResponse, JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from .. import __version__, config, roles
+from .. import __version__, config, owner, roles
 from ..core.chats import title_of
 from ..models import Agent, RunStatus
 from ..service import (
@@ -625,7 +625,8 @@ def answer_decision(orch: Orchestrator, request: Request, body: dict) -> dict[st
     """Answer a decision with `answer` (an option's text, its number or free text), or a
     question card with `answers`, one per question."""
     given = body["answers"] if "answers" in body else body.get("answer")
-    return orch.answer_decision(request.path_params["decision_id"], given)
+    proof = request.headers.get(owner.HEADER)  # the desktop app's, for a step or an approval
+    return orch.answer_decision(request.path_params["decision_id"], given, proof=proof)
 
 
 def decision_plan(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:

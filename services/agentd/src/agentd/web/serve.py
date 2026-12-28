@@ -16,7 +16,7 @@ from pathlib import Path
 
 import uvicorn
 
-from .. import config
+from .. import config, owner
 
 STARTUP_FAILURE = 3  # uvicorn's exit code when the server could not start
 
@@ -77,6 +77,7 @@ def make(host: str, port: int) -> Server:
     from .app import app as web_app
 
     web_app.state.allowed_hosts = LOOPBACK_HOSTS if host in LOOPBACK_HOSTS else None
+    owner.take()  # the desktop app's secret: kept here, inherited by nothing this starts
     return Server(uvicorn.Config(web_app, host=host, port=port, log_level="warning"))
 
 

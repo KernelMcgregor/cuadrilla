@@ -38,10 +38,14 @@ test("a change is ready to test, takes a comment, and ends with your OK", async 
     });
     await openFolder(app, page, folder);
     const service = `http://127.0.0.1:${port}`;
+    // The run commands are the owner's to confirm: the service wants the app's secret (#694).
+    const owner = await app.evaluate(
+      () => (globalThis as { openfleetOwnerSecret?: string }).openfleetOwnerSecret ?? "",
+    );
     const post = async (path: string, body: object) => {
       const reply = await fetch(`${service}${path}`, {
         method: "POST",
-        headers: { "content-type": "application/json", origin: service },
+        headers: { "content-type": "application/json", origin: service, "x-openfleet-owner": owner },
         body: JSON.stringify(body),
       });
       expect(reply.status, await reply.clone().text()).toBeLessThan(300);

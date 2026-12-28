@@ -154,10 +154,20 @@ const CALL_TIMEOUT_MS = 30_000;
 const RETRY_MS = 2000;
 const MAX_RETRY_MS = 30_000;
 
+/** The owner's secret (agentd's owner.py, #694): the app makes it at start and gives it to the
+ *  service it starts only, and its calls carry it, so that the service takes an answer for a
+ *  workflow's step or to a request for approval, and a project's run commands, from the app and
+ *  not from a program an agent runs. The renderer never sees it. */
+export const OWNER_SECRET_ENV = "OPENFLEET_OWNER_SECRET";
+export const OWNER_HEADER = "X-Openfleet-Owner";
+
 export class AgentdClient {
+  /** `ownerSecret`: the one the service was given, sent on every call; none for a service the
+   *  app didn't start, which can't check it. */
   constructor(
     private readonly deps: AgentdDeps,
     private readonly baseUrl: string,
+    private readonly ownerSecret?: string,
   ) {}
 
   /** One call of an allowed route: agentd's JSON reply, or a thrown error with its message. */
@@ -219,10 +229,12 @@ export class AgentdClient {
   }
 
   private async request(method: Method, path: string, body?: unknown): Promise<unknown> {
+    // LocalOnly wants JSON and an Origin that matches the Host for anything but a GET.
+    const headers: Record<string, string> = { "Content-Type": "application/json", Origin: this.baseUrl };
+    if (this.ownerSecret) headers[OWNER_HEADER] = this.ownerSecret;
     const init: RequestInit = {
       method,
-      // LocalOnly wants JSON and an Origin that matches the Host for anything but a GET.
-      headers: { "Content-Type": "application/json", Origin: this.baseUrl },
+      headers,
       signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
     };
     if (method === "POST") init.body = JSON.stringify(body ?? {});

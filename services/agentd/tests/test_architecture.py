@@ -69,6 +69,7 @@ LAYERS = {
     "corrections": "domain",  # self-contained feature owning its table: the owner's corrections
     "memory_prompt": "domain",  # what each agent reads of memory: routing, precedence
     "preview": "domain",  # the desktop app's browser tools, signed for an agent's turn
+    "owner": "domain",  # the owner's secret, which the desktop app's calls carry
     "issues": "domain",  # issue statuses that leads set, through the desktop app
     "repo_trees": "domain",  # owns its table: the worktrees of a folder's repositories
     "run_commands": "domain",  # owns its table: what a project runs, found and confirmed

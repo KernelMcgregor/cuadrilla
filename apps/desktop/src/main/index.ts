@@ -2,6 +2,7 @@
 // renderer's way to it, the browser preview's tabs, and the browser tools agents drive them
 // with (ADR 0005), and dictation (ADR 0009).
 
+import { randomBytes } from "node:crypto";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -22,7 +23,7 @@ import {
   type WebContents,
 } from "electron";
 
-import { AgentdClient } from "./agentd";
+import { AgentdClient, OWNER_SECRET_ENV } from "./agentd";
 import { ABOUT_CREDITS, bundleLayout, forgeBinDir, setupService } from "./bundle";
 import { serveChatWatches } from "./chatWatches";
 import { describeCliTool, installCliTool } from "./cliTool";
@@ -310,10 +311,14 @@ async function main(): Promise<void> {
       return trackers.setByAgent(folder, chatOf(liveState, agent), issue, status);
     },
   );
-  // The end-to-end tests sign as an agent would, so they need what the service gets.
+  // The owner's secret: the service takes answers to approvals only with it (agentd.ts).
+  const ownerSecret = randomBytes(32).toString("hex");
+  // The end-to-end tests sign as an agent would, and set up a folder as the owner would, so they
+  // need what the service gets.
   if (process.env.OPENFLEET_E2E === "1") {
     (globalThis as { openfleetBrowserBridge?: Record<string, string> }).openfleetBrowserBridge =
       bridge.env;
+    (globalThis as { openfleetOwnerSecret?: string }).openfleetOwnerSecret = ownerSecret;
   }
 
   // The packaged app runs the service from the environment its bundled uv makes in the support
@@ -334,7 +339,7 @@ async function main(): Promise<void> {
       : null,
     // The secret goes to the service only, not into the app's own environment, which every
     // other child (a terminal, say) would inherit.
-    env: { ...process.env, ...bridge.env },
+    env: { ...process.env, ...bridge.env, [OWNER_SECRET_ENV]: ownerSecret },
   });
 
   ipcMain.handle("service:status", () => supervisor.current);
@@ -359,7 +364,7 @@ async function main(): Promise<void> {
   });
   // agentd's routes for the renderer, which can't reach it (see agentd.ts). A failure comes
   // back as a value: an error thrown here reaches the renderer wrapped in Electron's words.
-  const agentd = new AgentdClient(agentdDeps, supervisor.url);
+  const agentd = new AgentdClient(agentdDeps, supervisor.url, ownerSecret);
   ipcMain.handle("agentd:call", async (_event, method: unknown, path: unknown, body: unknown) => {
     try {
       if ((method !== "GET" && method !== "POST") || typeof path !== "string") {

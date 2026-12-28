@@ -7,7 +7,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Protocol
 
-from .. import chat_ports, devserver, run_commands
+from .. import chat_ports, devserver, owner, run_commands
 from ..errors import OrchestratorError
 from ..models import Agent, Project
 from ..store import Store
@@ -39,8 +39,14 @@ def project_commands(orch: Facade, project_name: str) -> dict[str, Any]:
     }
 
 
-def confirm_project_commands(orch: Facade, project_name: str, commands: Any) -> dict[str, Any]:
-    """Keep `commands` as the project's (None: find them again); returns project_commands."""
+def confirm_project_commands(
+    orch: Facade, project_name: str, commands: Any, proof: str | None = None
+) -> dict[str, Any]:
+    """Keep `commands` as the project's (None: find them again); returns project_commands.
+    `proof`: what the caller gave of the owner's secret, needed where the service holds one
+    (owner.py): the app's next Run runs what is kept."""
+    if not owner.confirmed(proof):
+        raise OrchestratorError(f"only the owner confirms what a project runs: {owner.IN_THE_APP}")
     project = orch.project(project_name)
     run_commands.confirm(orch.store, project, commands)
     return project_commands(orch, project.name)
