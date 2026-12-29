@@ -990,6 +990,7 @@ class Orchestrator:
     chat_snapshots = folders.chat_snapshots
     undo_file = folders.undo_file
     apply_chat = folders.apply_chat
+    applied_files = folders.applied_files
     initialize_git = folders.initialize_git
     project_repositories = folders.project_repositories
     project_refused = folders.project_refused
