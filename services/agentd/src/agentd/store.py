@@ -86,7 +86,10 @@ CREATE TABLE IF NOT EXISTS agents (
     estimate_usd REAL,
     -- A chat's title, on its lead (core/chats.py); NULL: not started as a chat, nor renamed
     -- (and in rows of older code).
-    title TEXT
+    title TEXT,
+    -- Who gave the title: 'owner', 'model' (core/chat_titles.py); NULL: it is made from the
+    -- chat's first message (and in rows of older code).
+    title_by TEXT
 );
 CREATE TABLE IF NOT EXISTS settings (
     scope TEXT PRIMARY KEY,  -- '' is global, otherwise a project name
@@ -685,8 +688,8 @@ RUN_META_ADDED = (
 # rebuild copies the rows with SELECT *): effort, provider_sessions (Store.move_provider),
 # capabilities (Store.set_agent_capabilities), owned_paths and skills (set at creation),
 # plan_state (Store.set_plan_state), workflow (set at creation, on a task lead),
-# estimate_usd (Store.set_estimate, on a task's root) and title (Store.set_title, on a
-# chat's lead).
+# estimate_usd (Store.set_estimate, on a task's root), title and title_by (Store.set_title and
+# Store.sum_up_title, on a chat's lead).
 AGENTS_ADDED = (
     ("effort", "TEXT"),
     ("provider_sessions", "TEXT"),
@@ -697,6 +700,7 @@ AGENTS_ADDED = (
     ("workflow", "TEXT"),
     ("estimate_usd", "REAL"),
     ("title", "TEXT"),
+    ("title_by", "TEXT"),
 )
 # decisions columns added after its first version (decisions.py, plans.py). A question card
 # (several questions in one decision) keeps all of them in `questions` and their answers in
@@ -1370,9 +1374,22 @@ class Store:
             conn.execute("UPDATE agents SET estimate_usd = ? WHERE id = ?", (usd, agent_id))
 
     def set_title(self, agent_id: str, title: str) -> None:
-        """The title of the chat `agent_id` leads (core/chats.py)."""
+        """The title the owner gives the chat `agent_id` leads (core/chats.py)."""
         with self._conn() as conn:
-            conn.execute("UPDATE agents SET title = ? WHERE id = ?", (title, agent_id))
+            conn.execute(
+                "UPDATE agents SET title = ?, title_by = 'owner' WHERE id = ?", (title, agent_id)
+            )
+
+    def sum_up_title(self, agent_id: str, title: str, first: str) -> bool:
+        """Put the title a model wrote (core/chat_titles.py) in place of `first`, the one made
+        from the chat's first message. False: the chat has another by now, or the owner gave it."""
+        with self._conn() as conn:
+            cursor = conn.execute(
+                "UPDATE agents SET title = ?, title_by = 'model'"
+                " WHERE id = ? AND title = ? AND title_by IS NULL",
+                (title, agent_id, first),
+            )
+        return cursor.rowcount == 1
 
     def set_workflow(self, agent_id: str, workflow: str) -> None:
         """The workflow of the chat `agent_id` leads, picked on Auto (core/auto_pick.py)."""

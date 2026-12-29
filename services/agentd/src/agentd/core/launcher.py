@@ -84,6 +84,12 @@ def launch_sweep() -> int:
     return _detached(["agentd.core.worktree_sweep"], "worktree-sweep.log")
 
 
+def launch_title(chat_id: str) -> int:
+    """Start the process that has a model write a new chat's title (core/chat_titles.py), which
+    outlives this one; its pid."""
+    return _detached(["agentd.core.chat_titles", chat_id], "chat-titles.log")
+
+
 def _detached(module: list[str], log_name: str, more: dict[str, str] | None = None) -> int:
     """Run a module of ours in a process that is no part of the turn this one may belong to.
     `more`: variables for it alone; it takes them out of its environment first."""
