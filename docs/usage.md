@@ -913,7 +913,28 @@ convenient from scripts:
   `## Team`, all of them for the lead and its own for a worker, each as far as the agent it
   names (by name, title or role). It is `null` when there are no steps
   ([which programs keep a list](providers.md#checklists)).
-- `GET /api/live?chat=<chat id>` pushes the same as server-sent events: next to the state,
+- `GET /api/projects/<name>/chats/<chat id>/team`: what each agent of the chat is for and what it
+  did: `{"agents", "other_commits", "truncated", "unreadable"}`. Each of `agents`, the lead first,
+  has its `agent_id`, `name`, `role`, `purpose`, `parent_id`, `status`, `archived` and:
+  - `owned_paths`: the paths it may edit (`null`: any), and `repos`: in a folder of several
+    repositories, those it changed or, before that, owns files in;
+  - `brief`: the first message it got;
+  - `result`: its latest turn that ended (`run_id`, `status`, `text`, `answer`, `error`,
+    `ended_at`), `null` before the first one; `answer` is as in the chat's record;
+  - `commits`: `sha`, `author`, `date`, `subject`, `files` and `repo`, the newest first. They stay
+    once the work has landed in the base branch, unless it was squashed or rebased on the way and
+    the chat's branch is gone;
+  - `files`: `path`, `change`, `added` and `removed`, over all its edits. For a file it changed
+    only by a command, known from its commits, all but `path` are `null`;
+  - `worked_seconds`, the time of all its turns, and `cost_usd` (`null`: none reported one).
+
+  Agents that share a worktree also share its Git author, so whose a commit is comes from the chat's
+  record: the command that made it, the edits to its files when cuadrilla made the commit, or the
+  worker's own answer. Your own commits, and those that cannot be told, are in `other_commits`.
+  `truncated` says that a list of commits was cut, and `unreadable` names the worktrees whose
+  commits could not be read (`agent_id`, `error`).
+- `GET /api/live?chat=<chat id>` pushes the record and the checklists as server-sent
+  events: next to the state,
   `event: checklists` with `{"chat_id", "checklists", "checks"}` (`checks`: as `/steps` gives
   it, below), once when the stream opens and then on each change; and `event: record`, first with the record's latest 200 entries,
   `{"chat_id", "entries", "more"}`, then with only the entries that are new or changed since,

@@ -18,6 +18,7 @@ import re
 import sqlite3
 from collections import Counter
 from dataclasses import asdict, dataclass, replace
+from datetime import datetime, timedelta
 from typing import Any
 
 from . import config, done_rounds, step_runs
@@ -116,10 +117,14 @@ _TEST = re.compile(
 
 def is_test_run(command: str) -> bool:
     """Whether a command line runs a test suite: one of its commands is a known runner."""
+    return any(_TEST.match(part) for part in _parts(command))
+
+
+def _parts(command: str) -> list[str]:
+    """The commands of a command line."""
     if wrapped := _SHELL.match(command.strip()):
         command = wrapped.group(2)
-    parts = re.split(r"&&|\|\||[;|\n]", command)
-    return any(_TEST.match(part.strip().lstrip("( ")) for part in parts)
+    return [part.strip().lstrip("( ") for part in re.split(r"&&|\|\||[;|\n]", command)]
 
 
 # -- writing ------------------------------------------------------------------------------
@@ -428,6 +433,95 @@ def search(store: Store, project: str, query: str) -> dict[str, dict[str, Any]]:
                 match = {key: row[key] for key in keys}
                 chat["matches"].append({**match, "snippet": snippet(shown, words[0])})
     return found
+
+
+# -- what each agent did (core/team_view.py) -------------------------------------------------
+
+# A command that makes commits, and the line git prints for each: "[main 1a2b3c4] Fix odds".
+_COMMITS = re.compile(
+    r"(?:\w+=\S*\s+)*git(?:\s+(?:-[cC]\s+\S+|-\S+))*\s+"
+    r"(?:commit|merge|cherry-pick|revert|am)(?=\s|$)"
+)
+_MADE = re.compile(r"^\[[^\]\n]* ([0-9a-f]{7,64})\] ", re.MULTILINE)
+# The line of cuadrilla's own commits (core/git_steps.py).
+_OWN_COMMIT = re.compile(r"Committed \d+ files? on `[^`]*`.*? \(([0-9a-f]{7,64})\): ")
+
+
+@dataclass(frozen=True)
+class CommitCommand:
+    """A command of an agent that makes commits: those git printed (the ids, abbreviated), and
+    when it ran (`until` None: not known to have ended)."""
+
+    agent_id: str
+    made: list[str]
+    began: datetime
+    until: datetime | None
+
+
+def commit_commands(store: Store, chat_id: str) -> list[CommitCommand]:
+    """The commands of the chat's agents that make commits, in order."""
+    with store.connection() as conn:
+        rows = conn.execute(
+            "SELECT agent_id, ts, text, output, duration_ms FROM chat_record WHERE chat_id = ?"
+            " AND kind IN (?, ?) AND instr(text, 'git') > 0 ORDER BY id",
+            (chat_id, COMMAND, TEST),
+        ).fetchall()
+    found = []
+    for row in rows:
+        if not any(_COMMITS.match(part) for part in _parts(row["text"])):
+            continue
+        began, took = datetime.fromisoformat(row["ts"]), row["duration_ms"]
+        until = None if took is None else began + timedelta(milliseconds=took)
+        made = _MADE.findall(row["output"] or "")
+        found.append(CommitCommand(row["agent_id"], made, began, until))
+    return found
+
+
+def own_commits(store: Store, chat_id: str) -> list[tuple[str, int]]:
+    """The commits cuadrilla itself made in the chat, in order: the id, abbreviated, and that of
+    the entry that says so."""
+    with store.connection() as conn:
+        rows = conn.execute(
+            "SELECT id, text FROM chat_record WHERE chat_id = ? AND kind = ? AND author = ?"
+            " ORDER BY id",
+            (chat_id, NOTE, SYSTEM),
+        ).fetchall()
+    return [
+        (found.group(1), row["id"]) for row in rows if (found := _OWN_COMMIT.match(row["text"]))
+    ]
+
+
+@dataclass(frozen=True)
+class Edited:
+    """One file of an EDIT, without its diff, which can be long."""
+
+    entry_id: int
+    agent_id: str
+    path: str
+    change: str | None
+    added: int | None
+    removed: int | None
+
+
+def edited_files(store: Store, chat_id: str) -> list[Edited]:
+    """The files the chat's agents wrote with their tools, edit by edit, in order."""
+    with store.connection() as conn:
+        rows = conn.execute(
+            "SELECT chat_record.id, agent_id, json_extract(value, '$.path'),"
+            " json_extract(value, '$.change'), json_extract(value, '$.added'),"
+            " json_extract(value, '$.removed') FROM chat_record, json_each(chat_record.edits)"
+            " WHERE chat_id = ? AND edits IS NOT NULL ORDER BY chat_record.id",
+            (chat_id,),
+        ).fetchall()
+    return [Edited(*row) for row in rows]
+
+
+def answer_of(run: Run) -> dict[str, Any] | None:
+    """The run's structured answer as Entry.answer; None for a run not asked for one."""
+    if run.output_schema is None:
+        return None
+    found = _answer([(0, run.result or "")], run.structured)
+    return found[1] if found else None
 
 
 # -- the summary a new session starts from ---------------------------------------------------

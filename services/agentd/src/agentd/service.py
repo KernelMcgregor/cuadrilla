@@ -55,6 +55,7 @@ from .core import (
     skill_list,
     steps,
     takeover,
+    team_view,
     upgrade,
     views,
     workflow_editor,
@@ -961,6 +962,7 @@ class Orchestrator:
     search_chats = chats.search_chats
     chat_record = chats.chat_record
     chat_checklists = chats.chat_checklists
+    chat_team = team_view.chat_team
     chat_run = run_view.chat_run
     chat_checks = run_view.chat_checks
     checking = chats.checking
