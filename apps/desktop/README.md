@@ -350,7 +350,8 @@ placed where the panel is when it opens.
 
 With **Reduce motion**, or when the system asks for less motion, things only fade: movement is made
 of four tokens (`--motion-shift`, `--motion-scale`, `--motion-pop`, `--motion-move`), which are then
-none. What moves in code asks `lessMotion()`.
+none. What moves in code asks `lessMotion()`
+(`design/appearance.ts`). While the system asks, the switch shows on and can't be turned off.
 
 ### Text that is Markdown
 

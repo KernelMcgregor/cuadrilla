@@ -5,9 +5,9 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { changeAppearance, DEFAULT_APPEARANCE } from "../src/renderer/design/appearance";
+import { changeAppearance, DEFAULT_APPEARANCE, lessMotion } from "../src/renderer/design/appearance";
 import { Rows } from "../src/renderer/design/List";
-import { inMs, lessMotion } from "../src/renderer/design/motion";
+import { inMs } from "../src/renderer/design/motion";
 import { Tab, Tabs } from "../src/renderer/design/Tabs";
 
 const ROW = 30;

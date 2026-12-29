@@ -103,6 +103,24 @@ describe("the Appearance settings", () => {
     expect(saved()?.motion).toBe("full");
   });
 
+  it("shows Reduce motion on, for the system to turn off, while the system asks for it", () => {
+    window.matchMedia = ((query: string) => ({
+      matches: query === "(prefers-reduced-motion: reduce)",
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })) as unknown as typeof window.matchMedia;
+    try {
+      render(<AppearanceSettings />);
+      const less = screen.getByRole<HTMLButtonElement>("switch", { name: "Reduce motion" });
+      expect(less.getAttribute("aria-checked")).toBe("true");
+      expect(less.disabled).toBe(true);
+      // The user's own choice is as it was.
+      expect(save).not.toHaveBeenCalled();
+    } finally {
+      delete (window as { matchMedia?: unknown }).matchMedia;
+    }
+  });
+
   it("offers nine accents, and marks the one chosen", async () => {
     render(<AppearanceSettings />);
     const picker = within(screen.getByRole("group", { name: "Accent colour" }));

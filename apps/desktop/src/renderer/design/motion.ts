@@ -4,13 +4,7 @@
 
 import { useLayoutEffect, useRef } from "react";
 
-import { appearance } from "./appearance";
-
-/** Whether things may only fade: the user's switch, or the system, asks for less motion. */
-export const lessMotion = (): boolean =>
-  appearance().motion === "reduced" ||
-  (typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+import { lessMotion } from "./appearance";
 
 /** A CSS time in milliseconds: the build may write a token's `200ms` as `.2s`. */
 export const inMs = (time: string): number =>

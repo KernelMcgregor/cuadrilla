@@ -2,7 +2,7 @@
 // process keeps it in the service's home, as it does the layouts; here it is put on the root element for
 // the tokens (tokens.css) to use.
 
-import { useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 
 import { accentFor, GRAPHITE, parseHex, textOn } from "./accent";
 
@@ -12,7 +12,7 @@ export const TEXT_SIZES = [12, 13, 14, 15] as const;
 /** The first comes with the app; tokens.css names the fonts of the others. */
 export const CODE_FONTS = ["jetbrains", "system", "menlo", "courier"] as const;
 
-/** `reduced`: nothing moves, things only fade. The system may ask for it too (motion.ts). */
+/** `reduced`: nothing moves, things only fade. The system may ask for it too. */
 export const MOTIONS = ["full", "reduced"] as const;
 
 export interface Appearance {
@@ -35,6 +35,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
 };
 
 const DARK = "(prefers-color-scheme: dark)";
+const LESS_MOTION = "(prefers-reduced-motion: reduce)";
 
 const oneOf = <T>(choices: readonly T[], value: unknown, otherwise: T): T =>
   choices.includes(value as T) ? (value as T) : otherwise;
@@ -105,25 +106,37 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-export const appearance = (): Appearance => current;
+export const useAppearance = (): Appearance => useSyncExternalStore(subscribe, () => current);
 
-export const useAppearance = (): Appearance => useSyncExternalStore(subscribe, appearance);
+const asks = (query: string) =>
+  typeof window.matchMedia === "function" && window.matchMedia(query).matches;
 
-const systemDark = () => typeof window.matchMedia === "function" && window.matchMedia(DARK).matches;
-
-function subscribeSystem(listener: () => void) {
-  if (typeof window.matchMedia !== "function") return () => {};
-  const query = window.matchMedia(DARK);
-  query.addEventListener("change", listener);
-  return () => query.removeEventListener("change", listener);
+/** Whether the system asks for something now, as a media query. */
+function useSystem(query: string): boolean {
+  const follow = useCallback(
+    (listener: () => void) => {
+      if (typeof window.matchMedia !== "function") return () => {};
+      const asked = window.matchMedia(query);
+      asked.addEventListener("change", listener);
+      return () => asked.removeEventListener("change", listener);
+    },
+    [query],
+  );
+  return useSyncExternalStore(follow, () => asks(query));
 }
 
 /** Whether the window is dark now, for libraries that take their theme in code. */
 export function useDark(): boolean {
   const { theme } = useAppearance();
-  const system = useSyncExternalStore(subscribeSystem, systemDark);
+  const system = useSystem(DARK);
   return theme === "system" ? system : theme === "dark";
 }
+
+/** Whether things may only fade: the user's switch, or the system, asks for less motion. */
+export const lessMotion = (): boolean => current.motion === "reduced" || asks(LESS_MOTION);
+
+/** Whether the system itself asks for less motion, whatever the switch says. */
+export const useSystemLessMotion = (): boolean => useSystem(LESS_MOTION);
 
 /** A colour token's value now, as `rgb(…)`, for libraries that draw outside CSS. */
 export function tokenColour(token: `--${string}`): string {

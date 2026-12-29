@@ -12,6 +12,7 @@ import {
   TEXT_SIZES,
   THEMES,
   useAppearance,
+  useSystemLessMotion,
   type Appearance,
 } from "./appearance";
 import { Segmented } from "./Segmented";
@@ -30,9 +31,11 @@ const named = <T extends string>(choices: readonly T[]) =>
 
 export function AppearanceSettings() {
   const { theme, accent, density, textSize, codeFont, motion } = useAppearance();
+  const asked = useSystemLessMotion();
+  const system = mac() ? "macOS" : "the computer";
   return (
     <div>
-      <Setting title="Theme" about={`Follows ${mac() ? "macOS" : "the computer"} when set to System`}>
+      <Setting title="Theme" about={`Follows ${system} when set to System`}>
         <Segmented
           label="Theme"
           options={named(THEMES)}
@@ -82,10 +85,18 @@ export function AppearanceSettings() {
           ))}
         </Select>
       </Setting>
-      <Setting title="Reduce motion" about={`Things fade and don't move, as when ${mac() ? "macOS" : "the computer"} asks for it`}>
+      <Setting
+        title="Reduce motion"
+        about={
+          asked
+            ? `On, as ${system} asks for it`
+            : `Things fade and don't move, as when ${system} asks for it`
+        }
+      >
         <Switch
           label="Reduce motion"
-          on={motion === "reduced"}
+          on={asked || motion === "reduced"}
+          disabled={asked}
           onChange={(less) => changeAppearance({ motion: less ? "reduced" : "full" })}
         />
       </Setting>
