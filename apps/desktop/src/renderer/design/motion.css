@@ -30,9 +30,19 @@
   }
 }
 
+@keyframes hold-in {
+  from {
+    overflow: clip;
+    opacity: 0;
+  }
+
+  to {
+    overflow: clip;
+  }
+}
+
 @keyframes side-in {
   from {
-    opacity: 0;
     translate: calc(2 * var(--motion-shift)) 0;
   }
 }
@@ -103,19 +113,19 @@
   transform-origin: bottom right;
 }
 
-/* Panels, from their edge. */
+/* Panels, from their edge. The one at the window's edge holds what slides in it, which would
+   make the window scroll. */
 .beside {
+  animation: hold-in var(--motion-base) var(--ease-out);
+}
+
+.beside > * {
   animation: side-in var(--motion-base) var(--ease-out);
 }
 
 .preview-drawer,
 .agent-ask {
   animation: rise-in var(--motion-base) var(--ease-out);
-}
-
-/* What slides in from the window's edge never makes the window scroll. */
-.app {
-  overflow: clip;
 }
 
 /* Dialogs and the palette. */

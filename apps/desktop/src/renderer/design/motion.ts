@@ -41,7 +41,7 @@ const MOST = 100;
 
 /** Moves a list's rows, its element's children, when some come or go: a new one fades in, and the
  *  others slide to their places, which closes the gap of one that is gone. The first rows it has
- *  don't: they come with their view. */
+ *  don't: they come with their view. Nor do the same rows in another order. */
 export function useListMotion<E extends HTMLElement>() {
   const ref = useRef<E>(null);
   const before = useRef<ReadonlyMap<Element, Place> | null>(null);

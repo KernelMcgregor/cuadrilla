@@ -47,7 +47,11 @@ export async function checkScreen(
       // What takes its theme in code draws again after the root has changed.
       await new Promise((drawn) => setTimeout(drawn, 50));
       // Colours that are still changing would be judged half way.
-      await Promise.allSettled(document.getAnimations().map((each) => each.finished));
+      // The terminal's cursor blinks without end.
+      const ending = document
+        .getAnimations()
+        .filter((each) => each.effect?.getComputedTiming().endTime !== Infinity);
+      await Promise.allSettled(ending.map((each) => each.finished));
       const { axe } = window as unknown as {
         axe: { run(options: object): Promise<AxeResults> };
       };
