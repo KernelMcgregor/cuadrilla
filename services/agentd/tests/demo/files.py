@@ -682,6 +682,12 @@ EASY_ROUTE = {
     ),
     "app/csv.py": lines(*(f"COLUMN_{n} = {n}" for n in range(1, 42))),
 }
+EASY_ROUTE_WHY = (
+    "The list's filters already live in `InvoiceQuery`, so the export reuses them: it exports "
+    "exactly what the list shows. Rows stream, so a large export doesn't load into memory."
+)
+# What Team seats on the billing page commits.
+EASY_SEATS = {"app/seats.py": lines(*(f"SEAT_{n} = {n}" for n in range(1, 13)))}
 EASY_ROUTE_TEST = {
     "tests/test_export.py": lines(*(f"# Row {n} has its amount." for n in range(1, 29)))
 }

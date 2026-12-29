@@ -316,7 +316,8 @@ export const SCREENS: Screen[] = [
     uses: ["source", "graph"],
     show: async (page) => {
       await view(page, "Source control");
-      await expect(page.getByRole("list", { name: "Commits" })).toContainText("Release 0.2.0");
+      // Screen 45 took its graph to the History page: here, the changes' sidebar.
+      await expect(page.getByRole("region", { name: "Pull requests" })).toContainText("#66");
     },
   },
   {
@@ -640,7 +641,24 @@ SCREENS.push(
   nearest("42-chat-working-groups", "01-chat-busy", ["chat", "chats"], 731),
   nearest("43-team-agent-detail", "04-tab-team", ["team"], 732),
   nearest("44-source-by-task", "16-view-source-control", ["source"], 742),
-  nearest("45-history-commit-detail", "16-view-source-control", ["source", "graph"], 733),
+  {
+    name: "45-history-commit-detail",
+    scene: "easy",
+    uses: ["source", "graph"],
+    show: async (page) => {
+      await view(page, "Source control");
+      const repos = page.getByRole("region", { name: "Repositories" });
+      await expect(repos).toBeVisible();
+      await page.getByRole("button", { name: "History", exact: true }).click();
+      await repos.getByRole("button", { name: /^backend/ }).click();
+      const commits = page.getByRole("list", { name: "Commits" });
+      // Whose they are is read after them.
+      await expect(commits.getByRole("listitem").filter({ hasText: "Test the export route" })).toContainText("CSV export route");
+      await commits.getByRole("button", { name: /^Add GET \/invoices\/export\.csv/ }).click();
+      await expect(page.getByRole("list", { name: "Files changed" })).toBeVisible();
+      await page.mouse.move(0, 0);
+    },
+  },
   nearest("46-land-menu", "15-chat-in-review", ["chat", "pr"], 735),
   nearest("47-conflicts", "05-tab-changes", ["changes", "source"], 736),
   nearest("48-skills-list-detail", "36-skills-and-tools", ["workflows", "skills"], 734),

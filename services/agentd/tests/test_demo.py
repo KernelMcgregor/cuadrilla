@@ -314,4 +314,9 @@ def test_the_easy_scene_has_what_each_agent_did(
         ),
         "Review the export": ([], [], [], 5, 0.12),
     }
+    seats = get("/api/projects/Ethera/chats/billing-seats/team")
+    [worker] = [each for each in seats["agents"] if each["commits"]]
+    assert worker["name"] == "Export button"
+    [commit] = worker["commits"]
+    assert (commit["subject"], commit["repo"]) == ("Seat count on the billing page", "backend")
     assert nothing_starts == []
