@@ -1,5 +1,6 @@
-// A commit of the graph, opened under its row: its subject and its body, its hash, author, date and refs,
-// whether it is to push or to pull, at a branch's tip what the host says of that branch, and the files it changed, each of which opens its diff.
+// A commit of the graph, opened under its row: its subject and its body, its hash,
+// author, date and refs, whether it is to push or to pull, at a branch's tip what the host says of
+// that branch, and the files it changed, each of which opens its diff.
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 

@@ -124,6 +124,7 @@ LONG = "Show the odds of every source on the home strip and keep the strip as it
         # Git reads the lines up to the first blank one as the subject.
         (f"{GIT} commit -m 'Fix it\nand that'", "Fix it and that"),
         (f"cd src\n{GIT} commit -m 'Fix it'", "Fix it"),
+        (f"{GIT} commit \\\n  -m 'Fix it' \\\n  -m 'Why.'", "Fix it"),
         (heredoc('Fix it\n\nIt\'s "quoted" (twice).'), "Fix it"),
         (heredoc("Fix it\n\nWhy.", f"{GIT} commit -F - <<", ""), "Fix it"),
         (heredoc("Fix it\n\nWhy.", f"{GIT} commit --file=- <<", ""), "Fix it"),

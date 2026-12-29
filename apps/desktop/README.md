@@ -942,8 +942,8 @@ Control Graph does.
   that email too, so on a chat's branch it is the chat's agent.
 - **A commit** opens under its row with a click or Enter; the up and down arrows go from one to the
   next, and Escape or a second click closes it (`Details.tsx`). It shows the subject,
-  the body as Markdown, the hash, whether it is to push or to pull, and each file it changed with its lines added and
-  removed. A merge is compared with its first parent. The last commit of a branch has the branch's
+  the body as Markdown, the hash, whether it is to push or to pull, and each file it changed with
+  its lines added and removed. A merge is compared with its first parent. The last commit of a branch has the branch's
   pull request, review and checks too, as the [branch menu](#source-control) shows them.
 - **A file of a commit** opens before and after in the same editor as
   [the sidebar's](#source-control), in place of the graph. Escape, or the arrow in its bar, goes

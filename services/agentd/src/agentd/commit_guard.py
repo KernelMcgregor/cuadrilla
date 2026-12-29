@@ -130,7 +130,8 @@ def subjects(command: str) -> list[str]:
         return f"<<\0{len(texts) - 1}\0{match[3]}\n"
 
     try:
-        parts = _simple_commands(HEREDOC.sub(mark, command))
+        marked = HEREDOC.sub(mark, command)
+        parts = _simple_commands(marked.replace("\\\n", " "))  # a line that goes on in the next
     except ValueError:
         return []
     found = []
