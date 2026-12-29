@@ -1,7 +1,8 @@
 // The commit graph beside Source control's sidebar, as docs/design/16-view-source-control.png
-// draws it: the base branch and every chat's, their lanes (lanes.ts, LaneDrawing.tsx) and a row for each
-// commit, with its chat or its branch, who made it (whose.ts) and its age. Tags and other branches
-// on a commit have a chip after its message. The menu in the bar narrows it to one branch; a chat's branch opens the chat.
+// draws it: the base branch and every chat's, their lanes (lanes.ts, LaneDrawing.tsx) and a row for
+// each commit, with its chat or its branch, who made it (whose.ts) and its age. Tags and other
+// branches on a commit have a chip after its message. The menu in the bar narrows it to one branch;
+// a chat's title opens the chat.
 // A click on a commit opens it under its row (Details.tsx), and one on a file of it shows the
 // file's diff in place of the graph, until Escape or the arrow in its bar.
 // The main process reads it (src/main/git.ts), again whenever the sidebar is (usePolled).
@@ -10,6 +11,7 @@ import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useStat
 
 import type { FileDiff } from "../../main/fileDiff";
 import type { GitGraph, GraphCommit } from "../../main/git";
+import { agentsOf } from "../chat/record";
 import { ago } from "../chats/list";
 import { Avatar } from "../design/Avatar";
 import { IconButton } from "../design/Button";
@@ -19,14 +21,13 @@ import { useReveal } from "../layout/reveal";
 import { selectAgent } from "../session/selection";
 import { DiffPane, type Look } from "../source/DiffView";
 import { usePolled } from "../source/polled";
-import { agentsOf } from "../chat/record";
 import type { AgentView, LiveState } from "../tasks/state";
 import { chatIdOf, chatName } from "../team/team";
 import { askCommit, findCommit, useAskedCommit } from "./asked";
 import { Details, type Known } from "./Details";
 import { columnsOf, layOut, type Row } from "./lanes";
 import { Lanes, LanesOn } from "./LaneDrawing";
-import { agentsByBranch, type Maker, useWhose } from "./whose";
+import { agentsByBranch, type Maker, type Unsettled, useWhose } from "./whose";
 
 /** The last graph read, kept when a later read fails, and whether the last one did. */
 interface Read {
@@ -322,7 +323,7 @@ function Commits({
 }: {
   rows: Row[];
   agents: ReadonlyMap<string, AgentView>;
-  whose(commit: GraphCommit): Maker | null | undefined;
+  whose(commit: GraphCommit): Maker | Unsettled | undefined;
   chatOf(agent: AgentView): string;
   /** The commit whose details show. */
   open: string | null;
@@ -414,7 +415,7 @@ function Commits({
             {opened && (
               <div className="commit-row">
                 <LanesOn row={row} columns={columns} />
-                <div className="details">{details(commit, maker?.name ?? "Not known")}</div>
+                <div className="details">{details(commit, typeof maker === "object" ? maker.name : "Not known")}</div>
               </div>
             )}
           </li>
@@ -424,11 +425,16 @@ function Commits({
   );
 }
 
-function Author({ maker }: { maker: Maker | null | undefined }) {
+const WHY = {
+  unknown: "The chat’s record doesn’t say who made this commit",
+  unread: "The service couldn’t be asked who made this commit",
+};
+
+function Author({ maker }: { maker: Maker | Unsettled | undefined }) {
   if (maker === undefined) return <span className="author" />;
-  if (maker === null) {
+  if (typeof maker === "string") {
     return (
-      <span className="author" title="The chat’s record doesn’t say who made this commit">
+      <span className="author" title={WHY[maker]}>
         Not known
       </span>
     );

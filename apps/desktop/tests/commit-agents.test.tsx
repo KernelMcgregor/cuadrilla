@@ -75,13 +75,17 @@ const row = (hash: string) =>
   within(screen.getByRole("list", { name: "Commits" }))
     .getAllByRole("listitem")
     .find((each) => each.dataset.commit === hash)!;
-const author = (hash: string) => row(hash).querySelector(".author")?.textContent;
+const author = (hash: string) => {
+  const cell = row(hash).querySelector(".author")!;
+  return (cell.querySelector(".name") ?? cell).textContent;
+};
+const why = (hash: string) => row(hash).querySelector(".author")?.getAttribute("title");
 const look = (hash: string) => row(hash).querySelector(".ui-avatar")?.getAttribute("data-look");
 
 it("names the agent that made each commit, of several that share one branch", async () => {
   render(panel(live(CHAT)));
-  await waitFor(() => expect(author("aaa1")).toBe("CCSV export route"));
-  expect(author("bbb2")).toBe("EExport button");
+  await waitFor(() => expect(author("aaa1")).toBe("CSV export route"));
+  expect(author("bbb2")).toBe("Export button");
   // Each in its own colour, that of the Team tab.
   expect([look("aaa1"), look("bbb2")]).toEqual(["1", "2"]);
   expect(call).toHaveBeenCalledWith("GET", PATH);
@@ -90,20 +94,26 @@ it("names the agent that made each commit, of several that share one branch", as
 it("says that it is not known whose a commit is, and never guesses the lead", async () => {
   render(panel(live(CHAT)));
   await waitFor(() => expect(author("ccc3")).toBe("Not known"));
-  expect(row("ccc3").querySelector(".author")?.getAttribute("title")).toMatch(/record/);
-  expect(author("ddd4")).toBe("YYou");
+  expect(why("ccc3")).toMatch(/record/);
+  expect(author("ddd4")).toBe("You");
 });
 
 it("gives a commit of someone else its Git author", async () => {
   readGraph.mockResolvedValue(graph({ commits: [commit("ccc3", BRANCH, { yours: false })] }));
   render(panel(live(CHAT)));
-  await waitFor(() => expect(author("ccc3")).toBe("DDev"));
+  await waitFor(() => expect(author("ccc3")).toBe("Dev"));
 });
 
 it("names an agent for its commit once it landed, and one archived since", async () => {
-  readGraph.mockResolvedValue(graph({ commits: [commit("aaa1", "main")] }));
+  readGraph.mockResolvedValue(
+    graph({
+      commits: [commit("aaa1", "main")],
+      // The chat's branch went with the merge.
+      branches: [{ name: "main", head: "aaa1", upstream: null }],
+    }),
+  );
   render(panel(live([LEAD, BUTTON])));
-  await waitFor(() => expect(author("aaa1")).toBe("CCSV export route"));
+  await waitFor(() => expect(author("aaa1")).toBe("CSV export route"));
 });
 
 it("shows the chat's title for its branch, with the branch on hover", async () => {
@@ -116,7 +126,7 @@ it("takes the commits of the repository shown, in a folder of several", async ()
   const repos = [{ name: "backend", branch: BRANCH, base: "main", changed: true, added: 1, removed: 0 }];
   call.mockResolvedValue({ agents: [did(ROUTE, ["aaa1"], "backend"), did(BUTTON, ["bbb2"], "frontend")] });
   render(panel(live([{ ...LEAD, branch: null, repos }, ROUTE, BUTTON]), "backend"));
-  await waitFor(() => expect(author("aaa1")).toBe("CCSV export route"));
+  await waitFor(() => expect(author("aaa1")).toBe("CSV export route"));
   expect(author("bbb2")).toBe("Not known");
 });
 
@@ -128,12 +138,13 @@ it("draws the graph before the agents are read, and without them when they can't
   expect(author("aaa1")).toBe("");
   await act(async () => fail(new Error("no such route")));
   expect(author("aaa1")).toBe("Not known");
+  expect(why("aaa1")).toMatch(/couldn’t be asked/);
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
 it("asks for a chat again when its branch moved, not each time the graph is read", async () => {
   render(panel(live(CHAT)));
-  await waitFor(() => expect(author("aaa1")).toBe("CCSV export route"));
+  await waitFor(() => expect(author("aaa1")).toBe("CSV export route"));
   const again = async (reads: number) => {
     await act(async () => void window.dispatchEvent(new Event("focus")));
     await waitFor(() => expect(readGraph).toHaveBeenCalledTimes(reads));
@@ -151,12 +162,12 @@ it("asks for a chat again when its branch moved, not each time the graph is read
   );
   await again(3);
   await waitFor(() => expect(call).toHaveBeenCalledTimes(2));
-  expect([author("aaa1"), author("eee5")]).toEqual(["CCSV export route", "Not known"]);
+  expect([author("aaa1"), author("eee5")]).toEqual(["CSV export route", "Not known"]);
   await again(4);
   await waitFor(() => expect(call).toHaveBeenCalledTimes(3));
 });
 
-it("asks for no chat without a branch here, and for a few at a time", async () => {
+it("asks for a few chats at a time, those with a branch here first", async () => {
   let asked = 0;
   call.mockImplementation(() => ((asked += 1), new Promise(() => {})));
   const leads = Array.from({ length: 9 }, (_, n) => agent(`chat-${n}`, { role: "lead", title: `Chat ${n}` }));

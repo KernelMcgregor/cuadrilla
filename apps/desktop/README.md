@@ -968,8 +968,9 @@ Control Graph does.
   push. A commit to pull has a dashed node.
 - **Who made it** (`whose.ts`): agents mostly share a worktree and commit with the repository's
   `user.email`, so the service says which one it was, from the chat's record
-  (`GET /api/projects/<name>/chats/<id>/team`). It is asked for each chat with a branch in the
-  graph, three at a time, and again when that branch or one of its agents' status changes. A
+  (`GET /api/projects/<name>/chats/<id>/team`). It is asked for each chat that works on a
+  branch of the repo, three at a time, and again when that branch or one of its agents' status
+  changes. An archived chat isn't asked, so what it landed is told by its email alone. A
   commit on a chat's branch that the record doesn't settle says "Not known". Any other commit with
   that email is yours ("You"), and one with another email has its Git author.
 - **A commit** opens under its row with a click or Enter; the up and down arrows go from one to the

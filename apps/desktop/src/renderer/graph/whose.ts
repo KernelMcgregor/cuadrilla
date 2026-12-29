@@ -19,9 +19,11 @@ export interface Maker {
   name: string;
   /** Its square's colour (design/Avatar.tsx). */
   look: number | "person";
-  /** The agent and its chat; null for a person. */
-  agent: { id: string; chatId: string } | null;
 }
+
+/** Whose a commit is, when no maker can be named: the chat's record doesn't settle it, or the
+ *  record couldn't be read. */
+export type Unsettled = "unknown" | "unread";
 
 type Named = Pick<AgentView, "id" | "name" | "role">;
 
@@ -68,8 +70,9 @@ function asMade(raw: unknown, repo: string | undefined): Made | null {
   return made;
 }
 
-/** The chats with a branch in the graph, each with what a change of asks for it again: where its
- *  branches are and how its agents stand. */
+/** The chats that work on a branch of this repository, each with what a change of asks for it again:
+ *  where its branches are and how its agents stand. Those whose branch is gone come last: their
+ *  commits may have landed. */
 function chatsIn(
   state: LiveState,
   graph: GitGraph,
@@ -77,17 +80,17 @@ function chatsIn(
 ): Map<string, string> {
   const agents = agentsOf(state);
   const chats = new Map<string, string[]>();
-  for (const { name, head } of graph.branches) {
-    const agent = byBranch.get(name);
-    if (agent === undefined) continue;
+  const heads = new Map(graph.branches.map(({ name, head }) => [name, head]));
+  const here = [...byBranch].toSorted(([a], [b]) => Number(heads.has(b)) - Number(heads.has(a)));
+  for (const [name, agent] of here) {
     const id = chatIdOf(agent.id, agents);
-    chats.set(id, [...(chats.get(id) ?? []), `${name}:${head}`]);
+    chats.set(id, [...(chats.get(id) ?? []), `${name}:${heads.get(name)}`]);
   }
   for (const { id, status } of agents) chats.get(chatIdOf(id, agents))?.push(`${id}:${status}`);
   return new Map([...chats].map(([id, parts]) => [id, parts.join("\n")]));
 }
 
-/** Who made each commit; null: not known, undefined: not read yet. The hook's user must be keyed
+/** Who made each commit; undefined: not read yet. The hook's user must be keyed
  *  by the project and the repository. */
 export function useWhose(
   state: LiveState,
@@ -95,7 +98,7 @@ export function useWhose(
   repo: string | undefined,
   graph: GitGraph | null,
   byBranch: ReadonlyMap<string, AgentView>,
-): (commit: GraphCommit) => Maker | null | undefined {
+): (commit: GraphCommit) => Maker | Unsettled | undefined {
   // By chat: what was read last, and for which key; a null key is asked for again.
   const read = useRef(new Map<string, { key: string | null; made: Made | null }>());
   const [, setReads] = useState(0);
@@ -114,7 +117,8 @@ export function useWhose(
       const made = await window.openfleet.agentd
         .call("GET", `${chatPath(project, id)}/team`)
         .then((raw) => asMade(raw, repo), () => null);
-      if (gone) return;
+      // One that came late counts too, unless the chat has moved on.
+      if (gone && wanted.current.get(id) !== key) return;
       const before = read.current.get(id)?.made ?? null;
       read.current.set(id, made === null ? { key: null, made: before } : { key, made });
       setReads((count) => count + 1);
@@ -140,7 +144,7 @@ export function useWhose(
     const team = all.map((each) => ({ id: each.id, name: shownName(each, chatId) }));
     const colours = looks(team, chatId);
     const byId = new Map(
-      team.map(({ id, name }) => [id, { name, look: colours.get(id) ?? 0, agent: { id, chatId } }]),
+      team.map(({ id, name }) => [id, { name, look: colours.get(id) ?? 0 }]),
     );
     for (const [sha, id] of made.by) {
       const maker = byId.get(id);
@@ -151,9 +155,10 @@ export function useWhose(
   return ({ hash, branch, author, yours }) => {
     const maker = makers.get(hash);
     if (maker !== undefined) return maker;
-    if (!yours) return { name: author, look: "person", agent: null };
+    if (!yours) return { name: author, look: "person" };
     const agent = byBranch.get(branch);
-    if (agent === undefined) return { name: "You", look: "person", agent: null };
-    return read.current.has(chatIdOf(agent.id, agents)) ? null : undefined;
+    if (agent === undefined) return { name: "You", look: "person" };
+    const chat = read.current.get(chatIdOf(agent.id, agents));
+    return chat && (chat.made === null ? "unread" : "unknown");
   };
 }
