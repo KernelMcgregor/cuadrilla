@@ -99,7 +99,7 @@ export function turns(
     }
     // Of a record that doesn't say the turn: what the agent did in a row.
     const last = out.at(-1);
-    const same = last?.type === "turn" && last.agentId === id && last.key.startsWith("e");
+    const same = last?.type === "turn" && last.agentId === id && last.key.startsWith("e"); // a line's key
     (same ? last : open(line.key, id, entry.ts)).lines.push(line);
   }
 
@@ -116,11 +116,20 @@ export function turns(
   return out;
 }
 
-/** What shows of a folded turn: its last message, or how it failed; null: neither. */
+/** What shows of a folded turn: what the agent does now, else its last message, or how it failed;
+ *  null: neither. */
 export const lastOf = (turn: Turn): Line | null =>
-  turn.lines.findLast(
-    (line) => line.type === "reply" || (line.type === "note" && line.entry.kind === "error"),
+  turn.lines.findLast((line) =>
+    turn.running
+      ? line.type === "live"
+      : line.type === "reply" || (line.type === "note" && line.entry.kind === "error"),
   ) ?? null;
+
+/** Whether its last commands failed, which its last message may not say. */
+export const failed = (turn: Turn): boolean => {
+  const last = turn.lines.findLast((line) => line.type === "commands");
+  return last?.type === "commands" && last.entry.ok === false;
+};
 
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 

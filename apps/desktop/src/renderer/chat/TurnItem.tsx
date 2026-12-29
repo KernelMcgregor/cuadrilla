@@ -12,7 +12,7 @@ import { Face, type Who } from "./Lines";
 import { ShortenContext } from "./paths";
 import type { Line } from "./record";
 import { resultOf } from "./result";
-import { did, lastOf, type Turn } from "./turns";
+import { did, failed, lastOf, type Turn } from "./turns";
 import { clock } from "./words";
 
 /** What a lead is for, where it has others to lead. */
@@ -94,7 +94,13 @@ export function TurnItem({
             </ol>
           )}
           {kept}
-          {came.length > 0 && <p className="came">{came.join(" · ")}</p>}
+          {(came.length > 0 || failed(turn)) && (
+            <p className="came">
+              {came.join(" · ")}
+              {came.length > 0 && failed(turn) && " · "}
+              {failed(turn) && <span data-outcome="failed">last command failed</span>}
+            </p>
+          )}
         </div>
       )}
     </li>

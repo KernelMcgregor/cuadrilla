@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { lines, type Doing, type RecordEntry } from "../src/renderer/chat/record";
-import { did, lastOf, turns, type Turn } from "../src/renderer/chat/turns";
+import { did, failed, lastOf, turns, type Turn } from "../src/renderer/chat/turns";
 import { entry, ran, said } from "./fixtures/record";
 
 const LEAD = "lead-1a2b";
@@ -58,6 +58,14 @@ describe("turns", () => {
     ]);
   });
 
+  it("keeps the tools of two turns in a row apart", () => {
+    const record = [
+      entry(1, "tool", { ...CORE, tool: "Read" }),
+      entry(2, "tool", { ...CORE, tool: "Read", run_id: 9 }),
+    ];
+    expect(shape(record)).toEqual([["core-3f2a", "tools"], ["core-3f2a", "tools"]]);
+  });
+
   it("keeps out what is of no turn, and an error with the turn that failed", () => {
     const system = { author: "system" };
     const record = [
@@ -109,6 +117,19 @@ describe("a folded turn", () => {
     record.push(entry(4, "error", { author: "system", text: "Time limit." }));
     expect(lastOf(only(record))?.key).toBe("e4");
     expect(lastOf(only([edit(1, "a")]))).toBeNull();
+  });
+
+  it("shows what the agent does now, while it runs", () => {
+    const record = [entry(1, "reply", { ...CORE, text: "One." })];
+    expect(lastOf(only(record, [doing("core-3f2a")]))?.type).toBe("live");
+  });
+
+  it("says that its last commands failed, but not those before", () => {
+    const batch = (id: number, ok: boolean) => entry(id, "commands", { ok, commands: [ran(id, "pytest")] });
+    const reply = entry(9, "reply", { text: "Done." });
+    expect(failed(only([batch(1, true), batch(2, false), reply]))).toBe(true);
+    expect(failed(only([batch(1, false), batch(2, true), reply]))).toBe(false);
+    expect(failed(only([reply]))).toBe(false);
   });
 
   it("says what came of it", () => {

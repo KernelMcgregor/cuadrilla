@@ -256,7 +256,11 @@ export function lines(
         break;
       default:
         // tool, and a command or test outside a batch, which older records may hold
-        if (last?.type === "tools" && last.entries[0].agent_id === entry.agent_id) {
+        if (
+          last?.type === "tools" &&
+          last.entries[0].agent_id === entry.agent_id &&
+          last.entries[0].run_id === entry.run_id
+        ) {
           last.entries.push(entry);
         } else out.push({ type: "tools", key, entries: [entry] });
     }
