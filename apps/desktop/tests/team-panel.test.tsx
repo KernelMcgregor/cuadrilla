@@ -575,6 +575,9 @@ describe("TeamPanel", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await show();
     const reads = () => call.mock.calls.filter(([, path]) => String(path).endsWith("/team")).length;
+    // The archived agent comes with the checklists: the team changed, so all is read once more.
+    await roster().findByRole("listitem", { name: "docs" });
+    await act(() => vi.advanceTimersByTimeAsync(100));
     const before = reads();
     await act(() => vi.advanceTimersByTimeAsync(FOLLOW_MS * 2));
     expect(reads()).toBe(before);
