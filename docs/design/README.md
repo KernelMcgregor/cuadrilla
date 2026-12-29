@@ -86,7 +86,8 @@ at a phone's size. Its chat is under Waiting on you, as the chat's state is (ADR
 Screen 40 is the app's own shot, proposed in #710: the owner chose its layout, and has yet to approve the
 image.
 
-Source control keeps the list of screens 16 and 29, with no ticks. Its diff has, above each hunk, a
+Source control's sidebar is screen 44's since #742, in place of 16's and 29's; the graph and the diff
+beside it are still theirs. Its diff has, above each hunk, a
 header as screen 34's, with **Stage hunk** or **Unstage hunk** in place of the tick (#703). Screen 29
 doesn't draw it. Under the message of both is a **Description**, in one card as on screen 34 (#728).
 
@@ -113,6 +114,13 @@ two repos as M11, with one chat worked by four agents named for their jobs. Moti
 | 49 | At 1280 × 800: chats fold to a strip, Team opens over the chat (#737) | [49-width-1280.png](49-width-1280.png) |
 | 50 | At 1920 × 1080: the picked agent opens in a pane (#737) | [50-width-1920.png](50-width-1920.png) |
 | 51 | The first chat's guide, step 2 of 5, with a glossary word (#738) | [51-first-run-guide.png](51-first-run-guide.png) |
+
+What screen 44 doesn't draw, the app adds (#742): each repository's branch at the end of its line, which
+opens the others, a repository of your checkout with no change, the commit message once a file is
+staged, the stashes, and the pull requests at the foot. A head's menu, with the pointer on it, takes
+the counts' place. Push is off while there is nothing to push. A new file reads **U**, as elsewhere in
+Source control. The line over the diff names a commit only for a commit's file: 44 shows one on a file
+that isn't committed. The chats are in the chat list's order.
 
 ## What they settle
 

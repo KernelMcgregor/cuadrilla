@@ -849,15 +849,31 @@ finds the commands in the project's files ([where](../../docs/configuration.md#r
 
 ## Source control
 
-The Source control view (`src/renderer/source/`) shows the folder's Git as VS Code does: a
-sidebar, with the [commit graph](#the-commit-graph) beside it, or the diff of the file you picked.
+The Source control view (`src/renderer/source/`) shows the folder's Git by task
+([ADR 0031](../../docs/adr/0031-source-control-by-task.md)): a sidebar with a section for your
+checkout and one for each chat that has a worktree, with the [commit graph](#the-commit-graph) beside
+it, or the diff of the file you picked.
 
-- **Branch:** the branch checked out, its upstream (`origin/main`) and how many commits there are
-  to push and to pull, with **Fetch**, **Pull** and **Push**. A branch that isn't on a remote yet
-  has **Publish** in place of Push, which pushes it to `origin` (or the folder's only remote) and
-  tracks it. While one runs, its button says so and all three wait; if it fails, git's own reason
-  shows under them. A repository with no remote has a **Remote URL** field: **Add remote** runs
-  `git remote add origin <url>`, and Push then reads Publish.
+- **Sections:** each has its changes and a count, and folds with a click on its head. The menu at the
+  top shows **All tasks**, **Your checkout** or one chat. In a folder with several repositories, each
+  section lists its own inside it. What you folded and picked stays while the window is open.
+- **A chat's section** (`ChatSection.tsx`) is headed by the chat's title, its branch, and where it is
+  (working, in review, its pull request). It has the changes in the chat's worktree, to stage,
+  discard and commit there as in your checkout, and its commits that haven't landed, each with the
+  agent that made it when the chat's record tells. A click on a commit opens it in the graph. The
+  **…** menu on its head, or a right-click, opens the chat or its Changes, and shows its worktree in
+  the Finder. **Land** opens a pull request for each repository, or the Pull request tab when there is
+  one. Worktrees are removed with their chats, not here.
+- **From a chat:** a file of your checkout that you applied from a chat says which ("from *Fix the
+  login*"), until it changes again.
+- **Fetch**, **Pull** and **Push** are of your checkout, in every repository of the folder; Push only
+  where there is something to push. While one runs, its button says so and all three wait; if it
+  fails, git's own reason shows under them, with the repository's name when there are several.
+- **Branch:** the branch checked out in each repository of your checkout, with its upstream
+  (`origin/main`) and what there is to push and to pull. One that isn't on a remote yet has
+  **Publish**, which pushes it to `origin` (or the folder's only remote) and tracks it. A repository
+  with no remote has a **Remote URL** field: **Add remote** runs `git remote add origin <url>`, and
+  Push then reads Publish.
 - **Branches:** a click on the branch opens the repository's branches (`BranchMenu.tsx`,
   `src/main/branches.ts`): the local ones and those only a remote has, the newest commit first,
   with a box to filter them. A click on one switches to it; one of a remote's gets a local branch
@@ -876,22 +892,20 @@ sidebar, with the [commit graph](#the-commit-graph) beside it, or the diff of th
   folder and a letter: M modified, A added, D deleted, R renamed, C copied, U untracked, ! in
   conflict. A file staged and changed again since is in both. With the pointer or the focus on a
   row, **Stage** (+), **Unstage** (−) and **Discard** (↶) show; the headings stage or unstage all.
+  While nothing is staged, the changes have no heading: its buttons are at the end of the
+  repository's line, with the pointer on it.
   Discard asks first: it puts a file back to what is staged of it, else to the last commit, and
   moves a new file to the Trash. Staging a file in conflict marks it resolved. A repository inside
   this one, such as a worktree, is listed and left alone.
-- **Message:** a line for the subject and, under it, a **Description** for the body, which may stay
+- **Message**, once something is staged: a line for the subject and, under it, a **Description** for the body, which may stay
   empty. ⌘Enter (Ctrl+Enter elsewhere than on a Mac) in either commits what is staged, with the
-  repository's hooks. A whole message pasted into the subject is split between the two. With
-  nothing staged it says so, and commits nothing. A message not sent stays while you look elsewhere.
+  repository's hooks. A whole message pasted into the subject is split between the two. A message not sent stays while you look elsewhere.
 - **Stash**, in the heading of the changes, puts them all away: staged, unstaged and new files. A
   repository inside this one, such as a worktree, stays as it is. **Stashes** shows while there are
   any, each with the branch it was made on; with the pointer or the focus on one, **Apply** puts its
   changes back and keeps it, and **Drop** deletes it, once you say so. The list is the
   repository's, so what agents stash in their worktrees is in it too (`src/main/stashes.ts`).
 - **To push** and **To pull:** the commits on each side, the newest first, up to 50 each.
-- **Chats' branches:** each chat's branch with where the chat is (working, plan, in review, or its
-  pull request); a click opens the chat. Its **…** menu, or a right-click, shows the chat's
-  worktree in the Finder. Worktrees are removed with their chats, not here.
 - **Pull requests:** the open ones, the newest first, each with the comments that wait for you, else
   its checks, or its review (approved, changes requested) once they passed. A chat's pull request
   opens that chat's Pull request tab. Any other opens as a new chat: its head is fetched from `origin` (a fork's too) into a local
@@ -904,7 +918,9 @@ sidebar, with the [commit graph](#the-commit-graph) beside it, or the diff of th
 
 **The diff** (`DiffView.tsx`, `monaco.ts`; [ADR 0022](../../docs/adr/0022-monaco-diff.md)). A click
 on a file shows it before and after in Monaco's diff editor, read-only, opened at its first change:
-**Split** side by side or **Inline**. A staged file is compared with the last commit (HEAD); one in
+**Split** side by side or **Inline**, in the menu of its bar. The bar says where the file is: the
+chat, the repository, the path. For a chat's file it has **Open the chat** and **Show worktree**, and
+under it a line says which agents changed the file. A staged file is compared with the last commit (HEAD); one in
 Changes, with what is staged of it, else with the last commit; one in conflict, with yours.
 **Stage** or **Unstage** is in the bar, and the diff then follows the file to its other group.
 Above each hunk, a header says where it is (`@@ -14,3 +14,5 @@`), with **Stage hunk** or **Unstage
@@ -924,15 +940,12 @@ own checkout, the action is refused. A file watcher set in the repository's sett
 (`core.fsmonitor`) is not run in a chat's worktree, as its agents can write those settings.
 
 **A folder with several repositories** ([ADR 0019](../../docs/adr/0019-folder-with-several-repos.md)):
-opened on `my-app/`, which is no repository but holds `frontend/` and `backend/`, the sidebar
-starts with **Repositories**: each with its branch and what it has to push, pull and commit, those
-with something to do first. A click, or the switcher above the graph, picks the one the rest of the
-view is about; **All repositories** in the switcher shows the changes and pull requests of each
-under its name. The repositories are found one level down each time they are read
-(`src/main/repos.ts`), so one you clone into the folder shows up by itself. The top bar says how
-many there are in place of a branch, and pull requests of all of them are kept in sync. A chat's
-branch ([ADR 0024](../../docs/adr/0024-chats-across-repositories.md)) is listed in each repository the
-chat changed. A pull request opened as a chat starts the chat's branch from it in its repository,
+opened on `my-app/`, which is no repository but holds `frontend/` and `backend/`, each section has
+what is in each, those of your checkout with something to do first. The switcher above the graph
+picks the one it draws; a file or a commit you open picks its own. The repositories are found one
+level down each time they are read (`src/main/repos.ts`), so one you clone into the folder shows up by
+itself. The top bar says how many there are in place of a branch, and pull requests of all of them are
+kept in sync, listed per repository. A pull request opened as a chat starts the chat's branch from it in its repository,
 and in the others from what is checked out.
 
 In a folder without Git the view has **Initialize Git** where the branches would be
