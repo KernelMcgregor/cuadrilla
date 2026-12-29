@@ -6,10 +6,11 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { usePicked, type Picked } from "../src/renderer/changes/selection";
 import { ChatHeader } from "../src/renderer/chats/ChatHeader";
 import type { ListedChat } from "../src/renderer/chats/list";
 import { modelName } from "../src/renderer/chats/models";
-import { OpenWorkflowContext } from "../src/renderer/layout/reveal";
+import { OpenWorkflowContext, RevealContext } from "../src/renderer/layout/reveal";
 import type { AgentView } from "../src/renderer/tasks/state";
 import { agent, live } from "./fixtures/live";
 
@@ -77,17 +78,54 @@ describe("ChatHeader", () => {
     expect(opened).toHaveBeenCalledWith("spec-build-approve");
   });
 
-  it("has a chip for each repository the chat changed, in a folder of several", () => {
-    const repo = (name: string) => ({
-      ...{ name, branch: "chat/login", added: 1, removed: 0, merged: false },
-      ...{ edited_by: null, tests: null },
+  describe("in a folder of several repositories", () => {
+    const repo = (name: string, added = 0, removed = 0, changed = added + removed > 0) => ({
+      ...{ name, branch: "chat/login", base: "main", added, removed, changed },
     });
-    show({ ...CHAT, branch: null, repos: [repo("backend"), repo("frontend")] }, [LEAD]);
-    expect(screen.getByText("backend · chat/login")).toBeTruthy();
-    expect(screen.getByText("frontend · chat/login")).toBeTruthy();
-    cleanup();
-    show({ ...CHAT, branch: null, repos: ["a", "b", "c", "d"].map(repo) }, [LEAD]);
-    expect(screen.getByText("4 repos").title).toContain("d · chat/login");
+    const chips = () =>
+      [...document.querySelectorAll(".chat-repo")].map((each) => each.textContent);
+    const across = { ...CHAT, branch: null };
+
+    it("has a chip for each, those it changed first, with its lines or no changes", () => {
+      show(across, [{ ...LEAD, repos: [repo("backend"), repo("docs", 0, 0, true), repo("web", 4, 1)] }]);
+      expect(chips()).toEqual(["docs changed", "web +4 −1", "backend no changes"]);
+      expect(screen.getByRole("button", { name: /^web/ }).title).toBe("web · chat/login");
+    });
+
+    it("counts what a worker changed in a workspace of its own", () => {
+      const lead = { ...LEAD, repos: [repo("backend"), repo("web")] };
+      show(across, [lead, { ...CORE, repos: [repo("backend"), repo("web", 3, 2)] }]);
+      expect(chips()).toEqual(["web +3 −2", "backend no changes"]);
+    });
+
+    it("shows a repository's files alone in Changes, also one from the menu of the others", async () => {
+      const reveal = vi.fn();
+      const seen: Picked[] = [];
+      const Shown = () => {
+        seen.push(usePicked(CHAT.id));
+        return null;
+      };
+      const repos = [repo("a", 1), repo("b", 1), repo("c", 1), repo("d")];
+      render(
+        <RevealContext.Provider value={reveal}>
+          <ChatHeader chat={across} project="my-app" state={live([{ ...LEAD, repos }])} />
+          <Shown />
+        </RevealContext.Provider>,
+      );
+      await userEvent.click(screen.getByRole("button", { name: /^b / }));
+      expect(seen.at(-1)).toEqual({ path: null, agent: CHAT.id, repo: "b" });
+      expect(reveal).toHaveBeenCalledWith("changes");
+      await userEvent.click(screen.getByRole("button", { name: "1 more" }));
+      await userEvent.click(screen.getByRole("menuitem", { name: /^d.*no changes/ }));
+      expect(seen.at(-1)?.repo).toBe("d");
+    });
+
+    it("says what an archived chat changed, with nothing to open", () => {
+      const row = { ...repo("web", 2, 1), merged: true, edited_by: null, tests: null };
+      show({ ...across, archived: true, repos: [row] }, []);
+      expect(chips()).toEqual(["web +2 −1"]);
+      expect(screen.getByRole("button", { name: /^web/ })).toHaveProperty("disabled", true);
+    });
   });
 
   it("says that the chat waits on you", () => {

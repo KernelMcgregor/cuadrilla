@@ -223,6 +223,10 @@ def _held_back(store: Store, run: WorkflowRun) -> str:
     )
 
 
+NOTES = (".md", ".markdown", ".mdx", ".txt", ".rst")  # what the app calls so too (changes.ts)
+OTHERS_NAMED = 3
+
+
 def _others(store: Store, run: WorkflowRun) -> str:
     """In a folder of several repositories, that the changes to its other files are left to the
     owner; "" when there are none."""
@@ -230,11 +234,17 @@ def _others(store: Store, run: WorkflowRun) -> str:
     if project.git or not lead.owns_copy:
         return ""
     try:
-        count = copies.changed(copies.of(project.name, lead.id, lead.cwd))
+        paths = copies.changed_files(copies.of(project.name, lead.id, lead.cwd))
     except copies.CopyError, git.GitError, OSError:
         return ""
-    files = "1 file" if count == 1 else f"{count} files"
-    return f" The chat also changed {files} outside the repositories: apply them." if count else ""
+    if not paths:
+        return ""
+    kind = "note" if all(path.lower().endswith(NOTES) for path in paths) else "file"
+    count = f"{len(paths)} {kind}{'' if len(paths) == 1 else 's'}"
+    names = ", ".join(f"`{path}`" for path in paths[:OTHERS_NAMED])
+    more = len(paths) - OTHERS_NAMED
+    rest = f" and {more} more" if more > 0 else ""
+    return f" {count} in the folder, outside any repo, for you to apply: {names}{rest}."
 
 
 def _pull_request(store: Store, run: WorkflowRun, lead: Agent, project: Project) -> str:

@@ -172,6 +172,17 @@ export function branchLine(changes: ChangeList, commits: CommitList | null): str
   return `${files} · ${count(commits.total, "commit")} · ${pushed}`;
 }
 
+const NOTE = /\.(md|markdown|mdx|txt|rst)$/i; // as core/step_end.py's NOTES in services/agentd
+const NAMED = 3;
+
+/** The changed files in no repository, in words: "2 notes in the folder, outside any repo:
+ *  PLAN.md, docs/api.md". */
+export function folderLine(paths: readonly string[]): string {
+  const what = count(paths.length, paths.every((path) => NOTE.test(path)) ? "note" : "file");
+  const more = paths.length > NAMED ? ` and ${paths.length - NAMED} more` : "";
+  return `${what} in the folder, outside any repo: ${paths.slice(0, NAMED).join(", ")}${more}`;
+}
+
 /** The lines added and removed by all the files; null without a changed file. */
 export function totals(list: ChangeList | null): { added: number; removed: number } | null {
   if (list === null || list.files.length === 0) return null;

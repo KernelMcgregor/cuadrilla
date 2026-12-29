@@ -580,12 +580,17 @@ def summary(copy: Copy, limit: int | None = None) -> str:
 
 def changed(copy: Copy) -> int:
     """How many files of the copy differ from its base: 0, nothing would be lost with it."""
+    return len(changed_files(copy))
+
+
+def changed_files(copy: Copy) -> list[str]:
+    """The files of the copy that differ from its base, sorted."""
     if not copy.root.exists():
-        return 0
+        return []
     if not copy.made:  # e.g. a home brought back without its snapshots/
         raise CopyError(f"the snapshots of {copy.root} are missing")
     with _locked(copy):
-        return len(set(_sync(copy)) | {change.path for change in _changes(copy, base(copy))})
+        return sorted({*_sync(copy), *(change.path for change in _changes(copy, base(copy)))})
 
 
 def _unlink(root: Path, path: str) -> None:

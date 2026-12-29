@@ -13,6 +13,7 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { ChangesContext, repoOf, totals } from "../changes/changes";
+import { ChatFolderFiles } from "../changes/copy";
 import { openChange } from "../changes/selection";
 import { chatPath, problem as message, readChats, useChatChanges } from "../chats/api";
 import { ChatHeader } from "../chats/ChatHeader";
@@ -379,6 +380,14 @@ function Conversation({
     const { name, branch } = repo;
     return { name, branch, added: now.added, removed: now.removed, standing: standingOf(repo, live, who) };
   });
+  // What the chat changed in no repository, once it rests: yours to apply to the folder.
+  const resting = (chat.state === "in_review" || chat.state === "done") && !chat.archived;
+  const outside =
+    resting && places.length > 0 && opened?.owner === chat.id
+      ? (opened.changes?.files ?? [])
+          .map((each) => each.path)
+          .filter((path) => repoOf(path, places) === null)
+      : [];
   const planned = approvedPlan(run);
   const replies = shown.filter(
     (line) => line.type === "reply" && line.entry.agent_id === chat.id,
@@ -582,6 +591,13 @@ function Conversation({
                 ))}
               {reviewing && showing === null && shown.length > 0 && (
                 <Finished chat={chat} who={who} changed={changed} />
+              )}
+              {opened !== null && outside.length > 0 && showing === null && (
+                <ChatFolderFiles
+                  chat={{ id: chat.id, project }}
+                  paths={outside}
+                  refresh={opened.refresh}
+                />
               )}
             </ol>
           )}

@@ -172,11 +172,23 @@ def test_an_agent_is_told_its_repositories_and_who_commits(
     prompt = ctx["system_prompt"]
     assert f"`orch/{lead.id}`" in prompt
     assert "`backend` (from `trunk`)" in prompt and "`frontend` (from `main`)" in prompt
+    assert repo_trees.SAY_WHICH in prompt  # which the task touches, and why not the others
     assert "you commit the task's work" in prompt and "- Commits: none" not in prompt
     assert "this task opens none" not in prompt
     writable = {str(git.common_dir(folder / name)) for name in ("backend", "frontend")}
     trees = repo_trees.read(orch.store, lead)
     assert set(runner.prepare_workspace(lead, orch.project("my-app"), trees)) == writable
+
+
+def test_only_the_lead_is_asked_which_repositories_the_task_touches(
+    orch: Orchestrator, folder: Path
+) -> None:
+    lead, _ = chat(orch)
+    trees = repo_trees.read(orch.store, lead)
+    project = orch.project("my-app")
+    assert repo_trees.SAY_WHICH in folders.context(lead, project, trees, lead=True)
+    told = folders.context(lead, project, trees)
+    assert "`backend`" in told and repo_trees.SAY_WHICH not in told
 
 
 def test_sub_agents_share_the_workspace_or_start_from_its_commits(

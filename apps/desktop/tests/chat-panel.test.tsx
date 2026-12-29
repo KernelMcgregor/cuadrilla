@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatPush } from "../src/main/agentd";
 import type { PullSummary } from "../src/main/forge";
 import type { ServiceStatus } from "../src/main/service";
+import { asChangeList, ChangesContext } from "../src/renderer/changes/changes";
 import type { ChatRepo } from "../src/renderer/chats/list";
 import { closeNewChat, newChatShown } from "../src/renderer/chats/newChatStore";
 import { usePicked } from "../src/renderer/changes/selection";
@@ -341,7 +342,7 @@ describe("ChatPanel", () => {
     expect(reveal).toHaveBeenCalledWith("changes");
     expect(selectedAgent()).toBe("lead-1a2b");
     const { result } = renderHook(() => usePicked("lead-1a2b"));
-    expect(result.current).toEqual({ path: "src/api/events.ts", agent: "core-3f2a" });
+    expect(result.current).toEqual({ path: "src/api/events.ts", agent: "core-3f2a", repo: null });
   });
 
   it("names each file of an edit to several, but none outside the worktree", async () => {
@@ -989,6 +990,30 @@ describe("in a folder of several repositories", () => {
     // The lead only waits: its worker's card says it all.
     expect(panel.queryByRole("listitem", { name: "Lead" })).toBeNull();
     expect(panel.getByRole("listitem", { name: "core" })).toBeTruthy();
+  });
+
+  it("offers to apply the folder's other files once the chat is in review", async () => {
+    review = true;
+    const row = (path: string) => ({ path, status: "A", added: 1, removed: 0 });
+    const changes = asChangeList({
+      files: [row("PLAN.md"), row("docs.md"), row("backend/src/routes.rs")],
+      total: 3,
+      repos: [{ name: "backend" }],
+    });
+    const refresh = vi.fn(async () => {});
+    selectAgent("lead-1a2b");
+    render(
+      <ChangesContext.Provider
+        value={{ owner: "lead-1a2b", changes, commits: null, error: null, refresh }}
+      >
+        <ChatPanel />
+      </ChangesContext.Provider>,
+    );
+    const others = await screen.findByRole("group", { name: "Files outside any repo" });
+    expect(others.textContent).toContain("2 notes in the folder, outside any repo: PLAN.md, docs.md");
+    await userEvent.click(within(others).getByRole("button", { name: "Apply" }));
+    expect(call).toHaveBeenCalledWith("POST", `${CHAT}/apply`, { confirm: false });
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
   });
 
   it("names each open pull request in review", async () => {
