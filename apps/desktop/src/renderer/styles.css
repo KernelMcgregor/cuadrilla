@@ -10479,6 +10479,10 @@ button.member-name:focus-visible {
   overflow: clip;
 }
 
+.history[hidden] {
+  display: none;
+}
+
 .history-bar {
   padding: 0 20px;
 }

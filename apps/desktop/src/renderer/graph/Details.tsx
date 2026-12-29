@@ -73,7 +73,9 @@ export function Details({
     };
   }, [commit.hash, repo, known]);
   const back = useRef<HTMLButtonElement>(null);
-  useLayoutEffect(() => back.current?.focus(), []);
+  useLayoutEffect(() => {
+    if (returned !== null) back.current?.focus();
+  }, [returned]);
 
   const files = details?.files ?? [];
   const { subject, body } = splitMessage(details?.message ?? commit.message);

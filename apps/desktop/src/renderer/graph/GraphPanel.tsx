@@ -27,7 +27,7 @@ import { Author } from "./Author";
 import { Details, type Known } from "./Details";
 import { ALL, type Filter, Filters, type ShownChat } from "./Filters";
 import { Lanes } from "./LaneDrawing";
-import { columnsOf, laneColours, layOut, type Row, type Shown } from "./lanes";
+import { columnsOf, laneColours, layOut, orderCommits, type Row, type Shown } from "./lanes";
 import { shortWhen } from "./when";
 import { agentsByBranch, type Maker, type Unsettled, useWhose } from "./whose";
 
@@ -148,13 +148,17 @@ function Graph({
   const last = useRef<GitGraph | null>(null);
   const read = usePolled(state, () =>
     window.openfleet.git.graph(project, repo).then(
-      (graph): Read => ({ graph: (last.current = graph), failed: false }),
+      (graph): Read => {
+        // One that says the same stays the same, so that it isn't laid out again.
+        if (JSON.stringify(graph) !== JSON.stringify(last.current)) last.current = graph;
+        return { graph: last.current, failed: false };
+      },
       (): Read => ({ graph: last.current, failed: true }),
     ),
   );
   const graph = read?.graph ?? null;
   const byBranch = agentsByBranch(state, repo, graph?.branches ?? []);
-  const whose = useWhose(state, project, repo, graph, byBranch);
+  const whose = useWhose(state, project, repo, read, byBranch);
   const colourOf = useMemo(() => (graph === null ? () => 0 : laneColours(graph)), [graph]);
 
   // The chats with a branch here, in the order of the lanes.
@@ -220,21 +224,34 @@ function Graph({
             : null;
     const sought = words?.trim().toLowerCase();
     if (!sought) return some;
-    const found = layOut(graph, some).filter(
-      ({ commit }) =>
+    const found = orderCommits(graph, some).filter(
+      (commit) =>
         commit.message.toLowerCase().includes(sought) ||
         commit.hash.startsWith(sought) ||
         nameOf(commit).toLowerCase().includes(sought),
     );
-    return { hashes: new Set(found.map(({ commit }) => commit.hash)) };
+    return { hashes: new Set(found.map(({ hash }) => hash)) };
   })();
-  const rows = graph === null ? [] : layOut(graph, shown);
+  // Laid out again only when what shows changed, not with each state the service pushes.
+  const key = shown && ("branches" in shown ? shown.branches : [...shown.hashes]).join("\n");
+  const kind = shown && Object.keys(shown)[0];
+  const latest = useRef(shown);
+  latest.current = shown;
+  const rows = useMemo(
+    () => (graph === null ? [] : layOut(graph, latest.current)),
+    [graph, key, kind],
+  );
 
   const [open, setOpen] = useState<string | null>(null);
   const [file, setFile] = useState<Opened | null>(null);
   // The file the diff was closed on, which the focus goes back to.
   const [returned, setReturned] = useState<string | null>(null);
   const known = useRef<Known>(new Map());
+  // One that no longer shows is closed, and doesn't come back by itself.
+  const gone = open !== null && graph !== null && rows.every(({ commit }) => commit.hash !== open);
+  useEffect(() => {
+    if (gone) setOpen(null);
+  }, [gone]);
 
   // The commit another view asked for, opened once the graph is read.
   const asked = useAskedCommit();
@@ -291,26 +308,12 @@ function Graph({
       slot,
     );
 
-  if (file !== null) {
-    return (
-      <>
-        {filters}
-        <CommitDiff
-          file={file}
-          repo={repo}
-          onClose={() => {
-            setReturned(file.path);
-            setFile(null);
-          }}
-          {...looks}
-        />
-      </>
-    );
-  }
   const row = rows.find(({ commit }) => commit.hash === open);
-  return (
+  // The list stays under a diff, where it was scrolled to.
+  const history = (
     <div
       className="history"
+      hidden={file !== null}
       onKeyDown={(event) => {
         // Unless it is a menu's.
         if (event.key !== "Escape" || event.defaultPrevented || open === null) return;
@@ -319,7 +322,6 @@ function Graph({
         close();
       }}
     >
-      {filters}
       <section className="source-main" aria-labelledby="graph-title">
         <Bar about={`${repo === undefined ? "" : `${repo} · `}each lane is a task`}>
           {graph !== null && graph.commits.length > 0 && (
@@ -387,7 +389,10 @@ function Graph({
               repo={repo}
               known={known.current}
               returned={returned}
-              onPick={({ path }, { hash, parent }) => setFile({ hash, path, parent })}
+              onPick={({ path }, { hash, parent }) => {
+                setReturned(null);
+                setFile({ hash, path, parent });
+              }}
               onOpenChat={(chatId) => {
                 selectAgent(chatId);
                 reveal("chat");
@@ -398,6 +403,23 @@ function Graph({
         </aside>
       )}
     </div>
+  );
+  return (
+    <>
+      {filters}
+      {history}
+      {file !== null && (
+        <CommitDiff
+          file={file}
+          repo={repo}
+          onClose={() => {
+            setReturned(file.path);
+            setFile(null);
+          }}
+          {...looks}
+        />
+      )}
+    </>
   );
 }
 
@@ -478,6 +500,9 @@ function CommitDiff({
   );
 }
 
+/** How many commits Page Up and Page Down go by. */
+const PAGE = 10;
+
 function Commits({
   rows,
   whose,
@@ -504,17 +529,23 @@ function Commits({
   const named = new Set<string>();
 
   const onKeyDown = (event: KeyboardEvent) => {
-    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-    if (step === undefined) return;
     const all = [...(list.current?.querySelectorAll<HTMLElement>("button.message") ?? [])];
     const from = all.indexOf(event.target as HTMLElement);
-    if (from === -1) return;
+    const end = rows.length - 1;
+    const to = {
+      ArrowDown: from + 1,
+      ArrowUp: from - 1,
+      PageDown: Math.min(from + PAGE, end),
+      PageUp: Math.max(from - PAGE, 0),
+      Home: 0,
+      End: end,
+    }[event.key];
+    if (from === -1 || to === undefined) return;
     event.preventDefault();
-    const to = rows[from + step]?.commit.hash;
-    if (to === undefined) return;
-    all[from + step].focus();
+    if (to < 0 || to > end) return;
+    all[to].focus();
     // The pane follows, once it is open.
-    if (open !== null) onOpen(to);
+    if (open !== null) onOpen(rows[to].commit.hash);
   };
 
   return (

@@ -204,9 +204,11 @@ describe("SourcePanel", () => {
   it("goes to the history and back, and opens on the page shown last", async () => {
     const { unmount } = show();
     await screen.findByTestId("source-branch");
-    await userEvent.click(button("History"));
+    await userEvent.click(await screen.findByRole("button", { name: "History" }));
     expect(await screen.findByText("c6 work")).toBeTruthy();
     expect(screen.queryByTestId("source-branch")).toBeNull();
+    // Its place is taken by the way back, which has the focus.
+    expect(document.activeElement).toBe(button("Changes"));
     unmount();
     show();
     expect(await screen.findByText("c6 work")).toBeTruthy();
@@ -1034,7 +1036,7 @@ describe("SourcePanel with several repositories", () => {
     state.projects[0].agents = [agent("a", { role: "lead", branch: "", repos: [place] })];
     show(state);
     await list();
-    await userEvent.click(button("History"));
+    await userEvent.click(await screen.findByRole("button", { name: "History" }));
     const repos = within(await list()).getAllByRole("button");
     expect(repos.map((each) => each.textContent)).toEqual(["frontend0 tasks", "backend1 task"]);
     await userEvent.click(repos[1]);

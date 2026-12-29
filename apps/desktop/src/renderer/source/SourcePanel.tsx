@@ -8,7 +8,7 @@
 // (Repos.tsx), for one of them at a time or all. Everything comes from the window's folder
 // (src/main/source.ts, src/main/forge.ts).
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { Change, SourceCommit, SourceState } from "../../main/source";
 import { Empty } from "../design/Empty";
@@ -77,7 +77,9 @@ export function SourcePanel({ onStartChat }: { onStartChat(branch: string, repo?
   const [picked, setPicked] = useState<{ repo: string | null } | null>(null);
   const [runs, run] = useRuns();
   const [page, setPage] = useState<Page>(lastPage);
+  const went = useRef(false);
   const go = (next: Page) => {
+    went.current = true;
     keepPage(next);
     setPage(next);
   };
@@ -200,7 +202,7 @@ export function SourcePanel({ onStartChat }: { onStartChat(branch: string, repo?
           repos={several?.map(({ name }) => name)}
           repo={current ?? several?.[0].name}
           onRepo={pickRepo}
-          page={<PageButton to="changes" onGo={go} />}
+          page={<PageButton to="changes" focused={went.current} onGo={go} />}
           look={look}
           onLook={setLook}
         />
@@ -219,7 +221,13 @@ export function SourcePanel({ onStartChat }: { onStartChat(branch: string, repo?
     >
       <Side
         several={several !== null}
-        action={git && <PageButton to="history" onGo={go} />}
+        action={
+          // Not before it is known that there is Git.
+          git &&
+          (seen !== null || several !== null) && (
+            <PageButton to="history" focused={went.current} onGo={go} />
+          )
+        }
       >
         {several && <RepoList repos={several} current={current ?? null} onPick={pickRepo} />}
         {!all && (

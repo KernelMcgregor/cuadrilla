@@ -42,9 +42,18 @@ export function keepPage(page: Page): void {
   last = page;
 }
 
-export function PageButton({ to, onGo }: { to: Page; onGo(page: Page): void }) {
+/** `focused`: it takes the place of the one just pressed, and its focus. */
+export function PageButton({
+  to,
+  focused,
+  onGo,
+}: {
+  to: Page;
+  focused: boolean;
+  onGo(page: Page): void;
+}) {
   return (
-    <Button className="source-page" onClick={() => onGo(to)}>
+    <Button className="source-page" autoFocus={focused} onClick={() => onGo(to)}>
       {to === "history" ? "History" : "Changes"}
     </Button>
   );

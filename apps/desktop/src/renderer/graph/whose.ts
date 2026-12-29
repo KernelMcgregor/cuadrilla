@@ -98,9 +98,12 @@ export function useWhose(
   state: LiveState,
   project: string,
   repo: string | undefined,
-  graph: GitGraph | null,
+  /** What the last read of the graph gave, new with each: a chat that couldn't be read is asked
+   *  again then. */
+  latest: { graph: GitGraph | null } | undefined,
   byBranch: ReadonlyMap<string, AgentView>,
 ): { of(commit: GraphCommit): Maker | Unsettled | undefined; agents: Maker[] } {
+  const graph = latest?.graph ?? null;
   // By chat: what was read last, and for which key; a null key is asked for again.
   const read = useRef(new Map<string, { key: string | null; made: Made | null }>());
   const [, setReads] = useState(0);
@@ -108,7 +111,7 @@ export function useWhose(
   const wanted = useRef(chats);
   wanted.current = chats;
 
-  // With each graph: it is read again when a branch or an agent's status changes.
+  // With each read of the graph: there is one when a branch or an agent's status changes.
   useEffect(() => {
     let gone = false;
     const queue = [...wanted.current].filter(([id, key]) => read.current.get(id)?.key !== key);
@@ -130,7 +133,7 @@ export function useWhose(
     return () => {
       gone = true;
     };
-  }, [graph, project, repo]);
+  }, [latest, project, repo]);
 
   const agents = agentsOf(state);
   const makers = new Map<string, Maker>();

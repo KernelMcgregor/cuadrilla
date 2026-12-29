@@ -358,6 +358,26 @@ describe("A commit of the graph", () => {
     stop();
   });
 
+  it("closes one that a search leaves out, and doesn't bring it back", async () => {
+    show(live([]));
+    await open("c6");
+    await userEvent.click(screen.getByRole("button", { name: "Find a commit" }));
+    await userEvent.type(screen.getByRole("searchbox"), "c4");
+    expect(screen.queryByRole("complementary", { name: "Commit" })).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    expect(rows()).toHaveLength(9);
+    expect(screen.queryByRole("complementary", { name: "Commit" })).toBeNull();
+  });
+
+  it("keeps the list as it was under a file's diff", async () => {
+    show(live([]));
+    await open("c6");
+    const list = screen.getByRole("list", { name: "Commits" });
+    await userEvent.click(await file());
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByRole("list", { name: "Commits" })).toBe(list);
+  });
+
   it("copies the hash and the whole message", async () => {
     const user = userEvent.setup();
     show(live([]));
@@ -420,6 +440,10 @@ describe("A commit of the graph", () => {
     (await file()).focus();
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByRole("list", { name: "Files changed" })).toBeNull();
+    expect(document.activeElement).toBe(opener(second));
+    await userEvent.keyboard("{End}");
+    expect(document.activeElement).toBe(opener(rows().at(-1)!.dataset.commit!));
+    await userEvent.keyboard("{PageUp}{ArrowUp}{ArrowDown}");
     expect(document.activeElement).toBe(opener(second));
     // With one open, the arrows open the next.
     await userEvent.keyboard("{Enter}{ArrowDown}");
