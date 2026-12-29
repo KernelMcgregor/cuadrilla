@@ -7,6 +7,7 @@ import json
 import os
 import stat
 import subprocess
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -407,6 +408,19 @@ def post(client: TestClient, route: str, **body: Any) -> dict[str, Any]:
     reply = client.post(f"/api/projects/sales{route}", json=body, headers=ORIGIN)
     assert reply.status_code == 200, reply.text
     return reply.json()
+
+
+def test_a_chat_is_not_called_finished_before_its_changes_are_applied(
+    orch: Orchestrator, client: TestClient, plain: str
+) -> None:
+    lead, _ = chat(orch, f"Do it\nWRITE a.txt {json.dumps('two')}")
+    deadline = time.monotonic() + 60  # its workflow's end runs in a process of its own
+    while (before := orch.chat_outcome("sales", lead))["state"] == "working":
+        assert time.monotonic() < deadline
+        time.sleep(0.05)
+    assert (before["state"], before["repos"], before["next"]) == ("in_review", [], None)
+    post(client, f"/chats/{lead}/apply")
+    assert orch.chat_outcome("sales", lead)["next"] == "mark_done"
 
 
 def test_a_chat_works_on_a_copy_and_its_changes_are_reviewed_undone_and_applied(

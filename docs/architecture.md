@@ -213,6 +213,7 @@ services/agentd/src/agentd/
     chat_titles.py   the process that has a cheap model write a new chat's title
     ready.py         the chats whose change waits for the owner to try it (Ready to test)
     open_pr.py       a chat's pull requests, opened by the owner: the draft, opening one
+    outcome.py       what happened in a chat: how it ended, repos, checks, the next step
     worktrees.py     finished chats' worktrees: removing them, checking them out again
     worktree_sweep.py  the process that removes them
     folders.py       a folder's repositories (ADR 0019); folders without Git: a chat's copy,

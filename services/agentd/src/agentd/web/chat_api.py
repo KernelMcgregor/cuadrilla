@@ -105,6 +105,14 @@ def steps(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[st
     return {"run": orch.chat_run(*given), "checks": orch.chat_checks(*given)}
 
 
+@route("/api/projects/{name}/chats/{chat_id}/outcome")
+def outcome(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """What happened in the chat (core/outcome.py): {state, ended, said, repos, checks, tests,
+    next}. Asks the host for its pull requests."""
+    path = request.path_params
+    return orch.chat_outcome(path["name"], path["chat_id"])
+
+
 @route("/api/projects/{name}/chats/{chat_id}/steps/{step}/file")
 def gate_file(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
     """{name, text}: the file the gate `step` of that run shows for its approval."""
