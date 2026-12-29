@@ -12,12 +12,12 @@ import pytest
 from starlette.testclient import TestClient
 from test_chat_repos import commit, folder, run_git  # noqa: F401  (fixtures)
 from test_chat_repos_steps import workspace
-from test_done_means import chat, check, checking, turn  # noqa: F401  (fixtures)
+from test_done_means import chat, check, checking, means, names, turn  # noqa: F401  (fixtures)
 from test_step_blocks import committed, git, identity, tree  # noqa: F401  (fixtures)
 from test_step_end import gh, remote  # noqa: F401  (fixtures)
 from test_step_runner import launched  # noqa: F401  (fixtures)
 
-from agentd import record
+from agentd import done_rounds, record, run_commands
 from agentd.core import outcome
 from agentd.models import RunStatus, ToolCall
 from agentd.service import Orchestrator
@@ -104,6 +104,24 @@ def test_a_change_to_try_comes_first(
     assert found["checks"]["state"] == "waiting"
 
 
+def test_a_change_nobody_tried_is_tested_first_where_the_project_runs(
+    orch: Orchestrator, project: str, repo: Path, tree: Path, checking: list[int]
+) -> None:
+    names(repo, "true")
+    means(orch, project, "tests")
+    lead = chat(orch, project)
+    committed(tree, "login.py", "x\n")
+    turn(orch, lead)
+    check(checking)
+    command = {"repo": "", "name": "app", "command": "make dev", "port": 3000}
+    assert orch.chat_outcome(project, lead)["next"] is None  # no remote, and nothing to run
+    run_commands.confirm(orch.store, orch.project(project), [command])
+    assert orch.chat_outcome(project, lead)["next"] == "test"
+    [*_, last] = done_rounds.of_chat(orch.store, lead)
+    assert done_rounds.tried(orch.store, last)
+    assert orch.chat_outcome(project, lead)["next"] is None
+
+
 def test_a_chat_at_work_or_failed_has_no_next_step(
     orch: Orchestrator, project: str, lead: str
 ) -> None:
@@ -121,8 +139,8 @@ def test_a_chat_at_work_or_failed_has_no_next_step(
 
 def test_it_says_the_leads_last_words(orch: Orchestrator, project: str, lead: str) -> None:
     reply(orch, lead, "An earlier reply.")
-    reply(orch, lead, "## Done\n\nThe button is blue. Tests pass. More to read.\n\n- a file")
-    assert orch.chat_outcome(project, lead)["said"] == "The button is blue. Tests pass."
+    reply(orch, lead, "## Done\n\nThe button is blue. Tests pass. Reviewed. More.\n\n- a file")
+    assert orch.chat_outcome(project, lead)["said"] == "The button is blue. Tests pass. Reviewed."
 
 
 @pytest.mark.parametrize(
@@ -132,7 +150,7 @@ def test_it_says_the_leads_last_words(orch: Orchestrator, project: str, lead: st
         ("# Only a heading", ""),
         ("```sh\nmake. Now\n```\nIt builds.", "It builds."),
         ("- First thing\n- Second thing", "First thing"),
-        ("One line\ngoes on, e.g. Here. Then 2. Third.", "One line goes on, e.g. Here. Then 2."),
+        ("One\nline, e.g. Here. Then 2. Third. Last.", "One line, e.g. Here. Then 2. Third."),
         ("Changed `a.py` to v1.2 today", "Changed `a.py` to v1.2 today"),
     ],
 )
@@ -161,6 +179,33 @@ def test_the_last_test_run_counts_until_the_next_edit(
     with orch.store.connection() as conn:
         record._add(conn, lead, record.EDIT, lead, "", ok=1)
     assert orch.chat_outcome(project, lead)["tests"] is None
+
+
+def test_in_several_repositories_a_test_run_is_about_its_agents_own(
+    orch: Orchestrator, project: str, lead: str
+) -> None:
+    run = orch.store.last_run(lead).id
+    other = orch.create_agent(project, name="web", worktree=False, parent_id=lead).id
+
+    def add(agent: str, kind: str, text: str, ok: int, *paths: str) -> None:
+        edits = json.dumps([{"path": path} for path in paths]) if paths else None
+        with orch.store.connection() as conn:
+            record._add(conn, agent, kind, agent, text, run_id=run, ok=ok, edits=edits)
+
+    def last() -> str | None:
+        found = record.last_test(orch.store, lead, ["backend", "web"])
+        return found.text if found else None
+
+    add(lead, record.EDIT, "", 1, "backend/a.py")
+    add(lead, record.TEST, "pytest", 1)
+    add(other, record.EDIT, "", 1, "web/b.ts")
+    assert last() == "pytest"
+    assert record.last_test(orch.store, lead) is None  # one repository: anything edited since
+    add(other, record.TEST, "vitest", 0)
+    add(lead, record.TEST, "pytest -q", 1)
+    assert last() == "vitest"  # the one that failed says more
+    add(other, record.EDIT, "", 1, "web/b.ts")
+    assert last() == "pytest -q"
 
 
 # -- several repositories, and the route --------------------------------------------------------

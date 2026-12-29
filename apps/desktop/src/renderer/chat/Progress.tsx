@@ -26,8 +26,7 @@ import {
   type EditFile,
   type Step,
 } from "./record";
-import { clock, spoken } from "./words";
-import { shortBranch } from "../source/shortBranch";
+import { spoken } from "./words";
 
 export const TONES: Record<string, Tone> = { running: "working", waiting: "waiting", failed: "failed" };
 
@@ -52,23 +51,13 @@ export interface Changed {
   removed: number;
 }
 
-/** A repository the chat changed, in a folder of several. */
-export interface RepoCard {
-  name: string;
-  branch: string;
-  added: number;
-  removed: number;
-  /** How it stands: who is editing it, what its tests say, or that it is merged. */
-  standing: { text: string; tone: "good" | "bad" | "busy" } | null;
-}
-
 export function Progress({
   chat,
-  workers: everyone,
+  workers,
   who,
   run,
   checks = null,
-  repos = [],
+  repos = 0,
   changed,
   onShow,
 }: {
@@ -79,7 +68,8 @@ export function Progress({
   run: WorkflowRun | null;
   /** The latest checks of its work; null: none ran. */
   checks?: Checks | null;
-  repos?: readonly RepoCard[];
+  /** How many repositories it changed, in a folder of several. */
+  repos?: number;
   /** What the chat changed so far; null while nothing, or not known. */
   changed: Changed | null;
   /** Shows the agent's own conversation. */
@@ -87,37 +77,34 @@ export function Progress({
 }) {
   const workflow = run?.workflow ?? chat.workflow;
   const stepped = run !== null && run.steps.length > 0;
-  // Beside the repositories, a lead that only waits for its workers says nothing they don't.
-  const workers =
-    repos.length === 0
-      ? everyone
-      : everyone.filter((each) => each.id !== chat.id || each.waits.length === 0);
   return (
     <aside className="progress" aria-label="Progress">
       <header>
         <h3>Progress</h3>
         <span>
-          {repos.length > 0 && `${repos.length} ${repos.length === 1 ? "repo" : "repos"} · `}
-          {everyone.length} {everyone.length === 1 ? "agent" : "agents"}
+          {workers.length} {workers.length === 1 ? "agent" : "agents"}
         </span>
       </header>
       <div className="progress-body">
         {stepped && <Stepper run={run} />}
-        {/* The steps name the workflow, and each repository has its own counts. */}
-        {!(stepped && repos.length > 0) && (
-          <p className="workflow">
-            Workflow <strong>{workflow === null ? PICKING : spoken(workflow)}</strong>
-            {run && ` · ${took(run.created_at, run.ended_at)}`}
-            {run?.status === "stopped" && " · stopped"}
-            {changed !== null && (
-              <>
-                {` · ${changed.files} ${changed.files === 1 ? "file" : "files"} `}
-                <Counts added={changed.added} removed={changed.removed} />
-              </>
-            )}
-          </p>
-        )}
-        {repos.length > 0 && <Repos repos={repos} />}
+        <p className="workflow">
+          {/* In several repositories, how far they reach says more than the steps' own name. */}
+          {!(stepped && repos > 0) && (
+            <>
+              Workflow <strong>{workflow === null ? PICKING : spoken(workflow)}</strong>
+              {run && " · "}
+            </>
+          )}
+          {run && took(run.created_at, run.ended_at)}
+          {run?.status === "stopped" && " · stopped"}
+          {repos > 0 && ` · ${repos} ${repos === 1 ? "repo" : "repos"}`}
+          {changed !== null && (
+            <>
+              {` · ${changed.files} ${changed.files === 1 ? "file" : "files"} `}
+              <Counts added={changed.added} removed={changed.removed} />
+            </>
+          )}
+        </p>
         {checks !== null && <CheckList checks={checks} />}
         {workers.length === 0 ? (
           <p className="placeholder">No agents yet.</p>
@@ -129,7 +116,7 @@ export function Progress({
                 worker={worker}
                 who={who}
                 listed={!FINISHED.has(worker.status)}
-                others={everyone}
+                others={workers}
                 onShow={() => onShow(worker.id)}
               />
             ))}
@@ -137,34 +124,6 @@ export function Progress({
         )}
       </div>
     </aside>
-  );
-}
-
-function Repos({ repos }: { repos: readonly RepoCard[] }) {
-  return (
-    <section className="in-repos" aria-label="Repositories">
-      <h4>Repositories</h4>
-      <ul className="cards">
-        {repos.map(({ name, branch, added, removed, standing }) => (
-          <li key={name} className="card" aria-label={name}>
-            <div className="card-head">
-              <Icon name="folder" size="sm" />
-              <strong className="name">{name}</strong>
-              <code title={branch}>{shortBranch(branch)}</code>
-            </div>
-            <p className="standing">
-              <Counts added={added} removed={removed} />
-              {standing !== null && (
-                <>
-                  {" · "}
-                  <span data-tone={standing.tone}>{standing.text}</span>
-                </>
-              )}
-            </p>
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }
 
@@ -200,12 +159,12 @@ function Stepper({ run }: { run: WorkflowRun }) {
   );
 }
 
-/** What the agent does, or how it ended and when. */
-function standing({ status, doing, waits, last }: Worker, who: Who): string {
+/** What the agent does, or how it ended and how long it took. */
+function standing({ status, doing, waits, since, last }: Worker, who: Who): string {
   if (waits.length > 0) return `Waiting for ${waits.map(who.name).join(" and ")}`;
   // A step is said as the agent wrote it: it may start with a name.
   if (doing !== null) return doing.verb === null && doing.what ? doing.what : capital(doingText(doing));
-  const at = last === null ? "" : ` · ${clock(last)}`;
+  const at = since === null || last === null || since === last ? "" : ` · ${took(since, last)}`;
   if (status === "waiting") return "Waiting on you";
   return FINISHED.has(status) ? `${capital(status)}${at}` : "Not started";
 }
@@ -216,7 +175,7 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 function under(worker: Worker, others: readonly Worker[], who: Who): string | undefined {
   if (worker.waits.length > 0) {
     return others
-      .filter((each) => each.id !== worker.id)
+      .filter((each) => each.id !== worker.id && each.status !== "new")
       .map(({ id, status, doing }) =>
         doing?.step ? `${who.name(id)} on step ${doing.step.at}` : `${who.name(id)} ${status}`,
       )

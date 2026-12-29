@@ -22,7 +22,7 @@ learned, spent or tracked (screens 26 to 28); `no-git`, the sales-forecast folde
 `two-repos`, AlphaLox, a folder of two repos (screens 29 and 30); `hands-on`, Ethera, a folder of
 two repos that you run and commit yourself (screens 33 and 34), with skills, hooks and MCP servers (screens
 36 to 38, ethera.py); `easy`, Ethera again, where the same chat was worked by four agents who
-committed it (screens 41 to 47); `welcome`, no folder open (screen 21).
+committed it (screens 41 to 47); `easy-working`, that chat while one of them still works (screen 42); `welcome`, no folder open (screen 21).
 """
 
 from __future__ import annotations
@@ -46,7 +46,17 @@ def moment(real: datetime | None = None) -> datetime:
     return day if day <= real else day - timedelta(days=7)
 
 
-SCENES = ("main", "later", "empty", "no-git", "two-repos", "hands-on", "easy", "welcome")
+SCENES = (
+    "main",
+    "later",
+    "empty",
+    "no-git",
+    "two-repos",
+    "hands-on",
+    "easy",
+    "easy-working",
+    "welcome",
+)
 
 
 def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> dict[str, Any]:
@@ -58,6 +68,8 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
         now = now.replace(hour=9, minute=33) - timedelta(days=3)
     if scene == "easy":  # a Friday, an hour after the chat's work ended at 13:40
         now = now.replace(hour=14, minute=45) - timedelta(days=3)
+    if scene == "easy-working":
+        now = now.replace(hour=13, minute=28) - timedelta(days=3)
     user, home, bin_ = dir_ / "user", dir_ / "home", dir_ / "bin"
     src = user / "src"
     openticker = repo.openticker(
@@ -65,7 +77,7 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
     )
     sales = repo.sales_forecast(src / "sales-forecast", now)
     alphalox = repo.alphalox(src / "AlphaLox", now)
-    hands_on = repo.ethera(src / "Ethera", now, easy=scene == "easy")
+    hands_on = repo.ethera(src / "Ethera", now, easy=scene.startswith("easy"))
     if scene == "hands-on":
         ethera.write_files(hands_on, user)
     for other in ("my-app", "openfleet"):
@@ -104,10 +116,10 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
         store.add_project(project)
         scenes.hands_on(Seed(store, project, now), hands_on)
         folder = hands_on
-    elif scene == "easy":
+    elif scene.startswith("easy"):
         project = Project("Ethera", str(hands_on), "", "claude", ts_ago(now, 60 * 24 * 12))
         store.add_project(project)
-        scenes.easy(Seed(store, project, now), hands_on)
+        scenes.easy(Seed(store, project, now), hands_on, working=scene == "easy-working")
         folder = hands_on
     else:
         project = Project(

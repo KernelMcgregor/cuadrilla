@@ -65,6 +65,9 @@ describe("allowed", () => {
     expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/record?before=40")).toBe(true);
     expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/checklists")).toBe(true);
     expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/steps")).toBe(true);
+    expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/outcome")).toBe(true);
+    expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/team")).toBe(true);
+    expect(allowed("POST", "/api/projects/my-app/chats/fix-login-3f2a/outcome")).toBe(false);
     expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/pull-request")).toBe(true);
     expect(allowed("POST", "/api/projects/my-app/chats/fix-login-3f2a/pull-request")).toBe(true);
     expect(allowed("GET", "/api/projects/my%20app/workflows/spec-first/runs")).toBe(true);

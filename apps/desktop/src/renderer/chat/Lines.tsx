@@ -140,17 +140,40 @@ export function LineItem({
       const doing = live.find((each) => each.agentId === line.agentId);
       return doing ? <LiveLine doing={doing} who={who} repos={repos} inTurn={inTurn} /> : null;
     }
-    case "note":
+    case "note": {
+      const said = shorten(line.entry.text);
+      // What cuadrilla tells an agent, such as what to review, is long: its first words say it.
+      if (line.entry.kind === "notification" && said.length > NOTE_CHARS) {
+        return <LongNote text={said} at={line.entry.ts} />;
+      }
       return (
         <li className={`line note ${line.entry.kind}`}>
           <div className="body">
             {line.entry.kind === "error" && "Failed: "}
-            {shorten(line.entry.text)}
+            {said}
           </div>
           <time>{clock(line.entry.ts)}</time>
         </li>
       );
+    }
   }
+}
+
+const NOTE_CHARS = 160;
+
+function LongNote({ text, at }: { text: string; at: string }) {
+  const [whole, setWhole] = useState(false);
+  return (
+    <li className="line note notification">
+      <div className="body">
+        {whole ? text : short(text, NOTE_CHARS)}{" "}
+        <Button variant="link" aria-expanded={whole} onClick={() => setWhole(!whole)}>
+          {whole ? "Show less" : "Show all"}
+        </Button>
+      </div>
+      <time>{clock(at)}</time>
+    </li>
+  );
 }
 
 /** "the lead" in a sentence; any other agent by its name. */

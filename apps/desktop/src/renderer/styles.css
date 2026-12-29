@@ -5856,6 +5856,8 @@ button.skill-row:hover {
 
 .chat .turn-head > .ui-badge {
   flex: none;
+  border-color: transparent;
+  background: var(--surface-said);
   text-transform: lowercase;
 }
 
@@ -6448,47 +6450,156 @@ button.skill-row:hover {
   border-radius: var(--radius-row);
 }
 
-/* A chat in review: the bar over it, where to look at the work, and who finished. */
-.chat .review-bar {
+/* What happened, at the top of a chat that rests. */
+.chat .happened-card {
+  display: grid;
+  gap: 10px;
+  padding: 13px 16px 14px;
+  border: 1px solid var(--line-review);
+  border-radius: var(--radius-lg);
+  background: var(--surface-review);
+}
+
+.chat .happened-card[data-state="done"] {
+  border-color: var(--line);
+  background: var(--surface-bar);
+}
+
+.chat .happened-card > header {
   display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.chat .happened-card > header > .ui-icon {
+  color: var(--review);
+}
+
+.chat .happened-card h3 {
   flex: none;
+  margin: 0;
+  font-size: var(--text-box);
+  font-weight: var(--weight-strong);
+}
+
+.chat .happened-card > header > .ui-badge[data-tone="review"] {
+  border-color: transparent;
+  background: var(--line-review);
+}
+
+.chat .happened-card .meta {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.chat .happened-card dl {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--text-small);
+}
+
+.chat .happened-card dl > div {
+  display: flex;
+  gap: 8px;
+}
+
+.chat .happened-card dt {
+  flex: none;
+  width: 86px;
+  color: var(--text-muted);
+}
+
+.chat .happened-card dd {
+  display: flex;
+  flex: 1;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
-  margin: 16px 24px 0;
-  padding: 12px 14px;
-  border: 1px solid var(--line-review);
-  border-radius: var(--radius-row);
-  background: var(--surface-review);
-  color: var(--on-review);
-}
-
-.chat .review-bar p {
-  flex: 1 1 320px;
+  gap: 4px;
+  min-width: 0;
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
-.chat .review-bar .error {
-  flex: none;
+.chat .happened-card dd > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat .happened-card [data-tone="good"] {
+  color: var(--passed);
+}
+
+.chat .happened-card [data-tone="bad"] {
   color: var(--failed);
 }
 
-.review-bar + .columns .conversation {
-  padding-top: 18px;
+.chat .happened-card [data-tone="waits"] {
+  color: var(--waiting);
 }
 
-.chat .look-at {
+.chat .happened-card > .error {
+  margin: 0;
+}
+
+.chat .happened-card > footer {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
-  margin-top: 8px;
+  padding-top: 11px;
+  border-top: 1px solid var(--line-review);
 }
 
-:is(.chat .look-at, .chat .review-bar, .chat-header) .ui-button:not(.ui-icon-button) {
+.chat .happened-card[data-state="done"] > footer {
+  border-color: var(--line);
+}
+
+.chat .happened-card .next {
+  color: var(--text-muted);
+  font-size: var(--text-small);
+}
+
+.chat .happened-card .last {
+  margin-left: auto;
+}
+
+:is(.chat .happened-card, .chat-header) .ui-button:not(.ui-icon-button) {
+  gap: 6px;
   min-height: 28px;
   padding: 0 11px;
   box-sizing: border-box;
   font-size: var(--text-small);
+}
+
+/* The team of a chat that rests. */
+.chat .progress.team-aside {
+  flex-basis: 301px;
+}
+
+.chat .team-aside .card-head .name {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat .team-aside .card-head .ui-dot {
+  flex: none;
+  margin-left: auto;
+}
+
+.chat .team-aside .purpose {
+  margin: 6px 0 0;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.chat .team-aside .standing {
+  margin-top: 5px;
 }
 
 /* One agent's conversation: the bar that picks it. */
@@ -6785,7 +6896,7 @@ button.skill-row:hover {
   max-width: 900px;
 }
 
-.columns[data-run="true"] .composer {
+.columns[data-run="true"] + .composer {
   align-self: flex-start;
   max-width: 908px;
 }
@@ -6828,8 +6939,23 @@ button.skill-row:hover {
 .chat .progress-body {
   flex: 1;
   min-height: 0;
-  padding: 14px 16px;
+  padding: 14px 8px 14px 16px;
   overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+/* As the conversation's: it shows with the pointer over the panel. */
+.chat .progress-body::-webkit-scrollbar {
+  width: 8px;
+}
+
+.chat .progress-body:hover {
+  background: var(--surface-side);
+}
+
+.chat .progress-body:hover::-webkit-scrollbar-thumb {
+  border-radius: var(--radius-full);
+  background: var(--mark);
 }
 
 .chat .stepper {
@@ -7146,38 +7272,6 @@ button.skill-row:hover {
   text-overflow: ellipsis;
 }
 
-/* The repositories the chat changed, in a folder of several, above its agents. */
-.chat .progress .in-repos {
-  gap: 9px;
-  margin: 0 0 12px;
-}
-
-.chat .progress .in-repos h4 {
-  margin: 0;
-}
-
-.chat .in-repos .card-head .ui-icon {
-  color: var(--text);
-}
-
-.chat .in-repos .card-head code {
-  min-width: 0;
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-
-.chat .in-repos [data-tone="good"] {
-  color: var(--passed);
-}
-
-.chat .in-repos [data-tone="bad"] {
-  color: var(--failed);
-}
-
-.chat .in-repos [data-tone="busy"] {
-  color: var(--waiting);
-}
-
 .chat .progress .files {
   display: grid;
   gap: 9px;
@@ -7212,7 +7306,7 @@ button.skill-row:hover {
 .chat-header-line {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 9px;
   min-height: 28px;
 }
 
@@ -7243,25 +7337,41 @@ button.skill-row:hover {
   white-space: nowrap;
 }
 
-.chat-header .chat-repo {
+.chat-stands {
   display: flex;
   flex: none;
+  align-items: center;
   gap: 6px;
-  min-height: 0;
-  padding: 2px 7px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: var(--surface-said);
   color: var(--text-muted);
-  font-family: var(--font-code);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-normal);
-  line-height: inherit;
+  font-size: var(--text-sm);
   white-space: nowrap;
 }
 
-.chat-header .chat-repo:not(:disabled):hover {
+/* A repository and what the chat changed in it; also in What happened. */
+.chat-repo {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 0 9px;
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-control);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-normal);
+  white-space: nowrap;
+}
+
+.chat-repo > .chat-repo-name {
   color: var(--text);
+  font-weight: var(--weight-medium);
+}
+
+.chat-repo:not(:disabled):hover {
+  background: var(--surface-hover);
 }
 
 .chat-repo-name {
@@ -7730,7 +7840,7 @@ button.member-name:focus-visible {
   align-self: center;
   width: calc(100% - 48px);
   max-width: 790px;
-  margin: 0 24px 18px;
+  margin: 12px 24px 18px;
 }
 
 .chat .composer > textarea {

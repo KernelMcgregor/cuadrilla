@@ -383,6 +383,27 @@ class Seed:
                 ),
             )
 
+    def passed(self, chat: str, run: int, minutes: float, commands: list[str]) -> None:
+        """The checks after the lead's turn `run`: the project's commands, all of them passed."""
+        checks = [
+            {"name": "command", "text": text, "state": "passed", "note": None} for text in commands
+        ]
+        with self.store.transaction() as conn:
+            conn.execute(
+                "INSERT INTO done_rounds (chat_id, run_id, by, attempt, tries, work, wants, checks,"
+                " status, outcome, started_at, ended_at) VALUES (?, ?, ?, 1, 1, '{}', '[]', ?, ?, ?, ?, ?)",
+                (
+                    chat,
+                    run,
+                    done_rounds.TURN,
+                    json.dumps(checks),
+                    done_rounds.ENDED,
+                    done_rounds.PASSED,
+                    self.at(minutes),
+                    self.at(minutes),
+                ),
+            )
+
     def done(self, chat: str, minutes: float) -> None:
         """Marked done by the owner; after the chat's turns, which wake a chat."""
         with self.store.transaction() as conn:

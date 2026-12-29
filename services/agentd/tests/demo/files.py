@@ -691,6 +691,19 @@ _BUTTON = [
     "      </Toolbar>",
 ]
 EASY_BUTTON = {"src/InvoiceList.tsx": _invoice_list(_BUTTON, _SHOWN)}
+# As it is while the button is being made (screen 42).
+EASY_BUTTON_FIRST = {
+    "src/InvoiceList.tsx": _invoice_list(
+        [
+            '      <Toolbar title="Invoices">',
+            '        <a className="btn" href={exportUrl}>',
+            "          Export CSV",
+            "        </a>",
+            "      </Toolbar>",
+        ],
+        _SHOWN,
+    )
+}
 EASY_FILTERS = {
     "src/InvoiceList.tsx": _invoice_list(
         _BUTTON, [f'      <Column key="{n}" filters={{filters}} />' for n in range(1, 10)]

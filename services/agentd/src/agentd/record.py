@@ -18,6 +18,7 @@ import json
 import re
 import sqlite3
 from collections import Counter
+from collections.abc import Collection
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any
@@ -411,16 +412,37 @@ def last_said(store: Store, agent_id: str) -> Entry | None:
     return entry
 
 
-def last_test(store: Store, chat_id: str) -> Entry | None:
-    """The chat's last test run whose outcome is known; None when files were edited after it."""
+def last_test(store: Store, chat_id: str, repos: Collection[str] = ()) -> Entry | None:
+    """The chat's last test run whose outcome is known, unless files were edited after it. In a
+    folder of several repositories (`repos`), only edits in those its agent edited count, and of the
+    agents' last runs one that failed comes first."""
     with store.connection() as conn:
-        row = conn.execute(
-            "SELECT * FROM chat_record WHERE chat_id = ? AND kind = ? AND ok IS NOT NULL"
-            " AND id > (SELECT COALESCE(MAX(id), 0) FROM chat_record WHERE chat_id = ?"
-            " AND kind = ? AND ok IS NOT 0) ORDER BY id DESC LIMIT 1",
-            (chat_id, TEST, chat_id, EDIT),
-        ).fetchone()
-    return Entry.from_row(row) if row else None
+        rows = conn.execute(
+            "SELECT * FROM chat_record WHERE chat_id = ? AND ((kind = ? AND ok IS NOT NULL)"
+            " OR (kind = ? AND ok IS NOT 0)) ORDER BY id DESC",
+            (chat_id, TEST, EDIT),
+        ).fetchall()
+    entries = [Entry.from_row(row) for row in rows]
+
+    def places(entry: Entry) -> set[str]:
+        tops = {str(edit["path"]).split("/")[0] for edit in entry.edits or []}
+        return (tops & set(repos)) or {""}
+
+    own: dict[str, set[str]] = {}
+    for entry in entries:
+        if entry.kind == EDIT:
+            own.setdefault(entry.agent_id, set()).update(places(entry))
+    edited: set[str] = set()
+    found: dict[str, Entry] = {}
+    for entry in entries:  # the newest first
+        if entry.kind == EDIT:
+            edited |= places(entry)
+        elif entry.agent_id not in found and not edited & (
+            own.get(entry.agent_id) or set(repos) or {""}
+        ):
+            found[entry.agent_id] = entry
+    runs = list(found.values())
+    return next((run for run in runs if run.ok is False), runs[0] if runs else None)
 
 
 _ENDED = {"done": "finished", "failed": "failed", "stopped": "stopped"}

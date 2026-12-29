@@ -940,6 +940,12 @@ convenient from scripts:
   `{"chat_id", "entries", "more"}`, then with only the entries that are new or changed since,
   `{"chat_id", "entries"}`: one with an `id` you have replaces it. A stream opened again starts
   with the latest 200 again.
+- `GET /api/projects/<name>/chats/<chat id>/outcome`: what happened in the chat: `said`, the lead's
+  last sentences (Markdown), or why its last turn failed (`ended`: how that turn did); `repos`, those
+  the chat changed, with their commits, lines, files not committed and pull request; `checks`, as in
+  `steps`; `tests`, the agents' last test run since their last edit; and `next`, the one next step:
+  `test`, `open_pr`, `merge`, `mark_done`, or null when what is left is none of these. It asks the Git
+  host each time.
 - `GET /api/projects/<name>/chats/<chat id>/steps`: `run`, the chat's latest
   [workflow run](workflows.md#watching-a-run), and `checks`, the latest checks of whether its work
   is done: `state` (`running`, `passed`, `failed`, `waiting` on you, or `let` when you let it go
