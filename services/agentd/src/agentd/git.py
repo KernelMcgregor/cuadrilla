@@ -583,6 +583,7 @@ def feed(
 # or control characters and none of ~^:?*[\ (so it can only ever name refs/heads/<name>).
 _BAD_BRANCH = re.compile(r"^-|\.\.|@\{|[\s\x00-\x1f\x7f~^:?*\[\\]")
 _COMMIT = re.compile(r"[0-9a-f]{40}([0-9a-f]{24})?")
+_ABBREVIATED = re.compile(r"[0-9a-f]{7,64}")
 
 
 def valid_branch(name: object) -> bool:
@@ -1000,10 +1001,37 @@ def branch_commits(
     (the last commit read may then miss paths, and is left out)."""
     if not _COMMIT.fullmatch(since):
         raise GitError(f"not a commit id: {since!r}")
+    return _log(worktree, env, f"--max-count={limit}", f"{since}..HEAD", cap=cap)
+
+
+def landed_commits(
+    repo: str | Path, ids: list[str], tips: list[str], env: dict[str, str], cap: int = VIEW_CAP
+) -> list[Commit]:
+    """Those of the commits `ids` (whole or abbreviated) that one of `tips` (branches or other
+    revisions; the ones that are gone are left out) has in its history. Raises GitError."""
+    known = [tip for name in tips if (tip := resolve_commit(repo, name, env))]
+    ids = [each for each in ids if _ABBREVIATED.fullmatch(each)]
+    if not ids or not known:
+        return []
+    found, _ = _log(repo, env, "--no-walk", "--ignore-missing", *ids, cap=cap)
+    if not found:
+        return []
+    args = ("rev-list", *(commit.sha for commit in found), "--not", *known, "--")
+    output = _view(repo, env, *args, cap=cap)
+    if output.cut:
+        raise GitError("git rev-list: too many commits")
+    elsewhere = set(output.text.split())
+    return [commit for commit in found if commit.sha not in elsewhere]
+
+
+def _log(
+    worktree: str | Path, env: dict[str, str], *revisions: str, cap: int
+) -> tuple[list[Commit], bool]:
+    """The commits `git log` lists for `revisions`, and whether its output was cut at `cap`."""
     # Each commit is a header entry starting with RS, then its paths, the first after a newline.
-    log = ("log", f"--max-count={limit}", "-z", "--name-only", "--no-renames", "--no-color")
+    log = ("log", "-z", "--name-only", "--no-renames", "--no-color")
     head = "--format=%x1e%H%x1f%an%x1f%aI%x1f%s"
-    output = _view(worktree, env, *log, head, f"{since}..HEAD", "--", cap=cap)
+    output = _view(worktree, env, *log, head, *revisions, "--", cap=cap)
     commits: list[Commit] = []
     first = False
     for entry in _entries(output):

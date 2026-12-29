@@ -96,6 +96,14 @@ def checklists(orch: Orchestrator, request: Request, body: dict[str, Any]) -> di
     return {"checklists": orch.chat_checklists(path["name"], path["chat_id"])}
 
 
+@route("/api/projects/{name}/chats/{chat_id}/team")
+def team(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """{agents, other_commits, truncated, unreadable}: what each agent of the chat is for and what
+    it did (core/team_view.py). Asks git."""
+    path = request.path_params
+    return orch.chat_team(path["name"], path["chat_id"])
+
+
 @route("/api/projects/{name}/chats/{chat_id}/steps")
 def steps(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
     """{run, checks}: the chat's latest workflow run with steps (core/run_view.py), and its latest

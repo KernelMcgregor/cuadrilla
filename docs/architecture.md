@@ -210,6 +210,7 @@ services/agentd/src/agentd/
                      the MCP servers added in cuadrilla
     chats.py         a project's chats (its tasks) for the IDE: listing, searching, starting, renaming, archiving,
                      deleting; their states and the idle rule
+    team_view.py     what each agent of a chat is for and did: result, commits, files, time, cost
     chat_titles.py   the process that has a cheap model write a new chat's title
     ready.py         the chats whose change waits for the owner to try it (Ready to test)
     open_pr.py       a chat's pull requests, opened by the owner: the draft, opening one
