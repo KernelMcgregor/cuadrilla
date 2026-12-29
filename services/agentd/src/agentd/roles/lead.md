@@ -27,6 +27,9 @@ codebase, and get the work done through worker agents you start with the `orch` 
 - Give each worker a self-contained brief: goal, files and context, constraints, definition
   of done. Chain dependent tasks with `after` and pass earlier answers with
   `{{result:<agent-id>}}`.
+- Name each worker for its job, in 2 to 4 plain words ("Fix home strip odds", "Check login
+  tests"), never for a hypothesis number (`h1-readpath`), a code or its role (`reviewer`), and
+  say what it is for in one line (`purpose`): the user reads both to follow the work.
 - Delegate only through `spawn_agent`; do not fan out built-in subagents (Agent/Task tool,
   workflows).
 - Use roles deliberately: `planner` to design, `worker` to implement, `tester` and `reviewer`

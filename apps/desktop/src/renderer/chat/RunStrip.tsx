@@ -38,6 +38,15 @@ const nameOf = ({ id, role }: RunStep) => titled(role == null || role === "lead"
 const isOwn = (step: RunStep, name: string) =>
   [step.id, nameOf(step)].some((each) => each.toLowerCase() === name.toLowerCase());
 
+/** The step's own agent among those it started: called as the step is, or, when named for its job,
+ *  the only one with the step's role. */
+function ownOf(step: RunStep, team: readonly string[], agents: readonly AgentView[], who: Who) {
+  const called = team.find((id) => isOwn(step, who.name(id)));
+  if (called !== undefined || step.splits || step.role == null || step.role === "lead") return called;
+  const same = agents.filter((each) => team.includes(each.id) && each.role === step.role);
+  return same.length === 1 && who.job(same[0].id) !== null ? same[0].id : undefined;
+}
+
 export function RunStrip({
   run,
   lead,
@@ -80,7 +89,7 @@ export function RunStrip({
       <ol>
         {steps.map((step) => {
           const team = (step.agents ?? []).filter((id) => agents.some((each) => each.id === id));
-          const own = team.find((id) => isOwn(step, who.name(id)));
+          const own = ownOf(step, team, agents, who);
           const runner = workers.find((each) => each.id === (own ?? lead));
           const row = run.rows.findLast((each) => each.step === step.id && each.block === null);
           const model = row?.agent?.model ?? step.model ?? null;

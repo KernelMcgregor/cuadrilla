@@ -14,14 +14,31 @@ import {
   type Checklist,
   type RecordEntry,
 } from "../chat/record";
+import { spoken } from "../chat/words";
 import { chatPath } from "../chats/api";
 import type { AgentView, LiveState } from "../tasks/state";
 import { LOOKS } from "../design/Avatar";
 import { statusOf, waitingOnYou } from "../tasks/tree";
 
+/** What an agent is for, as its name's chip and the line under it say it. */
+export interface Job {
+  /** Its role, in words. */
+  role: string;
+  purpose: string;
+}
+
+/** The job of an agent or of its checklist; null when it has no purpose: only its name shows. */
+export function jobOf(of: { role?: string; purpose?: string | null } | null): Job | null {
+  if (!of?.role || !of.purpose) return null;
+  // A role its lead wrote for it alone is named after its id (`own.build.fix-odds-3f2a`).
+  return { role: of.role.startsWith("own.") ? "Own role" : spoken(of.role), purpose: of.purpose };
+}
+
 export interface Member {
   id: string;
   name: string;
+  /** Its role and what it is for; null: whoever started it did not say. */
+  job: Job | null;
   status: string;
   /** How far below the lead it is; an archived agent counts as right below it. */
   depth: number;
@@ -82,7 +99,8 @@ export function members(
     if (seen.has(agent.id)) return;
     seen.add(agent.id);
     const checklist = lists.get(agent.id) ?? null;
-    out.push({ id: agent.id, name: agent.name, status: agent.status, depth, agent, checklist });
+    const { id, name, status } = agent;
+    out.push({ id, name, job: jobOf(agent), status, depth, agent, checklist });
     for (const each of agents) if (each.parent_id === agent.id) add(each, depth + 1);
   };
   const lead = agents.find((agent) => agent.id === chatId);
@@ -93,7 +111,10 @@ export function members(
     // Archived, or at work under an archived one.
     const agent = agents.find((each) => each.id === id) ?? null;
     if (agent) add(agent, 1);
-    else out.push({ id, name, status, depth: id === chatId ? 0 : 1, agent, checklist });
+    else {
+      const depth = id === chatId ? 0 : 1;
+      out.push({ id, name, job: jobOf(checklist), status, depth, agent, checklist });
+    }
   }
   return out;
 }
