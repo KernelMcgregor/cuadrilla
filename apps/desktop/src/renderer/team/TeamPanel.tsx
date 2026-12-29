@@ -71,7 +71,7 @@ function Team({
   const [workError, setWorkError] = useState<string | null>(null);
   const [picked, setPicked] = useDraft<string | null>(`team-to:${chatId}`, null);
   const [all, setAll] = useState(false);
-  const [asks, setAsks] = useState(0);
+  const [asking, setAsking] = useState(false);
 
   // The effects below read the team as it is when they run.
   const now = useRef(team);
@@ -193,7 +193,7 @@ function Team({
             title="Ask the lead for one: it starts the agents of its chat"
             onClick={() => {
               pick(chatId);
-              setAsks(asks + 1);
+              setAsking(true);
             }}
           >
             <Icon name="add" /> Add an agent
@@ -250,8 +250,9 @@ function Team({
           <MessageBox
             to={shown}
             takers={takers}
-            onTo={setPicked}
-            asks={asks}
+            onTo={pick}
+            asking={asking}
+            onAsked={() => setAsking(false)}
             onSent={() => {
               pinned.current = true;
               void read();

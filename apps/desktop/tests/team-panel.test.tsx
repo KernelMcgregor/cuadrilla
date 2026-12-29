@@ -470,7 +470,7 @@ describe("TeamPanel", () => {
     messages = {};
     await show();
     expect(screen.queryByText(/messaged each other/)).toBeNull();
-    expect(screen.queryByRole("region", { name: "Messages" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: /Messages/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "All messages" })).toBeNull();
   });
 
@@ -547,6 +547,41 @@ describe("TeamPanel", () => {
     await userEvent.type(box, "tests it");
     await userEvent.click(screen.getByRole("button", { name: "Add an agent" }));
     expect(box).toHaveProperty("value", "Add an agent that tests it");
+  });
+
+  it("asks the lead for one from an archived agent too, which has no box", async () => {
+    await show();
+    await waitFor(() => expect(card("docs")).toBeTruthy());
+    await pick("docs");
+    expect(screen.queryByRole("textbox")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Add an agent" }));
+    const box = screen.getByRole("textbox", { name: "Message to Lead" });
+    expect(box).toHaveProperty("value", "Add an agent that ");
+    expect(document.activeElement).toBe(box);
+  });
+
+  it("goes from every message back to the agent, or to the one written to", async () => {
+    await open();
+    await userEvent.click(screen.getByRole("button", { name: "Back to core" }));
+    expect(details("core").getByText("Login works.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "All messages" }));
+    await userEvent.click(screen.getByRole("button", { name: /^To: core/ }));
+    await userEvent.click(screen.getByRole("menuitemcheckbox", { name: "ui" }));
+    expect(details("ui")).toBeTruthy();
+    expect(screen.queryByRole("article", { name: "All messages" })).toBeNull();
+  });
+
+  it("reads what they did again while one works, less often than the messages", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await show();
+    const reads = () => call.mock.calls.filter(([, path]) => String(path).endsWith("/team")).length;
+    const before = reads();
+    await act(() => vi.advanceTimersByTimeAsync(FOLLOW_MS * 2));
+    expect(reads()).toBe(before);
+    (work[1] as AgentWork).cost_usd = 2;
+    await act(() => vi.advanceTimersByTimeAsync(FOLLOW_MS * 2));
+    expect(reads()).toBe(before + 1);
+    expect(within(card("core")).getByText("$2.00")).toBeTruthy();
   });
 
   it("keeps the cards and the messages when what they did can't be read", async () => {

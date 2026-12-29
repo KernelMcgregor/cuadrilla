@@ -157,7 +157,7 @@ function Detail({
           </section>
         )}
         {onAll !== undefined && (
-          <section aria-label="Messages">
+          <section>
             <h4>
               Messages
               <Button variant="link" onClick={onAll}>

@@ -20,29 +20,30 @@ export function MessageBox({
   takers,
   onTo,
   onSent,
-  asks = 0,
+  asking = false,
+  onAsked,
 }: {
   to: Taker;
   /** The agents that take a message. */
   takers: readonly Taker[];
   onTo(id: string): void;
   onSent(): void;
-  /** Goes up each time another agent is to be asked for, in words to finish. */
-  asks?: number;
+  /** Another agent is to be asked for, in words to finish; `onAsked` once they are there. */
+  asking?: boolean;
+  onAsked?(): void;
 }) {
   const [text, setText] = useDraft(`message:${to.id}`, "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   useEffect(() => setError(null), [to.id]);
-  const asked = useRef(asks);
   useEffect(() => {
-    if (asks === asked.current) return;
-    asked.current = asks;
+    if (!asking) return;
     // What is written already stays.
     if (text === "") setText(ADD);
     box.current?.focus();
-  }, [asks]);
+    onAsked?.();
+  }, [asking]);
 
   async function send() {
     if (busy) return;

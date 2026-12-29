@@ -111,8 +111,8 @@ function Tests({ text }: { text: string }) {
   const shorten = useContext(ShortenContext);
   const at = text.indexOf(" · ");
   const [ended, rest] = at < 0 ? [text, ""] : [text.slice(0, at), text.slice(at + 3)];
-  const failed = /\b[1-9]\d* fail|\bfail(ed|s|ure)?\b/i.test(ended) && !/\b0 fail/i.test(ended);
-  const tone = failed ? "failed" : /\bpass/i.test(ended) ? "passed" : undefined;
+  const failed = /\bfail/i.test(ended.replace(/\b(no|0|without) fail\w*/gi, ""));
+  const tone = failed ? "failed" : /\b(pass|no fail)/i.test(ended) ? "passed" : undefined;
   return (
     <>
       <span data-tone={tone}>
