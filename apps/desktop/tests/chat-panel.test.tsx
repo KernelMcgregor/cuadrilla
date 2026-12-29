@@ -742,7 +742,7 @@ describe("an agent's turn", () => {
     over.projects[0].agents[1].status = "done";
     act(() => pushState(over));
     await waitFor(() => expect(core.dataset.open).toBe("false"));
-    expect(core.querySelector(".turn-last")?.textContent).toBe("Sent.1 file");
+    expect(core.querySelector(".turn-last")?.textContent).toBe("Sent.1 file · last command failed");
     expect(turn(log, "Lead").textContent).toContain("Plans the task, splits it and checks the result");
   });
 
