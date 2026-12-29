@@ -277,6 +277,7 @@ describe("the window", () => {
     });
     selectAgent("lead-1a2b");
     await renderApp();
+    await userEvent.click(await screen.findByRole("button", { name: "What Lead did" }));
     await userEvent.click(await screen.findByRole("button", { name: "abcdef1 fix: the token" }));
     expect(await screen.findByRole("main", { name: "Source control" })).toBeTruthy();
     const commit = await screen.findByRole("button", { name: "c6 work" });
