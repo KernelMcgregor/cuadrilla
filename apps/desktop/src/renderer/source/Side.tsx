@@ -6,12 +6,10 @@ import type { ReactNode } from "react";
 import { Button } from "../design/Button";
 
 export function Side({
-  several = false,
   history = false,
   action,
   children,
 }: {
-  several?: boolean;
   history?: boolean;
   /** Beside the name. */
   action?: ReactNode;
@@ -20,7 +18,6 @@ export function Side({
   return (
     <section
       className="source-side"
-      data-several={several}
       data-history={history || undefined}
       aria-label="Source control"
     >

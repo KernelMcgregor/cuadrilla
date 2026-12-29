@@ -321,3 +321,25 @@ def test_the_easy_scene_has_what_each_agent_did(
     [commit] = worker["commits"]
     assert (commit["subject"], commit["repo"]) == ("Seat count on the billing page", "backend")
     assert nothing_starts == []
+
+
+def test_the_by_task_scene_has_work_in_every_place(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, nothing_starts: list[int]
+) -> None:
+    """Screen 44: your checkout's files, one from a chat, and three chats' worktrees."""
+    made = demo(tmp_path, monkeypatch, "by-task")
+    [file] = get("/api/projects/Ethera/applied")["files"]
+    assert file == {"path": "backend/.knowledge/invoices.md", "chat_id": "invoice-export"}
+    places = Path(made["home"]) / "worktrees" / "Ethera"
+
+    def has(tree: Path) -> tuple[int, int]:
+        """The files not committed, and the commits that main doesn't have."""
+        changes = repo.git(tree, "status", "--porcelain", "--untracked-files=all")
+        return len(changes.splitlines()), int(repo.git(tree, "rev-list", "--count", "main..HEAD"))
+
+    assert has(Path(made["user"]) / "src" / "Ethera" / "backend") == (2, 0)
+    assert has(places / "invoice-export" / "backend") == (2, 2)
+    assert has(places / "billing-seats" / "backend") == (3, 1)
+    assert has(places / "audit-log" / "backend") == (0, 5)
+    assert chats("Ethera")["Team seats on the billing page"]["state"] == "working"
+    assert nothing_starts == []

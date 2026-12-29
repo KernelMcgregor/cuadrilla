@@ -21,7 +21,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
-from agentd import automation, copies, run_commands
+from agentd import applied, automation, copies, run_commands
 
 from . import files, repo
 from .state import Seed
@@ -1212,3 +1212,27 @@ def _seats(seed: Seed, folder: Path, chat: str, root: Path, branch: str, minutes
         backend={"start": starts["backend"], "added": 12, "removed": 0, "edited_by": worker},
         frontend={"start": starts["frontend"], "changed": 0},
     )
+
+
+def by_task(seed: Seed, folder: Path) -> None:
+    """What screen 44 has besides `easy`: files not committed in your checkout, one of them applied
+    from Invoice export to CSV, and in the worktrees of that chat and of Team seats on the billing
+    page; and the worktree of Audit log for admins."""
+    places = Path(seed.store.path).parent / "worktrees" / seed.project.name
+    back = folder / "backend"
+    repo.write(back, files.BY_TASK_YOURS)
+    knowledge = ".knowledge/invoices.md"
+    with seed.store.transaction() as conn:
+        written = {f"backend/{knowledge}": copies.held(back / knowledge)}
+        applied.note(conn, seed.project.name, "invoice-export", written)
+    repo.write(places / "invoice-export" / "backend", files.BY_TASK_EXPORT)
+
+    repo.write(places / "billing-seats" / "backend", files.BY_TASK_SEATS_MORE)
+
+    audit, branch = places / "audit-log" / "backend", "orch/audit-log"
+    start = repo.git(back, "rev-parse", "HEAD")
+    repo.git(back, "worktree", "add", "-q", "-b", branch, str(audit), "HEAD")
+    for n, subject in enumerate(files.BY_TASK_AUDIT):
+        when = seed.now - timedelta(days=2, minutes=60 - n)
+        repo.commit(audit, subject, {f"app/audit/step{n}.py": f"STEP = {n}\n"}, when, author="you")
+    seed.repos("audit-log", branch, backend={"start": start, "added": 5, "removed": 0})

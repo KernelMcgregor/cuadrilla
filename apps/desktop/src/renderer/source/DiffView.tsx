@@ -1,6 +1,6 @@
-// The file picked in Source control, before and after, as docs/design/29-source-two-repos.png
-// draws it: a bar with the repository's switcher, the file, its lines added and removed, Split or
-// Inline, and Stage or Unstage; under it Monaco's diff editor (monaco.ts), with a header above each
+// The file picked in Source control, before and after, as docs/design/44-source-by-task.png draws it:
+// a bar with where the file is (the repository, before it the chat whose worktree that is), the
+// file, its lines added and removed, Split or Inline, and what can be done with it; under it Monaco's diff editor (monaco.ts), with a header above each
 // hunk, as 34-commit-choose.png draws them, to stage or unstage that hunk alone. What can't be
 // drawn says so in its place.
 
@@ -13,12 +13,12 @@ import type { Change } from "../../main/source";
 import { useDark } from "../design/appearance";
 import { Button } from "../design/Button";
 import { Counts } from "../design/Counts";
-import { Segmented } from "../design/Segmented";
+import { Menu } from "../design/Menu";
 import { useLiveState } from "../tasks/useLiveState";
 import type { Picked } from "./Changes";
 import type { Diff } from "./monaco";
 import { usePolled } from "./polled";
-import type { Run, RunIn } from "./runs";
+import { at, type Place, placeKey, type Run, type RunIn } from "./runs";
 
 export type Look = "split" | "inline";
 
@@ -36,8 +36,10 @@ function titles({ side }: Picked, change: Change): [before: string, after: strin
 
 /** Must be keyed by the file and its side. */
 export function DiffView({
-  repo,
-  switcher,
+  place,
+  lead,
+  about,
+  actions,
   picked,
   change,
   look,
@@ -45,9 +47,13 @@ export function DiffView({
   run,
   onRun,
 }: {
-  repo?: string;
-  /** In a folder that holds several repositories. */
-  switcher?: ReactNode;
+  place: Place;
+  /** Where the file is, before it in the bar. */
+  lead?: ReactNode;
+  /** A line under the bar: whose the change is. */
+  about?: ReactNode;
+  /** In place of Stage and Unstage, which a chat's file has on its row. */
+  actions?: ReactNode;
   picked: Picked;
   change: Change;
   look: Look;
@@ -59,7 +65,7 @@ export function DiffView({
   const { path, side } = picked;
   const git = window.openfleet.git;
   const read = usePolled(state, () =>
-    git.diff(path, side, repo).catch(
+    git.diff(path, side, ...at(place)).catch(
       (): FileDiff => ({ kind: "failed", error: "This change can't be shown." }),
     ),
   );
@@ -67,7 +73,8 @@ export function DiffView({
   const label = side === "staged" ? "Unstage" : "Stage";
   return (
     <DiffPane
-      lead={switcher}
+      lead={lead}
+      about={about}
       path={path}
       sides={titles(picked, change)}
       read={read}
@@ -78,19 +85,23 @@ export function DiffView({
           aria-label={`${label} hunk ${index + 1}`}
           disabled={run.busy !== null}
           onClick={() =>
-            void onRun(repo ?? "", "changes", () => git[`${action}Hunk`](path, hunk, repo))
+            void onRun(placeKey(place), "changes", () => git[`${action}Hunk`](path, hunk, ...at(place)))
           }
         >
           {label} hunk
         </Button>
       )}
     >
-      <Button
-        disabled={run.busy !== null}
-        onClick={() => void onRun(repo ?? "", "changes", () => git[action]([path], repo))}
-      >
-        {label}
-      </Button>
+      {actions ?? (
+        <Button
+          disabled={run.busy !== null}
+          onClick={() =>
+            void onRun(placeKey(place), "changes", () => git[action]([path], ...at(place)))
+          }
+        >
+          {label}
+        </Button>
+      )}
     </DiffPane>
   );
 }
@@ -98,6 +109,7 @@ export function DiffView({
 /** A file before and after, under its bar. Must be keyed by what it shows. */
 export function DiffPane({
   lead,
+  about,
   path,
   sides: [before, after],
   read,
@@ -108,6 +120,8 @@ export function DiffPane({
 }: {
   /** What comes before the file in the bar. */
   lead?: ReactNode;
+  /** A line under the bar. */
+  about?: ReactNode;
   path: string;
   /** What each side is. */
   sides: readonly [before: string, after: string];
@@ -130,10 +144,22 @@ export function DiffPane({
         </code>
         {counts !== null && read?.kind === "text" && <Counts {...counts} />}
         <span className="source-bar-end">
-          <Segmented label="Diff view" options={LOOKS} value={look} onChange={onLook} />
           {children}
+          <Menu
+            label="Diff view"
+            text={
+              <>
+                {LOOKS.find(([value]) => value === look)![1]}
+                <span className="caret" aria-hidden>
+                  ▾
+                </span>
+              </>
+            }
+            items={LOOKS.map(([value, name]) => [name, () => onLook(value), value === look])}
+          />
         </span>
       </header>
+      {about}
       {read?.kind === "text" ? (
         <>
           {look === "split" && (

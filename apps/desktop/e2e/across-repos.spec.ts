@@ -99,15 +99,54 @@ test("changes two of a folder's repositories in one chat", async () => {
     expect(readFileSync(join(folder, "compose.yml"), "utf8")).toBe("services: {web: {}}\n");
     expect(git(join(folder, "backend"), "status", "--porcelain")).toBe("");
 
-    // The branch is listed in the repository it changed, and in no other.
+    // Its section has what it changed and where: the button's repository, and neither the one whose
+    // change was reverted, with nothing left to land, nor the one it left alone.
     await page.getByRole("navigation", { name: "Views" }).getByRole("button", { name: "Source control" }).click();
-    const repos = page.getByRole("region", { name: "Repositories" });
-    const branches = page.getByRole("region", { name: "Chats' branches" });
-    await repos.getByRole("button", { name: /^frontend/ }).click();
-    // Shown without `orch/`, and in full on hover.
-    await expect(branches.getByTitle(/\(orch\/.+\)$/)).toBeVisible();
-    await repos.getByRole("button", { name: /^docs/ }).click();
-    await expect(branches).toHaveCount(0);
+    const chat = page.locator(".source-task").nth(1);
+    const head = chat.locator("header > button").first();
+    await expect(head).toContainText("1 commit", { timeout: 30_000 });
+    await head.click();
+    const frontend = chat.getByRole("group", { name: "frontend" });
+    await expect(frontend.locator(".source-commit")).toHaveCount(1);
+    await expect(chat.getByRole("group", { name: "backend" })).toContainText("Nothing to land");
+    await expect(chat.getByRole("group", { name: "docs" })).toHaveCount(0);
+    const yours = page.getByRole("region", { name: "Your checkout" });
+    await expect(yours.getByRole("group")).toHaveCount(3);
+    await expect(yours.locator(".change")).toHaveCount(0);
+
+    // A file the chat's worktree has and yours doesn't is staged and committed there.
+    const branch = git(join(folder, "frontend"), "branch", "--list", "orch/*", "--format=%(refname:short) %(worktreepath)").trim();
+    const [name, ...place] = branch.split(" ");
+    const tree = place.join(" ");
+    writeFileSync(join(tree, "notes.txt"), "a note\n");
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    const note = frontend.locator(".change").filter({ hasText: "notes.txt" });
+    await expect(note).toBeVisible({ timeout: 30_000 });
+    await note.hover();
+    await note.getByRole("button", { name: "Stage notes.txt" }).click();
+    const message = frontend.getByRole("textbox", { name: "Commit message" });
+    await message.fill("Add a note");
+    await message.press(process.platform === "darwin" ? "Meta+Enter" : "Control+Enter");
+    await expect(frontend.locator(".source-commit")).toHaveCount(2, { timeout: 30_000 });
+    expect(git(tree, "log", "-1", "--format=%s", name).trim()).toBe("Add a note");
+    expect(git(join(folder, "frontend"), "log", "-1", "--format=%s").trim()).toBe("start");
+    expect(git(join(folder, "frontend"), "status", "--porcelain")).toBe("");
+
+    // Nothing scrolls sideways, however wide the window.
+    for (const width of [1280, 1600, 2560]) {
+      await app.evaluate(({ BrowserWindow }, width) => {
+        const [window] = BrowserWindow.getAllWindows();
+        window.setContentSize(width, 900);
+      }, width);
+      await page.waitForFunction((width) => window.innerWidth === width, width);
+      const over = () =>
+        page.evaluate(() =>
+          [document.documentElement, ...document.querySelectorAll(".source, .source-side, .source-main")].map(
+            (each) => each.scrollWidth - each.clientWidth,
+          ),
+        );
+      await expect.poll(over).toEqual([0, 0, 0, 0]);
+    }
   } finally {
     await app.close();
     rmSync(dir, { recursive: true, force: true, maxRetries: 5 });

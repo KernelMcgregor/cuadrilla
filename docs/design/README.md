@@ -86,7 +86,8 @@ at a phone's size. Its chat is under Waiting on you, as the chat's state is (ADR
 Screen 40 is the app's own shot, proposed in #710: the owner chose its layout, and has yet to approve the
 image.
 
-Source control keeps the list of screens 16 and 29, with no ticks. Its diff has, above each hunk, a
+Source control's sidebar is screen 44's since #742, in place of 16's and 29's; the diff beside it is
+still 29's. It has, above each hunk, a
 header as screen 34's, with **Stage hunk** or **Unstage hunk** in place of the tick (#703). Screen 29
 doesn't draw it. Under the message of both is a **Description**, in one card as on screen 34 (#728).
 
@@ -124,14 +125,21 @@ are small and grey; and at rest a chat of several agents has the Showing bar, wi
 | 50 | At 1920 × 1080: the picked agent opens in a pane (#737) | [50-width-1920.png](50-width-1920.png) |
 | 51 | The first chat's guide, step 2 of 5, with a glossary word (#738) | [51-first-run-guide.png](51-first-run-guide.png) |
 
+What screen 44 doesn't draw, the app adds (#742): each repository's branch at the end of its line, which
+opens the others, a repository of your checkout with no change, the commit message once a file is
+staged, the stashes, and the pull requests at the foot. A head's menu, with the pointer on it, takes
+the counts' place. Push is off while there is nothing to push. A new file reads **U**, as elsewhere in
+Source control. The line over the diff names a commit only for a commit's file: 44 shows one on a file
+that isn't committed. The chats are in the chat list's order.
+
 Where screens 4 and 43 differ, 43 wins. The app's Team tab has what 43 doesn't draw: **All
 messages**, beside the picked agent's messages, opens every message of the chat, and the paths an
 agent owns are on its card when it may not edit them all. Its files are in the order of their paths,
 and a reviewer's card doesn't count the files it read, which not every program reports.
 
 Source control has two pages, **Changes** (44) and **History** (45), with a button beside the view's
-name to go from one to the other, which neither draws (#733). The graph of screen 16 is History's now:
-until 44 is built, Changes has the sidebar of 16 and 29, and asks for a file where 16 has its graph.
+name to go from one to the other, which neither draws (#733). The graph of screen 16 is History's now,
+and Changes asks for a file where 16 has it.
 The lanes' colours start with blue and violet, as 45 draws them, and no longer with the teal and orange
 of 16.
 
