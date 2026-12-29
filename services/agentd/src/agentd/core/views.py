@@ -101,7 +101,8 @@ def view(
     skills routed to it; null: no routing, it sees every skill).
     `owned_paths`: the only paths it may edit (null: no restriction); in the summary too,
     since the IDE sends a review thread to the agent that owns its file.
-    `title`: a chat's, on its lead (null: none; core/chats.py).
+    `title`: a chat's, on its lead (null: none; core/chats.py). `purpose`: what the agent is
+    for, in one line (null: not said).
     `children_running` is how many descendants have a queued or running turn.
     `paused_by_user`: the user has the agent taken over (core/takeover.py), since
     `paused_at` (null otherwise); no turn of it starts until it is handed back.
@@ -134,6 +135,7 @@ def view(
         "project": agent.project,
         "name": agent.name,
         "title": agent.title,
+        "purpose": agent.purpose,
         "role": agent.role,
         "provider": agent.provider,
         "model": effective["model"],

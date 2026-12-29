@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from .. import (
+    agent_names,
     automation,
     config,
     git,
@@ -30,6 +31,7 @@ from .. import (
 from .. import skills as skill_registry
 from ..errors import OrchestratorError
 from ..models import COMPACT, MESSAGE, NOTIFICATION, NOTIFY_MODES, Agent, Project, Run, RunStatus
+from ..redact import redact
 from ..store import ANYONE, Store
 from ..timeline import AgentRuns
 from . import availability, grants, made_agents, steps
@@ -68,6 +70,7 @@ class Facade(Protocol):
         workflow: str | None = None,
         title: str | None = None,
         instructions: str | None = None,
+        purpose: str | None = None,
     ) -> Agent: ...
 
     def send(
@@ -115,7 +118,7 @@ _first_run_notes: dict[str, str] = {}
 
 
 def slug(text: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:32] or "agent"
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:32].strip("-") or "agent"
 
 
 def create_agent(
@@ -142,6 +145,7 @@ def create_agent(
     workflow: str | None = None,
     title: str | None = None,
     instructions: str | None = None,
+    purpose: str | None = None,
 ) -> Agent:
     """Register an agent. Its worktree is created lazily, when its first run starts.
 
@@ -168,8 +172,13 @@ def create_agent(
     `repo`: in a folder of several repositories, the one that `base`, a branch or a commit of it,
     is in: the agent's branch there starts from it, and in the others from what is checked out.
     `instructions`: written by the parent, the lead of a workflow's step that may make agents of
-    its own (step_team.py), in place of a saved role (core/made_agents.py)."""
+    its own (step_team.py), in place of a saved role (core/made_agents.py).
+    `purpose`: what the agent is for, in one line. With one, a `name` that says nothing of the job
+    (none, a role's, a code) is made from it (agent_names.py)."""
     project = orch.project(project_name)
+    if purpose := agent_names.purpose_line(redact(purpose or "")):
+        known = {each.name for each in roles.available(project.path)}
+        name = agent_names.called(name, role, purpose, known)
     parent = orch.agent(parent_id) if parent_id else None
     begin = _beginning(project, repo, base) if repo else None
     if begin:
@@ -358,6 +367,7 @@ def create_agent(
                 plan_state=plans.PLANNING if plan else None,
                 workflow=workflow if role_def.lead else None,
                 title=title,
+                purpose=purpose,
             )
             if parent and instructions is not None:
                 agent = made_agents.add(orch.store, parent, new, role_def)

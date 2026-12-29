@@ -34,8 +34,10 @@ LEAD_EXTRA_CHARS["list_board"] = 64  # P3: `live`
 # (157) need, by the messaging tools every agent gets (837), by skill routing (226) and by
 # plan review (492), by memory_read, which every agent gets (363), by question cards (174),
 # by forwarding a team member's question (112), by choosing a lead's workflow (101), by
-# proposing memory (534), by recording the task's estimate (247) and by memory provenance (118).
+# proposing memory (534), by recording the task's estimate (247), by memory provenance (118) and
+# by naming agents for their job (171).
 LEAD_EXTRA_BUDGET = 298 + 11 + 258 + 157 + 837 + 226 + 492 + 363 + 174 + 112 + 101 + 534 + 247 + 118
+LEAD_EXTRA_BUDGET += 171
 LEAD_EXTRA_CHARS["request_decision"] = 64  # P5: `item`
 LEAD_EXTRA_CHARS["request_decision"] += 174  # `more`: the other questions of a card
 LEAD_EXTRA_CHARS["request_decision"] += 112  # `for_message`: a team question forwarded
@@ -45,6 +47,7 @@ LEAD_EXTRA_CHARS["spawn_agent"] += 157  # `owned_paths`: the paths a worker may 
 LEAD_EXTRA_CHARS["spawn_agent"] += 226  # `skills` and `skill_tags`: a sub-agent's skills
 LEAD_EXTRA_CHARS["spawn_agent"] += 99  # `plan`: the worker plans first, its lead reviews
 LEAD_EXTRA_CHARS["spawn_agent"] += 101  # `workflow`: a new lead's, and its default
+LEAD_EXTRA_CHARS["spawn_agent"] += 171  # `purpose`, and a `name` for the job (#724)
 LEAD_EXTRA_CHARS["review_plan"] = 393  # the whole tool, as listed
 LEAD_EXTRA_CHARS["send_message"] = 70  # `capabilities`, and that it stays
 LEAD_EXTRA_CHARS["withdraw_decision"] = 11  # whose decisions a lead withdraws
@@ -62,8 +65,8 @@ LEAD_DROPPED_CHARS = 560 + 712
 ISSUE_STATUS_CHARS = 412
 STEP_RESULT_CHARS = 359  # step_result, as listed: only to a step's lead, while its step
 # declares results (#412)
-MAKE_AGENT_CHARS = 892  # make_agent, as listed: only to a step's lead, while its step may
-# make agents of its own (#414)
+MAKE_AGENT_CHARS = 892 + 31  # make_agent, as listed: only to a step's lead, while its step may
+# make agents of its own (#414), and say what each is for (#724)
 PICK_WORKFLOW_CHARS = 423  # pick_workflow, as listed: only to the lead of a chat on Auto, until
 # it picks (#421)
 LEAD_BASE_CHARS = MASTER_LISTING_CHARS - LEAD_DROPPED_CHARS

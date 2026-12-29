@@ -387,6 +387,26 @@ describe("TeamPanel", () => {
     expect(rows[0].textContent).toContain(local);
   });
 
+  it("shows the role and the purpose of an agent that has one, an archived one's too", async () => {
+    const named = structuredClone(STATE);
+    Object.assign(named.projects[0].agents[1], {
+      name: "Fix home strip odds",
+      role: "hard-worker",
+      purpose: "Show the live odds on the home page again",
+    });
+    checklists[1].name = "Fix home strip odds";
+    Object.assign(checklists[3], { role: "own.build.docs-7a7a", purpose: "Write the guide" });
+    window.openfleet.agentd.current = async () => named;
+    await open();
+    const core = await screen.findByRole("listitem", { name: "Fix home strip odds" });
+    expect(within(core).getByText("Hard worker").className).toBe("ui-badge");
+    expect(within(core).getByText("Show the live odds on the home page again")).toBeTruthy();
+    expect(within(card("docs")).getByText("Own role")).toBeTruthy();
+    expect(within(card("docs")).getByText("Write the guide")).toBeTruthy();
+    // One without a purpose shows its name alone, as before.
+    expect(card("ui").querySelector(".ui-badge, .member-purpose")).toBeNull();
+  });
+
   it("opens an agent's own conversation in the Chat tab", async () => {
     await open();
     await userEvent.click(within(card("core")).getByRole("button", { name: "core" }));

@@ -31,8 +31,8 @@ can act on every project.
 | `set_project_provider(project, provider)` | the provider of a project's new agents; it must be available, existing agents keep theirs (orchestrator only) |
 | `remove_project(project, confirm)` | unregister a project with its settings, budget, board items, decisions and messages; archived agents with safe work deleted only with `confirm`: their ids, as the first reply names them (orchestrator only) |
 | `list_roles(project)` | roles available, with `lead` and `worktree` flags |
-| `spawn_agent(task, project, name, role, provider, model, effort, worktree, share_worktree_with, base, after, output_schema, freeform, notify, capabilities, owned_paths, skills, skill_tags, plan, workflow)` | start an agent; returns at once; `plan`: it plans first and you review the plan ([plans.md](plans.md)); `workflow`: a lead's ([workflows.md](workflows.md#choosing-a-workflow)) |
-| `make_agent(instructions, task, name, model, effort, after, owned_paths, notify)` | start an agent you make yourself: its instructions, kept in the chat, take the place of a role, and it has no more access than you (only the lead of a workflow's step whose `sub_agents` may be its own); see [workflows.md](workflows.md#sub-agents) |
+| `spawn_agent(task, project, name, role, provider, model, effort, worktree, share_worktree_with, base, after, output_schema, freeform, notify, capabilities, owned_paths, skills, skill_tags, plan, workflow, purpose)` | start an agent; returns at once; `name` and `purpose`: the job in 2 to 4 plain words, and one line on what it is for ([Names](#names)); `plan`: it plans first and you review the plan ([plans.md](plans.md)); `workflow`: a lead's ([workflows.md](workflows.md#choosing-a-workflow)) |
+| `make_agent(instructions, task, name, model, effort, after, owned_paths, notify, purpose)` | start an agent you make yourself: its instructions, kept in the chat, take the place of a role, and it has no more access than you (only the lead of a workflow's step whose `sub_agents` may be its own); see [workflows.md](workflows.md#sub-agents) |
 | `ask_project_lead(project, message, notify, provider)` | message a project's lead, creating it; `provider` applies to a new lead only (orchestrator only) |
 | `send_message(agent_id, message, after, output_schema, freeform, notify, capabilities)` | follow-up to an agent; queued if busy |
 | `withdraw_message(run_id, replacement)` | withdraw a message you sent that has not started, or replace its text |
@@ -96,6 +96,17 @@ of them, and `last_status`, the server's status as the CLI reported it at the ag
 turn, such as `connected`, `failed` or `needs-auth`, `skipped: DOCS_DB_URL is not set` for a
 server left out, or `null`); `list_agents` only the names that are
 on. Agents have no MCP tool to add or remove MCP servers: that is the owner's alone.
+
+### Names
+
+The user follows a chat by its agents' names, so a lead names each one for its job. `name` is
+2 to 4 plain words ("Fix home strip odds"), shown as is; the agent's id and branch come from a
+slug of it (`orch/fix-home-strip-odds-3f2a`). `purpose` says in one line what the agent is for;
+the app shows it, and the role, with the name.
+
+With a `purpose`, a name that is missing, only a role (`reviewer`) or a code (`h1-readpath`)
+becomes the role's readable name and the purpose's first words: "Reviewer: Check the login on a
+phone". Without one, the name stays as given, and an agent without either is called by its role.
 
 ## Messages
 

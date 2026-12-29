@@ -86,7 +86,10 @@ CREATE TABLE IF NOT EXISTS agents (
     estimate_usd REAL,
     -- A chat's title, on its lead (core/chats.py); NULL: not started as a chat, nor renamed
     -- (and in rows of older code).
-    title TEXT
+    title TEXT,
+    -- What the agent is for, in one line, from whoever started it (agent_names.py); NULL: not
+    -- said (and in rows of older code).
+    purpose TEXT
 );
 CREATE TABLE IF NOT EXISTS settings (
     scope TEXT PRIMARY KEY,  -- '' is global, otherwise a project name
@@ -685,8 +688,8 @@ RUN_META_ADDED = (
 # rebuild copies the rows with SELECT *): effort, provider_sessions (Store.move_provider),
 # capabilities (Store.set_agent_capabilities), owned_paths and skills (set at creation),
 # plan_state (Store.set_plan_state), workflow (set at creation, on a task lead),
-# estimate_usd (Store.set_estimate, on a task's root) and title (Store.set_title, on a
-# chat's lead).
+# estimate_usd (Store.set_estimate, on a task's root), title (Store.set_title, on a
+# chat's lead) and purpose (set at creation).
 AGENTS_ADDED = (
     ("effort", "TEXT"),
     ("provider_sessions", "TEXT"),
@@ -697,6 +700,7 @@ AGENTS_ADDED = (
     ("workflow", "TEXT"),
     ("estimate_usd", "REAL"),
     ("title", "TEXT"),
+    ("purpose", "TEXT"),
 )
 # decisions columns added after its first version (decisions.py, plans.py). A question card
 # (several questions in one decision) keeps all of them in `questions` and their answers in
@@ -1312,8 +1316,8 @@ class Store:
         conn.execute(
             "INSERT INTO agents (id, project, parent_id, name, role, provider, model, cwd,"
             " branch, base_ref, session_id, permission, created_at, effort, capabilities,"
-            " owned_paths, skills, plan_state, workflow, title)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " owned_paths, skills, plan_state, workflow, title, purpose)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 agent.id,
                 agent.project,
@@ -1335,6 +1339,7 @@ class Store:
                 agent.plan_state,
                 agent.workflow,
                 agent.title,
+                agent.purpose,
             ),
         )
         return agent

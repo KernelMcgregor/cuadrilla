@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 
 import { modelName, programLabel } from "../chats/models";
 import { Avatar } from "../design/Avatar";
+import { Badge } from "../design/Badge";
 import type { AgentView, LiveState } from "../tasks/state";
 import { contextLabel } from "../tasks/tree";
 import { useAgentActions } from "./AgentActions";
@@ -51,7 +52,7 @@ function Card({
   menu,
   below,
 }: CardProps & { menu?: ReactNode; below?: ReactNode }) {
-  const { depth, agent, checklist } = member;
+  const { depth, agent, checklist, job } = member;
   const name = shownName(member.name);
   const total = checklist?.total ?? 0;
   const done = checklist?.done ?? 0;
@@ -87,6 +88,7 @@ function Card({
             {name}
           </button>
         )}
+        {job !== null && <Badge>{job.role}</Badge>}
         {agent?.model && (
           <span className="member-model" title={contextLabel(agent.context) ?? undefined}>
             {modelOf(agent, state, team)}
@@ -101,6 +103,7 @@ function Card({
           {menu}
         </span>
       </div>
+      {job !== null && <p className="member-purpose">{job.purpose}</p>}
       {total > 0 && (
         <progress value={done} max={total} aria-label={`${name}: ${done} of ${total} steps done`} />
       )}

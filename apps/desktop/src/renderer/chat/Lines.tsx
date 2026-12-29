@@ -7,10 +7,12 @@ import { useState, type ReactNode } from "react";
 import { splitDiff, type DiffLine } from "../../main/diff";
 import { repoOf, written } from "../changes/changes";
 import { Avatar } from "../design/Avatar";
+import { Badge } from "../design/Badge";
 import { Button } from "../design/Button";
 import { Counts } from "../design/Counts";
 import { Icon } from "../design/Icon";
 import { isMarkdownFile, Markdown } from "../design/Markdown";
+import type { Job } from "../team/team";
 import {
   base,
   counts,
@@ -30,6 +32,8 @@ export interface Who {
   name(id: string): string;
   /** Its colour (team.ts, `looks`). */
   look(id: string): number;
+  /** Its role and what it is for; null when not said. */
+  job(id: string): Job | null;
 }
 
 /** The repositories the chat works in, in a folder of several: a file is written with its own. */
@@ -73,13 +77,16 @@ export function LineItem({
       );
     case "reply": {
       const id = line.entry.agent_id;
+      const job = who.job(id);
       return (
         <li className="line agent" aria-label={who.name(id)}>
           <Face who={who} id={id} size="lg" />
           <div className="reply">
             <p className="who">
-              <strong>{who.name(id)}</strong> <time>{clock(line.entry.ts)}</time>
+              <strong>{who.name(id)}</strong> {job !== null && <Badge>{job.role}</Badge>}{" "}
+              <time>{clock(line.entry.ts)}</time>
             </p>
+            {job !== null && <p className="purpose">{job.purpose}</p>}
             <Markdown text={line.entry.text} />
             {children}
           </div>

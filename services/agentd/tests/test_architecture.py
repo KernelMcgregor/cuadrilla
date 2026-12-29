@@ -33,6 +33,7 @@ LAYERS = {
     "replies": "domain",
     "timeline": "domain",
     "textfmt": "domain",
+    "agent_names": "domain",  # what an agent is called, and the line on what it is for
     "errors": "domain",
     "notify": "domain",  # notification rules; its run SQL moves to the store in task 6
     "board": "domain",  # self-contained feature owning its table

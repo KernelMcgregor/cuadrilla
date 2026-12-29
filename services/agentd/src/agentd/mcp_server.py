@@ -184,13 +184,16 @@ def spawn_agent(
     skill_tags: str = "",
     plan: bool = False,
     workflow: str = "",
+    purpose: str = "",
 ) -> dict[str, Any]:
     """Start a new agent on a task. Returns immediately; end your turn, you are notified.
 
     task: the full, self-contained brief. The agent knows nothing else. It may embed
       `{{result:<agent-id>}}`, replaced by that agent's final answer when this agent starts
       (combine with `after`); text is cut at 4000 chars, `{{result:<agent-id>:full}}` is not.
-    name: short label, becomes part of the agent id and branch (`orch/<name>-xxxx`).
+    name: the job in 2 to 4 plain words, shown as is ("Fix home strip odds"), not a role or a
+      code; the agent id and branch (`orch/<name>-xxxx`) come from it.
+    purpose: what it is for, in one line, shown under its name.
     role: see list_roles. `lead` agents can spawn their own sub-agents.
     provider: any provider's name; default: the role's, else the project's.
     model, effort: leave unset to use the configured defaults for the agent's tier; set them
@@ -238,6 +241,7 @@ def spawn_agent(
         skill_tags=_names(skill_tags),
         plan=plan,
         workflow=workflow or None,
+        purpose=purpose or None,
     )
     reply = _queued(orch, agent.id, run.id, notify, agent.provider_note)
     return {**reply, "skills": json.loads(agent.skills)} if agent.skills is not None else reply
@@ -253,6 +257,7 @@ def make_agent(
     after: list[str] | None = None,
     owned_paths: str = "",
     notify: str = "each",
+    purpose: str = "",
 ) -> dict[str, Any]:
     """Start an agent you make yourself, on your own program and with no more access than you.
 
@@ -279,6 +284,7 @@ def make_agent(
         granter=caller,
         owned_paths=_owned(owned_paths),
         instructions=instructions,
+        purpose=purpose or None,
     )
     return _queued(orch, agent.id, run.id, notify, agent.provider_note)
 
@@ -994,9 +1000,9 @@ _without_titles("list_team")
 _without_titles("set_task_estimate")
 _lean("post_message", "blocking", "attachment", "contract")
 _lean("add_project", "default_provider")
-_lean("spawn_agent", "capabilities", "plan", "workflow")
+_lean("spawn_agent", "capabilities", "plan", "workflow", "purpose")
 _without_titles("make_agent")
-_lean("make_agent", "name", "model", "effort", "after", "owned_paths", "notify")
+_lean("make_agent", "name", "model", "effort", "after", "owned_paths", "notify", "purpose")
 _without_titles("review_plan")
 _lean("review_plan", "comments")
 _lean("send_message", "capabilities")

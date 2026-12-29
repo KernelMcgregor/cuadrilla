@@ -86,6 +86,7 @@ def test_items_appear_and_change_state(
 
     assert first.pop("updated_at") and second.pop("updated_at")
     same = {"agent_id": lead, "name": first["name"], "status": "done", "source": "agent"}
+    same |= {"role": "lead", "purpose": None}
     assert first == {
         **same,
         "steps": [

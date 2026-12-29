@@ -370,6 +370,8 @@ def chat_checklists(orch: Facade, project_name: str, chat_id: str) -> list[dict[
             {
                 "agent_id": agent.id,
                 "name": agent.name,
+                "role": agent.role,
+                "purpose": agent.purpose,
                 "status": statuses[agent.id],
                 "source": "agent" if kept else "plan" if steps else None,
                 "steps": [{"text": step["text"], "state": step["state"]} for step in steps],
