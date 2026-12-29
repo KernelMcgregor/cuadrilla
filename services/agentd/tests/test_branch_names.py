@@ -10,7 +10,7 @@ import pytest
 from test_chat_repos import commit, folder  # noqa: F401  (a folder of two repositories)
 
 from agentd import branch_names, config, git, record, repo_trees
-from agentd.core import chat_titles, folders, launcher
+from agentd.core import chat_titles, folders, launcher, worktrees
 from agentd.models import Agent
 from agentd.service import Orchestrator
 
@@ -148,6 +148,25 @@ def test_a_branch_from_before_keeps_its_name(orch: Orchestrator, project: str) -
     assert own(orch, lead).branch == f"orch/{old}--home-strip"
 
 
+def test_steps_side_by_side_share_the_chats_name(orch: Orchestrator, project: str) -> None:
+    """The first one's worktree is the chat's once they are joined (core/step_parallel.py)."""
+    lead = chat(orch, project)
+    names = branch_names.Names(orch.store, orch.project(project), lead)
+    assert [names.of_agent(lead, step) for step in ("api", "web")] == [CHAT, f"{CHAT}--web"]
+
+
+def test_the_chats_own_branch_may_come_after_one_below_it(orch: Orchestrator, project: str) -> None:
+    lead = chat(orch, project)
+    first = own(orch, lead)
+    with orch.store.connection() as conn:
+        name = f"{CHAT}--home-strip"
+        conn.execute(
+            "UPDATE agents SET branch = ?, cwd = ?, role = 'lead' WHERE id = ?",
+            (f"orch/{name}", str(config.worktrees_dir(project) / name), first.id),
+        )  # a lead inside the chat, whose tree is its own task's
+    assert own(orch, lead).branch == f"orch/{CHAT}"
+
+
 def test_a_new_title_leaves_the_branches_as_they_are(orch: Orchestrator, project: str) -> None:
     lead = chat(orch, project)
     first = worker(orch, lead)
@@ -207,6 +226,24 @@ def test_the_branches_are_renamed_when_the_title_arrives(
     assert notes(orch, lead)[-1] == f"The chat's branch is now `orch/{CHAT}`, after its title."
     assert {tree.base_ref for tree in repo_trees.read(orch.store, below)} == {f"orch/{CHAT}"}
     assert Path(own(orch, lead, "Odds paths").cwd).name == f"{CHAT}--odds-paths"
+
+
+def test_a_renamed_branch_comes_back_with_its_work(
+    orch: Orchestrator,
+    folder: Path,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    lead = chat(orch, "my-app", FIRST_LINE)
+    make(orch, lead)
+    entitled(orch, lead, monkeypatch)
+    head = commit(Path(lead.cwd) / "frontend", "page.txt")
+
+    worktrees.remove(orch.store, orch.project("my-app"), lead)
+    assert not Path(lead.cwd).exists()
+    worktrees.bring_back(orch.store, lead)
+
+    assert branches(orch, lead) == {f"orch/{CHAT}"}
+    assert git.git(Path(lead.cwd) / "frontend", "rev-parse", "HEAD") == head
 
 
 def test_a_title_there_first_names_the_branches(
