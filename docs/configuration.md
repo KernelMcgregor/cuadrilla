@@ -289,6 +289,20 @@ to the role's (the project's entry for a role before the global one) and the age
 role's `false` is final. `cuadrilla capabilities` lists them;
 `cuadrilla config show` does not. All of it: [capabilities.md](capabilities.md).
 
+### Chat titles
+
+A new chat's title is the first line of your message, cut at 60 characters, until a model has summed
+the message up in 3 to 6 words, in the language you wrote it in. That takes a few seconds, and the
+chat doesn't wait for it. A title you give the chat is never replaced.
+
+The chat's own program writes it, on a cheap model: `haiku` on Claude Code, `gpt-6-luna` on Codex.
+It is asked once, with the first 4000 characters of your message, in an empty folder, where it can
+change nothing. The [loadout](#loadout) of the chat's lead says which of your settings it reads. The
+chat's costs and [budgets](#budgets) do not count this request.
+
+The first line stays when no title comes: you are offline or not logged in, or the chat runs on
+another program. The reason is in `~/.orchestrator/logs/chat-titles.log`.
+
 ### Review rounds
 
 The number of review rounds is not a setting. The packaged `lead` role prompt allows at most

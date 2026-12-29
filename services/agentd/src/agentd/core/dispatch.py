@@ -34,7 +34,7 @@ from ..models import COMPACT, MESSAGE, NOTIFICATION, NOTIFY_MODES, Agent, Projec
 from ..redact import redact
 from ..store import ANYONE, Store
 from ..timeline import AgentRuns
-from . import availability, grants, made_agents, steps
+from . import availability, chat_titles, grants, made_agents, steps
 
 
 class Facade(Protocol):
@@ -669,13 +669,16 @@ def spawn(orch: Facade, project_name: str, task: str, **options: Any) -> tuple[A
             raise OrchestratorError(str(exc)) from None
         agent = orch.agent(agent.id)
         if "parallel" in workflow.steps[0]:  # no lead takes the first message: the block does
-            return agent, steps.first_message(orch.store, agent, task, orch._launch)
+            run = steps.first_message(orch.store, agent, task, orch._launch)
+            chat_titles.request(agent)
+            return agent, run
     else:
         task_workflow.start_planning(orch.store, agent)
         agent = replace(agent, plan_state=orch.agent(agent.id).plan_state)
     run = orch.send(agent.id, task, after, output_schema, sender=sender, notify=notify_mode)
     if step is not None:
         steps.started(orch.store, step, run.id)
+    chat_titles.request(agent)
     return agent, run
 
 

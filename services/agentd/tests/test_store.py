@@ -86,6 +86,7 @@ def test_an_old_database_gets_usage_without_changing_the_existing_tables(old_db:
         "workflow",
         "estimate_usd",
         "title",
+        "title_by",
         "purpose",
     ]
 
