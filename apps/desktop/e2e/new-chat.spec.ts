@@ -9,7 +9,7 @@ import { delimiter, join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { fakeClaude, freePort, launch, openFolder, repo } from "./helpers";
+import { fakeClaude, freePort, launch, leadSays, openFolder, repo } from "./helpers";
 
 test("starts a chat from New chat with a workflow and a branch, and opens it", async () => {
   // A cold service start (up to a minute) and one turn of the fake CLI.
@@ -62,7 +62,7 @@ test("starts a chat from New chat with a workflow and a branch, and opens it", a
     const row = chats.getByRole("listitem").filter({ hasText: "build the login form" });
     await expect(row).toBeVisible();
     // The fake CLI answers `done: <prompt>` when the turn ends.
-    await expect(log.locator(".line.agent")).toContainText("done:", { timeout: 60_000 });
+    await expect(leadSays(log, "done:")).toBeVisible({ timeout: 60_000 });
 
     const reply = await fetch(`http://127.0.0.1:${port}/api/projects/my-app/chats`);
     const listed = (await reply.json()) as { chats: { title: string; workflow: string }[] };

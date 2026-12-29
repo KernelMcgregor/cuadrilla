@@ -33,6 +33,8 @@ export interface AgentView {
   /** Whether that worktree has a `.claude/launch.json`: the IDE shows its preview then. */
   launch_config?: boolean;
   branch: string | null;
+  /** What that started from; null: the project's base branch. Older agentd: none. */
+  base_ref?: string | null;
   /** The only paths it may edit, relative to its worktree; null: no restriction. */
   owned_paths?: string[] | null;
   /** The provider's conversation, null before its first turn. */

@@ -15,6 +15,7 @@ import {
   freePort,
   inTurns,
   launch,
+  leadSays,
   openFolder,
   repo,
   startTask,
@@ -79,7 +80,7 @@ test("finds an archived chat by its record, reopens it and continues it", async 
     await chat.getByRole("button", { name: "Send now" }).click();
     await inTurns(log, log.locator(".line.note"));
     await expect(log.locator(".line.note")).toContainText("no longer exists", { timeout: 60_000 });
-    await expect(log.locator(".line.agent").last()).toContainText("add a legend", {
+    await expect(leadSays(log, "add a legend")).toBeVisible({
       timeout: 60_000,
     });
 

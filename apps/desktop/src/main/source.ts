@@ -166,6 +166,13 @@ function parseCommits(text: string): SourceCommit[] {
     });
 }
 
+/** The commits that these arguments of `git log` select. */
+export const readCommits = (run: GitRunner, folder: string, select: string[]): Promise<SourceCommit[]> =>
+  run(
+    ["log", `--format=%H${FIELD}%s${FIELD}%an${FIELD}%cI${RECORD}`, ...select, "--"],
+    folder,
+  ).then(parseCommits);
+
 /** `git stash list -z --format=%H%x1f%gs%x1f%cI`: the newest first. */
 export function parseStashes(text: string): Stash[] {
   return text
@@ -212,16 +219,7 @@ export async function readSource(run: GitRunner, folder: string): Promise<Source
   if (text === null) return null;
   const status = parseStatus(text);
   const log = (range: string) =>
-    run(
-      [
-        "log",
-        `--max-count=${LIST_LIMIT}`,
-        `--format=%H${FIELD}%s${FIELD}%an${FIELD}%cI${RECORD}`,
-        range,
-        "--",
-      ],
-      folder,
-    ).then(parseCommits, () => []);
+    readCommits(run, folder, [`--max-count=${LIST_LIMIT}`, range]).catch(() => []);
   const tracked = status.upstream !== null && status.ahead !== null;
   const [remotes, toPush, toPull, stashes] = await Promise.all([
     run(["remote"], folder).then(
