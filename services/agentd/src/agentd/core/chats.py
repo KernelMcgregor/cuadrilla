@@ -25,6 +25,7 @@ from typing import Any, Protocol
 
 from .. import (
     automation,
+    branch_names,
     chat_ports,
     chat_state,
     checklists,
@@ -685,9 +686,11 @@ def clear_worktrees(orch: Facade) -> list[str]:
                 owners = _finished_trees(_Reader(orch, project), lead, cutoff)
                 gone = [each for each in owners if _clear(orch, project, each)]
             if gone:
-                names = ", ".join(
-                    f"`{agent.branch or repo_trees.branch_of(agent.id)}`" for agent in gone
-                )
+                branches = [
+                    agent.branch or branch_names.PREFIX + branch_names.name_of(orch.store, agent)
+                    for agent in gone
+                ]
+                names = ", ".join(f"`{branch}`" for branch in branches)
                 note = f"Removed the worktree of {names}: merged or pushed. The branch stays."
                 with orch.store.transaction() as conn:
                     record.chat_note(conn, lead.id, note)

@@ -134,7 +134,8 @@ describe("GraphPanel", () => {
     show(live([worker, LEAD]));
     const selected: string[] = [];
     const stop = onSelectAgent((id) => selected.push(id));
-    const buttons = await screen.findAllByRole("button", { name: "orch/lead-1a2b" });
+    const buttons = await screen.findAllByRole("button", { name: "lead-1a2b" });
+    expect(buttons[0].title).toContain("(orch/lead-1a2b)");
     expect(buttons.filter((button) => button.tabIndex === 0)).toHaveLength(1);
     await userEvent.click(buttons[1]);
     expect(selected).toEqual(["lead-1a2b"]);

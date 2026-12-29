@@ -192,7 +192,7 @@ def spawn_agent(
       `{{result:<agent-id>}}`, replaced by that agent's final answer when this agent starts
       (combine with `after`); text is cut at 4000 chars, `{{result:<agent-id>:full}}` is not.
     name: the job in 2 to 4 plain words, shown as is ("Fix home strip odds"), not a role or a
-      code; the agent id and branch (`orch/<name>-xxxx`) come from it.
+      code; the agent id (`<name>-xxxx`) and branch name come from it.
     purpose: what it is for, in one line, shown under its name.
     role: see list_roles. `lead` agents can spawn their own sub-agents.
     provider: any provider's name; default: the role's, else the project's.

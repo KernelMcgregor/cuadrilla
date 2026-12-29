@@ -22,6 +22,7 @@ import { teamOf, type ListedChat } from "./list";
 import { runsOn } from "./models";
 import { OpenPull } from "./OpenPull";
 import { RepoChips } from "./RepoChips";
+import { shortBranch } from "../source/shortBranch";
 
 /** How the chat stands, in words. */
 const STATES: Record<string, string> = {
@@ -66,7 +67,7 @@ export function ChatHeader({
     <header className="chat-header">
       <div className="chat-header-line">
         {titled && <h2 title={chat.title}>{chat.title}</h2>}
-        {chat.branch && <code title={chat.branch}>{chat.branch}</code>}
+        {chat.branch && <code title={chat.branch}>{shortBranch(chat.branch)}</code>}
         <RepoChips chat={chat} team={team} />
         <span className="about">{about.join(" · ")}</span>
         <span className="chat-header-end">

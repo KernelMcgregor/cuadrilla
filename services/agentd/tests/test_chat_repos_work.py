@@ -44,8 +44,8 @@ def test_the_changes_name_the_repository_of_each_file(orch: Orchestrator, folder
     assert found["total"] == 4 and not found["truncated"]
     keys = ("name", "branch", "base", "files", "added", "removed")
     assert [tuple(repo[key] for key in keys) for repo in found["repos"]] == [
-        ("backend", f"orch/{lead.id}", "trunk", 1, 2, 0),
-        ("frontend", f"orch/{lead.id}", "main", 2, 3, 1),
+        ("backend", repo_trees.branch_of(lead), "trunk", 1, 2, 0),
+        ("frontend", repo_trees.branch_of(lead), "main", 2, 3, 1),
     ]
 
 
@@ -235,8 +235,10 @@ def test_a_repository_is_merged_once_its_base_has_the_work(
         return {repo["name"]: repo["merged"] for repo in view["repos"]}
 
     assert len(both) == 2 and merged() == {"backend": False, "frontend": False}
-    run_git(folder / "backend", "merge", "-q", f"orch/{lead.id}")
-    run_git(folder / "frontend", "update-ref", "refs/remotes/origin/main", f"orch/{lead.id}")
+    run_git(folder / "backend", "merge", "-q", repo_trees.branch_of(lead))
+    run_git(
+        folder / "frontend", "update-ref", "refs/remotes/origin/main", repo_trees.branch_of(lead)
+    )
     orch.mark_chat_done("my-app", lead.id)
     assert merged() == {"backend": True, "frontend": True}
     (root / "backend/more.txt").write_text("x")

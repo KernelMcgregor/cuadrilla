@@ -16,6 +16,7 @@ import { Switch } from "../design/Switch";
 import { useReveal } from "../layout/reveal";
 import { chatPath, chatsChanged, problem, useChatChanges } from "./api";
 import type { ListedChat } from "./list";
+import { shortBranch } from "../source/shortBranch";
 
 interface Pull {
   number: number | null;
@@ -229,7 +230,7 @@ function OpenPullDialog({
                 )}
                 <Icon name="folder" size="sm" />
                 <strong>{name}</strong>
-                <code title={repo.branch}>{repo.branch}</code>
+                <code title={repo.branch}>{shortBranch(repo.branch)}</code>
                 {pull === null && (
                   <>
                     <Icon name="forward" size="sm" />

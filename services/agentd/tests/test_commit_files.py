@@ -14,7 +14,7 @@ from test_chat_repos import chat, folder  # noqa: F401  (fixtures)
 from test_code_view import agent_id, client, commit_all, run_git, tree  # noqa: F401
 from test_step_blocks import identity  # noqa: F401
 
-from agentd import git, record
+from agentd import git, record, repo_trees
 from agentd.core import commit_files
 from agentd.service import Orchestrator, OrchestratorError
 
@@ -421,7 +421,7 @@ def test_each_repository_is_committed_on_its_own(orch: Orchestrator, folder: Pat
     assert run_git(root / "frontend", "log", "-1", "--format=%s").strip() == "The front"
     assert status(root / "frontend") == [] and status(root / "backend") == [" M code.txt"]
     assert record.entries(orch.store, lead.id)[0][-1].text == (
-        f"You committed 1 file on `orch/{lead.id}` in frontend ({done['commit'][:12]}): The front"
+        f"You committed 1 file on `{repo_trees.branch_of(lead)}` in frontend ({done['commit'][:12]}): The front"
     )
 
 

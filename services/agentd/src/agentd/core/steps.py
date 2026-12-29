@@ -60,6 +60,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import (
+    branch_names,
     copies,
     decisions,
     git,
@@ -1009,11 +1010,13 @@ def _fan_out(store: Store, run: WorkflowRun, block: StepRun, lead: Agent) -> boo
     """Add the agents of the block's steps; False when that failed, or another process did it."""
     step_parallel.retire(store, run)  # an earlier try's, so that these do not start from it
     try:
-        agents, host = step_parallel.agents(store, run, block, lead)
+        step_parallel.prepare(store, lead)
+        with branch_names.lock():
+            agents, host = step_parallel.agents(store, run, block, lead)
+            return step_runs.fan_out(store, block, agents, host.id if host else None)
     except step_parallel.JoinError as exc:
         _wait(store, block, lead, str(exc))
         return False
-    return step_runs.fan_out(store, block, agents, host.id if host else None)
 
 
 def _first(

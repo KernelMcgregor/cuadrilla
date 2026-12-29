@@ -32,6 +32,7 @@ import {
   type Said as SaidMessage,
   type TeamMessage,
 } from "./team";
+import { shortBranch } from "../source/shortBranch";
 
 export function TeamPanel() {
   const { state, running, starts } = useLiveState();
@@ -135,7 +136,10 @@ function Team({
           Team · {team.length} {team.length === 1 ? "agent" : "agents"}
           {branch !== null && (
             <>
-              {" · "}Worktree <span className="roster-branch">{branch}</span>
+              {" · "}Worktree{" "}
+              <span className="roster-branch" title={branch}>
+                {shortBranch(branch)}
+              </span>
             </>
           )}
         </h3>

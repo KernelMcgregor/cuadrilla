@@ -3,6 +3,7 @@ turns with dependencies, and withdrawing or editing a queued message."""
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 import sqlite3
@@ -14,6 +15,7 @@ from typing import Any, Protocol
 from .. import (
     agent_names,
     automation,
+    branch_names,
     config,
     git,
     ownership_guard,
@@ -337,57 +339,66 @@ def create_agent(
             base_ref = (base_agent or lead).id if base_agent or lead else None
     elif base and project.git and role_def.lead and not share_with:
         base_ref = base  # the branch its task's worktrees start from (above)
-    for _ in range(ID_DRAWS):  # four hex digits per name: a drawn id may be taken
-        agent_id = f"{slug(name or role)}-{uuid.uuid4().hex[:4]}"
-        if orch.store.get_agent(agent_id):  # archived agents keep their ids too
-            continue
-        if share_with:
-            cwd = orch.agent(share_with).cwd
-        elif own_tree:
-            cwd = str(config.worktrees_dir(project.name) / agent_id)
-        else:
-            cwd = project.path
-        try:
-            new = Agent(
-                id=agent_id,
-                project=project.name,
-                name=name or role,
-                role=role,
-                provider=provider_name,
-                cwd=cwd,
-                parent_id=parent_id,
-                model=model or None,
-                effort=effort,
-                branch=(f"orch/{agent_id}" if project.git else "") if own_tree else None,
-                base_ref=base_ref,
-                permission=permission,
-                capabilities=json.dumps(own) if own else None,
-                owned_paths=json.dumps(owned) if owned is not None else None,
-                skills=json.dumps(routing.chosen) if routing is not None else None,
-                plan_state=plans.PLANNING if plan else None,
-                workflow=workflow if role_def.lead else None,
-                title=title,
-                purpose=purpose,
-            )
-            if parent and instructions is not None:
-                agent = made_agents.add(orch.store, parent, new, role_def)
-            elif parent:  # checked again where nothing can come between it and the new agent
-                with orch.store.transaction() as conn:
-                    task_workflow.check_room(orch.store, parent)
-                    agent = orch.store.insert_agent(conn, new)
+    # Another process may be naming an agent of the same chat.
+    with branch_names.lock() if own_tree else contextlib.nullcontext():
+        for _ in range(ID_DRAWS):  # four hex digits per name: a drawn id may be taken
+            agent_id = f"{slug(name or role)}-{uuid.uuid4().hex[:4]}"
+            if orch.store.get_agent(agent_id):  # archived agents keep their ids too
+                continue
+            if share_with:
+                cwd = orch.agent(share_with).cwd
+            elif own_tree:
+                tree = branch_names.for_new(
+                    orch.store, project, parent, agent_id, name or role, title
+                )
+                cwd = str(config.worktrees_dir(project.name) / tree)
             else:
-                agent = orch.store.add_agent(new)
-        except ValueError as exc:
-            raise OrchestratorError(str(exc)) from None
-        except sqlite3.IntegrityError as exc:
-            if "agents.id" not in str(exc):
-                raise
-            continue  # another process took the id since the check
-        break
-    else:
-        raise OrchestratorError(f"no free agent id for '{slug(name or role)}': use another name")
+                cwd = project.path
+            try:
+                new = Agent(
+                    id=agent_id,
+                    project=project.name,
+                    name=name or role,
+                    role=role,
+                    provider=provider_name,
+                    cwd=cwd,
+                    parent_id=parent_id,
+                    model=model or None,
+                    effort=effort,
+                    branch=(branch_names.PREFIX + tree if project.git else "")
+                    if own_tree
+                    else None,
+                    base_ref=base_ref,
+                    permission=permission,
+                    capabilities=json.dumps(own) if own else None,
+                    owned_paths=json.dumps(owned) if owned is not None else None,
+                    skills=json.dumps(routing.chosen) if routing is not None else None,
+                    plan_state=plans.PLANNING if plan else None,
+                    workflow=workflow if role_def.lead else None,
+                    title=title,
+                    purpose=purpose,
+                )
+                if parent and instructions is not None:
+                    agent = made_agents.add(orch.store, parent, new, role_def)
+                elif parent:  # checked again where nothing can come between it and the new agent
+                    with orch.store.transaction() as conn:
+                        task_workflow.check_room(orch.store, parent)
+                        agent = orch.store.insert_agent(conn, new)
+                else:
+                    agent = orch.store.add_agent(new)
+            except ValueError as exc:
+                raise OrchestratorError(str(exc)) from None
+            except sqlite3.IntegrityError as exc:
+                if "agents.id" not in str(exc):
+                    raise
+                continue  # another process took the id since the check
+            break
+        else:
+            raise OrchestratorError(
+                f"no free agent id for '{slug(name or role)}': use another name"
+            )
     if repo and begin:  # before its first turn, which makes the worktrees
-        repo_trees.begin_at(orch.store, agent.id, repo, *begin)
+        repo_trees.begin_at(orch.store, agent, repo, *begin)
     if role_def.lead and workflow_picks.on_auto(agent):  # created without a workflow (above)
         workflow_picks.open_pick(orch.store, agent.id)
     agent = _noted(agent, note)

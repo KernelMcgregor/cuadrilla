@@ -81,7 +81,7 @@ be unreadable, not to have no Git.
 
 One chat can change any of them ([ADR 0024](adr/0024-chats-across-repositories.md)). Its first turn
 makes a workspace with the folder's shape: a worktree of each repository, all on a branch of the same
-name (`orch/<agent-id>`), and a copy of the folder's other files, as in a folder without Git. Each
+name ([after the chat's title](#names-of-branches)), and a copy of the folder's other files, as in a folder without Git. Each
 branch starts from what is checked out in that repository. The lead commits in each repository the
 task changed; those it left alone are not part of the chat. Each is merged by itself, and the chat is
 cleaned up once all of them are. A chat from before cuadrilla did this keeps its plain copy.
@@ -134,12 +134,32 @@ whatever program it runs on. On Claude Code a hook also reads the subject from t
 
 ## Worktrees and branches
 
-An agent whose role works in a worktree gets `~/.orchestrator/worktrees/<project>/<agent-id>`
-on a new branch `orch/<agent-id>`, started from the project's base branch (or from another ref
+An agent whose role works in a worktree gets a folder of its own in
+`~/.orchestrator/worktrees/<project>/`, on a new branch `orch/<folder>`, started from the project's base branch (or from another ref
 or agent's branch with `--base`). The base branch is the branch checked out when the project
 was registered (`cuadrilla project add`). Agent ids are the given name (or role) plus four hex
 characters, e.g. `fix-login-3f2a`. An agent can also work in another agent's worktree
 (`--share`, for review, test or fix), or in the main checkout (`--no-worktree`).
+
+### Names of branches
+
+- **A chat's branch** is named after its [title](configuration.md#chat-titles): up to five words
+  of it, without small ones such as "from" and "the". *Show odds from every source* is
+  `orch/show-odds-every-source`.
+- **An agent of the chat with a branch of its own** adds its name:
+  `orch/show-odds-every-source--home-strip`. The mark is `--` and not `/`, because Git can't hold
+  a branch inside the name of another one.
+- **An agent outside a chat**, such as one you start with `cuadrilla spawn`, has its id:
+  `orch/fix-login-3f2a`.
+- A name gets `-2`, `-3` only when it is taken: by another agent, by a branch in the repository or
+  on its remote as last fetched, or by a folder left behind.
+- The worktree's folder has the same name without `orch/`, and so does the branch in the app,
+  which shows the full name when you hover it.
+
+A branch keeps its name when you rename the chat, and branches from before there were such names
+keep theirs. In a folder that holds several repositories a chat's branches are made before its title
+has been summed up, from your first line; they are renamed once, when the title comes, if nothing
+was changed on them by then. Their folder keeps the first name.
 
 The worktrees of a chat that is archived, or done for 30 days, are removed once their work is
 merged or pushed; the branches stay, and a message to the chat checks them out again

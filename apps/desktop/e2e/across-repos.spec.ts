@@ -104,7 +104,8 @@ test("changes two of a folder's repositories in one chat", async () => {
     const repos = page.getByRole("region", { name: "Repositories" });
     const branches = page.getByRole("region", { name: "Chats' branches" });
     await repos.getByRole("button", { name: /^frontend/ }).click();
-    await expect(branches.getByText(/^orch\//)).toBeVisible();
+    // Shown without `orch/`, and in full on hover.
+    await expect(branches.getByTitle(/\(orch\/.+\)$/)).toBeVisible();
     await repos.getByRole("button", { name: /^docs/ }).click();
     await expect(branches).toHaveCount(0);
   } finally {

@@ -55,6 +55,12 @@ describe("ChatHeader", () => {
     expect(screen.queryByRole("button", { name: /^Actions for/ })).toBeNull();
   });
 
+  it("shows a chat's branch without orch/, and in full on hover", () => {
+    const branch = "orch/show-odds-every-source";
+    show({ ...CHAT, branch }, [LEAD, CORE]);
+    expect(screen.getByText("show-odds-every-source").title).toBe(branch);
+  });
+
   it("says the title once, though the lead's name is made from it", () => {
     show(CHAT, [{ ...LEAD, name: "fix-the-login", title: "Fix the login" }]);
     const header = screen.getByRole("banner").textContent ?? "";

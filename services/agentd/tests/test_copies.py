@@ -519,7 +519,7 @@ def test_initialize_git_makes_the_chats_copies_worktrees_that_merge(
 
     done = post(client, "/init-git")
 
-    branch = f"orch/{lead}"
+    branch = f"orch/{root.name}"
     assert done["agents"] == [lead] and orch.project("sales").git
     assert {each["path"] for each in done["left_out"]} == {".env", "node_modules"}
     assert run_git(folder, "status", "--porcelain") == ""
@@ -562,7 +562,7 @@ def test_initialize_git_that_fails_changes_nothing(
     assert (files(root), files(folder)) == before
     assert orch.agent(lead).owns_copy and not orch.project("sales").git
     orch.initialize_git("sales")
-    assert git.current_branch(root) == f"orch/{lead}"
+    assert git.current_branch(root) == f"orch/{root.name}"
 
 
 def test_initialize_git_asked_twice_at_once_happens_once(

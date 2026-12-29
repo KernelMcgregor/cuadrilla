@@ -36,6 +36,7 @@ import { ReviewDraftPanel } from "./ReviewDraft";
 import { ReviewRequests } from "./ReviewRequests";
 import { Checks, Linked, MergeButton, useMerge } from "./Side";
 import { Actions, AskFirst, printOf, Thread, type ThreadActions } from "./Thread";
+import { shortBranch } from "../source/shortBranch";
 
 const STATE_LABEL = { open: "Open", draft: "Draft", merged: "Merged", closed: "Closed" } as const;
 
@@ -175,7 +176,7 @@ function TaskPull({ agentId, state }: { agentId: string; state: LiveState | null
       ) : result.view === null ? (
         <div className="tab-empty">
           <p>
-            No pull request from <code>{result.branch}</code> yet.
+            No pull request from <code title={result.branch}>{shortBranch(result.branch)}</code> yet.
           </p>
           {again}
         </div>

@@ -23,6 +23,7 @@ import { chatName } from "../team/team";
 import { CHECKS, reviewOf } from "./BranchFacts";
 import { useGitChanges } from "./changed";
 import { failure } from "./runs";
+import { shortBranch } from "./shortBranch";
 
 const WORKTREE = mac() ? "Show worktree in Finder" : "Show worktree in its folder";
 
@@ -175,8 +176,8 @@ function ChatRow({
           setMenuAt({ x: event.clientX, y: event.clientY });
         }}
       >
-        <button type="button" className="row" title={title} onClick={onOpen}>
-          <span className="branch">{branch}</span>
+        <button type="button" className="row" title={`${title} (${branch})`} onClick={onOpen}>
+          <span className="branch">{shortBranch(branch)}</span>
           <span className="fact">{fact}</span>
         </button>
         <span className="row-actions">

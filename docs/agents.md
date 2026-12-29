@@ -100,8 +100,9 @@ on. Agents have no MCP tool to add or remove MCP servers: that is the owner's al
 ### Names
 
 The user follows a chat by its agents' names, so a lead names each one for its job. `name` is
-2 to 4 plain words ("Fix home strip odds"), shown as is; the agent's id and branch come from a
-slug of it (`orch/fix-home-strip-odds-3f2a`). `purpose` says in one line what the agent is for;
+2 to 4 plain words ("Fix home strip odds"), shown as is; the agent's id is a slug of
+it (`fix-home-strip-odds-3f2a`), and a branch of its own ends in it
+([names of branches](concepts.md#names-of-branches)). `purpose` says in one line what the agent is for;
 the app shows it, and the role, with the name.
 
 With a `purpose`, a name that is missing, only a role (`reviewer`) or a code (`h1-readpath`)

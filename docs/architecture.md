@@ -40,7 +40,7 @@ State lives under `~/.orchestrator/` (or `$ORCH_HOME`):
 
 - `orch.db`: projects, agents, turns, events, usage, settings, budgets, board, decisions,
   notices;
-- `worktrees/<project>/<agent-id>/`: the agents' worktrees;
+- `worktrees/<project>/<name>/`: the agents' worktrees, each named as its branch;
 - `workspace/`: the orchestrator's working directory;
 - `run/`: files about live processes: the running dashboard server's `web.json`, locks and
   markers, the browser profile of `cuadrilla app`;
