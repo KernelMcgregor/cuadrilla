@@ -94,6 +94,26 @@ Since #723, a chat's lead has an icon in its square where these screens draw an 
 as the one a message goes to, and the chat's header ends with how the chat stands (*working*,
 *waiting on you*, *ready to test*, *finished*).
 
+## Added for easy to follow (M12)
+
+Approved by the owner on 2026-12-29 for M12 (Easy to follow, #721). The same made-up project of
+two repos as M11, with one chat worked by four agents named for their jobs. Motion is specified in
+[motion.md](motion.md).
+
+| # | Screen | Image |
+| --- | --- | --- |
+| 41 | A chat in review: What happened, each agent's turn as a group, a worker's result as a card (#731) | [41-chat-what-happened.png](41-chat-what-happened.png) |
+| 42 | A chat while agents work: the live turn open, finished ones folded (#731) | [42-chat-working-groups.png](42-chat-working-groups.png) |
+| 43 | Team: what each agent is for, and what the selected one did (#732) | [43-team-agent-detail.png](43-team-agent-detail.png) |
+| 44 | Source control by task: your checkout, then each chat's worktree (#742) | [44-source-by-task.png](44-source-by-task.png) |
+| 45 | History: a lane per task, who made each commit, details on the right (#733) | [45-history-commit-detail.png](45-history-commit-detail.png) |
+| 46 | Land: a pull request, a merge into the base, or a push, per repo (#735) | [46-land-menu.png](46-land-menu.png) |
+| 47 | Conflicts: choose per conflict, edit, or let an agent resolve them (#736) | [47-conflicts.png](47-conflicts.png) |
+| 48 | Skills and tools: a compact list, the picked skill beside it (#734) | [48-skills-list-detail.png](48-skills-list-detail.png) |
+| 49 | At 1280 × 800: chats fold to a strip, Team opens over the chat (#737) | [49-width-1280.png](49-width-1280.png) |
+| 50 | At 1920 × 1080: the picked agent opens in a pane (#737) | [50-width-1920.png](50-width-1920.png) |
+| 51 | The first chat's guide, step 2 of 5, with a glossary word (#738) | [51-first-run-guide.png](51-first-run-guide.png) |
+
 ## What they settle
 
 - **Chats.** A window is a folder and a chat is a task. A chat is Working, Waiting on you, In
