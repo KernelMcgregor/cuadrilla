@@ -54,6 +54,9 @@ export interface Step {
 export interface Checklist {
   agent_id: string;
   name: string;
+  /** Its role and what it is for (tasks/state.ts); missing from an older agentd. */
+  role?: string;
+  purpose?: string | null;
   status: string;
   steps: Step[];
   done: number;

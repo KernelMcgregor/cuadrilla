@@ -352,6 +352,22 @@ describe("ChatPanel", () => {
     expect(within(log).queryByText("fix the login")).toBeNull();
   });
 
+  it("says a worker's role and purpose beside its name, where it has one", async () => {
+    const purpose = "Show the live odds on the home page again";
+    const named = structuredClone(STATE);
+    Object.assign(named.projects[0].agents[1], { purpose });
+    window.openfleet.agentd.current = async () => named;
+    record.entries.push(entry(12, "reply", { ...CORE, text: "The odds are back." }));
+    const log = await open("core-3f2a", "The odds are back.");
+    const bar = screen.getByRole("group", { name: "Showing" });
+    expect(await within(bar).findByText(purpose)).toBeTruthy();
+    expect(within(bar).getByRole("button", { name: /^core/ }).textContent).toContain("Worker");
+    expect(within(bar).getByRole("button", { name: /^fix-login/ }).querySelector(".ui-badge")).toBeNull();
+    const reply = within(log).getByRole("listitem", { name: "core" });
+    expect(within(reply).getByText("Worker").className).toBe("ui-badge");
+    expect(within(reply).getByText(purpose)).toBeTruthy();
+  });
+
   it("shows everyone while the agent picked is not among the chat's", async () => {
     const plain = call.getMockImplementation() as (method: string, path: string) => unknown;
     call.mockImplementation(async (method: string, path: string) =>
@@ -687,6 +703,20 @@ describe("the chat's workflow steps", () => {
     await userEvent.click(strip.getByRole("button", { name: "core" }));
     expect(screen.getByRole("complementary", { name: "About core" })).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Run of Three" })).toBeNull();
+  });
+
+  it("gives a step the agent it was handed to, though that is named for its job", async () => {
+    const named = structuredClone(STATE);
+    Object.assign(named.projects[0].agents[1], { role: "approver", purpose: "Check the login" });
+    window.openfleet.agentd.current = async () => named;
+    workflow = "three";
+    const run = workflowRun();
+    run.steps[1] = { ...run.steps[1], role: "approver", agents: ["core-3f2a"] };
+    steps = { run };
+    await open();
+    const strip = within(await screen.findByRole("region", { name: "Run of Three" }));
+    expect(strip.getByRole("group", { name: "Approver" })).toBeTruthy();
+    expect(strip.queryByRole("list", { name: "Agents it started" })).toBeNull();
   });
 
   it("shows a gate's card only while it waits on you", async () => {

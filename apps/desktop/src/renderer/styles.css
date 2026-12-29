@@ -6381,6 +6381,32 @@ button.skill-row:hover {
   font-size: var(--text-fine);
 }
 
+.chat .pill > .name {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* What an agent is for, under its name. */
+.chat .showing > .purpose {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.chat .reply > .who:has(+ .purpose) {
+  margin-bottom: 2px;
+}
+
+.chat .reply > .purpose {
+  margin: 0 0 8px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
 .chat .showing > :first-child {
   margin-right: 4px;
 }
@@ -7310,6 +7336,18 @@ button.member-name:focus-visible {
   font-size: var(--text-sm);
   line-height: 19px;
   overflow-wrap: anywhere;
+}
+
+.chat .member .member-purpose {
+  margin: 3px 0 0;
+  color: var(--text);
+  font-size: var(--text-sm);
+  line-height: 19px;
+  overflow-wrap: anywhere;
+}
+
+.member-top > .ui-badge {
+  flex: none;
 }
 
 .member-now [data-tone="waiting"] {

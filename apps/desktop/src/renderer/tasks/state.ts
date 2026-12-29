@@ -18,6 +18,8 @@ export interface AgentView {
   project: string;
   name: string;
   role: string;
+  /** What it is for, in one line; null or missing: not said, or an older agentd. */
+  purpose?: string | null;
   provider: string;
   /** What the next turn runs with: the agent's own, else its project's or the default. */
   model: string | null;

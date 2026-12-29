@@ -89,7 +89,10 @@ CREATE TABLE IF NOT EXISTS agents (
     title TEXT,
     -- Who gave the title: 'owner', 'model' (core/chat_titles.py); NULL: it is made from the
     -- chat's first message (and in rows of older code).
-    title_by TEXT
+    title_by TEXT,
+    -- What the agent is for, in one line, from whoever started it (agent_names.py); NULL: not
+    -- said (and in rows of older code).
+    purpose TEXT
 );
 CREATE TABLE IF NOT EXISTS settings (
     scope TEXT PRIMARY KEY,  -- '' is global, otherwise a project name
@@ -689,7 +692,7 @@ RUN_META_ADDED = (
 # capabilities (Store.set_agent_capabilities), owned_paths and skills (set at creation),
 # plan_state (Store.set_plan_state), workflow (set at creation, on a task lead),
 # estimate_usd (Store.set_estimate, on a task's root), title and title_by (Store.set_title and
-# Store.sum_up_title, on a chat's lead).
+# Store.sum_up_title, on a chat's lead) and purpose (set at creation).
 AGENTS_ADDED = (
     ("effort", "TEXT"),
     ("provider_sessions", "TEXT"),
@@ -701,6 +704,7 @@ AGENTS_ADDED = (
     ("estimate_usd", "REAL"),
     ("title", "TEXT"),
     ("title_by", "TEXT"),
+    ("purpose", "TEXT"),
 )
 # decisions columns added after its first version (decisions.py, plans.py). A question card
 # (several questions in one decision) keeps all of them in `questions` and their answers in
@@ -1316,8 +1320,8 @@ class Store:
         conn.execute(
             "INSERT INTO agents (id, project, parent_id, name, role, provider, model, cwd,"
             " branch, base_ref, session_id, permission, created_at, effort, capabilities,"
-            " owned_paths, skills, plan_state, workflow, title)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " owned_paths, skills, plan_state, workflow, title, purpose)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 agent.id,
                 agent.project,
@@ -1339,6 +1343,7 @@ class Store:
                 agent.plan_state,
                 agent.workflow,
                 agent.title,
+                agent.purpose,
             ),
         )
         return agent

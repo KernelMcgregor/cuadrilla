@@ -87,6 +87,7 @@ def test_an_old_database_gets_usage_without_changing_the_existing_tables(old_db:
         "estimate_usd",
         "title",
         "title_by",
+        "purpose",
     ]
 
 
@@ -205,6 +206,18 @@ def test_a_new_agent_stores_its_own_capabilities(old_db: Path) -> None:
     store.add_agent(agent)
 
     assert json.loads(store.get_agent("a-3").capabilities) == {"chrome": False}
+
+
+def test_an_agent_of_older_code_has_no_purpose(old_db: Path) -> None:
+    assert "purpose" not in columns(old_db, "agents")
+
+    store = Store(old_db)
+    agent = store.get_agent("a-1")
+
+    assert agent.purpose is None and agent.name
+    agent.id, agent.purpose = "a-3", "Fix the login"
+    store.add_agent(agent)
+    assert store.get_agent("a-3").purpose == "Fix the login"
 
 
 def test_the_known_schema_has_the_capabilities_columns() -> None:
@@ -336,7 +349,7 @@ def test_a_master_era_database_gets_every_new_table_and_column(tmp_path: Path) -
     assert {"auto", "stopping"} <= set(columns(path, "run_meta"))
     assert "first_context_tokens" in columns(path, "run_usage")
     assert "provider_sessions" in columns(path, "agents")
-    assert columns(path, "agents")[-1] == "title_by"
+    assert columns(path, "agents")[-1] == "purpose"
     assert columns(path, "decisions")[-7:] == [
         "kind",
         "plan_path",
@@ -379,7 +392,7 @@ def test_an_old_database_gets_the_mcp_servers_table(old_db: Path) -> None:
         "name", "origin", "transport", "definition", "reaches", "tools", "pin",
         "created_at", "updated_at",
     ]  # fmt: skip
-    assert columns(old_db, "agents")[-1] == "title_by"  # nothing else changed for it
+    assert columns(old_db, "agents")[-1] == "purpose"  # nothing else changed for it
     Store(old_db)  # opening it again keeps the row
     assert [row["name"] for row in Store(old_db).mcp_servers()] == ["docs-db"]
     assert "mcp_servers" in known_schema()

@@ -32,7 +32,7 @@ import { onSelectAgent, selectAgent, selectedAgent, takeWriting } from "../sessi
 import { childRepos, type AgentView, type LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { MemberCard } from "../team/MemberCard";
-import { chatIdOf, looks, members, shownName } from "../team/team";
+import { chatIdOf, jobOf, looks, members, shownName } from "../team/team";
 import { asChatRun, showsRun, type RunRow, type WorkflowRun } from "../workflows/runs";
 import { FileChip, LineItem, LiveLine, PlanCard, type Who } from "./Lines";
 import {
@@ -310,6 +310,7 @@ function Conversation({
   const who: Who = {
     name: (id) => names.get(id) ?? id,
     look: (id) => colours.get(id) ?? 0,
+    job: (id) => jobOf(byId.get(id) ?? checklists.find((each) => each.agent_id === id) ?? null),
   };
 
   const entries = record?.entries ?? [];
