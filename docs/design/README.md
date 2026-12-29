@@ -162,11 +162,12 @@ changed screen.
 (`services/agentd/tests/demo/`): OpenTicker with the images' chats, agents, checklists, edits,
 messages, plan, workflows, roles, memory, local issues and spend, GitHub and Linear answers
 recorded in place of the real ones, a terminal and a running page for the Preview tab. Its
-clock is fixed at the demo's moment, the latest Monday at 14:24 UTC. Seven scenes cover the
+clock is fixed at the demo's moment, the latest Monday at 14:24 UTC. Eight scenes cover the
 screens: OpenTicker (most of them, 31 and 39 too), OpenTicker once Number roll has opened its pull request
 (9), OpenTicker with nothing learned, spent or tracked (26 to 28), a folder without Git (10),
 AlphaLox, a folder of two repos (29, 30, 35), Ethera, one worked hands-on, with skills, hooks and
-MCP servers (32 to 34, 36 to 38), and no folder at all (21). What the demo can't give is said in the
+MCP servers (32 to 34, 36 to 38), the same folder with a chat that four agents worked on and
+committed (for 41 to 47, as they are built), and no folder at all (21). What the demo can't give is said in the
 report:
 
 - The service reads its own clock, so the Usage view's week runs from the demo's Monday to the

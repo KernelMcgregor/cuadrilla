@@ -7,8 +7,9 @@ import { expect, type ElectronApplication, type Locator, type Page } from "@play
  *  (`main`), the same project later, when Number roll has opened its pull request (`later`),
  *  the same with nothing learned, spent or tracked (`empty`), the folder without Git
  *  (`no-git`), the folder of two repos (`two-repos`), one worked hands-on, with skills, hooks
- *  and MCP servers (`hands-on`), or no folder at all (`welcome`). */
-export type Scene = "main" | "later" | "empty" | "no-git" | "two-repos" | "hands-on" | "welcome";
+ *  and MCP servers (`hands-on`), the same folder with a chat four agents worked on and committed
+ *  (`easy`), or no folder at all (`welcome`). */
+export type Scene = "main" | "later" | "empty" | "no-git" | "two-repos" | "hands-on" | "easy" | "welcome";
 
 export interface Screen {
   /** The design image's name without `.png`, as in docs/design/. */

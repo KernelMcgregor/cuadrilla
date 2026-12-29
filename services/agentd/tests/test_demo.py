@@ -263,3 +263,55 @@ def test_ethera_has_a_change_ready_to_test(tmp_path: Path, monkeypatch: pytest.M
     [ready] = get("/api/state")["ready"]
     assert (ready["chat"], ready["agent"], ready["preview"]) == ("invoice-csv", "invoice-csv", True)
     assert chats("Ethera")["Invoice export to CSV"]["state"] == "waiting"
+
+
+def test_the_easy_scene_has_what_each_agent_did(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, nothing_starts: list[int]
+) -> None:
+    """Screens 41 to 47: four agents, the commits each made in its repo, their time and cost."""
+    demo(tmp_path, monkeypatch, "easy")
+    states = {title: chat["state"] for title, chat in chats("Ethera").items()}
+    assert states == {
+        "Invoice export to CSV": "in_review",
+        "Team seats on the billing page": "working",
+        "Fix the trial banner on mobile": "waiting",
+        "Stripe webhook retries": "in_review",
+        "Audit log for admins": "in_review",
+        "Rename workspace to team": "done",
+        "Why is signup slow?": "done",
+    }
+    team = get("/api/projects/Ethera/chats/invoice-export/team")
+    assert team["other_commits"] == [] and team["unreadable"] == []
+    did = {
+        each["name"]: (
+            each["repos"],
+            [commit["subject"] for commit in each["commits"]],
+            [(file["path"], file["added"], file["removed"]) for file in each["files"]],
+            each["worked_seconds"] // 60,
+            round(each["cost_usd"], 2),
+        )
+        for each in team["agents"]
+    }
+    assert did == {
+        "lead": ([], [], [], 9, 0.41),
+        "CSV export route": (
+            ["backend"],
+            ["Test the export route", "Add GET /invoices/export.csv with the list's filters"],
+            [
+                ("backend/app/csv.py", 41, 0),
+                ("backend/app/routers/invoices.py", 34, 2),
+                ("backend/tests/test_export.py", 28, 0),
+            ],
+            14,
+            0.62,
+        ),
+        "Export button": (
+            ["frontend"],
+            ["Pass the list filters to the export", "Add the Export CSV button"],
+            [("frontend/src/InvoiceList.tsx", 22, 5)],
+            11,
+            0.38,
+        ),
+        "Review the export": ([], [], [], 5, 0.12),
+    }
+    assert nothing_starts == []
