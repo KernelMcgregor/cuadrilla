@@ -1,7 +1,7 @@
 // A chat in review: the bar over its conversation that says so, with the two things to do, and
 // under the lead's last reply where the work can be looked at.
 
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 
 import { useChatActions } from "../chats/actions";
 import type { ListedChat } from "../chats/list";
@@ -9,6 +9,7 @@ import { Button } from "../design/Button";
 import { Counts } from "../design/Counts";
 import type { TabId } from "../layout/model";
 import { Face, type Who } from "./Lines";
+import { ShortenContext } from "./paths";
 import type { Changed } from "./Progress";
 import { clock, longAgo } from "./words";
 
@@ -25,6 +26,7 @@ export function ReviewBar({
   /** You want something changed: to the composer. */
   onAsk(): void;
 }) {
+  const shorten = useContext(ShortenContext);
   const { act, failed, dialog } = useChatActions(project);
   return (
     <section className="review-bar" aria-label="In review">
@@ -39,7 +41,7 @@ export function ReviewBar({
       </p>
       {failed !== null && (
         <p className="error" role="alert">
-          {failed.text}
+          {shorten(failed.text)}
         </p>
       )}
       <Button onClick={onAsk}>Ask for changes</Button>

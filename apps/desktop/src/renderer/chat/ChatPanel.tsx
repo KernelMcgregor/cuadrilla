@@ -63,6 +63,7 @@ import {
   type Page,
 } from "./record";
 import { asChecks, type Checks } from "./checks";
+import { ShortenContext, useShortener } from "./paths";
 import { Finished, LookAt, ReviewBar } from "./Review";
 import { RunStrip } from "./RunStrip";
 import { Showing } from "./Showing";
@@ -73,6 +74,7 @@ export function ChatPanel({ agent }: { agent?: string }) {
   const { state, running, starts } = useLiveState();
   const [picked, setAgentId] = useState(selectedAgent);
   const agentId = agent ?? picked;
+  const shorten = useShortener(state);
   useEffect(() => onSelectAgent(setAgentId), []);
   if (agentId === null) return <NoChat />;
   // An archived chat's agents may not be in the live state; the window has one project.
@@ -82,15 +84,17 @@ export function ChatPanel({ agent }: { agent?: string }) {
     null;
   if (project === null) return <p className="placeholder">Reading the chat…</p>;
   return (
-    <FindChat
-      key={agentId}
-      agentId={agentId}
-      project={project}
-      state={state}
-      running={running}
-      starts={starts}
-      beside={agent !== undefined}
-    />
+    <ShortenContext value={shorten}>
+      <FindChat
+        key={agentId}
+        agentId={agentId}
+        project={project}
+        state={state}
+        running={running}
+        starts={starts}
+        beside={agent !== undefined}
+      />
+    </ShortenContext>
   );
 }
 
@@ -391,6 +395,7 @@ function Conversation({
     return [{ step: step.id, name: step.shows, under }];
   });
 
+  const shorten = useContext(ShortenContext);
   const box = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLOListElement>(null);
   const pinned = useRef(true);
@@ -455,7 +460,7 @@ function Conversation({
       <StepsDone checklists={checklists} />
       <Announce
         label="What agents are doing"
-        text={seen.map((each) => `${who.name(each.agentId)}: ${doingText(each)}`).join(". ")}
+        text={seen.map((each) => `${who.name(each.agentId)}: ${shorten(doingText(each))}`).join(". ")}
         pause={PAUSE_MS}
       />
       {one && (

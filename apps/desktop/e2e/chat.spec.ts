@@ -53,7 +53,10 @@ test("follows a chat: its message, edits, commands, progress and reply, then a f
     });
     const commands = log.locator(".line.commands");
     await expect(commands).toContainText("Ran 1 command");
-    await expect(commands).toContainText("echo checked");
+    await expect(commands.locator(".last")).toHaveText("echo");
+    // The command as it ran is in the details.
+    await commands.getByRole("button", { name: "Output of 1 command" }).click();
+    await expect(commands.locator(".command")).toHaveText("$ echo checked");
     // What it does now, while it works; alone and with no checklist, it has no Progress panel.
     await expect(log.locator(".line.live")).toContainText("Lead is working");
     // The fake CLI answers `done: <prompt>` when the turn ends.

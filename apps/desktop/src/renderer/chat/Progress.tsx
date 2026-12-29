@@ -4,7 +4,7 @@
 // finished agent's card is only its head. Picking an agent shows its own conversation, and this
 // panel then holds that agent alone (AgentPanel). A checklist step that gets done is also read out.
 
-import { useState, type ReactNode } from "react";
+import { useContext, useState, type ReactNode } from "react";
 
 import { Announce } from "../design/Announce";
 import type { Tone } from "../design/Badge";
@@ -14,6 +14,7 @@ import { took, type WorkflowRun } from "../workflows/runs";
 import type { Checks } from "./checks";
 import { CheckList } from "./CheckList";
 import { Face, the, type Who } from "./Lines";
+import { ShortenContext } from "./paths";
 import {
   base,
   doingText,
@@ -240,6 +241,7 @@ function Card({
   since?: string;
   onShow?(): void;
 }) {
+  const shorten = useContext(ShortenContext);
   const name = who.name(worker.id);
   const total = worker.checklist?.total ?? 0;
   const done = worker.checklist?.done ?? 0;
@@ -265,7 +267,7 @@ function Card({
         <progress value={done} max={total} aria-label={`${name}: ${done} of ${total} steps done`} />
       )}
       <p className="standing">
-        {standing(worker, who)}
+        {shorten(standing(worker, who))}
         {since && ` · ${since}`}
       </p>
       {listed && worker.checklist !== null && total > 0 && (
@@ -276,6 +278,7 @@ function Card({
 }
 
 export function Steps({ steps, under }: { steps: Step[]; under?: string }) {
+  const shorten = useContext(ShortenContext);
   const current = steps.findIndex((step) => step.state === "in_progress");
   return (
     <ol className="checklist">
@@ -283,8 +286,8 @@ export function Steps({ steps, under }: { steps: Step[]; under?: string }) {
         <li key={n} data-state={step.state}>
           <span className="mark">{step.state === "done" && <Icon name="check" size="sm" />}</span>
           <span className="text">
-            {step.text}
-            {n === current && under && <span className="under">{under}</span>}
+            {shorten(step.text)}
+            {n === current && under && <span className="under">{shorten(under)}</span>}
           </span>
         </li>
       ))}
@@ -314,6 +317,7 @@ export function AgentPanel({
   /** The conversation has earlier entries that are not read: the counts are of the rest. */
   more: boolean;
 }) {
+  const shorten = useContext(ShortenContext);
   const name = who.name(worker.id);
   const may = owned?.filter((path) => !path.startsWith("!")) ?? [];
   const mayNot = owned?.filter((path) => path.startsWith("!")).map((path) => path.slice(1)) ?? [];
@@ -334,7 +338,7 @@ export function AgentPanel({
             <ul className="files">
               {files.map(({ path, added, removed }) => (
                 <li key={path}>
-                  <code title={path}>{base(path)}</code>
+                  <code title={shorten(path)}>{base(path)}</code>
                   {(added !== null || removed !== null) && (
                     <Counts added={added ?? 0} removed={removed ?? 0} />
                   )}
@@ -391,6 +395,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 /** Reads out the steps that got done with the latest change, in words; what was done before the
  *  chat showed is no news. */
 export function StepsDone({ checklists }: { checklists: Checklist[] }) {
+  const shorten = useContext(ShortenContext);
   const [seen, setSeen] = useState(checklists);
   const [text, setText] = useState("");
   if (seen !== checklists) {
@@ -398,7 +403,7 @@ export function StepsDone({ checklists }: { checklists: Checklist[] }) {
     const news = ticks(seen, checklists);
     if (news !== "") setText(news);
   }
-  return <Announce label="Steps done" text={text} />;
+  return <Announce label="Steps done" text={shorten(text)} />;
 }
 
 function ticks(before: readonly Checklist[], now: readonly Checklist[]): string {

@@ -7,6 +7,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { ShortenContext, shortener } from "../src/renderer/chat/paths";
 import { ResultCard } from "../src/renderer/chat/ResultCard";
 
 const ROLES = join(__dirname, "../../../services/agentd/src/agentd/roles");
@@ -82,6 +83,22 @@ const leaves = (value: unknown): string[] =>
       : [String(value)];
 
 describe("ResultCard", () => {
+  it("writes paths short, and whole in the raw answer", async () => {
+    const tree = "/Users/dev/.orchestrator/worktrees/my-app/w-1";
+    const shorten = shortener({ home: "/Users/dev", states: ["/Users/dev/.orchestrator"] });
+    render(
+      <ShortenContext value={shorten}>
+        <ResultCard data={{ summary: `Changed ${tree}/src/a.ts`, files: [`${tree}/src/b.ts`] }} />
+      </ShortenContext>,
+    );
+    const card = screen.getByRole("region", { name: "Result" });
+    expect(card.textContent).toContain("Changed src/a.ts");
+    expect(within(card).getByText("src/b.ts")).toBeTruthy();
+    expect(card.textContent).not.toContain("/Users/");
+    await userEvent.click(screen.getByRole("button", { name: "Show raw" }));
+    expect(card.textContent).toContain(`${tree}/src/a.ts`);
+  });
+
   it.each(Object.keys(ANSWERS))("shows all of a %s's answer, and none of its JSON", (role) => {
     const schema = JSON.parse(readFileSync(join(ROLES, `${role}.schema.json`), "utf8"));
     const data = ANSWERS[role];

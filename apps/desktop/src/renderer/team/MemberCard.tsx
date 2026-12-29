@@ -2,8 +2,9 @@
 // what it is at and the files it owns. Its actions show with the pointer or the focus. The Team
 // tab has one per agent of the chat; the Chat tab shows them for an agent outside any chat.
 
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 
+import { ShortenContext } from "../chat/paths";
 import { modelName, programLabel } from "../chats/models";
 import { Avatar } from "../design/Avatar";
 import { Badge } from "../design/Badge";
@@ -52,6 +53,7 @@ function Card({
   menu,
   below,
 }: CardProps & { menu?: ReactNode; below?: ReactNode }) {
+  const shorten = useContext(ShortenContext);
   const { depth, agent, checklist, job } = member;
   const name = shownName(member.name);
   const total = checklist?.total ?? 0;
@@ -103,12 +105,12 @@ function Card({
           {menu}
         </span>
       </div>
-      {job !== null && <p className="member-purpose">{job.purpose}</p>}
+      {job !== null && <p className="member-purpose">{shorten(job.purpose)}</p>}
       {total > 0 && (
         <progress value={done} max={total} aria-label={`${name}: ${done} of ${total} steps done`} />
       )}
       <p className="member-now">
-        <span data-tone={now.tone}>{now.text}</span>
+        <span data-tone={now.tone}>{shorten(now.text)}</span>
         {owns !== null && ` · ${owns}`}
       </p>
       {below}

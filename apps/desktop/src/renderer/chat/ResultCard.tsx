@@ -1,11 +1,13 @@
 // A structured answer as a card: how it went, the summary, the commits, the tests, and the rest as
-// labelled fields (result.ts). Its JSON is behind Show raw.
+// labelled fields (result.ts). Its JSON is behind Show raw, with its
+// paths whole.
 
-import { useState } from "react";
+import { useContext, useState } from "react";
 
 import { Badge } from "../design/Badge";
 import { Button } from "../design/Button";
 import { Markdown } from "../design/Markdown";
+import { ShortenContext } from "./paths";
 import { isObject, itemOf, resultOf, type Commit, type Field } from "./result";
 
 /** Fields that name things in the code. */
@@ -22,6 +24,7 @@ export function ResultCard({
   /** Shows a commit in the graph; none in a folder without Git. */
   onCommit?(hash: string): void;
 }) {
+  const shorten = useContext(ShortenContext);
   const [raw, setRaw] = useState(false);
   const { status, summary, commits, tests, fields } = resultOf(data);
   return (
@@ -33,7 +36,7 @@ export function ResultCard({
           {raw ? "Hide raw" : "Show raw"}
         </Button>
       </div>
-      {summary !== null && <Markdown text={summary} />}
+      {summary !== null && <Markdown text={summary} shorten={shorten} />}
       {(commits.length > 0 || tests !== null || fields.length > 0) && (
         <dl>
           {commits.length > 0 && (
@@ -48,7 +51,7 @@ export function ResultCard({
             <div>
               <dt>Tests</dt>
               <dd>
-                <Markdown text={tests} inline />
+                <Markdown text={tests} inline shorten={shorten} />
               </dd>
             </div>
           )}
@@ -65,13 +68,14 @@ export function ResultCard({
 }
 
 function Commits({ commits, onCommit }: { commits: Commit[]; onCommit?(hash: string): void }) {
+  const shorten = useContext(ShortenContext);
   return (
     <ul className="result-commits">
       {commits.map(({ hash, subject }, n) => {
         const said = (
           <>
             <code>{isHash(hash) ? hash.slice(0, 7) : hash}</code>{" "}
-            <span>{subject}</span>
+            <span>{shorten(subject)}</span>
           </>
         );
         return (
@@ -101,6 +105,7 @@ const Fields = ({ fields }: { fields: Field[] }) =>
   ));
 
 function Value({ value, code }: { value: unknown; code: boolean }) {
+  const shorten = useContext(ShortenContext);
   if (Array.isArray(value)) {
     return (
       <ul data-code={code}>
@@ -115,10 +120,11 @@ function Value({ value, code }: { value: unknown; code: boolean }) {
   if (isObject(value)) return <ItemOf data={value} />;
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (typeof value !== "string") return String(value ?? "");
-  return code ? <code>{value}</code> : <Markdown text={value} inline />;
+  return code ? <code>{shorten(value)}</code> : <Markdown text={value} inline shorten={shorten} />;
 }
 
 function ItemOf({ data }: { data: Record<string, unknown> }) {
+  const shorten = useContext(ShortenContext);
   const { title, severity, place, fields } = itemOf(data);
   const headed = title !== null || severity !== null || place !== null;
   return (
@@ -128,10 +134,10 @@ function ItemOf({ data }: { data: Record<string, unknown> }) {
           {severity !== null && <Badge tone={severity.tone}>{severity.text}</Badge>}
           {title !== null && (
             <strong>
-              <Markdown text={title} inline />
+              <Markdown text={title} inline shorten={shorten} />
             </strong>
           )}
-          {place !== null && <code>{place}</code>}
+          {place !== null && <code>{shorten(place)}</code>}
         </p>
       )}
       {fields.length > 0 && (

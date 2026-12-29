@@ -548,8 +548,14 @@ and its agents' checklists to it as they change (`GET /api/live?chat=<id>`,
   lines, from the first change on. A file with no lines to show (a binary file, a large one) says
   so. The path opens the file in the [Changes tab](#the-changes-tab). In a folder with several
   repositories it starts with the file's own: "backend · src/routes.rs".
-- **Folded commands:** "Ran 3 commands", with the commands, the tests that passed, and passed or
-  failed. A batch that failed opens by itself, with each command's output and exit code.
+- **Folded commands:** "Ran 3 commands · grep, sed, pytest (31)": what they did, each once
+  (`src/renderer/chat/commands.ts`), the tests that passed, and passed or failed. Open it for each
+  command as it ran, its output and its exit code. A batch that failed opens by itself.
+- **Paths** are written short here and in the [Team tab](#the-team-tab)
+  (`src/renderer/chat/paths.ts`): a file of an agent's worktree from the worktree's top, the
+  worktree as its project's name, your home folder as `~`, and cuadrilla's own folder as
+  `cuadrilla`. A command's details and a block of code in a message, which you may copy, keep them
+  whole.
 - **Quiet lines** for the messages between workers ("core and renderer talked · 2 messages"), with
   **Team** to read them in the [Team tab](#the-team-tab), and for other tool uses ("core used Read,
   Grep"), folded until you open them. What the lead and a worker tell each other is in that worker's

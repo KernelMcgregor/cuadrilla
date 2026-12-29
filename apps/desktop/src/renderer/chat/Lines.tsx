@@ -2,7 +2,7 @@
 // the left, an edit as a card with its changed lines, a batch of commands folded to one line, what
 // an agent does right now, and quiet lines for team messages and other tool uses.
 
-import { useState, type ReactNode } from "react";
+import { useContext, useState, type ReactNode } from "react";
 
 import { splitDiff, type DiffLine } from "../../main/diff";
 import { repoOf, written } from "../changes/changes";
@@ -13,20 +13,20 @@ import { Counts } from "../design/Counts";
 import { Icon } from "../design/Icon";
 import { isMarkdownFile, Markdown } from "../design/Markdown";
 import type { Job } from "../team/team";
+import { ShortenContext } from "./paths";
 import {
   base,
+  batchText,
   counts,
   isOpen,
   outcome,
-  passedTests,
-  short,
   type Doing,
   type EditFile,
   type Line,
   type RecordEntry,
 } from "./record";
 import { ResultCard } from "./ResultCard";
-import { clock } from "./words";
+import { clock, short } from "./words";
 
 /** The chat's agents, as its lines show them. */
 export interface Who {
@@ -72,11 +72,12 @@ export function LineItem({
   /** Under a reply. */
   children?: ReactNode;
 }) {
+  const shorten = useContext(ShortenContext);
   switch (line.type) {
     case "message":
       return (
         <li className="line you" aria-label="You" title={clock(line.entry.ts)}>
-          <div className="body">{line.entry.text}</div>
+          <div className="body">{shorten(line.entry.text)}</div>
         </li>
       );
     case "reply": {
@@ -91,8 +92,8 @@ export function LineItem({
               <strong>{who.name(id)}</strong> {job !== null && <Badge>{job.role}</Badge>}{" "}
               <time>{clock(line.entry.ts)}</time>
             </p>
-            {job !== null && <p className="purpose">{job.purpose}</p>}
-            {text !== "" && <Markdown text={text} />}
+            {job !== null && <p className="purpose">{shorten(job.purpose)}</p>}
+            {text !== "" && <Markdown text={text} shorten={shorten} />}
             {answer !== null && (
               <ResultCard
                 data={answer.data}
@@ -110,7 +111,7 @@ export function LineItem({
           <p className="when">
             Brief from {the(who.name(line.entry.author))} · {clock(line.entry.ts)}
           </p>
-          <Markdown text={line.entry.text} />
+          <Markdown text={line.entry.text} shorten={shorten} />
         </li>
       );
     case "edit":
@@ -139,7 +140,7 @@ export function LineItem({
           {line.entry.agent_id && <Face who={who} id={line.entry.agent_id} size="line" />}
           <div className="body">
             {line.entry.kind === "error" && "Failed: "}
-            {line.entry.text}
+            {shorten(line.entry.text)}
           </div>
           <time>{clock(line.entry.ts)}</time>
         </li>
@@ -161,9 +162,10 @@ export function LiveLine({
   who: Who;
   repos?: InRepos;
 }) {
+  const shorten = useContext(ShortenContext);
   const { agentId, verb, step } = doing;
   const inRepo = doing.where !== null && repoOf(doing.where, repos) !== null;
-  const what = inRepo ? written(doing.where!, repos) : doing.what;
+  const what = inRepo ? written(doing.where!, repos) : doing.what && shorten(doing.what);
   return (
     <li className="line live">
       <Face who={who} id={agentId} size="line" />
@@ -255,6 +257,7 @@ function EditCard({
   repos: InRepos;
   onChanges?(path: string, agentId: string): void;
 }) {
+  const shorten = useContext(ShortenContext);
   const files = entry.edits ?? [];
   const total = counts(files);
   const only = files.length === 1 ? files[0] : null;
@@ -272,7 +275,7 @@ function EditCard({
         {written(file.path, repos)}
       </button>
     ) : (
-      <span className="path">{written(file.path, repos)}</span>
+      <span className="path">{shorten(written(file.path, repos))}</span>
     );
   return (
     <Folded
@@ -316,7 +319,8 @@ const CHANGES: Record<string, string> = { add: "added", delete: "deleted", updat
 const SIGNS = { add: "+", del: "-", context: "", hunk: "" } as const;
 
 function FileDiff({ file, name }: { file: EditFile; name: ReactNode }) {
-  const change = file.old_path ? `moved from ${file.old_path}` : (CHANGES[file.change] ?? "");
+  const shorten = useContext(ShortenContext);
+  const change = file.old_path ? `moved from ${shorten(file.old_path)}` : (CHANGES[file.change] ?? "");
   // The service's diff starts at its first hunk; the reader wants a file around it.
   const all =
     file.diff === null ? null : (splitDiff(`diff --git a/x b/x\n${file.diff}`)[0]?.lines ?? []);
@@ -334,7 +338,7 @@ function FileDiff({ file, name }: { file: EditFile; name: ReactNode }) {
       {lines === null ? (
         <p className="when">No changed lines to show: a binary file, a large one, or not known.</p>
       ) : (
-        <pre className="diff" aria-label={`Changes to ${file.path}`} tabIndex={0}>
+        <pre className="diff" aria-label={`Changes to ${shorten(file.path)}`} tabIndex={0}>
           {lines.map((line, n) => (
             <span key={n} data-line={line.kind}>
               <span className="number">{line.newLine ?? line.oldLine}</span>
@@ -356,10 +360,6 @@ function Commands({ entry, who }: { entry: RecordEntry; who: Who }) {
   const commands = entry.commands ?? [];
   const result = outcome(entry);
   const ran = `${commands.length} ${commands.length === 1 ? "command" : "commands"}`;
-  const said = commands.map((each) => {
-    const passed = passedTests(each);
-    return passed === null ? short(each.text, 30) : `${short(each.text, 30)} (${passed})`;
-  });
   return (
     <Folded
       className="commands"
@@ -371,7 +371,7 @@ function Commands({ entry, who }: { entry: RecordEntry; who: Who }) {
           <Icon name="prompt" size="sm" />
           <span>Ran {ran}</span>
           <span aria-hidden="true">·</span>
-          <span className="last">{said.join(", ")}</span>
+          <span className="last">{batchText(commands)}</span>
         </>
       }
       end={
@@ -436,6 +436,7 @@ function Team({
 }
 
 function Tools({ entries, who }: { entries: RecordEntry[]; who: Who }) {
+  const shorten = useContext(ShortenContext);
   const names = [...new Set(entries.map((each) => each.tool ?? each.kind))];
   const id = entries[0].agent_id;
   const said = `${who.name(id)} used ${names.join(", ")}`;
@@ -457,8 +458,8 @@ function Tools({ entries, who }: { entries: RecordEntry[]; who: Who }) {
     >
       {entries.map((each) => (
         <div key={each.id} className="use" data-ok={String(each.ok)}>
-          <code>
-            {each.tool ?? each.kind} {short(each.text, 200)}
+          <code title={each.text}>
+            {each.tool ?? each.kind} {short(shorten(each.text), 200)}
           </code>
           {each.output && (
             <pre className="output" tabIndex={0}>

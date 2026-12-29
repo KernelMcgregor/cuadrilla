@@ -35,6 +35,7 @@ function remarkInline(this: { data(): object }) {
 interface Node {
   type: string;
   depth?: number;
+  value?: string;
   children?: Node[];
   data?: { hProperties?: object };
 }
@@ -49,6 +50,21 @@ function remarkOutline() {
         while (above.length > 0 && above[above.length - 1] >= node.depth) above.pop();
         above.push(node.depth);
         node.data = { ...node.data, hProperties: { ariaLevel: Math.min(6, 2 + above.length) } };
+      }
+      node.children?.forEach(visit);
+    };
+    visit(tree);
+  };
+}
+
+/** Writes the text and the code in a line as `shown` has them. A block of code stays as it is: it
+ *  is there to be copied. */
+function remarkShown({ shown }: { shown?: (text: string) => string }) {
+  return (tree: Node) => {
+    if (shown === undefined) return;
+    const visit = (node: Node) => {
+      if ((node.type === "text" || node.type === "inlineCode") && node.value !== undefined) {
+        node.value = shown(node.value);
       }
       node.children?.forEach(visit);
     };
@@ -114,6 +130,7 @@ export const Markdown = memo(function Markdown({
   inline = false,
   links = true,
   file = false,
+  shorten,
 }: {
   text: string;
   /** Part of a line: bold, code, links and the like, with no element around it. */
@@ -122,17 +139,20 @@ export const Markdown = memo(function Markdown({
   links?: boolean;
   /** It is a file's text, where a line's end is a space. */
   file?: boolean;
+  /** How the paths in it are written (chat/paths.ts). */
+  shorten?: (text: string) => string;
 }) {
+  const plugins = (own: Plugins): Plugins => [...own, [remarkShown, { shown: shorten }]];
   if (inline) {
     return (
-      <ReactMarkdown remarkPlugins={INLINE} components={links ? LINE : UNLINKED} urlTransform={address}>
+      <ReactMarkdown remarkPlugins={plugins(INLINE)} components={links ? LINE : UNLINKED} urlTransform={address}>
         {text}
       </ReactMarkdown>
     );
   }
   return (
     <div className="ui-markdown">
-      <ReactMarkdown remarkPlugins={file ? FILE : TEXT} components={BLOCK} urlTransform={address}>
+      <ReactMarkdown remarkPlugins={plugins(file ? FILE : TEXT)} components={BLOCK} urlTransform={address}>
         {text}
       </ReactMarkdown>
     </div>

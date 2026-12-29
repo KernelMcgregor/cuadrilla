@@ -273,6 +273,21 @@ describe("the roster's looks", () => {
 });
 
 describe("TeamPanel", () => {
+  it("writes the paths in messages and in what an agent is at short", async () => {
+    const tree = `/Users/dev/.orchestrator/worktrees/my-app/${CORE}`;
+    checklists[1].steps[1].text = `Test ${tree}/src/api.ts`;
+    messages[LEAD][1].body = `Changed \`${tree}/src/api.ts\`, as in /Users/dev/notes.md`;
+    messages[LEAD][1].attachment_path = `${tree}/.agents/notes/event.md`;
+    const log = await open();
+    const state = structuredClone(STATE);
+    state.projects[0].agents[1].cwd = tree;
+    act(() => pushState(state));
+    await waitFor(() => expect(log.textContent).toContain("Changed src/api.ts, as in ~/notes.md"));
+    expect(within(log).getByText(".agents/notes/event.md")).toBeTruthy();
+    expect(card("core").textContent).toContain("Test src/api.ts");
+    expect(document.body.textContent).not.toContain("/Users/");
+  });
+
   it("keeps the messages and the workers of an archived lead below the chat's", async () => {
     const state = structuredClone(STATE);
     state.projects[0].agents = state.projects[0].agents.filter((each) => each.id !== CORE);
