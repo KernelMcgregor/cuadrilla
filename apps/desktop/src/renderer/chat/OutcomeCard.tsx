@@ -70,7 +70,8 @@ export function OutcomeCard({
   const pulls = repos.filter((repo) => repo.pull_request !== null);
   const left = repos.reduce((sum, repo) => sum + repo.uncommitted, 0);
   const open = stillOpen(page.entries);
-  const next = outcome?.next ?? null;
+  // Of the chat as it is now: once you mark it done, the last read says what was next before.
+  const next = outcome?.state === chat.state ? outcome.next : null;
   const done = () => void act(chat, "done");
   return (
     <section className="happened-card" aria-label="What happened" data-state={chat.state}>

@@ -22,6 +22,8 @@ export interface OutcomeRepo {
 }
 
 export interface Outcome {
+  /** The chat's when this was read: `next` holds for that one only. */
+  state: string;
   /** Markdown: the lead's last words, or why its last turn failed. */
   said: string;
   /** How the lead's last turn did: done, failed, stopped… */
@@ -37,6 +39,7 @@ export function asOutcome(raw: unknown): Outcome | null {
   if (!isObject(raw) || typeof raw.said !== "string" || !Array.isArray(raw.repos)) return null;
   const { tests } = raw;
   return {
+    state: String(raw.state ?? ""),
     said: raw.said,
     ended: String(raw.ended ?? ""),
     repos: (raw.repos as OutcomeRepo[]).filter((repo) => isObject(repo)),

@@ -432,14 +432,17 @@ def last_test(store: Store, chat_id: str, repos: Collection[str] = ()) -> Entry 
     for entry in entries:
         if entry.kind == EDIT:
             own.setdefault(entry.agent_id, set()).update(places(entry))
+
+    def about(agent_id: str) -> set[str]:
+        """What the agent's tests are about: the repositories it edited, else all there is."""
+        return (own.get(agent_id, set()) - {""}) or {"", *repos}
+
     edited: set[str] = set()
     found: dict[str, Entry] = {}
     for entry in entries:  # the newest first
         if entry.kind == EDIT:
             edited |= places(entry)
-        elif entry.agent_id not in found and not edited & (
-            own.get(entry.agent_id) or set(repos) or {""}
-        ):
+        elif entry.agent_id not in found and not edited & about(entry.agent_id):
             found[entry.agent_id] = entry
     runs = list(found.values())
     return next((run for run in runs if run.ok is False), runs[0] if runs else None)

@@ -206,6 +206,12 @@ def test_in_several_repositories_a_test_run_is_about_its_agents_own(
     assert last() == "vitest"  # the one that failed says more
     add(other, record.EDIT, "", 1, "web/b.ts")
     assert last() == "pytest -q"
+    note = orch.create_agent(project, name="note", worktree=False, parent_id=lead).id
+    add(note, record.EDIT, "", 1, "NOTES.md")  # in no repository, so its tests are of all
+    add(note, record.TEST, "make test", 1)
+    assert last() == "make test"
+    add(lead, record.EDIT, "", 1, "backend/a.py")
+    assert last() is None
 
 
 # -- several repositories, and the route --------------------------------------------------------

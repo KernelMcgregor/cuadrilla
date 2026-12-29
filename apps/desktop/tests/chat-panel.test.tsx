@@ -715,6 +715,13 @@ describe("ChatPanel", () => {
       expect(within(card).getByRole("button", { name: "Mark done" })).toBeTruthy();
     });
 
+    it("names no next step that was one of another state", async () => {
+      outcome = { ...OUTCOME, state: "done", next: "merge" };
+      const card = await show();
+      await waitFor(() => expect(card.textContent).toContain("backend"));
+      expect(card.textContent).not.toContain("Next:");
+    });
+
     it("says how the agents ended with an older agentd", async () => {
       outcome = undefined;
       const card = await show();
