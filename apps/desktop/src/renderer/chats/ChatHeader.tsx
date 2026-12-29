@@ -1,5 +1,5 @@
 // The open chat's header, over its tabs: its title, its branch (in a folder of several repositories,
-// the one in each it changed), what its lead runs on and how many workers it has, or the workflow
+// a chip for each with what the chat changed there), what its lead runs on and how many workers it has, or the workflow
 // it runs, with the way to its editor; then Open PR, Stop while its agents work, or Mark done once it is in review. A chat with
 // one agent has that agent's actions here; with more, each has them on its card in the Team tab.
 
@@ -19,9 +19,7 @@ import { problem } from "./api";
 import { teamOf, type ListedChat } from "./list";
 import { runsOn } from "./models";
 import { OpenPull } from "./OpenPull";
-
-/** The most repositories the header has a chip each for. */
-const CHIPS = 3;
+import { RepoChips } from "./RepoChips";
 
 export function ChatHeader({
   chat,
@@ -54,7 +52,6 @@ export function ChatHeader({
         ? "waiting on you"
         : !running && workers > 0 && `${workers} ${workers === 1 ? "worker" : "workers"}`,
   ].filter(Boolean);
-  const repos = (chat.repos ?? []).map(({ name, branch }) => `${name} · ${branch}`);
   const error = stop.error ?? failed?.text ?? null;
 
   return (
@@ -62,21 +59,13 @@ export function ChatHeader({
       <div className="chat-header-line">
         {titled && <h2 title={chat.title}>{chat.title}</h2>}
         {chat.branch && <code title={chat.branch}>{chat.branch}</code>}
-        {repos.length > CHIPS ? (
-          <code title={repos.join("\n")}>{repos.length} repos</code>
-        ) : (
-          repos.map((each) => (
-            <code key={each} title={each}>
-              {each}
-            </code>
-          ))
-        )}
+        <RepoChips chat={chat} team={team} />
         <span className="about">{about.join(" · ")}</span>
         <span className="chat-header-end">
           {team.length === 1 && workers === 0 && lead && <Alone agent={lead} state={state} />}
           {/* The open tab's own actions, which it draws here (the Plan tab's: #584). */}
           {titled && <div id="chat-actions" />}
-          {titled && !chat.archived && (chat.branch || repos.length > 0) && (
+          {titled && !chat.archived && (chat.branch || (chat.repos ?? []).length > 0) && (
             <OpenPull chat={chat} project={project} />
           )}
           {running && titled && (

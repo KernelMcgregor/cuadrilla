@@ -62,11 +62,16 @@ def project_refused(orch: Facade, project: Project) -> bool:
     return git.refused(project.path)
 
 
-def context(agent: Agent, project: Project, trees: list[repo_trees.Tree] | None = None) -> str:
+def context(
+    agent: Agent,
+    project: Project,
+    trees: list[repo_trees.Tree] | None = None,
+    lead: bool = False,
+) -> str:
     """What an agent of a folder that is no repository is told about where it works; `trees`: the
-    repositories of its workspace."""
+    repositories of its workspace; `lead`: it leads the task there."""
     if trees:
-        text = repo_trees.brief(trees, project.path)
+        text = repo_trees.brief(trees, project.path, lead)
         return text + _not_copied(agent, project)
     names = [path.name for path in git.repositories_in(project.path)]
     if names:

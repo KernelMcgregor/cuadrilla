@@ -178,13 +178,15 @@ interface ReadHunks {
 }
 
 /** `shown`: the file whose hunks are on screen, given the list. `changes`: it is read again each
- *  time these are; `refresh` reads both. */
+ *  time these are; `refresh` reads both. `only`: the repository to choose from and commit in; null:
+ *  every one. */
 export function useUncommitted(
   owner: string,
   wanted: boolean,
   changes: ChangeList | null,
   picked: string | null,
   refresh: () => Promise<void>,
+  only: string | null = null,
 ): Uncommitted {
   const code = `/api/agents/${encodeURIComponent(owner)}/code`;
   const [found, setFound] = useState<Found | null>(null);
@@ -208,7 +210,8 @@ export function useUncommitted(
   }, [code, owner, wanted, changes]);
   const own = wanted && found?.owner === owner ? found : null;
   const list = own?.list ?? null;
-  const files = list?.repos.flatMap((repo) => repo.files) ?? [];
+  const repos = list?.repos.filter((repo) => only === null || repo.name === only) ?? [];
+  const files = repos.flatMap((repo) => repo.files);
 
   // Nothing says when the service commits a turn's work, just after the turn, or when you change a
   // file yourself: while the tab shows a chat at rest, it is asked for again. So are hunks that
@@ -300,7 +303,7 @@ export function useUncommitted(
     const text = [subject.trim(), body.trim()].filter(Boolean).join("\n\n");
     let at: string | null = null;
     try {
-      for (const repo of list.repos) {
+      for (const repo of repos) {
         const chosen = repo.files.flatMap((file) => {
           const { file: how, ticks } = ticksOf(file);
           if (how === "none") return [];
@@ -333,7 +336,7 @@ export function useUncommitted(
     [setPicks],
   );
   return {
-    list,
+    list: list && { ...list, repos },
     reading: wanted && own === null,
     unread: own?.error ?? null,
     hunksOf: (path) => hunksAt(path) ?? {},

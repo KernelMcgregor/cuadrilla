@@ -239,8 +239,10 @@ Progress while the lead of a chat on Auto has yet to pick its workflow
   with `gh` on GitHub, and with `glab` as a merge request when the remote is on GitLab.
 - **Stop**, while an agent of the chat works, stops them, the workers before the lead.
 - **Mark done**, once the chat is in review.
-- In a folder with several repositories, a chip for each one the chat changed, with its branch there
-  ("backend · chat/passkeys"); past three, one that says how many.
+- In a folder with several repositories, a chip for each one the chat can change
+  (`src/renderer/chats/RepoChips.tsx`), those it changed first: its lines added and removed, or
+  **no changes**. The branch is in its tooltip. A click shows that repository's files alone in the
+  [Changes tab](#the-changes-tab). Past three, the others are in a menu.
 - A chat with a single agent has [its actions](#an-agents-actions) here, how full its conversation
   is, and **Taken over** while you drive it. With more agents, they are in the Team tab.
 
@@ -709,9 +711,12 @@ was copied, or last applied to:
 
 In a folder with several repositories
 ([ADR 0024](../../docs/adr/0024-chats-across-repositories.md)) the tab has both. A file is named with
-its repository, "frontend · src/app.ts", and is reverted there; the folder's other files are undone
-and applied. **By commit** has the commits of every repository, and "pushed" means that each branch
-is.
+its repository, "frontend · src/app.ts", and is reverted there. **By commit** has the commits of
+every repository, and "pushed" means that each branch is. A repository's chip in
+[the chat's header](#the-chats-header) shows its files alone, and commits only in it;
+**Show all changes** brings back the others. The folder's other files are undone and applied: a line
+says what they are ("2 notes in the folder, outside any repo: PLAN.md, docs/api.md"), with
+**Apply**. The Chat tab ends with the same line once the chat is in review or done.
 
 ## Dictation
 

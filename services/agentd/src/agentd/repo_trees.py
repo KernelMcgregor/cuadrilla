@@ -422,10 +422,17 @@ def described(trees: list[Tree]) -> str:
     return ", ".join(f"`{tree.name}` (from `{tree.base_ref}`)" for tree in trees)
 
 
-def brief(trees: list[Tree], folder: str) -> str:
-    """What an agent of the workspace is told about where it works."""
+SAY_WHICH = (
+    "In your plan, or in your first message to the user when you write no plan, say which of these"
+    " repositories the task touches and, for each of the others, why it does not."
+)
+
+
+def brief(trees: list[Tree], folder: str, lead: bool = False) -> str:
+    """What an agent of the workspace is told about where it works; a `lead` also says which
+    repositories its task is about."""
     branch = trees[0].branch
-    return (
+    text = (
         f"Your working directory has the shape of `{folder}`, a folder that holds several Git"
         f" repositories. Each is a worktree here, on the branch `{branch}`: {described(trees)}."
         f" Change files only here, never in `{folder}` itself. Change whichever repositories the"
@@ -435,3 +442,4 @@ def brief(trees: list[Tree], folder: str) -> str:
         f" here are a copy {config.PROJECT_NAME} keeps: they have no Git, and the user applies"
         " your changes to them."
     )
+    return f"{text} {SAY_WHICH}" if lead else text
