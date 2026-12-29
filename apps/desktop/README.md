@@ -488,7 +488,8 @@ should we work on in my-app?" over a large composer. A folder opens on it. The b
 the sidebar, **New chat…** in the palette, File > New Chat and ⌘N (Ctrl+N elsewhere) open it too.
 Send, or Enter (Shift+Enter starts a new line), starts a chat with your message
 (`POST /api/projects/<name>/chats`, [docs/usage.md](../../docs/usage.md)) and opens it. The
-chat is titled from the message's first line. Opening another chat leaves New chat, and what you
+chat is titled from the message's first line, and a few seconds later with 3 to 6 words that sum
+it up ([chat titles](../../docs/configuration.md#chat-titles)). Opening another chat leaves New chat, and what you
 wrote stays until you send it.
 
 - **Attach** (+): **File…** attaches a file of the folder, by its path.

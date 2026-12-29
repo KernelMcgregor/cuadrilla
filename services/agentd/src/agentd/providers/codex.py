@@ -21,6 +21,7 @@ from . import kit
 from .base import (
     FileEdit,
     Invocation,
+    QuickTurn,
     RunContext,
     ToolCall,
     brief,
@@ -102,6 +103,7 @@ class CodexProvider:
     credit = kit.Credit("[Codex](https://github.com/openai/codex)", kit.TRAILER_IF_ADDED)
     cache_effect = {"model": "restarts", "effort": "keeps"}
     config_env = ("CODEX_HOME",)
+    quick_turn = QuickTurn("gpt-6-luna", "low", "read-only")
 
     model_vendor = "openai"
     # An empty list (the CLI missing or failing) is asked for again.

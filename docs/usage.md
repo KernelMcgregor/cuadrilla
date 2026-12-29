@@ -862,7 +862,8 @@ convenient from scripts:
   ended (`tests`: true, false, or `null` when none did or its command line does not tell which
   repository it ran in and how it ended itself, such as one in a pipe); elsewhere it is empty.
 - `POST /api/projects/<name>/chats` with `{"message": "How does the login work?"}` starts a
-  chat, titled from the message. Optional: `"workflow"` (default: the repo's), `"provider"`,
+  chat, titled from the message's first line until a model has summed it up
+  ([chat titles](configuration.md#chat-titles)). Optional: `"workflow"` (default: the repo's), `"provider"`,
   `"model"`, `"effort"`, `"profile"` (`hands-on`, `review` or `autopilot`: this chat's own
   [automation profile](automation.md)) and `"branch"`, the local branch the
   chat's worktrees start from (default: the project's base branch; refused in a folder without
@@ -922,7 +923,7 @@ convenient from scripts:
   `owner`), `text` (the command), `state` and `note` (why it failed). Either is `null` when there
   is none.
 - `POST /api/projects/<name>/chats/<chat id>/rename` with `{"title": "..."}` (at most 200
-  characters); the reply has the `chat`.
+  characters); the reply has the `chat`. A title you give is never replaced.
 - `POST /api/projects/<name>/chats/<chat id>/archive` with `{}`: refused while a turn of the
   chat is queued or running; for unmerged work of any of its agents the reply is
   `{"confirm": "…"}` and nothing changes, until the request is repeated with
@@ -979,7 +980,7 @@ convenient from scripts:
 - `POST /api/agents` takes `"workflow": "<name>"` for a new lead, as `spawn --workflow`; an
   unknown one is a 400 with `{"error": "…"}`.
 - `POST /api/agents` with `"role": "lead"`, `"worktree": true` and no `"name"` starts a task whose
-  chat is titled from the first line of its `task`.
+  chat is titled from its `task`, as a new chat is from its message.
 - `POST /api/agents/<id>/compact` with `{"instructions": "..."}`.
 - `GET /api/cost?by=project|day|agent|model|role&since=YYYY-MM-DD&until=YYYY-MM-DD&project=<name>`:
   the cost report (with `days`, every local day of the range, and `series`, the spend per day

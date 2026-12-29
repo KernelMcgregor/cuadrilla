@@ -183,6 +183,17 @@ class RunContext:
     allowed_commands: tuple[str, ...] = ()
 
 
+@dataclass(frozen=True)
+class QuickTurn:
+    """How a provider runs a small question of cuadrilla's own, such as a chat's title
+    (core/chat_titles.py): on a cheap model of its own, changing nothing. `permission`: the mode
+    (Agent.permission) in which it changes nothing."""
+
+    model: str
+    effort: str
+    permission: str
+
+
 @dataclass
 class Invocation:
     argv: list[str]
@@ -317,6 +328,9 @@ class Provider(Protocol):
     #   answer_ask(ask: Ask, allowed: bool) -> str
     #                                   the stdin line that answers a request of a turn whose
     #                                   Invocation has `asks`; refused, the CLI ends the turn
+    #   quick_turn: QuickTurn | None    how it runs a small question on a cheap model; None
+    #                                   (default): it gets none, and its chats keep their first
+    #                                   line as the title
     #   min_version: tuple[int, ...]    the oldest CLI version it supports; none: any
     # Invocation.notes (default empty) holds info lines the runner logs for the turn.
 

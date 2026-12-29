@@ -24,6 +24,7 @@ from .base import (
     FileEdit,
     Invocation,
     Planning,
+    QuickTurn,
     RunContext,
     Support,
     ToolCall,
@@ -493,6 +494,7 @@ class ClaudeProvider:
     credit = kit.Credit("[Claude Code](https://claude.com/claude-code)", kit.TRAILER_AS_ASKED)
     cache_effect = {"model": "restarts", "effort": "may restart"}
     config_env = ("CLAUDE_CONFIG_DIR",)
+    quick_turn = QuickTurn("haiku", "low", "default")
 
     model_vendor = "anthropic"
     models_note: str | None = None  # set when the list is the fallback or looks generic
