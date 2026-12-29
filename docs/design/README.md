@@ -122,8 +122,14 @@ two repos as M11, with one chat worked by four agents named for their jobs. Moti
 Source control has two pages, **Changes** (44) and **History** (45), with a button beside the view's
 name to go from one to the other, which neither draws (#733). The graph of screen 16 is History's now:
 until 44 is built, Changes has the sidebar of 16 and 29, and asks for a file where 16 has its graph.
+The lanes' colours start with blue and violet, as 45 draws them, and no longer with the teal and orange
+of 16.
+
 In 45, the app's demo has the Export button's commits in frontend, as 44 has them, so backend's
-history is shorter; `origin/main` has a chip, as on screen 16; and a commit from a week ago or more has its date.
+history is shorter, and the Export button there is of the other chat: the first of its workers, so
+teal, with its name's letter. A commit's files are in Git's order, by path. `origin/main` has a chip,
+as on screen 16, and a commit from a week ago or more has its date. In the top bar, *Overnight* and
+"2 repositories" are the app's on every screen, whatever the images of M10 to M12 have.
 
 ## What they settle
 

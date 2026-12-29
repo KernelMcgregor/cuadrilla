@@ -92,8 +92,8 @@ function chatsIn(
   return new Map([...chats].map(([id, parts]) => [id, parts.join("\n")]));
 }
 
-/** Who made each commit (undefined: not read yet), and the agents that made some, chat by chat. The hook's user must be keyed
- *  by the project and the repository. */
+/** Who made each commit (undefined: not read yet), and the agents that made some, chat by chat.
+ *  The hook's user must be keyed by the project and the repository. */
 export function useWhose(
   state: LiveState,
   project: string,
