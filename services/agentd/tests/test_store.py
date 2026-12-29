@@ -207,6 +207,18 @@ def test_a_new_agent_stores_its_own_capabilities(old_db: Path) -> None:
     assert json.loads(store.get_agent("a-3").capabilities) == {"chrome": False}
 
 
+def test_an_agent_of_older_code_has_no_purpose(old_db: Path) -> None:
+    assert "purpose" not in columns(old_db, "agents")
+
+    store = Store(old_db)
+    agent = store.get_agent("a-1")
+
+    assert agent.purpose is None and agent.name
+    agent.id, agent.purpose = "a-3", "Fix the login"
+    store.add_agent(agent)
+    assert store.get_agent("a-3").purpose == "Fix the login"
+
+
 def test_the_known_schema_has_the_capabilities_columns() -> None:
     known = known_schema()
 

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import sqlite3
 from pathlib import Path
 
 import pytest
@@ -10,7 +9,6 @@ import pytest
 from agentd import agent_names, mcp_server
 from agentd.models import Agent
 from agentd.service import Orchestrator
-from agentd.store import Store
 
 PURPOSE = "Show the live odds on the home page's strip again."
 
@@ -95,19 +93,3 @@ def test_the_chats_checklists_say_role_and_purpose(orch: Orchestrator, project: 
 
     assert (first["role"], first["purpose"]) == ("lead", None)
     assert (second["role"], second["purpose"]) == ("worker", PURPOSE)
-
-
-def test_an_agent_of_older_code_has_no_purpose(tmp_path: Path) -> None:
-    path = tmp_path / "old.db"
-    Store(path)
-    with sqlite3.connect(path) as conn:
-        conn.execute("ALTER TABLE agents DROP COLUMN purpose")
-        conn.execute(
-            "INSERT INTO agents (id, project, name, role, provider, cwd, created_at)"
-            " VALUES ('h1-readpath-3f2a', 'p', 'h1-readpath', 'worker', 'claude', '/w', 't')"
-        )
-    conn.close()
-
-    agent = Store(path).get_agent("h1-readpath-3f2a")
-
-    assert agent is not None and (agent.name, agent.purpose) == ("h1-readpath", None)
