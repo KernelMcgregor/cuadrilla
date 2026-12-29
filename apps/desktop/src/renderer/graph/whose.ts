@@ -19,6 +19,8 @@ export interface Maker {
   name: string;
   /** Its square's colour (design/Avatar.tsx). */
   look: number | "person";
+  /** The agent and its chat; missing for a person. */
+  agent?: { id: string; chatId: string };
 }
 
 /** Whose a commit is, when no maker can be named: the chat's record doesn't settle it, or the
@@ -90,7 +92,7 @@ function chatsIn(
   return new Map([...chats].map(([id, parts]) => [id, parts.join("\n")]));
 }
 
-/** Who made each commit; undefined: not read yet. The hook's user must be keyed
+/** Who made each commit (undefined: not read yet), and the agents that made some, chat by chat. The hook's user must be keyed
  *  by the project and the repository. */
 export function useWhose(
   state: LiveState,
@@ -98,7 +100,7 @@ export function useWhose(
   repo: string | undefined,
   graph: GitGraph | null,
   byBranch: ReadonlyMap<string, AgentView>,
-): (commit: GraphCommit) => Maker | Unsettled | undefined {
+): { of(commit: GraphCommit): Maker | Unsettled | undefined; agents: Maker[] } {
   // By chat: what was read last, and for which key; a null key is asked for again.
   const read = useRef(new Map<string, { key: string | null; made: Made | null }>());
   const [, setReads] = useState(0);
@@ -132,6 +134,7 @@ export function useWhose(
 
   const agents = agentsOf(state);
   const makers = new Map<string, Maker>();
+  const those: Maker[] = [];
   for (const chatId of chats.keys()) {
     const made = read.current.get(chatId)?.made;
     if (!made) continue;
@@ -144,21 +147,25 @@ export function useWhose(
     const team = all.map((each) => ({ id: each.id, name: shownName(each, chatId) }));
     const colours = looks(team, chatId);
     const byId = new Map(
-      team.map(({ id, name }) => [id, { name, look: colours.get(id) ?? 0 }]),
+      team.map(({ id, name }) => [id, { name, look: colours.get(id) ?? 0, agent: { id, chatId } }]),
     );
     for (const [sha, id] of made.by) {
       const maker = byId.get(id);
       if (maker !== undefined) makers.set(sha, maker);
     }
+    const busy = new Set(made.by.values());
+    for (const [id, maker] of byId) if (busy.has(id)) those.push(maker);
   }
 
-  return ({ hash, branch, author, yours }) => {
+  const of = ({ hash, branch, author, yours }: GraphCommit) => {
     const maker = makers.get(hash);
     if (maker !== undefined) return maker;
-    if (!yours) return { name: author, look: "person" };
+    if (!yours) return { name: author, look: "person" } as const;
     const agent = byBranch.get(branch);
-    if (agent === undefined) return { name: "You", look: "person" };
+    if (agent === undefined) return { name: "You", look: "person" } as const;
     const chat = read.current.get(chatIdOf(agent.id, agents));
     return chat && (chat.made === null ? "unread" : "unknown");
   };
+  const drawn = new Set(graph?.commits.flatMap(({ hash }) => makers.get(hash) ?? []));
+  return { of, agents: those.filter((each) => drawn.has(each)) };
 }

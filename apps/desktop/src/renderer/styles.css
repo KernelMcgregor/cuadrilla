@@ -9576,6 +9576,19 @@ button.member-name:focus-visible {
   width: 321px;
 }
 
+.source-side[data-history="true"] {
+  width: 285px;
+  padding: 0 12px var(--space-7);
+}
+
+.source-page {
+  box-sizing: border-box;
+  height: 24px;
+  margin-top: 10px;
+  padding: 0 10px;
+  font-size: var(--text-sm);
+}
+
 .source-side > * {
   flex: none;
 }
@@ -9584,8 +9597,17 @@ button.member-name:focus-visible {
   margin: 0;
 }
 
-.source-side > h2 {
-  padding: 12px 4px 0;
+.source-side > header {
+  display: flex;
+  gap: var(--space-4);
+  align-items: center;
+  justify-content: space-between;
+  min-height: 30px;
+  padding: 0 4px;
+}
+
+.source-side > header > h2 {
+  padding-top: 12px;
   font-size: var(--text-field);
   font-weight: var(--weight-strong);
   line-height: 18px;
@@ -10349,7 +10371,7 @@ button.member-name:focus-visible {
 }
 
 /* The commit graph (graph/): its bar, and a row per commit, the lanes beside it. */
-.source-bar > :is(h2, .about, .graph-branches) {
+.source-bar > :is(h2, .about) {
   position: relative;
   top: 1px;
 }
@@ -10375,37 +10397,105 @@ button.member-name:focus-visible {
   white-space: nowrap;
 }
 
-.source-bar .graph-branches [aria-haspopup="menu"] {
-  padding: 0 11px;
-  border-color: var(--line-strong);
-  font-size: var(--text-small);
-  font-weight: var(--weight-medium);
+/* What History shows, in the sidebar. */
+.history-filter {
+  padding-top: 14px;
 }
 
-.source-bar .graph-branches .caret {
-  margin-left: -3px;
-  color: inherit;
+.source-side .history-filter h3 {
+  padding: 0;
 }
 
-.source-bar .graph-branches .ui-menu-items {
-  right: 0;
-  left: auto;
-  max-width: 360px;
-  max-height: 60vh;
-  overflow: auto;
+.history-filter ul {
+  margin: 5px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history-filter button {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  font-weight: var(--weight-normal);
+  text-align: left;
+}
+
+.history-filter[aria-label="Repositories"] button {
+  min-height: 30px;
+}
+
+.history-filter button:hover {
+  background: var(--surface-hover);
+}
+
+.history-filter button[aria-current] {
+  background: var(--surface-selected);
+}
+
+.history-filter[aria-label="Repositories"] button[aria-current] {
+  font-weight: var(--weight-strong);
+}
+
+.history-filter .name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-filter .count {
+  flex: none;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.lane-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--lane);
+}
+
+/* The commits, and the pane of the one picked: beside them, or over them without the room. */
+.history {
+  container-type: inline-size;
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  overflow: clip;
+}
+
+.history-bar {
+  padding: 0 20px;
+}
+
+.source-bar .history-find {
+  box-sizing: border-box;
+  width: 220px;
+  height: 28px;
+  padding: 0 10px;
+  font-size: var(--text-control);
 }
 
 .graph {
-  isolation: isolate; /* what it stacks stays under the menus */
   flex: 1;
   min-height: 0;
-  padding: 18px 28px;
   overflow: auto;
 }
 
-.source-main > .source-error {
+.history .source-error {
   margin: 0;
-  padding: 12px 28px 0;
+  padding: 12px 20px;
 }
 
 .commits {
@@ -10414,113 +10504,42 @@ button.member-name:focus-visible {
   list-style: none;
 }
 
-.commit-row {
+.commit {
+  position: relative;
   display: flex;
+  height: 47px;
+  box-shadow: none;
 }
 
-.commit-row:first-child {
-  height: 40px;
+/* Under its row, and under the lanes, which go on over it. */
+.commit::before {
+  position: absolute;
+  inset: 0;
+  border-bottom: 1px solid var(--line);
+  content: "";
+}
+
+.commit:hover::before {
+  background: var(--surface-hover);
+}
+
+.commit[data-open="true"]::before {
+  background: var(--surface-selected);
 }
 
 .commit .lanes {
+  position: relative;
   flex: none;
   overflow: visible;
 }
 
-/* As tall as the details beside it, which its drawing never stretches. */
-.commit .lanes-on {
-  position: relative;
-  flex: none;
-}
-
-.lanes-on > .lanes {
-  position: absolute;
-}
-
 .commit .facts {
-  position: relative;
   display: grid;
   flex: 1;
-  grid-template-columns: minmax(160px, 390fr) minmax(0, 180fr) minmax(0, 121fr) 60px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 170px) 56px;
   align-items: center;
-  box-sizing: border-box;
-  max-width: 768px;
-  padding: 0 9px 0 8px;
-  border-bottom: 1px solid var(--line-soft);
-}
-
-.commit:last-child .facts,
-.commit[data-open="true"] .facts {
-  border-bottom-color: transparent;
-}
-
-.commit .facts:hover {
-  background: var(--surface-hover);
-}
-
-/* A commit opened under its row, up to where the next row starts. */
-.commit .details {
-  flex: 1;
-  box-sizing: border-box;
   min-width: 0;
-  max-width: 768px;
-  padding: 8px 9px 14px 8px;
-  border-bottom: 1px solid var(--line-soft);
-}
-
-.commit:last-child .details {
-  border-bottom: 0;
-}
-
-.details > p {
-  margin: 0;
-}
-
-.details .whole {
-  overflow-wrap: anywhere;
-}
-
-.details .commit-body {
-  max-height: 240px;
-  margin-top: 8px;
-  overflow: auto;
-  overflow-wrap: anywhere;
-}
-
-.details > .about {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 14px;
-  margin-top: 8px;
-  color: var(--text-muted);
-  font-size: var(--text-small);
-}
-
-.details .about code {
-  overflow-wrap: anywhere;
-  font-size: var(--text-fine);
-}
-
-.details .quiet {
-  color: var(--text-muted);
-  font-size: var(--text-small);
-}
-
-.details .files {
-  margin: 10px 0 0 -8px;
-  padding: 0;
-  list-style: none;
-}
-
-.details .change:not(:hover, :focus-within) {
-  background: none;
-}
-
-.details .change > .counts {
-  flex: none;
-  margin-right: 14px;
-  font-size: var(--text-sm);
+  padding-right: 15px;
 }
 
 .commit .said {
@@ -10528,21 +10547,20 @@ button.member-name:focus-visible {
   align-items: center;
   gap: 8px;
   min-width: 0;
-  padding-right: 16px;
+  padding-right: 10px;
 }
 
-.commit .message,
-.commit .on,
-.commit .author {
+.commit .message {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* The whole row opens the commit; a chat's branch, over it, opens the chat. */
+/* The whole row opens the commit. */
 .commit button.message {
   display: block;
-  min-width: 0;
+  flex: 1;
+  min-width: 80px;
   min-height: 0;
   padding: 0;
   border: 0;
@@ -10557,59 +10575,231 @@ button.member-name:focus-visible {
   content: "";
 }
 
-.commit button.on {
-  position: relative;
-  z-index: 1;
-}
-
-.commit .on {
-  justify-self: start;
-  max-width: calc(100% - 12px);
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  background: none;
+.lane-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0 6px;
+  border: 1px solid color-mix(in srgb, var(--lane) 35%, var(--surface));
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--lane) 6%, var(--surface));
   color: var(--lane);
-  font-family: var(--font-code);
-  font-size: var(--text-fine);
-  font-weight: var(--weight-normal);
+  font-size: var(--text-xs);
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* A chat's title, in words. */
-.commit button.on {
-  font-family: var(--font-ui);
-  font-size: var(--text-small);
-}
-
-.commit button.on:hover:enabled {
-  background: none;
-  text-decoration: underline;
-}
-
-.commit .author {
-  color: var(--text-muted);
-  font-size: var(--text-small);
-}
-
-.commit .author:has(> .ui-avatar) {
+.history .author {
   display: flex;
   gap: 6px;
   align-items: center;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-small);
+  white-space: nowrap;
 }
 
-.commit .author > .name {
+.history .author > .name {
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .commit time {
-  color: var(--text-faint);
+  color: var(--text-muted);
   font-size: var(--text-small);
   text-align: right;
 }
 
+.commit-pane {
+  box-sizing: border-box;
+  flex: none;
+  width: clamp(420px, 28cqw, 560px);
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+  animation: hold-in var(--motion-base) var(--ease-out);
+}
+
+.commit-pane > div {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  animation: side-in var(--motion-base) var(--ease-out);
+}
+
+@container (max-width: 1000px) {
+  .commit-pane {
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: min(420px, 100%);
+    box-shadow: var(--shadow-card);
+  }
+}
+
+.commit-pane header {
+  flex: none;
+  padding: 11px 18px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.commit-pane header > p {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 24px;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-small);
+}
+
+.commit-pane header code {
+  color: var(--review);
+  font-size: var(--text-sm);
+}
+
+.commit-pane header .ui-icon-button {
+  margin: 0 -5px 0 auto;
+}
+
+.commit-pane h3 {
+  margin: 6px 0 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-strong);
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.commit-about {
+  flex: 1;
+  min-height: 0;
+  padding: 15px 18px 24px;
+  overflow: auto;
+}
+
+.commit-about .commit-body {
+  line-height: 20.5px;
+  overflow-wrap: anywhere;
+}
+
+.commit-about dl {
+  margin: 10px 0 0;
+}
+
+.commit-about dl > div {
+  display: grid;
+  grid-template-columns: 70px minmax(0, 1fr);
+  align-items: center;
+  min-height: 24px;
+}
+
+.commit-about dt {
+  color: var(--text-muted);
+  font-size: var(--text-small);
+}
+
+.commit-about dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.commit-about dd > .name {
+  flex: 1;
+  min-width: 0;
+}
+
+.commit-about .author {
+  gap: 10px;
+  color: inherit;
+  font-size: inherit;
+}
+
+.commit-about code {
+  font-size: var(--text-fine);
+}
+
+.commit-about h4 {
+  margin: 14px 0 5px;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.commit-about section ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.commit-about section li {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 24px;
+}
+
+.commit-about section li > button {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: var(--weight-normal);
+  text-align: left;
+}
+
+.commit-about section li > button:hover {
+  background: none;
+  text-decoration: underline;
+}
+
+.commit-about section code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.commit-about .counts {
+  flex: none;
+  font-size: var(--text-sm);
+}
+
+.commit-about .quiet {
+  margin: 10px 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-small);
+}
+
+.commit-about section .quiet {
+  margin: 0;
+}
+
+.commit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.commit-actions :is(.ui-button, [aria-haspopup="menu"]) {
+  box-sizing: border-box;
+  height: 28px;
+}
+
 /* A tag or a branch on the commit, besides the one its row names. */
-.commit .ref {
+.history .ref {
   flex: none;
   max-width: 150px;
   overflow: hidden;
@@ -10625,7 +10815,8 @@ button.member-name:focus-visible {
 }
 
 .graph .older {
-  margin: 14px 0 0;
+  margin: 0;
+  padding: 14px 20px;
   color: var(--text-faint);
   font-size: var(--text-small);
 }

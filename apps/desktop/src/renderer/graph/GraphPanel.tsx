@@ -1,32 +1,34 @@
-// The commit graph beside Source control's sidebar, as docs/design/16-view-source-control.png
-// draws it: the base branch and every chat's, their lanes (lanes.ts, LaneDrawing.tsx) and a row for
-// each commit, with its chat or its branch, who made it (whose.ts) and its age. Tags and other
-// branches on a commit have a chip after its message. The menu in the bar narrows it to one branch;
-// a chat's title opens the chat.
-// A click on a commit opens it under its row (Details.tsx), and one on a file of it shows the
-// file's diff in place of the graph, until Escape or the arrow in its bar.
-// The main process reads it (src/main/git.ts), again whenever the sidebar is (usePolled).
+// Source control's History, as docs/design/45-history-commit-detail.png draws it: in the sidebar the
+// folder's repositories and what to show of the one picked (Filters.tsx); beside it the commits of
+// every branch, their lanes (lanes.ts, LaneDrawing.tsx) named for their chats, and who made each
+// (whose.ts). Find a commit narrows them to those that match. The commit picked opens in a pane on
+// the right (Details.tsx), over the list when there is no room beside it, and a file of it shows its
+// diff in place of both, until Escape or the arrow in its bar.
+// The main process reads the graph (src/main/git.ts), again whenever the sidebar is (usePolled).
 
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 import type { FileDiff } from "../../main/fileDiff";
 import type { GitGraph, GraphCommit } from "../../main/git";
 import { agentsOf } from "../chat/record";
-import { ago } from "../chats/list";
-import { Avatar } from "../design/Avatar";
-import { IconButton } from "../design/Button";
+import { Button, IconButton } from "../design/Button";
 import { Empty } from "../design/Empty";
-import { Menu } from "../design/Menu";
+import { Icon } from "../design/Icon";
 import { useReveal } from "../layout/reveal";
 import { selectAgent } from "../session/selection";
 import { DiffPane, type Look } from "../source/DiffView";
 import { usePolled } from "../source/polled";
-import type { AgentView, LiveState } from "../tasks/state";
+import { Side } from "../source/Side";
+import type { LiveState } from "../tasks/state";
 import { chatIdOf, chatName } from "../team/team";
 import { askCommit, findCommit, useAskedCommit } from "./asked";
+import { Author } from "./Author";
 import { Details, type Known } from "./Details";
-import { columnsOf, layOut, type Row } from "./lanes";
-import { Lanes, LanesOn } from "./LaneDrawing";
+import { ALL, type Filter, Filters, type ShownChat } from "./Filters";
+import { Lanes } from "./LaneDrawing";
+import { columnsOf, laneColours, layOut, type Row, type Shown } from "./lanes";
+import { shortWhen } from "./when";
 import { agentsByBranch, type Maker, type Unsettled, useWhose } from "./whose";
 
 /** The last graph read, kept when a later read fails, and whether the last one did. */
@@ -49,54 +51,83 @@ interface Looks {
   onLook(look: Look): void;
 }
 
-/** `repo`: the folder's repository to draw, when it holds several; the panel is keyed by it.
- *  `switcher` picks another. */
+/** `repos`: the folder's repositories, when it holds several, and `repo` the one to draw. `page`:
+ *  what leads to Source control's other page. */
 export function GraphPanel({
   state,
+  repos = [],
   repo,
-  switcher,
+  onRepo,
+  page,
   ...looks
 }: {
   state: LiveState | null;
+  repos?: readonly string[];
   repo?: string;
-  switcher?: ReactNode;
+  onRepo?(name: string): void;
+  page?: ReactNode;
 } & Looks) {
+  // The sidebar outlives a change of repository, so that the focus stays on the one picked.
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
   const project = state?.projects[0]?.name;
-  if (state === null || project === undefined) {
-    return (
-      <section className="source-main" aria-labelledby="graph-title">
-        <Bar switcher={switcher} />
-        <p className="pane-state">Reading the branches…</p>
-      </section>
-    );
-  }
   return (
-    <Graph
-      key={project}
-      state={state}
-      project={project}
-      repo={repo}
-      switcher={switcher}
-      {...looks}
-    />
+    <>
+      <Side history action={page}>
+        {state !== null && repos.length > 0 && (
+          <section className="history-filter" aria-label="Repositories">
+            <h3>Repository</h3>
+            <ul>
+              {repos.map((name) => (
+                <li key={name}>
+                  <button
+                    type="button"
+                    aria-current={name === repo || undefined}
+                    onClick={() => onRepo?.(name)}
+                  >
+                    <Icon name="folder" size="sm" />
+                    <span className="name">{name}</span>
+                    <span className="count">{tasks(state, name)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        <div ref={setSlot} />
+      </Side>
+      {state === null || project === undefined ? (
+        <section className="source-main" aria-labelledby="graph-title">
+          <Bar />
+          <p className="pane-state">Reading the history…</p>
+        </section>
+      ) : (
+        <Graph
+          key={`${project}:${repo ?? ""}`}
+          state={state}
+          project={project}
+          repo={repo}
+          slot={slot}
+          {...looks}
+        />
+      )}
+    </>
   );
 }
 
-function Bar({
-  switcher,
-  about,
-  children,
-}: {
-  switcher?: ReactNode;
-  about?: string;
-  children?: ReactNode;
-}) {
+/** How many chats work on a branch of the repository. */
+function tasks(state: LiveState, repo: string): string {
+  const everyone = agentsOf(state);
+  const chats = [...agentsByBranch(state, repo, []).values()].map(({ id }) => chatIdOf(id, everyone));
+  const count = new Set(chats).size;
+  return count === 1 ? "1 task" : `${count} tasks`;
+}
+
+function Bar({ about, children }: { about?: string; children?: ReactNode }) {
   return (
-    <header className="source-bar">
-      {switcher}
-      <h2 id="graph-title">Branches</h2>
+    <header className="source-bar history-bar">
+      <h2 id="graph-title">History</h2>
       {about !== undefined && <p className="about">{about}</p>}
-      {children !== undefined && <div className="source-bar-end graph-branches">{children}</div>}
+      {children !== undefined && <div className="source-bar-end">{children}</div>}
     </header>
   );
 }
@@ -105,13 +136,14 @@ function Graph({
   state,
   project,
   repo,
-  switcher,
+  slot,
   ...looks
 }: {
   state: LiveState;
   project: string;
   repo?: string;
-  switcher?: ReactNode;
+  /** Where the sidebar has room for the filters. */
+  slot: HTMLElement | null;
 } & Looks) {
   const last = useRef<GitGraph | null>(null);
   const read = usePolled(state, () =>
@@ -120,29 +152,89 @@ function Graph({
       (): Read => ({ graph: last.current, failed: true }),
     ),
   );
-  const [picked, setPicked] = useState<string | null>(null);
   const graph = read?.graph ?? null;
-  // One that is gone gives way to all of them.
-  const only = graph?.branches.some(({ name }) => name === picked) ? picked : null;
-  const rows = useMemo(() => (graph === null ? [] : layOut(graph, only)), [graph, only]);
-  const agents = agentsByBranch(state, repo, graph?.branches ?? []);
-  const whose = useWhose(state, project, repo, graph, agents);
+  const byBranch = agentsByBranch(state, repo, graph?.branches ?? []);
+  const whose = useWhose(state, project, repo, graph, byBranch);
+  const colourOf = useMemo(() => (graph === null ? () => 0 : laneColours(graph)), [graph]);
+
+  // The chats with a branch here, in the order of the lanes.
   const everyone = agentsOf(state);
-  /** The chat an agent works in, by its title. */
-  const chatOf = (agent: AgentView) => {
-    const id = chatIdOf(agent.id, everyone);
-    return chatName(everyone.find((each) => each.id === id) ?? agent);
+  const chats = new Map<string, ShownChat>();
+  const chatOf = (branch: string): ShownChat | undefined => {
+    const agent = byBranch.get(branch);
+    return agent && chats.get(chatIdOf(agent.id, everyone));
   };
+  const names = new Set(graph?.branches.map(({ name }) => name));
+  const drawn = new Set(graph?.commits.map(({ branch }) => branch));
+  const branches = [...drawn, ...names].filter((name) => names.has(name));
+  for (const branch of new Set(branches)) {
+    const agent = byBranch.get(branch);
+    if (agent === undefined || branch === graph?.base) continue;
+    const id = chatIdOf(agent.id, everyone);
+    const known = chats.get(id);
+    if (known !== undefined) known.branches.push(branch);
+    else {
+      const title = chatName(everyone.find((each) => each.id === id) ?? agent);
+      chats.set(id, { id, title, branches: [branch], colour: colourOf(branch) });
+    }
+  }
+  const others = [...new Set(branches)]
+    .filter((name) => name !== graph?.base && chatOf(name) === undefined)
+    .map((name) => ({ name, colour: colourOf(name) }));
+  const agents = whose.agents.filter(
+    (each, at, all) => all.findIndex(({ name }) => name === each.name) === at,
+  );
+
+  const [picked, setPicked] = useState<Filter>(ALL);
+  const [words, setWords] = useState<string | null>(null);
+  // What is gone gives way to all of them.
+  const there = {
+    all: () => true,
+    chat: (filter: Filter) => filter.kind === "chat" && chats.has(filter.id),
+    branch: (filter: Filter) => filter.kind === "branch" && names.has(filter.name),
+    agent: (filter: Filter) =>
+      filter.kind === "agent" && agents.some(({ name }) => name === filter.name),
+  };
+  const filter = there[picked.kind](picked) ? picked : ALL;
+  const nameOf = (commit: GraphCommit): string => {
+    const maker = whose.of(commit);
+    return typeof maker === "object" ? maker.name : "";
+  };
+  const shown = ((): Shown => {
+    if (graph === null) return null;
+    const some: Shown =
+      filter.kind === "chat"
+        ? { branches: chats.get(filter.id)?.branches ?? [] }
+        : filter.kind === "branch"
+          ? { branches: [filter.name] }
+          : filter.kind === "agent"
+            ? {
+                hashes: new Set(
+                  graph.commits.flatMap((commit) => {
+                    const maker = whose.of(commit);
+                    const made = typeof maker === "object" && maker.agent !== undefined;
+                    return made && maker.name === filter.name ? commit.hash : [];
+                  }),
+                ),
+              }
+            : null;
+    const sought = words?.trim().toLowerCase();
+    if (!sought) return some;
+    const found = layOut(graph, some).filter(
+      ({ commit }) =>
+        commit.message.toLowerCase().includes(sought) ||
+        commit.hash.startsWith(sought) ||
+        nameOf(commit).toLowerCase().includes(sought),
+    );
+    return { hashes: new Set(found.map(({ commit }) => commit.hash)) };
+  })();
+  const rows = graph === null ? [] : layOut(graph, shown);
 
   const [open, setOpen] = useState<string | null>(null);
   const [file, setFile] = useState<Opened | null>(null);
   // The file the diff was closed on, which the focus goes back to.
   const [returned, setReturned] = useState<string | null>(null);
   const known = useRef<Known>(new Map());
-  const narrow = (branch: string | null) => {
-    setPicked(branch);
-    setOpen(null);
-  };
 
   // The commit another view asked for, opened once the graph is read.
   const asked = useAskedCommit();
@@ -153,121 +245,195 @@ function Graph({
     if (asked === null || graph === null || (asked.repo !== undefined && asked.repo !== repo)) return;
     const commit = findCommit(graph.commits, asked.hash);
     askCommit(null);
-    setPicked(null);
+    setPicked(ALL);
+    setWords(null);
     setFile(null);
     setOpen(commit?.hash ?? null);
     setFound(commit?.hash ?? null);
     setMissing(commit === undefined ? asked.hash : null);
   }, [asked, graph, repo]);
+  const focusRow = (hash: string) =>
+    // The focus brings it into view.
+    list.current?.querySelector<HTMLElement>(`[data-commit="${hash}"] button.message`)?.focus();
   useEffect(() => {
     if (found === null) return;
-    // The focus brings it into view.
-    list.current?.querySelector<HTMLElement>(`[data-commit="${found}"] button.message`)?.focus();
+    focusRow(found);
     setFound(null);
   }, [found]);
+  const reveal = useReveal();
+
+  const pick = (hash: string | null) => {
+    setOpen(hash);
+    setReturned(null);
+    setMissing(null);
+  };
+  const close = () => {
+    if (open !== null) focusRow(open);
+    pick(null);
+  };
+  const filters =
+    slot !== null &&
+    graph !== null &&
+    graph.commits.length > 0 &&
+    createPortal(
+      <Filters
+        chats={[...chats.values()]}
+        others={others}
+        base={graph.base}
+        agents={agents}
+        filter={filter}
+        onFilter={(next) => {
+          setPicked(next);
+          setFile(null);
+          pick(null);
+        }}
+      />,
+      slot,
+    );
 
   if (file !== null) {
     return (
-      <CommitDiff
-        file={file}
-        repo={repo}
-        onClose={() => {
-          setReturned(file.path);
-          setFile(null);
-        }}
-        {...looks}
-      />
+      <>
+        {filters}
+        <CommitDiff
+          file={file}
+          repo={repo}
+          onClose={() => {
+            setReturned(file.path);
+            setFile(null);
+          }}
+          {...looks}
+        />
+      </>
+    );
+  }
+  const row = rows.find(({ commit }) => commit.hash === open);
+  return (
+    <div
+      className="history"
+      onKeyDown={(event) => {
+        // Unless it is a menu's.
+        if (event.key !== "Escape" || event.defaultPrevented || open === null) return;
+        if ((event.target as Element).closest(".ui-menu")) return;
+        event.preventDefault();
+        close();
+      }}
+    >
+      {filters}
+      <section className="source-main" aria-labelledby="graph-title">
+        <Bar about={`${repo === undefined ? "" : `${repo} · `}each lane is a task`}>
+          {graph !== null && graph.commits.length > 0 && (
+            <Find
+              words={words}
+              onWords={(next) => {
+                setWords(next);
+                setMissing(null);
+              }}
+            />
+          )}
+        </Bar>
+        {read === undefined ? (
+          <p className="pane-state">Reading the history…</p>
+        ) : graph === null ? (
+          <Empty icon="source" failed>
+            The history can&rsquo;t be read.
+          </Empty>
+        ) : (
+          <>
+            {read.failed && (
+              <p className="source-error" role="alert">
+                The history can&rsquo;t be read again.
+              </p>
+            )}
+            {missing !== null && (
+              <p className="source-error" role="alert">
+                Commit <code>{missing.slice(0, 7)}</code> isn&rsquo;t in this history.
+              </p>
+            )}
+            {rows.length === 0 ? (
+              <Empty icon="source">
+                {graph.commits.length === 0 ? "No commits yet." : "No commit matches."}
+              </Empty>
+            ) : (
+              <div className="graph" ref={list}>
+                <Commits
+                  rows={rows}
+                  whose={whose.of}
+                  labelOf={(branch) => chatOf(branch)?.title ?? branch}
+                  colourOf={colourOf}
+                  open={open}
+                  onOpen={pick}
+                />
+                {graph.truncated && (
+                  <p className="older">
+                    Older commits than the last {graph.commits.length} are not shown.
+                  </p>
+                )}
+              </div>
+            )}
+          </>
+        )}
+      </section>
+      {graph !== null && row !== undefined && (
+        <aside className="commit-pane" aria-label="Commit">
+          <div>
+            <Details
+              key={row.commit.hash}
+              commit={row.commit}
+              maker={whose.of(row.commit)}
+              chat={chatOf(row.commit.branch)}
+              tips={graph.branches.filter(({ head }) => head === row.commit.hash)}
+              state={state}
+              repo={repo}
+              known={known.current}
+              returned={returned}
+              onPick={({ path }, { hash, parent }) => setFile({ hash, path, parent })}
+              onOpenChat={(chatId) => {
+                selectAgent(chatId);
+                reveal("chat");
+              }}
+              onClose={close}
+            />
+          </div>
+        </aside>
+      )}
+    </div>
+  );
+}
+
+/** A button that gives way to a field: the commits that hold the words show. Null: closed. */
+function Find({ words, onWords }: { words: string | null; onWords(words: string | null): void }) {
+  const opener = useRef<HTMLButtonElement>(null);
+  const closed = useRef(false);
+  useEffect(() => {
+    if (words === null && closed.current) opener.current?.focus();
+    closed.current = false;
+  }, [words]);
+  if (words === null) {
+    return (
+      <Button ref={opener} onClick={() => onWords("")}>
+        <Icon name="search" size="sm" />
+        Find a commit
+      </Button>
     );
   }
   return (
-    <section className="source-main" aria-labelledby="graph-title">
-      <Bar
-        switcher={switcher}
-        about={
-          rows.length > 0
-            ? `${only ?? `${graph?.base} and every chat’s branch`}, newest first`
-            : undefined
-        }
-      >
-        {graph !== null && rows.length > 0 && (
-          <Menu
-            label="Branches shown"
-            text={
-              <>
-                {only ?? "All branches"}
-                <span className="caret" aria-hidden>
-                  ▾
-                </span>
-              </>
-            }
-            items={[
-              ["All branches", () => narrow(null), only === null],
-              ...graph.branches.map(({ name }): Parameters<typeof Menu>[0]["items"][number] => [
-                name,
-                () => narrow(name),
-                name === only,
-              ]),
-            ]}
-          />
-        )}
-      </Bar>
-      {read === undefined ? (
-        <p className="pane-state">Reading the branches…</p>
-      ) : graph === null ? (
-        <Empty icon="source" failed>
-          The branches can&rsquo;t be read.
-        </Empty>
-      ) : (
-        <>
-          {read.failed && (
-            <p className="source-error" role="alert">
-              The branches can&rsquo;t be read again.
-            </p>
-          )}
-          {missing !== null && (
-            <p className="source-error" role="alert">
-              Commit <code>{missing.slice(0, 7)}</code> isn&rsquo;t in this graph.
-            </p>
-          )}
-          {rows.length === 0 ? (
-            <Empty icon="source">No commits yet.</Empty>
-          ) : (
-            <div className="graph" ref={list}>
-              <Commits
-                rows={rows}
-                agents={agents}
-                whose={whose}
-                chatOf={chatOf}
-                open={open}
-                onOpen={(hash) => {
-                  setOpen(hash);
-                  setReturned(null);
-                  setMissing(null);
-                }}
-                details={(commit, author) => (
-                  <Details
-                    key={commit.hash}
-                    commit={commit}
-                    author={author}
-                    tips={graph.branches.filter(({ head }) => head === commit.hash)}
-                    state={state}
-                    repo={repo}
-                    known={known.current}
-                    returned={returned}
-                    onPick={({ path }, { hash, parent }) => setFile({ hash, path, parent })}
-                  />
-                )}
-              />
-              {graph.truncated && (
-                <p className="older">
-                  Older commits than the last {graph.commits.length} are not shown.
-                </p>
-              )}
-            </div>
-          )}
-        </>
-      )}
-    </section>
+    <input
+      type="search"
+      className="history-find"
+      aria-label="Find a commit"
+      placeholder="Subject, hash or agent"
+      autoFocus
+      value={words}
+      onChange={(event) => onWords(event.target.value)}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        closed.current = true;
+        onWords(null);
+      }}
+      onBlur={() => words === "" && onWords(null)}
+    />
   );
 }
 
@@ -314,136 +480,87 @@ function CommitDiff({
 
 function Commits({
   rows,
-  agents,
   whose,
-  chatOf,
+  labelOf,
+  colourOf,
   open,
   onOpen,
-  details,
 }: {
   rows: Row[];
-  agents: ReadonlyMap<string, AgentView>;
   whose(commit: GraphCommit): Maker | Unsettled | undefined;
-  chatOf(agent: AgentView): string;
-  /** The commit whose details show. */
+  /** What a branch's lane is called. */
+  labelOf(branch: string): string;
+  colourOf(branch: string): number;
+  /** The commit in the pane. */
   open: string | null;
   onOpen(hash: string | null): void;
-  details(commit: GraphCommit, author: string): ReactNode;
 }) {
-  const reveal = useReveal();
   const list = useRef<HTMLOListElement>(null);
   // Tab stops at one commit, and the arrows go from there to the others.
   const [at, setAt] = useState(open);
   const stop = rows.some(({ commit }) => commit.hash === at) ? at : rows[0].commit.hash;
   const columns = columnsOf(rows);
-  // Tab stops once at each chat's branch, not at every commit of it.
-  const seen = new Set<string>();
+  // A lane has its name once, at its top.
+  const named = new Set<string>();
 
   const onKeyDown = (event: KeyboardEvent) => {
-    const all = [...(list.current?.querySelectorAll<HTMLElement>("button.message") ?? [])];
-    const of = (hash: string | null) =>
-      all.find((each) => each.closest<HTMLElement>("[data-commit]")?.dataset.commit === hash);
-    if (event.key === "Escape" && open !== null) {
-      event.preventDefault();
-      of(open)?.focus();
-      onOpen(null);
-      return;
-    }
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (step === undefined) return;
+    const all = [...(list.current?.querySelectorAll<HTMLElement>("button.message") ?? [])];
     const from = all.indexOf(event.target as HTMLElement);
-    if (step === undefined || from === -1) return;
+    if (from === -1) return;
     event.preventDefault();
-    all[from + step]?.focus();
+    const to = rows[from + step]?.commit.hash;
+    if (to === undefined) return;
+    all[from + step].focus();
+    // The pane follows, once it is open.
+    if (open !== null) onOpen(to);
   };
 
   return (
     <ol className="commits" aria-label="Commits" ref={list} onKeyDown={onKeyDown}>
       {rows.map((row) => {
         const { commit } = row;
-        const agent = agents.get(commit.branch);
-        const first = !seen.has(commit.branch);
-        seen.add(commit.branch);
-        const maker = whose(commit);
         const opened = commit.hash === open;
+        const label = labelOf(commit.branch);
+        // A commit that came in with a merge is on a lane of its own, which has no name.
+        const first = row.colour === colourOf(commit.branch) && !named.has(label);
+        if (first) named.add(label);
         return (
           <li key={commit.hash} className="commit" data-commit={commit.hash} data-open={opened}>
-            <div className="commit-row">
-              <Lanes row={row} columns={columns} />
-              <div className="facts">
-                <span className="said">
-                  <button
-                    type="button"
-                    className="message"
-                    title={commit.message}
-                    aria-expanded={opened}
-                    tabIndex={commit.hash === stop ? undefined : -1}
-                    onFocus={() => setAt(commit.hash)}
-                    onClick={() => onOpen(opened ? null : commit.hash)}
-                  >
-                    {commit.message || "No message"}
-                  </button>
-                  <Refs commit={commit} />
-                </span>
-                {agent === undefined ? (
-                  <span className="on" data-lane={row.colour} title={commit.branch}>
-                    {commit.branch}
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    className="on"
-                    data-lane={row.colour}
-                    title={`Open ${chatOf(agent)} (${commit.branch})`}
-                    tabIndex={first ? undefined : -1}
-                    onClick={() => {
-                      selectAgent(agent.id);
-                      reveal("chat");
-                    }}
-                  >
-                    {chatOf(agent)}
-                  </button>
-                )}
-                <Author maker={maker} />
-                <time
-                  dateTime={commit.committerDate}
-                  title={new Date(commit.committerDate).toLocaleString()}
+            <Lanes row={row} columns={columns} />
+            <div className="facts">
+              <span className="said">
+                <button
+                  type="button"
+                  className="message"
+                  title={commit.message}
+                  aria-expanded={opened}
+                  tabIndex={commit.hash === stop ? undefined : -1}
+                  onFocus={() => setAt(commit.hash)}
+                  onClick={() => onOpen(opened ? null : commit.hash)}
                 >
-                  {ago(commit.committerDate, Date.now(), 2)}
-                </time>
-              </div>
+                  {commit.message || "No message"}
+                </button>
+                {first && (
+                  <span className="lane-name" data-lane={row.colour} title={commit.branch}>
+                    {label}
+                  </span>
+                )}
+                <Refs commit={commit} />
+              </span>
+              <Author maker={whose(commit)} />
+              <time
+                dateTime={commit.committerDate}
+                title={new Date(commit.committerDate).toLocaleString()}
+              >
+                {shortWhen(commit.committerDate)}
+              </time>
             </div>
-            {opened && (
-              <div className="commit-row">
-                <LanesOn row={row} columns={columns} />
-                <div className="details">{details(commit, typeof maker === "object" ? maker.name : "Not known")}</div>
-              </div>
-            )}
           </li>
         );
       })}
     </ol>
-  );
-}
-
-const WHY = {
-  unknown: "The chat’s record doesn’t say who made this commit",
-  unread: "The service couldn’t be asked who made this commit",
-};
-
-function Author({ maker }: { maker: Maker | Unsettled | undefined }) {
-  if (maker === undefined) return <span className="author" />;
-  if (typeof maker === "string") {
-    return (
-      <span className="author" title={WHY[maker]}>
-        Not known
-      </span>
-    );
-  }
-  return (
-    <span className="author" title={maker.name}>
-      <Avatar name={maker.name} look={maker.look} size="head" />
-      <span className="name">{maker.name}</span>
-    </span>
   );
 }
 

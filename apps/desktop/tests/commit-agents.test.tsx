@@ -3,6 +3,7 @@
 // Whose each commit of the graph is (graph/whose.ts), as the panel's rows say it.
 
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { GitGraph, GraphCommit } from "../src/main/git";
@@ -116,10 +117,14 @@ it("names an agent for its commit once it landed, and one archived since", async
   await waitFor(() => expect(author("aaa1")).toBe("CSV export route"));
 });
 
-it("shows the chat's title for its branch, with the branch on hover", async () => {
+it("shows what one agent made, whichever chat it is in", async () => {
   render(panel(live(CHAT)));
-  const [open] = await screen.findAllByRole("button", { name: "Invoice export to CSV" });
-  expect(open.title).toContain(BRANCH);
+  const by = within(await screen.findByRole("region", { name: "By agent" }));
+  // Those that made something here: not the lead.
+  expect(by.getAllByRole("button").map((each) => each.title)).toEqual(["CSV export route", "Export button"]);
+  await userEvent.click(by.getByRole("button", { name: "Export button" }));
+  const rows = within(screen.getByRole("list", { name: "Commits" })).getAllByRole("listitem");
+  expect(rows.map((each) => each.dataset.commit)).toEqual(["bbb2"]);
 });
 
 it("takes the commits of the repository shown, in a folder of several", async () => {

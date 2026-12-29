@@ -127,11 +127,11 @@
 
   /* The commit graph's lanes, and their branches' names: the base's, then the others' in turn. */
   --lane-0: light-dark(#3f3f46, #c4c4cc);
-  --lane-1: light-dark(#0f766e, #2dd4bf);
-  --lane-2: light-dark(#b45309, #f2a65a);
-  --lane-3: light-dark(#6d28d9, #b79cfb);
-  --lane-4: light-dark(#be185d, #f58ab8);
-  --lane-5: light-dark(#1d4ed8, #7db0fb);
+  --lane-1: light-dark(#1d5bdc, #7db0fb);
+  --lane-2: light-dark(#6d28d9, #b79cfb);
+  --lane-3: light-dark(#0f766e, #2dd4bf);
+  --lane-4: light-dark(#b45309, #f2a65a);
+  --lane-5: light-dark(#be185d, #f58ab8);
   --lane-6: light-dark(#456f0d, #a3d65c);
 
   /* A chart's series, in this order, never cycled: checked for colour blindness on both
