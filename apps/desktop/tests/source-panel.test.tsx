@@ -528,13 +528,37 @@ describe("Stage, discard and commit", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("commits with Ctrl+Enter, and empties the box", async () => {
+  const description = () =>
+    screen.getByRole("textbox", { name: "Commit description" }) as HTMLTextAreaElement;
+
+  it("commits a subject alone with Ctrl+Enter, and empties the box", async () => {
     show();
-    await userEvent.type(await box(), "Fix the login{Enter}for real");
+    await userEvent.type(await box(), "Fix the login{Enter}");
     expect(commitStaged).not.toHaveBeenCalled();
     await userEvent.keyboard("{Control>}{Enter}{/Control}");
-    expect(commitStaged).toHaveBeenCalledWith("Fix the login\nfor real", undefined);
+    expect(commitStaged).toHaveBeenCalledWith("Fix the login", undefined);
     await waitFor(async () => expect((await box()).value).toBe(""));
+  });
+
+  it("commits a subject and a body with a blank line between, from the body too", async () => {
+    show();
+    await userEvent.type(await box(), "Fix the login");
+    await userEvent.type(description(), "It failed twice.{Enter}So retry.");
+    expect(commitStaged).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Control>}{Enter}{/Control}");
+    expect(commitStaged).toHaveBeenCalledWith(
+      "Fix the login\n\nIt failed twice.\nSo retry.",
+      undefined,
+    );
+    await waitFor(() => expect(description().value).toBe(""));
+  });
+
+  it("splits a whole message pasted into the subject", async () => {
+    show();
+    await userEvent.click(await box());
+    await userEvent.paste("Fix the login\n\nIt failed twice.\n");
+    expect((await box()).value).toBe("Fix the login");
+    expect(description().value).toBe("It failed twice.");
   });
 
   it("keeps the message and says why when the commit fails", async () => {

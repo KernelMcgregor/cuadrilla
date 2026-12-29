@@ -315,7 +315,7 @@ def test_a_turn_with_owned_paths_runs_the_guard(orch: Orchestrator, claude: str)
 
     assert run.status is RunStatus.DONE, run.error
     (seen,) = claude_runs(config.run_dir(run.id))
-    (guard,) = settings_of(seen["argv"])["hooks"]["PreToolUse"]
+    guard, _warning = settings_of(seen["argv"])["hooks"]["PreToolUse"]
     identity = config.identity_path(worker.id)
     assert guard["hooks"][0]["command"].endswith(f"{worker.cwd} src/api/ {identity} || exit 2")
 

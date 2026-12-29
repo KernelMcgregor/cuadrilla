@@ -8,6 +8,7 @@ import { type DiffLine, splitDiff } from "../../main/diff";
 import { Badge } from "../design/Badge";
 import { Button } from "../design/Button";
 import { mac } from "../palette/keys";
+import { MessageBox } from "./message";
 import { Lines, Meta, type Send } from "./parts";
 import type { Hunk, Uncommitted, UncommittedFile } from "./uncommitted";
 
@@ -111,7 +112,6 @@ export function CommitForm({ of }: { of: Uncommitted }) {
   const files = repos.flatMap((repo) => repo.files);
   const on = (file: UncommittedFile) => of.ticksOf(file).file !== "none";
   const into = repos.filter((repo) => repo.files.some(on)).map((repo) => repo.name);
-  const { subject, body } = of.message;
   return (
     <form
       className="commit-form"
@@ -135,23 +135,7 @@ export function CommitForm({ of }: { of: Uncommitted }) {
           {of.error}
         </p>
       )}
-      <div className="commit-message">
-        <input
-          aria-label="Commit message"
-          placeholder="Message"
-          value={subject}
-          disabled={of.busy}
-          onChange={(event) => of.setMessage({ subject: event.target.value, body })}
-        />
-        <textarea
-          aria-label="Commit description"
-          placeholder="Description"
-          rows={1}
-          value={body}
-          disabled={of.busy}
-          onChange={(event) => of.setMessage({ subject, body: event.target.value })}
-        />
-      </div>
+      <MessageBox message={of.message} onChange={of.setMessage} disabled={of.busy} />
       <Button type="submit" variant="primary" disabled={!of.ready || of.busy}>
         {commitTo(into, repos.length)}
       </Button>

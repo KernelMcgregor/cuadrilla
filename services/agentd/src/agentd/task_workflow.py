@@ -17,6 +17,7 @@ from typing import Any
 
 from . import (
     automation,
+    commit_guard,
     config,
     done_rounds,
     loadout,
@@ -337,6 +338,13 @@ OWNER_COMMITS = (
 )
 
 
+COMMIT_MESSAGE = (
+    f"- Commit messages: a subject of at most {commit_guard.SUBJECT} characters in the imperative"
+    ' ("Add the export", not "Added the export"), a blank line, then a body that says why.'
+    " Co-author lines stay at the end."
+)
+
+
 def owner_commits(store: Store, lead: Agent, workflow: workflows.Workflow) -> bool:
     """Whether the chat's profile leaves its commits to the owner. Work that is joined by its
     commits (worktrees of their own) is committed all the same."""
@@ -526,7 +534,8 @@ def _brief(store: Store, agent: Agent) -> str:
         f"- Plan: {plan}.\n"
         f"- Team: {team_line(workflow, with_git, has_repos(store, agent))}.\n"
         f"- Commits: {commits}.\n"
-        f"- Pull request: {pr}.\n"
+        + (f"{COMMIT_MESSAGE}\n" if with_git else "")
+        + f"- Pull request: {pr}.\n"
         f"- Knowledge base: {curator}."
     )
 
@@ -591,6 +600,7 @@ def step_brief(
         *_starts_lines(sub),
         f"- Team: {step_team_line(workflow, sub, with_git, has_repos(store, lead))}.",
         f"- Commits: {commits}.",
+        *([COMMIT_MESSAGE] if with_git else []),
         "- Pull request and merging into the base branch: none in this step; the workflow's end"
         " does what it says.",
         "- When the step's work is done and handed over, end your turn: the next step starts"
@@ -655,6 +665,7 @@ def parallel_brief(
         member_questions(store, agent, lead),
         *_parallel_team_lines(store, agent),
         f"- Commits: {commits} {taken}",
+        *([COMMIT_MESSAGE] if has_git(store, agent) else []),
         "- Pull request and merging: none in this step.",
         "- When the step's work is done and handed over, end your turn.",
     ]
