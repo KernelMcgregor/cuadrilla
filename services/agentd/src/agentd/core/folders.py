@@ -11,7 +11,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Protocol
 
-from .. import branch_names, config, copies, git, record, repo_trees
+from .. import applied, branch_names, config, copies, git, record, repo_trees
 from ..errors import NeedsConfirmation, OrchestratorError
 from ..models import Agent, Project
 from ..store import Store
@@ -261,7 +261,15 @@ def apply_chat(
         text = f"Applied {count} changed file{'' if count == 1 else 's'} to {project.name}."
         with orch.store.transaction() as conn:
             record.chat_note(conn, lead.id, text)
+            applied.note(conn, project.name, Path(project.path), lead.id, done["applied"])
     return done
+
+
+def applied_files(orch: Facade, project_name: str) -> list[dict[str, str]]:
+    """The files of the folder that came from a chat and are still as it applied them:
+    [{path, chat_id}], a deleted one too (applied.py)."""
+    project = orch.project(project_name)
+    return applied.listing(orch.store, project.name, Path(project.path))
 
 
 def initialize_git(orch: Facade, project_name: str) -> dict[str, Any]:

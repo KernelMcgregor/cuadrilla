@@ -476,6 +476,33 @@ def test_a_chat_works_on_a_copy_and_its_changes_are_reviewed_undone_and_applied(
     assert not root.exists() and folder.is_dir()
 
 
+def test_an_applied_file_is_its_chats_until_it_changes_again(
+    orch: Orchestrator, client: TestClient, plain: str, folder: Path
+) -> None:
+    def applied() -> list[tuple[str, str]]:
+        files = client.get("/api/projects/sales/applied").json()["files"]
+        return [(each["path"], each["chat_id"]) for each in files]
+
+    writes = "\n".join(f"WRITE {name} {json.dumps('one chat')}" for name in ("a.txt", "new.txt"))
+    first, _ = chat(orch, f"Do it\n{writes}\nRUN rm src/b.txt")
+    assert applied() == []
+
+    post(client, f"/chats/{first}/apply")
+    assert applied() == [("a.txt", first), ("new.txt", first), ("src/b.txt", first)]
+
+    write(folder, {"new.txt": "the owner's", "src/b.txt": "back"})
+    assert applied() == [("a.txt", first)]
+    write(folder, {"new.txt": "one chat"})  # as the chat left it again
+    assert applied() == [("a.txt", first), ("new.txt", first)]
+
+    second, _ = chat(orch, f"Do it\nWRITE a.txt {json.dumps('another')}")
+    post(client, f"/chats/{second}/apply")
+    assert applied() == [("a.txt", second), ("new.txt", first)]
+
+    post(client, f"/chats/{first}/delete", confirm=True)
+    assert applied() == [("a.txt", second)]
+
+
 def test_sub_agents_share_the_chats_copy_or_get_a_copy_of_it(
     orch: Orchestrator, plain: str, folder: Path
 ) -> None:

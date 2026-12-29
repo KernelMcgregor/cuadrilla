@@ -484,6 +484,17 @@ CREATE TABLE IF NOT EXISTS agent_repos (
     start TEXT NOT NULL,
     PRIMARY KEY (agent_id, name)
 );
+-- The files a chat's apply wrote to the project's folder (applied.py). content: the mode and the
+-- content's id as git has them, NULL for one it deleted: the file is the chat's while it has them.
+-- A table of its own, unknown to older code.
+CREATE TABLE IF NOT EXISTS applied_files (
+    project TEXT NOT NULL,
+    path TEXT NOT NULL,
+    chat_id TEXT NOT NULL,
+    content TEXT,
+    applied_at TEXT NOT NULL,
+    PRIMARY KEY (project, path)
+);
 -- The servers that run for each chat, as the service last saw them (chat_ports.sync).
 -- started_by: an agent's id | 'user' | NULL (not known); name: the program's.
 CREATE TABLE IF NOT EXISTS chat_servers (
@@ -1529,6 +1540,7 @@ class Store:
             conn.execute("DELETE FROM agent_pauses WHERE agent_id = ?", (agent_id,))
             conn.execute("DELETE FROM checklists WHERE agent_id = ?", (agent_id,))
             conn.execute("DELETE FROM agent_repos WHERE agent_id = ?", (agent_id,))
+            conn.execute("DELETE FROM applied_files WHERE chat_id = ?", (agent_id,))
             conn.execute("UPDATE agents SET parent_id = NULL WHERE parent_id = ?", (agent_id,))
             conn.execute("DELETE FROM agents WHERE id = ?", (agent_id,))
 

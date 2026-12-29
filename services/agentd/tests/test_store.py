@@ -344,6 +344,7 @@ def test_a_master_era_database_gets_every_new_table_and_column(tmp_path: Path) -
         "done_rounds",
         "agent_repos",
         "chat_merges",
+        "applied_files",
     } <= tables
     assert store.paused("a-1") is None
     assert {"auto", "stopping"} <= set(columns(path, "run_meta"))

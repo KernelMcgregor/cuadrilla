@@ -643,7 +643,7 @@ def undo(copy: Copy, path: str, to: str | None = None) -> dict[str, Any]:
 # -- applying to the folder ------------------------------------------------------------------
 
 
-def _held(path: Path) -> tuple[str, str] | None:
+def held(path: Path) -> tuple[str, str] | None:
     """What the folder's file holds, as a tree says it (mode, content id); None: nothing there.
     A directory: ("040000", "")."""
     try:
@@ -671,12 +671,12 @@ def _in_the_way(folder: Path, change: _Change, deleted: set[str]) -> str | None:
     parts = change.path.split("/")
     for depth in range(1, len(parts)):
         above = "/".join(parts[:depth])
-        held = _held(folder / above)
-        if held is None or above in deleted:
+        there = held(folder / above)
+        if there is None or above in deleted:
             break
-        if held[0] != "040000":
+        if there[0] != "040000":
             return above
-    if change.new and (_held(folder / change.path) or ("",))[0] in ("040000", "special"):
+    if change.new and (held(folder / change.path) or ("",))[0] in ("040000", "special"):
         inside = [
             os.path.relpath(os.path.join(at, name), folder)
             for at, _, names in os.walk(folder / change.path)
@@ -714,16 +714,16 @@ def apply(
                 raise CopyError(
                     f"{way} in the folder is in the way of {change.path}: move it first"
                 )
-            held = _held(folder / change.path)
+            there = held(folder / change.path)
             twin = folded.get(change.path.casefold()) if change.new else None
-            if held and (
-                held[0] == "040000"  # emptied by the removals
+            if there and (
+                there[0] == "040000"  # emptied by the removals
                 or (twin and _same_file(folder / twin, folder / change.path))  # Readme, README
             ):
-                held = None
-            if held == change.new:
+                there = None
+            if there == change.new:
                 continue
-            if held != change.old:
+            if there != change.old:
                 conflicts.append(change.path)
             (writes if change.new else removals).append(change)
         if conflicts and not overwrite:
