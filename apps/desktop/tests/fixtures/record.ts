@@ -22,6 +22,7 @@ export function entry(id: number, kind: string, fields: Partial<RecordEntry> = {
     duration_ms: null,
     edits: null,
     commands: null,
+    answer: null,
     ...fields,
   };
 }

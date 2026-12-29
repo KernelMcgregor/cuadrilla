@@ -15,6 +15,12 @@ export const OpenWorkflowContext = createContext<(name: string) => void>(() => {
 
 export const useOpenWorkflow = (): ((name: string) => void) => useContext(OpenWorkflowContext);
 
+/** Shows a commit in Source control's graph, of `repo` in a folder of several repositories. */
+export const OpenCommitContext = createContext<(hash: string, repo?: string) => void>(() => {});
+
+export const useOpenCommit = (): ((hash: string, repo?: string) => void) =>
+  useContext(OpenCommitContext);
+
 /** Opens Settings at a section. */
 export const OpenSettingsContext = createContext<(section: SectionTitle) => void>(() => {});
 

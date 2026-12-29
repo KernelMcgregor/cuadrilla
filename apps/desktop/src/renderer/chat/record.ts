@@ -40,6 +40,9 @@ export interface RecordEntry {
   duration_ms: number | null;
   edits: EditFile[] | null;
   commands: RecordEntry[] | null;
+  /** Of the reply that is its turn's structured answer: the data, and what the text says around
+   *  it. Null for any other, and from an older agentd. */
+  answer: { data: unknown; said: string } | null;
 }
 
 export interface Step {
@@ -98,6 +101,10 @@ function asEntry(raw: unknown): RecordEntry | null {
     duration_ms: count("duration_ms"),
     edits: Array.isArray(raw.edits) ? list<EditFile>(raw.edits).filter(isObject) : null,
     commands: Array.isArray(raw.commands) ? entries(raw.commands) : null,
+    answer:
+      isObject(raw.answer) && isObject(raw.answer.data)
+        ? { data: raw.answer.data, said: typeof raw.answer.said === "string" ? raw.answer.said : "" }
+        : null,
   };
 }
 

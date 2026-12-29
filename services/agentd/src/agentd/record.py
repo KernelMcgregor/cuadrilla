@@ -22,6 +22,7 @@ from typing import Any
 
 from . import config, done_rounds, step_runs
 from .models import COMPACT, NOTIFICATION, Agent, FileEdit, Run, RunStatus, ToolCall
+from .providers import kit
 from .redact import redact, redact_diff
 from .store import Store, chat_of, now
 
@@ -59,6 +60,9 @@ class Entry:
     # Of an EDIT, a dict per file: path, change, old_path, added, removed, diff, truncated.
     edits: list[dict[str, Any]] | None = None
     commands: list[Entry] | None = None  # of COMMANDS, in order
+    # Of the REPLY that is its run's structured answer: `data`, and what the text says around it
+    # (`said`). Read from the run, so no column.
+    answer: dict[str, Any] | None = None
 
     @classmethod
     def from_row(cls, row: sqlite3.Row) -> Entry:
@@ -316,6 +320,42 @@ def team_message(
 # -- reading ------------------------------------------------------------------------------
 
 
+def _answer(replies: list[tuple[int, str]], structured: Any) -> tuple[int, dict[str, Any]] | None:
+    """Which of a run's replies (id, text) is its structured answer, and that as Entry.answer:
+    the one that holds the data, else the last, which the program gave the data beside. While the
+    run has no data of its own (`structured`), its last reply when that is JSON."""
+    split = [(reply_id, text, kit.split_json(text)) for reply_id, text in replies]
+    reply_id, text, found = next(
+        (each for each in reversed(split) if each[2] and each[2][1] == structured), split[-1]
+    )
+    said, data = found or (text, None)
+    data = data if structured is None else structured
+    return (reply_id, {"data": data, "said": said}) if isinstance(data, (dict, list)) else None
+
+
+def _answers(conn: sqlite3.Connection, run_ids: set[int]) -> dict[int, dict[str, Any]]:
+    """The structured answers of those of the runs that were asked for one, by their reply's id."""
+    marks = ", ".join("?" * len(run_ids))
+    asked = conn.execute(
+        f"SELECT id, structured FROM runs WHERE id IN ({marks}) AND output_schema IS NOT NULL",
+        tuple(run_ids),
+    ).fetchall()
+    replies: dict[int, list[tuple[int, str]]] = {row["id"]: [] for row in asked}
+    for row in conn.execute(
+        "SELECT id, run_id, text FROM chat_record WHERE kind = ?"
+        f" AND run_id IN ({', '.join('?' * len(replies))}) ORDER BY id",
+        (REPLY, *replies),
+    ):
+        replies[row["run_id"]].append((row["id"], row["text"]))
+    answers = {}
+    for row in asked:
+        structured = json.loads(row["structured"]) if row["structured"] else None
+        said = replies[row["id"]]
+        if said and (found := _answer(said, structured)):
+            answers[found[0]] = found[1]
+    return answers
+
+
 def entries(
     store: Store, chat_id: str, before: int | None = None, limit: int = 200
 ) -> tuple[list[Entry], bool]:
@@ -336,10 +376,14 @@ def entries(
             tuple(batches),
         ):
             batches[row["batch"]].append(Entry.from_row(row))
+        said = {row["run_id"] for row in shown if row["kind"] == REPLY and row["run_id"]}
+        answers = _answers(conn, said)
     found = [
         Entry.batch(batches[row["id"]]) if row["id"] in batches else Entry.from_row(row)
         for row in reversed(shown)
     ]
+    for entry in found:
+        entry.answer = answers.get(entry.id)
     return found, len(rows) > limit
 
 

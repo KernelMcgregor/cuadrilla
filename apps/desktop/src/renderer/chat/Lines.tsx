@@ -23,6 +23,7 @@ import {
   type Line,
   type RecordEntry,
 } from "./record";
+import { ResultCard } from "./ResultCard";
 import { clock } from "./words";
 
 /** The chat's agents, as its lines show them. */
@@ -48,6 +49,7 @@ export function LineItem({
   repos = ONE,
   onTeam,
   onChanges,
+  onCommit,
   children,
 }: {
   line: Line;
@@ -61,6 +63,8 @@ export function LineItem({
   onTeam?(): void;
   /** Shows a file the agent edited in the Changes tab. */
   onChanges?(path: string, agentId: string): void;
+  /** Shows a commit an agent made in the graph; none in a folder without Git. */
+  onCommit?(hash: string, agentId: string): void;
   /** Under a reply. */
   children?: ReactNode;
 }) {
@@ -72,7 +76,8 @@ export function LineItem({
         </li>
       );
     case "reply": {
-      const id = line.entry.agent_id;
+      const { agent_id: id, answer } = line.entry;
+      const text = answer === null ? line.entry.text : answer.said;
       return (
         <li className="line agent" aria-label={who.name(id)}>
           <Face who={who} id={id} size="lg" />
@@ -80,7 +85,13 @@ export function LineItem({
             <p className="who">
               <strong>{who.name(id)}</strong> <time>{clock(line.entry.ts)}</time>
             </p>
-            <Markdown text={line.entry.text} />
+            {text !== "" && <Markdown text={text} />}
+            {answer !== null && (
+              <ResultCard
+                data={answer.data}
+                onCommit={onCommit && ((hash) => onCommit(hash, id))}
+              />
+            )}
             {children}
           </div>
         </li>
