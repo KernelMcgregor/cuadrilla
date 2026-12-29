@@ -148,7 +148,8 @@ version of the product. The detailed plan is the
     a text comes from decides, never its characters. Drawn: the bodies of issues, pull requests
     and comments from GitHub and GitLab, Linear's descriptions and comments, local issues, agents'
     messages and questions, plans, memory notes, the descriptions of workflows, roles and skills,
-    and files ending in `.md`. Shown as written: titles, branch names, commit messages, paths,
+    the bodies of commits ([ADR 0030](adr/0030-commit-subject-and-body.md)), and files ending in
+    `.md`. Shown as written: titles, branch names, commits' subjects, paths,
     terminal output, logs, and what you typed in a chat. HTML in a text shows as written, a link
     opens in your browser, and images load only from https. A view that shows Markdown's source
     where it should be drawn is a bug that blocks its pull request.

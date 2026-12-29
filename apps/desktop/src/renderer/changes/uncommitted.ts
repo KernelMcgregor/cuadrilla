@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { FOLLOW_MS, problem } from "../chats/api";
 import { useDraft } from "../layout/drafts";
 import { asChangeList, type ChangedFile, type ChangeList } from "./changes";
+import { joinMessage, type Message, splitMessage } from "./message";
 
 export interface UncommittedFile extends ChangedFile {
   /** Its state on disk: a commit names the one you saw, and is refused when it is another now. */
@@ -128,16 +129,6 @@ export function togglingHunk(ticks: readonly boolean[], read: FileHunks, index: 
   if (!next.includes(true)) return false;
   return hunkKeys(read.hunks).filter((_, each) => !next[each]);
 }
-
-export interface Message {
-  subject: string;
-  body: string;
-}
-
-export const splitMessage = (message: string): Message => {
-  const [subject = "", ...rest] = message.trim().split("\n");
-  return { subject, body: rest.join("\n").trim() };
-};
 
 export interface Uncommitted {
   /** Null until it is read, and while it is not `wanted`. */
@@ -296,8 +287,7 @@ export function useUncommitted(
     working.current = true;
     setBusy(true);
     setError(null);
-    const { subject, body } = message;
-    const text = [subject.trim(), body.trim()].filter(Boolean).join("\n\n");
+    const text = joinMessage(message);
     let at: string | null = null;
     try {
       for (const repo of list.repos) {

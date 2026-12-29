@@ -88,7 +88,7 @@ image.
 
 Source control keeps the list of screens 16 and 29, with no ticks. Its diff has, above each hunk, a
 header as screen 34's, with **Stage hunk** or **Unstage hunk** in place of the tick (#703). Screen 29
-doesn't draw it.
+doesn't draw it. Under the message of both is a **Description**, in one card as on screen 34 (#728).
 
 ## What they settle
 

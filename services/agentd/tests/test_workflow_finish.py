@@ -105,6 +105,71 @@ def test_the_guard_exits_two_with_the_reason(
     assert commit_guard.main() == 2  # fails closed
 
 
+def heredoc(body: str, before: str = f'{GIT} commit -m "$(cat <<', after: str = ')"') -> str:
+    return f"{before}'EOF'\n{body}\nEOF\n{after}"
+
+
+LONG = "Show the odds of every source on the home strip and keep the strip as it was"
+
+
+@pytest.mark.parametrize(
+    ("command", "subject"),
+    [
+        (f"{GIT} commit -m 'Fix the login'", "Fix the login"),
+        (f'{GIT} add . && {GIT} commit -am "Fix (all) the; login"', "Fix (all) the; login"),
+        (f"{GIT} -C /tmp/x commit --message='Fix it' -m 'Why.'", "Fix it"),
+        (f"{GIT} commit --message 'Fix it' && {GIT} push", "Fix it"),
+        (f"{GIT} commit -q -m'Fix it'", "Fix it"),
+        (f"GIT_AUTHOR_NAME=a {GIT} commit -m 'Fix it\n\nA body; (long).'", "Fix it"),
+        # Git reads the lines up to the first blank one as the subject.
+        (f"{GIT} commit -m 'Fix it\nand that'", "Fix it and that"),
+        (f"cd src\n{GIT} commit -m 'Fix it'", "Fix it"),
+        (heredoc('Fix it\n\nIt\'s "quoted" (twice).'), "Fix it"),
+        (heredoc("Fix it\n\nWhy.", f"{GIT} commit -F - <<", ""), "Fix it"),
+        (heredoc("Fix it\n\nWhy.", f"{GIT} commit --file=- <<", ""), "Fix it"),
+    ],
+)
+def test_the_subject_of_a_commit_is_read(command: str, subject: str) -> None:
+    assert commit_guard.subjects(command) == [subject]
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"{GIT} commit",
+        f"{GIT} commit --amend --no-edit",
+        f"{GIT} commit -F message.txt",
+        f'{GIT} commit -m "$(cat message.txt)"',
+        f"{GIT} log --grep commit -m x",
+        f"{GIT} commit -m 'never closed",
+        f"echo {GIT} commit -m x",
+    ],
+)
+def test_a_subject_the_command_does_not_say_is_left_alone(command: str) -> None:
+    assert commit_guard.subjects(command) == []
+
+
+def test_a_long_subject_is_warned_of_and_never_refused(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def run(payload: str) -> str:
+        monkeypatch.setattr("sys.stdin.read", lambda: payload)
+        assert commit_guard.main([commit_guard.SUBJECTS]) == 0
+        return capsys.readouterr().out
+
+    def commit(subject: str) -> str:
+        command = f"{GIT} commit -m '{subject}'"
+        return json.dumps({"tool_name": "Bash", "tool_input": {"command": command}})
+
+    assert len(LONG) > commit_guard.SUBJECT
+    said = json.loads(run(commit(LONG)))["hookSpecificOutput"]
+    assert said["hookEventName"] == "PreToolUse"
+    assert f"{len(LONG)} characters" in said["additionalContext"]
+    assert "permissionDecision" not in said  # the CLI's own checks still decide
+    assert run(commit("x" * commit_guard.SUBJECT)) == ""
+    assert run("{") == ""  # a warning that fails stops nothing
+
+
 # -- who commits ---------------------------------------------------------------------------
 
 
@@ -239,8 +304,11 @@ def test_a_shared_workers_turn_runs_with_the_commit_guard(orch: Orchestrator, cl
     lead = finishing(orch, claude, provider="claude", commits="lead")
     shared = orch.create_agent(claude, provider="claude", parent_id=lead, worktree=False)
 
-    assert any("commit_guard.py" in command for command in guards_of(orch, shared.id))
-    assert not any("commit_guard.py" in command for command in guards_of(orch, lead))
+    (refuses,) = [each for each in guards_of(orch, shared.id) if "commit_guard.py" in each]
+    assert commit_guard.SUBJECTS not in refuses and refuses.endswith("|| exit 2")
+    # The lead commits: it is only warned of a long subject.
+    (warns,) = [each for each in guards_of(orch, lead) if "commit_guard.py" in each]
+    assert warns.endswith(commit_guard.SUBJECTS)
 
 
 def test_without_hooks_a_refused_workers_turn_never_starts(
@@ -283,6 +351,7 @@ def test_the_leads_brief_states_the_finish(orch: Orchestrator, project: str) -> 
     brief = task_workflow.brief(orch.store, orch.agent(lead))
 
     assert "- Commits: you commit the task's work; the agents in your worktree may not." in brief
+    assert task_workflow.COMMIT_MESSAGE in brief
     assert "- Pull request: before you open one, ask the user" in brief
     # Before the pull request: its notes ride in it, and nothing runs once it is merged.
     assert (
