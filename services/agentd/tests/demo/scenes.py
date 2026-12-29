@@ -1046,7 +1046,7 @@ def easy(seed: Seed, folder: Path) -> None:
         rest = {"tests": tests, "open": still, "memory": []}
         return {"status": "done", "summary": summary, "branch": branch, "commits": listed, **rest}
 
-    brief = lines_of(
+    brief = files.lines(
         "Add GET /invoices/export.csv in backend.",
         "It takes the same query as GET /invoices.",
         "Stream the rows: a large export must not load into memory.",
@@ -1176,7 +1176,3 @@ def easy(seed: Seed, folder: Path) -> None:
             seed.asks(lead, run, minutes, TRIAL_PLAN, ["Go ahead", "Change it"])
         if state == "done":
             seed.done(lead, minutes)
-
-
-def lines_of(*text: str) -> str:
-    return "\n".join(text)
