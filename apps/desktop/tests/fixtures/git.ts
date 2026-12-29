@@ -8,6 +8,7 @@ export function noGit(): OpenfleetApi["git"] {
     graph: async () => Promise.reject(new Error("no graph")),
     head: async () => null,
     source: async () => null,
+    tasks: async () => [],
     sync: async () => ({ ok: false, error: "no git" }),
     addRemote: async () => ({ ok: false, error: "no git" }),
     commitDetails: async () => null,
