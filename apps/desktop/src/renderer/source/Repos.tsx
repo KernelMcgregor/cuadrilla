@@ -1,5 +1,5 @@
 // The repositories of a folder that holds several (ADR 0019): their order in Source control, and the
-// switcher above the commit graph and a chat's pull requests, which can also offer all of them.
+// switcher above a chat's pull requests.
 
 import { useRef } from "react";
 
@@ -10,8 +10,6 @@ import type { LiveState } from "../tasks/state";
 import { usePolled } from "./polled";
 
 export const UNREADABLE = "Git can't read it";
-
-const changesOf = (count: number) => (count === 1 ? "1 change" : `${count} changes`);
 
 const hasWork = ({ ahead, behind, changes }: RepoSummary) =>
   Boolean(ahead) || Boolean(behind) || changes > 0;
@@ -34,14 +32,10 @@ export function RepoSwitcher({
   repos,
   current,
   onPick,
-  all = true,
 }: {
-  repos: readonly (Pick<RepoSummary, "name"> & { changes?: number })[];
+  repos: readonly Pick<RepoSummary, "name">[];
   current: string | null;
-  /** Null: all of them. */
-  onPick(name: string | null): void;
-  /** Whether all of them can be picked at once. */
-  all?: boolean;
+  onPick(name: string): void;
 }) {
   return (
     <Menu
@@ -49,29 +43,13 @@ export function RepoSwitcher({
       text={
         <>
           <Icon name="folder" size="sm" />
-          {current ?? "All repositories"}
+          {current}
           <span className="caret" aria-hidden>
             ▾
           </span>
         </>
       }
-      items={[
-        ...repos.map(({ name, changes = 0 }): Parameters<typeof Menu>[0]["items"][number] => [
-          name,
-          () => onPick(name),
-          name === current,
-          { note: changes > 0 ? changesOf(changes) : undefined },
-        ]),
-        ...(all
-          ? [
-              [
-                "All repositories",
-                () => onPick(null),
-                current === null,
-              ] satisfies Parameters<typeof Menu>[0]["items"][number],
-            ]
-          : []),
-      ]}
+      items={repos.map(({ name }) => [name, () => onPick(name), name === current])}
     />
   );
 }

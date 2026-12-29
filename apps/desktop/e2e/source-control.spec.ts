@@ -1,6 +1,6 @@
 // Source control in the built app, on a real repository: a changed file opens in Monaco's diff
 // editor, whose worker runs under the page's own policy, then it is staged and committed, and found
-// again in the commit graph. One hunk of two is staged and committed alone. Changes are stashed and applied, and a branch is created, switched away
+// again in the history. One hunk of two is staged and committed alone. Changes are stashed and applied, and a branch is created, switched away
 // from and deleted.
 
 import { execFileSync } from "node:child_process";
@@ -63,19 +63,38 @@ test("shows a file's diff, stages it and commits it", async () => {
     await message.fill("Forty, and a half");
     await message.press(process.platform === "darwin" ? "Meta+Enter" : "Control+Enter");
     await expect(page.getByText("No uncommitted changes")).toBeVisible({ timeout: 15_000 });
-    // With nothing left to compare, the graph is back.
+    // With nothing left to compare, the diff closes.
     await expect(diff).toBeHidden();
     expect(git("log", "-1", "--format=%s")).toBe("Forty, and a half");
     expect(git("status", "--porcelain")).toBe("");
 
-    // The commit in the graph, with the file it changed.
+    // The commit in the history, with the file it changed in the pane beside it.
+    await page.getByRole("button", { name: "History", exact: true }).click();
     const row = page.getByRole("list", { name: "Commits" }).getByRole("listitem").first();
     await row.getByRole("button", { name: "Forty, and a half" }).click();
-    await row.getByRole("button", { name: "notes.txt", exact: true }).click();
+    const pane = page.getByRole("complementary", { name: "Commit" });
+    const changed = pane.getByRole("button", { name: "notes.txt", exact: true });
+    await expect(changed).toBeVisible();
+    // At any width it fits: over the list where there is no room beside it.
+    for (const [width, over] of [[1280, true], [1600, false], [2560, false]] as const) {
+      await app.evaluate(({ BrowserWindow }, width) => {
+        BrowserWindow.getAllWindows()[0].setContentSize(width, 800);
+      }, width);
+      await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
+      const wide = await page.evaluate(() =>
+        [document.documentElement, ...document.querySelectorAll(".source, .source-side, .graph, .commit-about")]
+          .filter((each) => each.scrollWidth > each.clientWidth)
+          .map((each) => each.className || each.tagName),
+      );
+      expect(wide, `at ${width}`).toEqual([]);
+      const [list, beside] = [await page.locator(".graph").boundingBox(), await pane.boundingBox()];
+      expect(list!.x + list!.width > beside!.x + 1, `over the list at ${width}`).toBe(over);
+    }
+    await changed.click();
     await expect(diff.locator(".counts")).toHaveText("+2 −1", { timeout: 15_000 });
     await expect(diff.getByRole("button", { name: /^Unstage/ })).toHaveCount(0);
     await page.keyboard.press("Escape");
-    await expect(row.getByRole("button", { name: "notes.txt", exact: true })).toBeFocused();
+    await expect(changed).toBeFocused();
     expect(refused).toEqual([]);
   } finally {
     await app.close();

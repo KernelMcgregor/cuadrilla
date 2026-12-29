@@ -4,11 +4,12 @@
 import { useEffect, useState } from "react";
 
 import type { TaskWork } from "../../main/tasks";
+import { agentsOf } from "../chat/record";
 import { chatPath, readChats, useChatChanges } from "../chats/api";
 import type { ListedChat } from "../chats/list";
 import { useChatRows } from "../chats/open";
+import { squaresOf } from "../graph/whose";
 import type { LiveState } from "../tasks/state";
-import { looks, shownName } from "../team/team";
 import { usePolled } from "./polled";
 
 /** Undefined until it is read. */
@@ -92,15 +93,13 @@ export function useMade(state: LiveState | null, project: string | null, chat: s
     } | null;
     return list<TeamAgent>(body?.agents);
   });
-  if (agents === undefined || agents.length === 0) return NOBODY;
-  const colours = looks(
-    agents.map(({ agent_id: id, name, role }) => ({ id, name: shownName({ id, name, role }, chat) })),
+  if (state === null || agents === undefined || agents.length === 0) return NOBODY;
+  const squares = squaresOf(
     chat,
+    agentsOf(state),
+    agents.map(({ agent_id: id, name, role }) => ({ id, name, role })),
   );
-  const maker = ({ agent_id: id, name, role }: TeamAgent): Maker => ({
-    name: shownName({ id, name, role }, chat),
-    look: colours.get(id) ?? 0,
-  });
+  const maker = ({ agent_id: id }: TeamAgent): Maker => squares.get(id)!;
   return {
     commit(hash) {
       const agent = agents.find((each) => each.commits?.some(({ sha }) => sha === hash));

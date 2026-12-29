@@ -10,7 +10,7 @@
 // with each live state. A chat on a workflow of its own shows that run over the conversation, in
 // place of the panel (RunStrip). The workflow's steps are read with each live state and each push.
 
-import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { ChangesContext, repoOf, totals } from "../changes/changes";
 import { ChatFolderFiles } from "../changes/copy";
@@ -62,6 +62,7 @@ import {
   waitsFor,
   type Checklist,
   type Doing,
+  type Line,
   type Page,
 } from "./record";
 import { asChecks, type Checks } from "./checks";
@@ -69,6 +70,8 @@ import { ShortenContext, useShortener } from "./paths";
 import { Finished, LookAt, ReviewBar } from "./Review";
 import { RunStrip } from "./RunStrip";
 import { Showing } from "./Showing";
+import { LEADS, TurnItem } from "./TurnItem";
+import { turns, type Turn } from "./turns";
 
 /** The chat of the agent picked in the sidebar, or of `agent` when one is given (a chat opened
  *  beside). */
@@ -230,6 +233,8 @@ function Conversation({
   const [checks, setChecks] = useState<Checks | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [picked, setShowing] = useState<string | null>(showingFirst);
+  // The turns you folded or opened, by their key; any other is open while it runs.
+  const [folds, setFolds] = useState<ReadonlyMap<string, boolean>>(new Map());
   const latest = useRef(0);
   // What agentd pushes, which a read must not replace: its answer may be older.
   const pushed = useRef({ record: false, checklists: false });
@@ -336,6 +341,11 @@ function Conversation({
     lead: chat.id,
     open: new Set(seen.flatMap(({ entryId }) => (entryId === null ? [] : [entryId]))),
   });
+  // A worker's own conversation is one agent's already.
+  const grouped = showing === null || showing === chat.id;
+  const rows = grouped ? turns(shown, entries, seen, record?.more) : shown;
+  const groups = rows.filter((row): row is Turn => row.type === "turn");
+  const isOpen = (turn: Turn) => folds.get(turn.key) ?? turn.running;
   const inPlace = new Set(shown.flatMap((line) => (line.type === "live" ? [line.agentId] : [])));
 
   const lead = byId.get(chat.id);
@@ -388,6 +398,11 @@ function Conversation({
           .map((each) => each.path)
           .filter((path) => repoOf(path, places) === null)
       : [];
+  // Asked for, and not started while others are at work.
+  const queued = team.filter(
+    (id) => byId.get(id)?.status === "waiting" && !entries.some((entry) => entry.agent_id === id),
+  );
+  const busy = working.filter((id) => id !== chat.id);
   const planned = approvedPlan(run);
   const replies = shown.filter(
     (line) => line.type === "reply" && line.entry.agent_id === chat.id,
@@ -447,6 +462,10 @@ function Conversation({
     setShowing(id);
   }
 
+  function foldAll(folded: boolean) {
+    setFolds(new Map(groups.map(({ key }) => [key, !folded])));
+  }
+
   function ask() {
     showOnly(null);
     box.current?.focus();
@@ -469,6 +488,58 @@ function Conversation({
   // A workflow of the chat's own shows its run over the conversation, in place of the panel.
   const strip = following && showsRun(chat) && run !== null && run.steps.length > 0 ? run : null;
 
+  const several = team.length > 1;
+  const folded = !groups.some(isOpen);
+
+  /** What stands under a reply: the plan it brought, a file it handed over. */
+  const under = (line: Line) => (
+    <Fragment key={line.key}>
+      {planned && line === planAfter && (
+        <PlanCard
+          steps={checklists.find((each) => each.agent_id === chat.id)?.total ?? 0}
+          workers={workersOnly.length}
+          approved={planned.note === null ? "approved by you" : planned.note}
+          read={() => readPlan(base, planned.step)}
+        />
+      )}
+      {handed
+        .filter((file) => file.under === line)
+        .map(({ step, name }) => (
+          <FileChip key={step} name={name} read={() => readPlan(base, step)} />
+        ))}
+      {reviewing && line === lastReply && (
+        <LookAt
+          tabs={[
+            ...(pulls.length > 0 ? (["pr"] as const) : []),
+            ...(changed !== null ? (["changes"] as const) : []),
+            ...(state?.servers.some((server) => server.chat === chat.id)
+              ? (["preview"] as const)
+              : []),
+          ]}
+          onShow={show}
+        />
+      )}
+    </Fragment>
+  );
+
+  const draw = (line: Line, turn?: Turn) => (
+    <LineItem
+      key={line.key}
+      line={line}
+      who={who}
+      live={live}
+      unfolded={one !== undefined}
+      inTurn={turn !== undefined}
+      repos={places}
+      onTeam={several ? () => show("team") : undefined}
+      onChanges={byId.has(chat.id) ? showChange : undefined}
+      onCommit={hasGit ? showCommit : undefined}
+    >
+      {/* A folded turn has them all under it. */}
+      {(turn === undefined || isOpen(turn)) && under(line)}
+    </LineItem>
+  );
+
   return (
     <div className="chat conversation-view" data-stale={!running}>
       {beside && <ChatHeader chat={chat} project={project} state={state} titled={false} />}
@@ -479,9 +550,12 @@ function Conversation({
         text={seen.map((each) => `${who.name(each.agentId)}: ${shorten(doingText(each))}`).join(". ")}
         pause={PAUSE_MS}
       />
-      {one && (
+      {(one || (resting && several)) && (
         <Showing
-          shown={one.id}
+          shown={one?.id ?? null}
+          lead={chat.id}
+          resting={resting}
+          folds={groups.length > 0 ? { folded, toggle: () => foldAll(!folded) } : null}
           workers={workers}
           who={who}
           about={oneAgent ? { agent: oneAgent, runsOn: runsOn(state, oneAgent) } : null}
@@ -545,49 +619,36 @@ function Conversation({
               {shown.length === 0 && seen.length === 0 && (
                 <li className="placeholder">Nothing yet.</li>
               )}
-              {shown.map((line) => (
-                <LineItem
-                  key={line.key}
-                  line={line}
-                  who={who}
-                  live={live}
-                  unfolded={one !== undefined}
-                  repos={places}
-                  onTeam={team.length > 1 ? () => show("team") : undefined}
-                  onChanges={byId.has(chat.id) ? showChange : undefined}
-                  onCommit={hasGit ? showCommit : undefined}
-                >
-                  {planned && line === planAfter && (
-                    <PlanCard
-                      steps={checklists.find((each) => each.agent_id === chat.id)?.total ?? 0}
-                      workers={workersOnly.length}
-                      approved={planned.note === null ? "approved by you" : planned.note}
-                      read={() => readPlan(base, planned.step)}
-                    />
-                  )}
-                  {handed
-                    .filter(({ under }) => under === line)
-                    .map(({ step, name }) => (
-                      <FileChip key={step} name={name} read={() => readPlan(base, step)} />
-                    ))}
-                  {reviewing && line === lastReply && (
-                    <LookAt
-                      tabs={[
-                        ...(pulls.length > 0 ? (["pr"] as const) : []),
-                        ...(changed !== null ? (["changes"] as const) : []),
-                        ...(state?.servers.some((server) => server.chat === chat.id)
-                          ? (["preview"] as const)
-                          : []),
-                      ]}
-                      onShow={show}
-                    />
-                  )}
-                </LineItem>
-              ))}
+              {rows.map((row) =>
+                row.type === "turn" ? (
+                  <TurnItem
+                    key={row.key}
+                    turn={row}
+                    who={who}
+                    job={who.job(row.agentId) ?? (several && row.agentId === chat.id ? LEADS : null)}
+                    open={isOpen(row)}
+                    kept={row.lines.map(under)}
+                    onFold={(open) => setFolds((was) => new Map(was).set(row.key, open))}
+                  >
+                    {(line) => draw(line, row)}
+                  </TurnItem>
+                ) : (
+                  draw(row)
+                ),
+              )}
               {seen
-                .filter(({ agentId }) => !inPlace.has(agentId))
+                .filter(({ agentId }) => !grouped && !inPlace.has(agentId))
                 .map((each) => (
                   <LiveLine key={each.agentId} doing={each} who={who} repos={places} />
+                ))}
+              {showing === null &&
+                busy.length > 0 &&
+                queued.map((id) => (
+                  <li key={id} className="line quiet waits">
+                    <span className="body">
+                      {who.name(id)} waits for {busy.map(who.name).join(" and ")}
+                    </span>
+                  </li>
                 ))}
               {reviewing && showing === null && shown.length > 0 && (
                 <Finished chat={chat} who={who} changed={changed} />

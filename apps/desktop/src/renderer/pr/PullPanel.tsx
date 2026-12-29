@@ -160,7 +160,6 @@ function TaskPull({ agentId, state }: { agentId: string; state: LiveState | null
             repos={repos.map(({ name }) => ({ name }))}
             current={repo ?? null}
             onPick={setPicked}
-            all={false}
           />
         </div>
       )}

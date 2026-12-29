@@ -198,7 +198,7 @@ export type Line =
   /** Consecutive tool uses of an agent that are no edit and no command. */
   | { type: "tools"; key: string; entries: RecordEntry[] }
   /** What an agent does right now, in its place in the conversation. */
-  | { type: "live"; key: string; agentId: string }
+  | { type: "live"; key: string; agentId: string; entry?: RecordEntry }
   /** A notification, an error, or a line of cuadrilla's own. */
   | { type: "note"; key: string; entry: RecordEntry };
 
@@ -229,7 +229,7 @@ export function lines(
     if (showing !== null && !isOf(entry, showing)) continue;
     const key = `e${entry.id}`;
     if (open.has(entry.id)) {
-      out.push({ type: "live", key, agentId: entry.agent_id });
+      out.push({ type: "live", key, agentId: entry.agent_id, entry });
       continue;
     }
     const last = out.at(-1);
@@ -256,7 +256,11 @@ export function lines(
         break;
       default:
         // tool, and a command or test outside a batch, which older records may hold
-        if (last?.type === "tools" && last.entries[0].agent_id === entry.agent_id) {
+        if (
+          last?.type === "tools" &&
+          last.entries[0].agent_id === entry.agent_id &&
+          last.entries[0].run_id === entry.run_id
+        ) {
           last.entries.push(entry);
         } else out.push({ type: "tools", key, entries: [entry] });
     }

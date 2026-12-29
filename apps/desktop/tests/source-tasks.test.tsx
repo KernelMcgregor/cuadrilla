@@ -398,6 +398,6 @@ it("follows a chat's file as it is staged, and closes it once it has no change",
   await screen.findByRole("region", { name: "Diff of app/routers/invoices.py" });
   tasks = [{ chat: "invoice", repos: [work("backend", { ahead: 0 })] }];
   act(() => void window.dispatchEvent(new Event("focus")));
-  expect(await screen.findByText("c6 work")).toBeTruthy();
+  expect(await screen.findByText("Pick a file to see its changes.")).toBeTruthy();
   expect((await head(INVOICE)).textContent).toContain("nothing to land");
 });

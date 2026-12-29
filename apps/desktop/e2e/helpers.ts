@@ -203,3 +203,20 @@ export async function startTask(page: Page, task: string): Promise<void> {
     });
   }, task);
 }
+
+/** The lead's reply that holds the text, whatever other agents, such as the reviewer, said since. */
+export const leadSays = (log: Locator, text: string): Locator =>
+  log.getByRole("listitem", { name: "Lead", exact: true }).filter({ hasText: text }).last();
+
+/** Waits for a line of the conversation, which may be in a turn that is over, so folded: opens
+ *  those until it shows. */
+export async function inTurns(log: Locator, line: Locator, timeout = 60_000): Promise<void> {
+  const folded = log.getByRole("button", { name: /^What .+ did$/, expanded: false });
+  await expect(async () => {
+    // The last ones first: opening one takes it out of those that are folded.
+    for (let n = await folded.count(); n > 0 && !(await line.isVisible()); n--) {
+      await folded.nth(n - 1).click({ timeout: 2_000 });
+    }
+    await expect(line).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout });
+}

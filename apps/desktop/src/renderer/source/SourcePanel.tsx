@@ -1,18 +1,20 @@
-// The Source control view (ADR 0013, ADR 0031), as docs/design/44-source-by-task.png draws it: the
-// folder's Git by task. A sidebar with Fetch, Pull and Push, then a section for your checkout
-// (Checkout.tsx) and one for each chat that has a worktree (ChatSection.tsx), all of them or the one
-// you pick, and the open pull requests (Pulls.tsx); beside it, the commit graph
-// (graph/GraphPanel.tsx), or the diff of the file you picked (DiffView.tsx). A folder without Git
-// gets Initialize Git (NoGit.tsx); of one that holds several repositories, each section has what is
-// in each. Everything comes from the window's folder (src/main/source.ts, src/main/tasks.ts,
-// src/main/forge.ts).
+// The Source control view (ADR 0013, ADR 0031): the folder's Git by task, on two pages (Side.tsx).
+// Changes, as docs/design/44-source-by-task.png draws it: Fetch, Pull and Push, a section for your
+// checkout (Checkout.tsx) and one for each chat that has a worktree (ChatSection.tsx), all of them or
+// the one you pick, and the open pull requests (Pulls.tsx); beside them, the diff of the file you
+// picked (DiffView.tsx). History: the commits of every branch, by chat and by agent
+// (graph/GraphPanel.tsx). A folder without Git gets Initialize Git (NoGit.tsx); of one that holds
+// several repositories, each section has what is in each. Everything comes from the window's folder
+// (src/main/source.ts, src/main/tasks.ts, src/main/forge.ts).
 
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
+import type { RepoSummary } from "../../main/repos";
 import type { Change, SourceState } from "../../main/source";
 import { groupChats, stateOf } from "../chats/list";
 import { Button } from "../design/Button";
 import { Dot } from "../design/Badge";
+import { Empty } from "../design/Empty";
 import { Icon } from "../design/Icon";
 import { Menu, type MenuItem } from "../design/Menu";
 import { useAskedCommit } from "../graph/asked";
@@ -30,23 +32,11 @@ import { Checkout, type Seen, YOURS } from "./Checkout";
 import { DiffView, type Look } from "./DiffView";
 import { NoGit, Refused, withoutGit } from "./NoGit";
 import { Pulls, useAllPulls } from "./Pulls";
-import { RepoSwitcher, useRepos } from "./Repos";
-import { IDLE, type Place, placeKey, useRuns } from "./runs";
+import { useRepos } from "./Repos";
+import { IDLE, type Place, placeKey, type Run, type RunIn, useRuns } from "./runs";
 import { shortBranch } from "./shortBranch";
+import { keepPage, lastPage, type Page, PageButton, Side } from "./Side";
 import { useApplied, useChats, useTasks } from "./useTasks";
-
-/** The sidebar, under the view's name: the Shell leaves the heading of this view to it. */
-function Side({ filter, children }: { filter?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="source-side" aria-label="Source control">
-      <header>
-        <h2 id="view-source">Source control</h2>
-        {filter}
-      </header>
-      {children}
-    </section>
-  );
-}
 
 /** Where the file is now: on its side, or on the other after it was staged or unstaged; null
  *  once it has no change left. */
@@ -98,11 +88,99 @@ const MINE = "yours";
 export function SourcePanel({ onStartChat }: { onStartChat(branch: string, repo?: string): void }) {
   const { state } = useLiveState();
   const repos = useRepos(state);
-  const project = state?.projects[0]?.name ?? null;
-  const several = repos !== undefined && repos.length > 1 ? repos : null;
-  const names = several?.map((repo) => repo.name) ?? [undefined];
-
   const [runs, run] = useRuns();
+  const [page, setPage] = useState<Page>(lastPage);
+  const went = useRef(false);
+  const go = (next: Page) => {
+    went.current = true;
+    keepPage(next);
+    setPage(next);
+  };
+  // The file whose diff shows, how its diff is drawn, and the repository whose history does.
+  const [picked, setPicked] = useState<OpenFile | null>(null);
+  const [look, setLook] = useState<Look>("split");
+  const [historyOf, setHistoryOf] = useState<string | null>(null);
+  // The history it is in shows.
+  const asked = useAskedCommit();
+  useEffect(() => {
+    if (asked === null) return;
+    if (asked.repo !== undefined) setHistoryOf(asked.repo);
+    setPicked(null);
+    keepPage("history");
+    setPage("history");
+  }, [asked]);
+
+  // Until they are read, the live state says whether there are several.
+  const isReading =
+    repos === undefined && (state === null || childRepos(state.projects[0]).length > 1);
+  const several = repos !== undefined && repos.length > 1 ? repos : null;
+  if (page === "history" && !isReading) {
+    return (
+      <div className="source">
+        <GraphPanel
+          state={state}
+          repos={several?.map(({ name }) => name)}
+          // One that is gone from the folder gives way to the first.
+          repo={several?.find(({ name }) => name === historyOf)?.name ?? several?.[0].name}
+          onRepo={setHistoryOf}
+          page={<PageButton to="changes" focused={went.current} onGo={go} />}
+          look={look}
+          onLook={setLook}
+        />
+      </div>
+    );
+  }
+  return (
+    <ChangesPage
+      state={state}
+      several={several}
+      isReading={isReading}
+      runs={runs}
+      onRun={run}
+      picked={picked}
+      onPick={(next) => {
+        setPicked(next);
+        if (next?.repo !== undefined) setHistoryOf(next.repo);
+      }}
+      look={look}
+      onLook={setLook}
+      history={<PageButton to="history" focused={went.current} onGo={go} />}
+      onStartChat={onStartChat}
+    />
+  );
+}
+
+/** The page of the changes. It reads every chat's worktree, so only while it shows. */
+function ChangesPage({
+  state,
+  several,
+  isReading,
+  runs,
+  onRun: run,
+  picked,
+  onPick: setPicked,
+  look,
+  onLook: setLook,
+  history,
+  onStartChat,
+}: {
+  state: LiveState | null;
+  /** The folder's repositories, when it holds several. */
+  several: RepoSummary[] | null;
+  /** It is not known yet which it holds. */
+  isReading: boolean;
+  runs: Partial<Record<string, Run>>;
+  onRun: RunIn;
+  picked: OpenFile | null;
+  onPick(file: OpenFile | null): void;
+  look: Look;
+  onLook(look: Look): void;
+  /** What leads to the other page. */
+  history: ReactNode;
+  onStartChat(branch: string, repo?: string): void;
+}) {
+  const project = state?.projects[0]?.name ?? null;
+  const names = several?.map((repo) => repo.name) ?? [undefined];
   const [seen, setSeen] = useState<Seen>({});
   const onSeen = useCallback(
     (repo: string, source: SourceState | null) => setSeen((all) => ({ ...all, [repo]: source })),
@@ -110,7 +188,7 @@ export function SourcePanel({ onStartChat }: { onStartChat(branch: string, repo?
   );
   const works = useTasks(state);
   const chats = useChats(withoutGit(state) === null ? project : null, state);
-  const [pulls, readPulls] = useAllPulls(project, repos === undefined ? [] : names);
+  const [pulls, readPulls] = useAllPulls(project, isReading ? [] : names);
   const applied = useApplied(
     state,
     project,
@@ -118,20 +196,8 @@ export function SourcePanel({ onStartChat }: { onStartChat(branch: string, repo?
       (source?.changes ?? []).map(({ path }) => (repo === "" ? path : `${repo}/${path}`)),
     ),
   );
-
-  // The file whose diff shows in place of the graph, and how its diff is drawn.
-  const [picked, setPicked] = useState<OpenFile | null>(null);
-  const [look, setLook] = useState<Look>("split");
-  const [graphRepo, setGraphRepo] = useState<string | null>(null);
   const [shown, setShown] = useDraft("source:shown", ALL);
   const [open, setOpen] = useDraft<Readonly<Record<string, boolean>>>("source:open", {});
-  // The graph it is in shows, in place of a file's diff.
-  const asked = useAskedCommit();
-  useEffect(() => {
-    if (asked === null) return;
-    if (asked.repo !== undefined) setGraphRepo(asked.repo);
-    setPicked(null);
-  }, [asked]);
 
   const changesAt = ({ repo, chat }: Place): readonly Change[] | undefined => {
     if (chat === undefined) return seen[repo ?? ""]?.changes;
@@ -144,10 +210,9 @@ export function SourcePanel({ onStartChat }: { onStartChat(branch: string, repo?
   // One without a change left is closed for good, and one that was staged stays on its new side.
   useEffect(() => {
     if (file !== picked) setPicked(file);
-  }, [file, picked]);
+  });
 
-  // Until they are read, the live state says whether there are several.
-  if (repos === undefined && (state === null || childRepos(state.projects[0]).length > 1)) {
+  if (isReading) {
     return (
       <div className="source">
         <Side>
@@ -191,8 +256,7 @@ export function SourcePanel({ onStartChat }: { onStartChat(branch: string, repo?
   const only = shown === MINE || tasks.some(({ work }) => work.chat === shown) ? shown : ALL;
   const pick = (next: OpenFile) => {
     // The same file again closes it.
-    setPicked((now) => (now !== null && isSame(now, next) ? null : next));
-    if (next.repo !== undefined) setGraphRepo(next.repo);
+    setPicked(picked !== null && isSame(picked, next) ? null : next);
   };
   const mine = file !== null && file.chat === undefined ? file : null;
 
@@ -225,19 +289,10 @@ export function SourcePanel({ onStartChat }: { onStartChat(branch: string, repo?
         />
       );
     }
-    // One that is gone from the folder gives way to the first.
-    const current = several && (several.find((repo) => repo.name === graphRepo) ?? several[0]).name;
     return (
-      <GraphPanel
-        key={current}
-        state={state}
-        repo={current ?? undefined}
-        switcher={
-          several && <RepoSwitcher repos={several} current={current} onPick={setGraphRepo} all={false} />
-        }
-        look={look}
-        onLook={setLook}
-      />
+      <section className="source-main">
+        <Empty icon="document">Pick a file to see its changes.</Empty>
+      </section>
     );
   };
 
@@ -251,7 +306,15 @@ export function SourcePanel({ onStartChat }: { onStartChat(branch: string, repo?
         setPicked(null);
       }}
     >
-      <Side filter={tasks.length > 0 && <Filter tasks={tasks} only={only} onPick={setShown} />}>
+      <Side
+        action={
+          <>
+            {tasks.length > 0 && <Filter tasks={tasks} only={only} onPick={setShown} />}
+            {/* Not before it is known that there is Git. */}
+            {(seen[""] !== undefined || several !== null) && history}
+          </>
+        }
+      >
         <SyncBar
           // Of all of them or of none: a Fetch of those read so far would pass over the rest.
           repos={
@@ -266,7 +329,7 @@ export function SourcePanel({ onStartChat }: { onStartChat(branch: string, repo?
           onRun={run}
         />
         {tasks.length > 0 && (
-          <p className="source-hint">Changes grouped by task. Each chat works in its own worktree.</p>
+          <p className="source-by-task">Changes grouped by task. Each chat works in its own worktree.</p>
         )}
         {/* It reads your checkout for the buttons above, also while a chat alone is shown. */}
         <div className="source-tasks" hidden={only !== ALL && only !== MINE}>

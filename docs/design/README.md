@@ -86,8 +86,8 @@ at a phone's size. Its chat is under Waiting on you, as the chat's state is (ADR
 Screen 40 is the app's own shot, proposed in #710: the owner chose its layout, and has yet to approve the
 image.
 
-Source control's sidebar is screen 44's since #742, in place of 16's and 29's; the graph and the diff
-beside it are still theirs. Its diff has, above each hunk, a
+Source control's sidebar is screen 44's since #742, in place of 16's and 29's; the diff beside it is
+still 29's. It has, above each hunk, a
 header as screen 34's, with **Stage hunk** or **Unstage hunk** in place of the tick (#703). Screen 29
 doesn't draw it. Under the message of both is a **Description**, in one card as on screen 34 (#728).
 
@@ -105,6 +105,11 @@ holds, less a title that repeats the skill's name. 48 doesn't draw the arrow bef
 Approved by the owner on 2026-12-29 for M12 (Easy to follow, #721). The same made-up project of
 two repos as M11, with one chat worked by four agents named for their jobs. Motion is specified in
 [motion.md](motion.md).
+
+Where screens 1, 3, 11, 15 and 30 show a chat otherwise than 41 and 42, these win: each agent's turn
+is a group with its name, purpose, time and duration, folded once it is over; cuadrilla's own lines
+are small and grey; and at rest a chat of several agents has the Showing bar, with *Lead only* and
+*Fold all*. A worker's own conversation (3) has no groups, as it is all one agent's.
 
 | # | Screen | Image |
 | --- | --- | --- |
@@ -126,6 +131,23 @@ staged, the stashes, and the pull requests at the foot. A head's menu, with the 
 the counts' place. Push is off while there is nothing to push. A new file reads **U**, as elsewhere in
 Source control. The line over the diff names a commit only for a commit's file: 44 shows one on a file
 that isn't committed. The chats are in the chat list's order.
+
+Where screens 4 and 43 differ, 43 wins. The app's Team tab has what 43 doesn't draw: **All
+messages**, beside the picked agent's messages, opens every message of the chat, and the paths an
+agent owns are on its card when it may not edit them all. Its files are in the order of their paths,
+and a reviewer's card doesn't count the files it read, which not every program reports.
+
+Source control has two pages, **Changes** (44) and **History** (45), with a button beside the view's
+name to go from one to the other, which neither draws (#733). The graph of screen 16 is History's now,
+and Changes asks for a file where 16 has it.
+The lanes' colours start with blue and violet, as 45 draws them, and no longer with the teal and orange
+of 16.
+
+In 45, the app's demo has the Export button's commits in frontend, as 44 has them, so backend's
+history is shorter, and the Export button there is of the other chat: the first of its workers, so
+teal, with its name's letter. A commit's files are in Git's order, by path. `origin/main` has a chip,
+as on screen 16, and a commit from a week ago or more has its date. In the top bar, *Overnight* and
+"2 repositories" are the app's on every screen, whatever the images of M10 to M12 have.
 
 ## What they settle
 

@@ -17,6 +17,7 @@ import { RevealContext } from "../src/renderer/layout/reveal";
 import { TopBar } from "../src/renderer/layout/TopBar";
 import { useHead } from "../src/renderer/layout/useHead";
 import { askCommit } from "../src/renderer/graph/asked";
+import { keepPage } from "../src/renderer/source/Side";
 import { SourcePanel } from "../src/renderer/source/SourcePanel";
 import type { LiveState } from "../src/renderer/tasks/state";
 import { fakeDictation } from "./fixtures/dictation";
@@ -133,7 +134,11 @@ beforeEach(() => {
   };
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  act(() => askCommit(null));
+  keepPage("changes");
+});
 
 const LEAD = agent("lead-1a2b", {
   name: "fix-login",
@@ -197,8 +202,23 @@ describe("SourcePanel", () => {
       expect(screen.queryByRole("region", { name })).toBeNull();
     // Nothing to commit, so no message to write.
     expect(screen.queryByRole("textbox", { name: "Commit message" })).toBeNull();
-    // The graph is beside it.
+    expect(screen.getByText("Pick a file to see its changes.")).toBeTruthy();
+  });
+
+  it("goes to the history and back, and opens on the page shown last", async () => {
+    const { unmount } = show();
+    await screen.findByTestId("source-branch");
+    await userEvent.click(await screen.findByRole("button", { name: "History" }));
     expect(await screen.findByText("c6 work")).toBeTruthy();
+    expect(screen.queryByTestId("source-branch")).toBeNull();
+    // Its place is taken by the way back, which has the focus.
+    expect(document.activeElement).toBe(button("Changes"));
+    unmount();
+    show();
+    expect(await screen.findByText("c6 work")).toBeTruthy();
+    await userEvent.click(button("Changes"));
+    expect(await screen.findByTestId("source-branch")).toBeTruthy();
+    expect(screen.queryByText("c6 work")).toBeNull();
   });
 
   it("lists the changes and the commits to push and to pull", async () => {
@@ -352,7 +372,8 @@ describe("SourcePanel", () => {
     expect(call).toHaveBeenCalledWith("POST", "/api/projects/my-app/init-git");
     // In place of the branches, which there are none of.
     expect(within(side()).queryByRole("button", { name: "Initialize Git" })).toBeNull();
-    expect(document.querySelector(".graph")).toBeNull();
+    // Nor a history to go to.
+    expect(within(side()).queryByRole("button", { name: "History" })).toBeNull();
   });
 
   it("says why Git couldn't be initialized", async () => {
@@ -785,7 +806,7 @@ describe("The diff of a file", () => {
     changed(A, B);
   });
 
-  it("shows both sides, the counts and the actions, in place of the graph", async () => {
+  it("shows both sides, the counts and the actions, beside the list", async () => {
     show();
     await open(/^a\.ts/);
     const diff = await diffOf("src/a.ts");
@@ -801,16 +822,16 @@ describe("The diff of a file", () => {
     expect(within(diff).queryByText("HEAD")).toBeNull();
   });
 
-  it("goes back to the graph on a second click, and on Escape", async () => {
+  it("closes on a second click, and on Escape", async () => {
     show();
     await open(/^b\.ts/);
     expect(within(await diffOf("src/b.ts")).getByText("Working tree")).toBeTruthy();
     await open(/^b\.ts/);
-    expect(await screen.findByText("c6 work")).toBeTruthy();
+    expect(await screen.findByText("Pick a file to see its changes.")).toBeTruthy();
     await open(/^b\.ts/);
     await diffOf("src/b.ts");
     await userEvent.keyboard("{Escape}");
-    expect(await screen.findByText("c6 work")).toBeTruthy();
+    expect(await screen.findByText("Pick a file to see its changes.")).toBeTruthy();
   });
 
   it("stages one hunk, and unstages one", async () => {
@@ -854,7 +875,7 @@ describe("The diff of a file", () => {
     expect(read).toHaveBeenLastCalledWith("src/b.ts", "staged", undefined);
     changed();
     act(() => void window.dispatchEvent(new Event("focus")));
-    expect(await screen.findByText("c6 work")).toBeTruthy();
+    expect(await screen.findByText("Pick a file to see its changes.")).toBeTruthy();
   });
 
   it.each([
@@ -900,10 +921,6 @@ describe("SourcePanel with several repositories", () => {
   };
   /** What your checkout has in one of them. */
   const group = (name: string) => screen.findByRole("group", { name });
-  const switchTo = async (from: string, to: string) => {
-    await userEvent.click(await screen.findByRole("button", { name: from }));
-    await userEvent.click(screen.getByRole("menuitemcheckbox", { name: new RegExp(`^${to}`) }));
-  };
 
   beforeEach(() => {
     listed = [BACK, FRONT];
@@ -945,7 +962,7 @@ describe("SourcePanel with several repositories", () => {
     expect(startChat).toHaveBeenCalledWith("pr-9", "backend");
   });
 
-  it("shows the graph of the repository a commit is asked for in, with the commit open", async () => {
+  it("shows the history of the repository a commit is asked for in, with the commit open", async () => {
     show(folder());
     await screen.findByText("frontend.ts");
     act(() => askCommit({ hash: "c4", repo: "backend" }));
@@ -954,27 +971,37 @@ describe("SourcePanel with several repositories", () => {
     expect(graphs).toHaveBeenLastCalledWith("my-app", "backend");
   });
 
-  it("switches the graph between them, and opens a file in its own", async () => {
-    show(folder());
-    await screen.findByText("backend.ts");
-    expect(graphs).toHaveBeenLastCalledWith("my-app", "frontend");
-    await switchTo("frontend", "backend");
+  it("lists them in the history with their tasks, and keeps the focus on the one picked", async () => {
+    const state = folder();
+    const place = { name: "backend", branch: "orch/a", base: "main", changed: true, added: 1, removed: 0 };
+    state.projects[0].agents = [agent("a", { role: "lead", branch: "", repos: [place] })];
+    show(state);
+    await userEvent.click(await screen.findByRole("button", { name: "History" }));
+    const list = await screen.findByRole("region", { name: "Repositories" });
+    const repos = within(list).getAllByRole("button");
+    expect(repos.map((each) => each.textContent)).toEqual(["frontend0 tasks", "backend1 task"]);
+    await userEvent.click(repos[1]);
     await waitFor(() => expect(graphs).toHaveBeenLastCalledWith("my-app", "backend"));
+    expect(document.activeElement).toBe(repos[1]);
+    expect(await screen.findByText("backend · each lane is a task")).toBeTruthy();
+  });
 
+  it("opens a file in its own repository, whose history is then the one shown", async () => {
     const hunk = { header: "@@ -1 +1 @@", id: "one" };
     const diff = vi.fn(
       async (): Promise<FileDiff> => ({ kind: "text", before: "1", after: "2", hunks: [hunk] }),
     );
     const stageHunk = vi.fn(async (): Promise<SyncResult> => ({ ok: true }));
     Object.assign(window.openfleet.git, { diff, stageHunk });
-    await userEvent.click(within(await group("frontend")).getByRole("button", { name: /^frontend\.ts/ }));
-    await screen.findByRole("region", { name: "Diff of frontend.ts" });
-    expect(diff).toHaveBeenCalledWith("frontend.ts", "unstaged", "frontend");
+    show(folder());
+    await screen.findByText("backend.ts");
+    await userEvent.click(within(await group("backend")).getByRole("button", { name: /^backend\.ts/ }));
+    await screen.findByRole("region", { name: "Diff of backend.ts" });
+    expect(diff).toHaveBeenCalledWith("backend.ts", "unstaged", "backend");
     await userEvent.click(await screen.findByRole("button", { name: "Stage hunk 1" }));
-    expect(stageHunk).toHaveBeenCalledWith("frontend.ts", hunk, "frontend");
-    // Closed, the graph is of the repository the file was in.
-    await userEvent.click(within(await group("frontend")).getByRole("button", { name: /^frontend\.ts/ }));
-    await waitFor(() => expect(graphs).toHaveBeenLastCalledWith("my-app", "frontend"));
+    expect(stageHunk).toHaveBeenCalledWith("backend.ts", hunk, "backend");
+    await userEvent.click(screen.getByRole("button", { name: "History" }));
+    await waitFor(() => expect(graphs).toHaveBeenLastCalledWith("my-app", "backend"));
   });
 
   it("keeps their order while you work, and drops one that is gone", async () => {

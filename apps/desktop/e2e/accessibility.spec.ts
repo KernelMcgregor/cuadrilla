@@ -18,7 +18,7 @@ import { delimiter, join, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 
 import { checkScreen, walk } from "./axe";
-import { fakeClaude, freePort, launch, openFolder, repo, startChat } from "./helpers";
+import { fakeClaude, freePort, inTurns, launch, openFolder, repo, startChat } from "./helpers";
 
 const RECORDED = resolve(__dirname, "../tests/fixtures/forge/github.json");
 
@@ -156,7 +156,9 @@ test("every screen passes axe in both themes and shows the focus", async () => {
       .getByRole("textbox", { name: /^Message to/ })
       .fill(`CALL spawn_agent ${JSON.stringify(spawn)}`);
     await chat.getByRole("button", { name: "Send now" }).click();
+    await inTurns(log, log.locator(".line.edit"));
     await expect(log.locator(".line.edit")).toContainText("src/login.ts", { timeout: 60_000 });
+    await inTurns(log, log.locator(".line.commands"));
     await expect(log.locator(".line.commands")).toBeVisible({ timeout: 30_000 });
     await check("Chat");
 
@@ -251,10 +253,11 @@ test("every screen passes axe in both themes and shows the focus", async () => {
     const draft = source.getByRole("button", { name: "draft.txt", exact: true });
     await expect(draft).toBeVisible({ timeout: 30_000 });
     await check("Source control");
-    const commit = source.getByRole("list", { name: "Commits" }).getByRole("listitem").first();
-    await commit.getByRole("button").first().click();
-    await expect(commit.getByRole("list", { name: "Files changed" })).toBeVisible();
-    await check("Source control's commit");
+    await source.getByRole("button", { name: "History", exact: true }).click();
+    await source.getByRole("list", { name: "Commits" }).getByRole("button").first().click();
+    await expect(source.getByRole("list", { name: "Files changed" })).toBeVisible();
+    await check("Source control's history");
+    await source.getByRole("button", { name: "Changes", exact: true }).click();
     await draft.click();
     await expect(source.locator(".counts")).toHaveText("+2 −0", { timeout: 15_000 });
     await check("Source control's diff");

@@ -561,12 +561,18 @@ whose lead it is, or the one of the lead above it. The service pushes the chat's
 and its agents' checklists to it as they change (`GET /api/live?chat=<id>`,
 [docs/usage.md](../../docs/usage.md)), whatever program ran each agent.
 
-- **The conversation:** your messages on the right; the agents' replies on the left, each with its
-  name, its colour and the time, and their Markdown drawn ([above](#text-that-is-markdown)).
+- **The conversation:** your messages on the right; the agents' on the left, their Markdown drawn
+  ([above](#text-that-is-markdown)).
+- **Turns** (`chat/turns.ts`): what an agent did, from the message that started it to its last word,
+  is one group, also when others work at the same time. Its head has the agent's name, its role,
+  what it is for, how long it took and when it began. It is open while the agent works; once the
+  turn is over it folds to its last message, a plan or file it brought, and what came of it ("3
+  files · 2 commits · result"). Click its head to open it. An agent that waits for those at work
+  has a line under them.
 - **A worker's result**, when its role has an output schema, is a card (`chat/ResultCard.tsx`): how
   it went, the summary, the commits, the tests, what is still open, and everything else under its
   name, whatever its shape. A commit opens in Source control's [graph](#the-commit-graph).
-  **Show raw** has the JSON. The service says which reply is one (`answer`), never its characters.
+  **Show raw** has the JSON, with the branch too, which the chat's header shows. The service says which reply is one (`answer`), never its characters.
 - **The plan** you approved, under the reply before it: its steps, the workers, and **Open** for its
   text (`GET /api/projects/<name>/chats/<id>/steps/<step>/file`).
 - **Edit cards:** "core edited `src/events.ts` +22 −3", folded. The card opens to the changed
@@ -582,9 +588,9 @@ and its agents' checklists to it as they change (`GET /api/live?chat=<id>`,
   `cuadrilla`. A command's details and a block of code in a message, which you may copy, keep them
   whole.
 - **Quiet lines** for the messages between workers ("core and renderer talked · 2 messages"), with
-  **Team** to read them in the [Team tab](#the-team-tab), and for other tool uses ("core used Read,
-  Grep"), folded until you open them. What the lead and a worker tell each other is in that worker's
-  conversation and in the Team tab. Notifications, notes and failed turns are lines of their own.
+  **Team** to read them in the [Team tab](#the-team-tab), and for other tool uses ("Read
+  `src/api.ts` and 2 more", "Used Grep, Glob"), folded until you open them. What the lead and a worker tell each other is in that worker's
+  conversation and in the Team tab. cuadrilla's own lines are small and grey, after a dot.
 - **Live lines:** what each working agent does right now, its command or edit that has not ended,
   else the step of its checklist in progress. A lead that waits for its workers has none.
 - **The run**, over the conversation while a chat on a workflow other than `default` works or waits
@@ -599,7 +605,8 @@ and its agents' checklists to it as they change (`GET /api/live?chat=<id>`,
   it does something itself.
 - **One agent's conversation:** click its name in Progress or in the Team tab. It holds the agent's
   turns, its brief from the lead and the messages it sent and got, with its edits unfolded. The
-  **Showing** bar over it goes to another agent, or back to **Everyone**. Beside it are its card, the
+  **Showing** bar over it goes to another agent, to the **Lead only**, or back to **Everyone**; once
+  the chat rests, a chat of several agents always has it, with **Fold all** for the turns. Beside it are its card, the
   files it changed, the paths it owns and whom it talked with. The composer is the lead's, so a
   worker's conversation has none: message a worker in the Team tab.
 - **In review:** a bar says how the agents ended and the pull request that is open, with **Ask for
@@ -643,28 +650,35 @@ The Team tab (`src/renderer/team/`) shows when the open chat has more than one a
 many. It is that chat's team only; no screen shows the messages of every chat at once.
 
 - **Agents**, on the left, a card each, under the one that started it: its square, in a colour the
-  Changes tab gives it too, its model (after its program, when that is not the lead's), how many of
-  its steps are done, and one line with what it is at and the files it owns. That is its open tool
-  use ("Editing Ticker.ts"), whom it waits for, its current step, or how it ended; **Waiting on you**
-  marks one with a question open for you, **Taken over** one you drive, **Archived** one you
-  archived. The model's tooltip says how full its conversation is. A click on a card opens that
-  agent's own conversation in the Chat tab.
-- **Messages**, on the right: every message between the chat's agents, oldest first
+  Changes tab gives it too, its name and role, its program and model, how it stands, and what it is
+  for. A card at work says what it is at: its open tool use ("Editing Ticker.ts"), whom it waits
+  for, or its current step, with how many are done. **Waiting on you** marks one with a question
+  open for you, **Taken over** one you drive, **Archived** one you archived. The last line is what
+  it did: the repositories it changed, in a folder of several (**both repos** for one that changed
+  none, such as the lead), how many files and commits, or a reviewer's verdict, how long it worked,
+  what that cost, and the paths it owns when it may not edit them all. Over the cards is what all of
+  them cost and worked. The model's tooltip says how full its conversation is.
+- **The picked agent**, on the right (`AgentDetail.tsx`), at first a worker that is at work: its
+  result, as the [card of the chat](#the-chat-tab) or as text, its commits, the files it changed,
+  the messages it sent and got, and its brief, folded. A commit opens in the
+  [graph](#the-commit-graph), a file in the [Changes tab](#the-changes-tab). **Show its turn in the
+  chat** opens its own conversation.
+- **All messages**, beside its messages: every message between the chat's agents, oldest first
   (`GET /api/teams/<lead>/messages`, [docs/usage.md](../../docs/usage.md)). The same words sent to
   several agents show once. A message that fixes an interface others rely on is marked
   **contract**, one that wakes its reader **blocking**, and one its reader has not had yet "not
   read yet". One taken back is not shown.
-- **To** picks one agent for the box under them, at first a worker that is at work. Enter sends,
-  Shift+Enter starts a new line. The message starts a turn, so it is in that agent's
-  conversation, not in this list.
+- **The box** under them writes to the picked agent; **To** picks another. Enter sends, Shift+Enter
+  starts a new line. The message starts a turn, so it is in that agent's conversation, not in this
+  list. **Add an agent** starts a message to the lead, which starts the agents of its chat.
 
-The messages are read again when an agent's status changes and, while one works, every 2.5
-seconds.
+What the agents did comes from `GET /api/projects/<name>/chats/<id>/team`. It is read again when an
+agent's status changes and, while one works, every 10 seconds; the messages every 2.5 seconds.
 
 ### An agent's actions
 
-The `⋯` menu of an agent (`src/renderer/team/AgentActions.tsx`) shows on its card in the Team tab
-when the pointer or the focus is there. It is also in the chat's header for a chat with one agent,
+The `⋯` menu of an agent (`src/renderer/team/AgentActions.tsx`) is beside the picked agent's name
+in the Team tab. It is also in the chat's header for a chat with one agent,
 and on the card of an agent [outside any chat](#the-chat-list). An archived agent has none.
 
 - **Stop** its turn, or **Compact** its conversation.
@@ -851,9 +865,11 @@ finds the commands in the project's files ([where](../../docs/configuration.md#r
 ## Source control
 
 The Source control view (`src/renderer/source/`) shows the folder's Git by task
-([ADR 0031](../../docs/adr/0031-source-control-by-task.md)): a sidebar with a section for your
-checkout and one for each chat that has a worktree, with the [commit graph](#the-commit-graph) beside
-it, or the diff of the file you picked.
+([ADR 0031](../../docs/adr/0031-source-control-by-task.md)), on two pages. **Changes** is a sidebar
+with a section for your checkout and one for each chat that has a worktree, with the diff of the file
+you picked beside it, and **History** the [commit graph](#the-commit-graph). The button beside the
+view's name goes from one to the other (`Side.tsx`), and the view opens on the one you saw last.
+Changes has:
 
 - **Sections:** each has its changes and a count, and folds with a click on its head. The menu at the
   top shows **All tasks**, **Your checkout** or one chat. In a folder with several repositories, each
@@ -861,7 +877,7 @@ it, or the diff of the file you picked.
 - **A chat's section** (`ChatSection.tsx`) is headed by the chat's title, its branch, and where it is
   (working, in review, its pull request). It has the changes in the chat's worktree, to stage,
   discard and commit there as in your checkout, and its commits that haven't landed, each with the
-  agent that made it when the chat's record tells. A click on a commit opens it in the graph. The
+  agent that made it when the chat's record tells. A click on a commit opens it in History. The
   **…** menu on its head, or a right-click, opens the chat or its Changes, and shows its worktree in
   the Finder. **Land** opens a pull request for each repository, or the Pull request tab when there is
   one. Worktrees are removed with their chats, not here.
@@ -885,7 +901,7 @@ it, or the diff of the file you picked.
   switch, git's reason names the files and nothing changes. A chat's branch opens the chat: it
   can't be switched to, renamed or deleted here, as its agents work on it in a worktree. Nor can
   another branch checked out in a worktree.
-- **What the host says of a branch** (`BranchFacts.tsx`) is beside it in that list and in the graph's:
+- **What the host says of a branch** (`BranchFacts.tsx`) is beside it in that list and at its last commit in History:
   its pull request, where its reviews stand and its checks (`#66 · approved · checks passed`), or
   **No CI** when the repository runs none. A branch without a pull request has the checks of its
   pushed commit, for the 20 of `origin` with the newest commits; one never pushed shows nothing.
@@ -930,7 +946,7 @@ hunk**: only that hunk goes into the next commit, or out of it, and the file on 
 is (`git apply --cached`, with `--reverse` to unstage; `src/main/hunks.ts`). Changes with more than
 two unchanged lines between them are hunks of their own. One that changed since it was drawn is
 refused. A new, deleted, binary or conflicted file has no hunk headers: it is staged whole.
-A click on the same file, or Escape, brings the graph back; so does committing it. A binary file
+A click on the same file, or Escape, closes the diff; so does committing it. A binary file
 and one over 2 MB say so instead (`src/main/fileDiff.ts`).
 
 The page names a file by its path, and the main process acts only on a path that is one of the
@@ -943,8 +959,8 @@ own checkout, the action is refused. A file watcher set in the repository's sett
 
 **A folder with several repositories** ([ADR 0019](../../docs/adr/0019-folder-with-several-repos.md)):
 opened on `my-app/`, which is no repository but holds `frontend/` and `backend/`, each section has
-what is in each, those of your checkout with something to do first. The switcher above the graph
-picks the one it draws; a file or a commit you open picks its own. The repositories are found one
+what is in each, those of your checkout with something to do first. History
+shows one at a time, picked in its sidebar; a file or a commit you open picks its own. The repositories are found one
 level down each time they are read (`src/main/repos.ts`), so one you clone into the folder shows up by
 itself. The top bar says how many there are in place of a branch, and pull requests of all of them are
 kept in sync, listed per repository. A pull request opened as a chat starts the chat's branch from it in its repository,
@@ -973,19 +989,23 @@ every 30 seconds; the top bar's branch and the graph follow at once.
 
 ## The commit graph
 
-Beside Source control's sidebar (`src/renderer/graph/`), **Branches** draws the commits of every
-local branch, of the remote branches they track and of what is checked out, as VS Code's Source
-Control Graph does.
+Source control's **History** (`src/renderer/graph/`) draws the commits of every local branch, of
+the remote branches they track and of what is checked out, as VS Code's Source Control Graph does.
 
-- **Rows:** the base branch's own commits come first, then the newest first; a commit always comes
-  after its children. Each row has the commit's subject, its chat (or its branch, when that is no
-  chat's), who made it and its age.
-- **Lanes** (`lanes.ts`): the base's is on the left, in the text's colour; each other branch has a
-  colour, which its name in the row has too. A remote branch has the colour of the local one that
-  tracks it, and a branch that was merged and is gone has one of its own.
-- **Tags and other branches** on a commit have a chip after its message, or a count when there are
+- **Rows:** the newest first; a commit always comes after its children. Each row has the commit's
+  subject, who made it and when: its time today, its day this week, else its date.
+- **Lanes** (`lanes.ts`): one per chat's branch, with the chat's title at its top, and one per other
+  branch, with its name. The base's is on the left, in the text's colour. A remote branch has the
+  colour of the local one that tracks it, and a branch that was merged and is gone has a lane of
+  its own, without a name.
+- **Tags and other branches** on a commit have a chip after its subject, or a count when there are
   several. `origin/main` there shows how far you have pushed: the commits above it on `main` are to
   push. A commit to pull has a dashed node.
+- **What shows** (`Filters.tsx`) is picked in the sidebar: all branches, one chat, a branch that is no
+  chat's, the base alone, or what one agent made. A lane keeps its colour whatever shows. An agent
+  is listed by its name, so one name in two chats is one line. In a folder with several
+  repositories, they are above that, each with how many chats work in it.
+- **Find a commit** narrows what shows to the commits whose subject, hash or author match.
 - **Who made it** (`whose.ts`): agents mostly share a worktree and commit with the repository's
   `user.email`, so the service says which one it was, from the chat's record
   (`GET /api/projects/<name>/chats/<id>/team`). It is asked for each chat that works on a
@@ -993,15 +1013,17 @@ Control Graph does.
   changes. An archived chat isn't asked, so what it landed is told by its email alone. A
   commit on a chat's branch that the record doesn't settle says "Not known". Any other commit with
   that email is yours ("You"), and one with another email has its Git author.
-- **A commit** opens under its row with a click or Enter; the up and down arrows go from one to the
-  next, and Escape or a second click closes it (`Details.tsx`). It shows the subject,
-  the body as Markdown, the hash, whether it is to push or to pull, and each file it changed with
-  its lines added and removed. A merge is compared with its first parent. The last commit of a branch has the branch's
-  pull request, review and checks too, as the [branch menu](#source-control) shows them.
-- **A file of a commit** opens before and after in the same editor as
-  [the sidebar's](#source-control), in place of the graph. Escape, or the arrow in its bar, goes
-  back to the commit.
-- **All branches** narrows the graph to one branch. A click on a chat's title opens the chat.
+- **A commit** opens in a pane on the right with a click or Enter (`Details.tsx`). The up and down
+  arrows go from one to the next, and Escape, its close button or a second click closes it. It
+  shows the hash, the subject, the body as Markdown, the agent, the chat, the branch, whether it is
+  to push or to pull, and each file it changed with its lines added and removed. A merge is
+  compared with its first parent. The last commit of a branch has the branch's pull request, review
+  and checks too, as the [branch menu](#source-control) shows them. **Open the chat** goes to its
+  chat, and the menu copies its hash or its message. Where there is no room beside the list
+  (about 1000 px for both), the pane lies over it.
+- **A file of a commit**, or **Show the diff** for its first, opens before and after in the same
+  editor as [the one of Changes](#source-control), in place of the list. Escape, or the arrow in
+  its bar, goes back to the commit.
 
 The sidebar's pull requests come from the host of the repo's `origin` remote: GitHub (`github.com`) or
 GitLab (`gitlab.com`, or a host with `gitlab` as one of its labels, such as
