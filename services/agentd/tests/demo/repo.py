@@ -175,9 +175,12 @@ def workspace(folder: Path, root: Path, branch: str) -> dict[str, str]:
     return starts
 
 
-def ethera(root: Path, now: datetime) -> Path:
-    """Ethera, a folder of two repos, backend and frontend, each on main and pushed."""
-    for name, tree in (("backend", files.ETHERA_BACKEND), ("frontend", files.ETHERA_FRONTEND)):
+def ethera(root: Path, now: datetime, *, easy: bool = False) -> Path:
+    """Ethera, a folder of two repos, backend and frontend, each on main and pushed. `easy`: with
+    the files of the screens that are easy to follow (41 to 47)."""
+    back = files.EASY_BACKEND if easy else files.ETHERA_BACKEND
+    front = files.EASY_FRONTEND if easy else files.ETHERA_FRONTEND
+    for name, tree in (("backend", back), ("frontend", front)):
         each = root / name
         each.mkdir(parents=True)
         git(each, "init", "-q", "-b", "main")

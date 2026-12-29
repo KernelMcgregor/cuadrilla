@@ -59,6 +59,7 @@ class Seed:
         title: str | None = None,
         workflow: str | None = None,
         owned: list[str] | None = None,
+        purpose: str | None = None,
     ) -> str:
         self.store.add_agent(
             Agent(
@@ -76,6 +77,7 @@ class Seed:
                 owned_paths=json.dumps(owned) if owned else None,
                 workflow=workflow,
                 title=title,
+                purpose=purpose,
             )
         )
         # Stamped with the real clock on insert; the demo's is its own.
@@ -321,6 +323,32 @@ class Seed:
                     f"INSERT INTO agent_repos ({', '.join(row)}) VALUES ({marks})",
                     tuple(row.values()),
                 )
+
+    def answered(self, run: int, answer: dict[str, Any]) -> None:
+        """The turn ended with this structured answer, which it was asked for."""
+        text = json.dumps(answer)
+        with self.store.transaction() as conn:
+            conn.execute(
+                "UPDATE runs SET output_schema = ?, structured = ?, result = ? WHERE id = ?",
+                ('{"type": "object"}', text, text, run),
+            )
+
+    def asks(self, agent: str, run: int, minutes: float, question: str, options: list[str]) -> None:
+        """The agent asks the owner something, still open."""
+        with self.store.transaction() as conn:
+            conn.execute(
+                "INSERT INTO decisions (agent_id, project, question, options, recommendation,"
+                " state, created_at, run_id) VALUES (?, ?, ?, ?, ?, 'open', ?, ?)",
+                (
+                    agent,
+                    self.project.name,
+                    question,
+                    json.dumps(options),
+                    options[0],
+                    self.at(minutes),
+                    run,
+                ),
+            )
 
     def ready(self, chat: str, run: int, minutes: float) -> None:
         """Ready to test: after the lead's turn `run`, the work only waits for the owner's OK."""
