@@ -12,7 +12,6 @@ import type { ServiceStatus } from "../src/main/service";
 import type { IssueMove, ListedIssue, TrackerSettings, TrackersState } from "../src/main/trackers";
 import {
   columnsOf,
-  highlightOf,
   lanesOf,
   movedCards,
   nameProblem,
@@ -203,15 +202,6 @@ describe("the board's columns", () => {
       null,
       ...COLUMNS,
     ]);
-  });
-
-  it("slides a moved card, or only fades it in with Reduce Motion", () => {
-    const asks = (reduce: boolean) => (query: string) => ({
-      matches: reduce && query === "(prefers-reduced-motion: reduce)",
-    });
-    expect(highlightOf(asks(false))).toBe("slide");
-    expect(highlightOf(asks(true))).toBe("fade");
-    expect(highlightOf(undefined)).toBe("slide");
   });
 });
 

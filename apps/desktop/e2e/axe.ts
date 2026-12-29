@@ -33,7 +33,7 @@ export async function checkScreen(
       (window as unknown as { axe: { configure(spec: object): void } }).axe.configure({ rules });
     });
   }
-  // Colours that are still changing would be judged half way.
+  // Nothing moves; the fades that are left are waited for below.
   await page.emulateMedia({ reducedMotion: "reduce" });
   for (const look of LOOKS) {
     // As another window's change of the appearance arrives.
@@ -46,6 +46,12 @@ export async function checkScreen(
     const { violations } = await page.evaluate(async () => {
       // What takes its theme in code draws again after the root has changed.
       await new Promise((drawn) => setTimeout(drawn, 50));
+      // Colours that are still changing would be judged half way.
+      // The terminal's cursor blinks without end.
+      const ending = document
+        .getAnimations()
+        .filter((each) => each.effect?.getComputedTiming().endTime !== Infinity);
+      await Promise.allSettled(ending.map((each) => each.finished));
       const { axe } = window as unknown as {
         axe: { run(options: object): Promise<AxeResults> };
       };

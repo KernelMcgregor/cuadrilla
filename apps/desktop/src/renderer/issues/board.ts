@@ -71,19 +71,6 @@ export function movedCards(
   });
 }
 
-/** How a moved card is shown: sliding, or only fading in when the system asks for less motion. */
-export type Highlight = "slide" | "fade";
-
-export function highlightOf(
-  match: ((query: string) => { matches: boolean }) | undefined,
-): Highlight {
-  try {
-    return match?.("(prefers-reduced-motion: reduce)").matches ? "fade" : "slide";
-  } catch {
-    return "slide";
-  }
-}
-
 /** How the board is grouped: in one lane, or in one per source or assignee. */
 export type Grouping = "none" | "source" | "assignee";
 

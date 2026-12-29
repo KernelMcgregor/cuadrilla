@@ -1,0 +1,197 @@
+/* The app's motion: one set of transitions, in the tokens' durations and easings (tokens.css).
+   What shows has already changed when it moves, and what closes is gone at once, so nothing waits
+   on any of it. Movement is made only of `--motion-shift`, `--motion-scale`, `--motion-pop` and
+   `--motion-move`, which are none when less motion is asked for: only the fades are left.
+   design/motion.ts moves what CSS can't: a list's rows and the tabs' underline. */
+
+:root {
+  /* A fold opens to the height of what it holds. */
+  interpolate-size: allow-keywords;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* From above, as anything below its box would make it scroll. */
+@keyframes view-in {
+  from {
+    opacity: 0;
+    translate: 0 calc(-1 * var(--motion-shift));
+  }
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    translate: 0 var(--motion-shift);
+  }
+}
+
+@keyframes hold-in {
+  from {
+    overflow: clip;
+    opacity: 0;
+  }
+
+  to {
+    overflow: clip;
+  }
+}
+
+@keyframes side-in {
+  from {
+    translate: calc(2 * var(--motion-shift)) 0;
+  }
+}
+
+@keyframes grow-in {
+  from {
+    opacity: 0;
+    scale: var(--motion-scale);
+  }
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    scale: var(--motion-pop);
+  }
+}
+
+@keyframes unfold {
+  from {
+    height: 0;
+    overflow: clip;
+  }
+
+  to {
+    overflow: clip;
+  }
+}
+
+/* Views and tabs. A hidden view that shows again plays it again. */
+.tabpanel > *,
+.view-body > *,
+.main > .new-chat-screen {
+  animation: view-in var(--motion-base) var(--ease-out);
+}
+
+/* The Preview's page is a view of its own, placed where the panel is when it opens: the panel
+   must be there already. */
+.tabpanel > .preview,
+.sidebar {
+  animation-name: fade-in;
+}
+
+.sidebar {
+  animation-duration: var(--motion-base);
+  animation-timing-function: var(--ease-out);
+}
+
+/* Menus and popovers, from the corner that touches what opened them: that edge stays in place, as
+   some measure the room they have from it. */
+.ui-menu-items,
+.inbox-popover,
+.overnight-popover,
+.chat-settings-panel,
+.branch-menu,
+.skill-options {
+  transform-origin: top right;
+  animation: grow-in var(--motion-fast) var(--ease-out);
+}
+
+.ui-menu-items[data-at-point="true"],
+.branch-menu,
+.skill-options {
+  transform-origin: top left;
+}
+
+.chat-settings[data-above="true"] > .chat-settings-panel {
+  transform-origin: bottom right;
+}
+
+/* Panels, from their edge. The one at the window's edge holds what slides in it, which would
+   make the window scroll. */
+.beside {
+  animation: hold-in var(--motion-base) var(--ease-out);
+}
+
+.beside > * {
+  animation: side-in var(--motion-base) var(--ease-out);
+}
+
+.preview-drawer,
+.agent-ask {
+  animation: rise-in var(--motion-base) var(--ease-out);
+}
+
+/* Dialogs and the palette. */
+.ui-overlay {
+  animation: fade-in var(--motion-fast) var(--ease-out);
+}
+
+.ui-dialog,
+.palette {
+  animation: rise-in var(--motion-base) var(--ease-out);
+}
+
+/* A count that changed: the Inbox's, and an icon button's. */
+.ui-count,
+.inbox-count {
+  animation: pop-in var(--motion-slow) var(--ease-out);
+}
+
+.inbox-count {
+  display: inline-block;
+}
+
+/* States: an agent's or a chat's, a step's, a switch's. */
+.ui-dot,
+.ui-badge,
+.ui-switch,
+.ui-segmented > button,
+.ui-tab,
+[data-tone],
+[data-state],
+.chat .checklist li {
+  transition-duration: var(--motion-base);
+  transition-property: color, background-color, border-color, text-decoration-color;
+  transition-timing-function: var(--ease-in-out);
+}
+
+.ui-switch::before {
+  transition: translate var(--motion-move) var(--ease-in-out);
+}
+
+/* Folds: the browser's own, both ways, and those that draw what they hold only when open. */
+details::details-content {
+  height: 0;
+  overflow: clip;
+  opacity: 0;
+  transition:
+    height var(--motion-move) var(--ease-in-out),
+    opacity var(--motion-base) var(--ease-in-out),
+    content-visibility var(--motion-move) allow-discrete;
+}
+
+details[open]::details-content {
+  height: auto;
+  /* Once open, a menu or a focus ring may reach out of it. */
+  overflow: visible;
+  opacity: 1;
+  transition:
+    height var(--motion-move) var(--ease-in-out),
+    opacity var(--motion-base) var(--ease-in-out),
+    content-visibility var(--motion-move) allow-discrete,
+    overflow 0s var(--motion-move) allow-discrete;
+}
+
+.chat .fold-body,
+.chat .plan-card-text {
+  animation:
+    fade-in var(--motion-base) var(--ease-out),
+    unfold var(--motion-move) var(--ease-in-out);
+}

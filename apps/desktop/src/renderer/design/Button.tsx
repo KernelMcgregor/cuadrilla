@@ -48,7 +48,7 @@ export function IconButton({
       aria-description={count > 0 ? `${count} ${counted}` : undefined}
     >
       <Icon name={icon} />
-      {count > 0 && <span className="ui-count" data-count={count > 99 ? "99+" : count} />}
+      {count > 0 && <span key={count} className="ui-count" data-count={count > 99 ? "99+" : count} />}
     </Button>
   );
 }

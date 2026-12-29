@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { ReviewRequestsResult } from "../../main/reviews";
 import { reviewName } from "../../main/task";
+import { Rows } from "../design/List";
 import { ForgeProblem } from "../forge/SignIn";
 import { selectAgent } from "../session/selection";
 import { childRepos, type ProjectView } from "../tasks/state";
@@ -177,7 +178,7 @@ export function ReviewRequests({
         // No host: none of the folder's repositories could be read, as said above.
         result.host !== "" && <p className="placeholder">No pull requests on {result.host} wait for your review.</p>
       ) : (
-        <ul className="pr-request-list">
+        <Rows className="pr-request-list">
           {requests.map((request) => {
             const review = reviewOf(request.number, request.repo);
             return (
@@ -205,7 +206,7 @@ export function ReviewRequests({
               </li>
             );
           })}
-        </ul>
+        </Rows>
       )}
     </details>
   );

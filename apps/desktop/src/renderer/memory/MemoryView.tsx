@@ -15,7 +15,7 @@ import { Button } from "../design/Button";
 import { Empty } from "../design/Empty";
 import { Field } from "../design/Field";
 import { Icon } from "../design/Icon";
-import { List, ListRow } from "../design/List";
+import { List, ListRow, Rows } from "../design/List";
 import { Markdown } from "../design/Markdown";
 import type { DecisionView } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
@@ -201,13 +201,13 @@ export function MemoryView({ show }: { show?: { project: string; title: string }
           </p>
         )}
         {at === "waiting" ? (
-          <ul className="memory-cards" aria-label="Suggestions">
+          <Rows className="memory-cards" aria-label="Suggestions">
             {cards.map((card) => (
               <li key={card.id}>
                 <WaitingCard card={card} />
               </li>
             ))}
-          </ul>
+          </Rows>
         ) : entries === null && error !== null ? (
           <Empty
             icon="memory"
@@ -251,7 +251,7 @@ export function MemoryView({ show }: { show?: { project: string; title: string }
             No memory matches.
           </Empty>
         ) : (
-          <ul className="memory-entries" aria-label="Memory entries">
+          <Rows className="memory-entries" aria-label="Memory entries">
             {rows.map((each) => (
               <EntryCard
                 key={keyOf(each)}
@@ -263,7 +263,7 @@ export function MemoryView({ show }: { show?: { project: string; title: string }
                 }}
               />
             ))}
-          </ul>
+          </Rows>
         )}
       </section>
       {adding ? (

@@ -1,4 +1,5 @@
-/* The design tokens: the only place colours, fonts, type sizes, radii and shadows are set
+/* The design tokens: the only place colours, fonts, type sizes, radii, shadows, durations and
+   easings are set
    (tests/design-tokens.test.ts refuses them elsewhere). Each colour has its light and dark value
    side by side; `color-scheme` picks one, so the theme is one property on the root. The accent,
    theme, density, text size and code font come from the user's appearance (appearance.ts). */
@@ -223,6 +224,19 @@
   --shadow-window: 0 20px 60px rgb(0 0 0 / 0.3);
   --shadow-dialog: 0 8px 32px rgb(0 0 0 / 0.25);
 
+  /* Motion (motion.css): how long, and along which curve. `out` is for what arrives, `in-out` for
+     what goes from one place or state to another. */
+  --motion-fast: 120ms;
+  --motion-base: 200ms;
+  --motion-slow: 320ms;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  /* What movement is made of: how far, from what size, and how long. */
+  --motion-shift: 6px;
+  --motion-scale: 0.96;
+  --motion-pop: 1.3;
+  --motion-move: var(--motion-base);
+
   font-family: var(--font-ui);
   font-size: var(--text-size);
   /* As the design has it: without it macOS draws the text bolder, most of all in dark. */
@@ -260,4 +274,21 @@
 
 :root[data-density="roomy"] {
   --density: 1.3;
+}
+
+/* Less motion, as the switch in Settings or the system asks: nothing moves, and the fades stay. */
+:root[data-motion="reduced"] {
+  --motion-shift: 0px;
+  --motion-scale: 1;
+  --motion-pop: 1;
+  --motion-move: 0ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-shift: 0px;
+    --motion-scale: 1;
+    --motion-pop: 1;
+    --motion-move: 0ms;
+  }
 }

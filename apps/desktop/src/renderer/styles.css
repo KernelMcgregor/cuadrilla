@@ -12,6 +12,8 @@ body {
 
 .app {
   display: grid;
+  /* Never wider than the window: a long line is cut short where it is. */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   height: 100%;
 }
@@ -2398,6 +2400,10 @@ div.chat-settings-row {
   border-color: var(--accent);
   background: var(--surface-selected);
   font-weight: var(--weight-normal);
+}
+
+.terminal-pill .ui-tab::after {
+  content: none;
 }
 
 .terminal-pill .ui-dot {
@@ -7036,12 +7042,6 @@ button.skill-row:hover {
   }
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .chat .checklist li {
-    transition: color 0.2s, text-decoration-color 0.2s;
-  }
-}
-
 /* The open chat's header, over its tabs (chats/ChatHeader.tsx). */
 .chat-header {
   flex: none;
@@ -8545,7 +8545,7 @@ button.member-name:focus-visible {
 }
 
 .board-card[data-moved="fade"] {
-  animation: board-faded 1.6s ease-out;
+  animation: board-faded calc(5 * var(--motion-slow)) var(--ease-out);
 }
 
 @keyframes board-faded {
