@@ -270,7 +270,8 @@ export const runGitRemote: GitRunner = (args, cwd) =>
       },
       (error, stdout, stderr) => {
         if (!error) return resolve(stdout);
-        const name = `git ${args.find((arg) => !arg.startsWith("-"))}`;
+        // The command, not the value of a setting before it (`-c core.fsmonitor=false`).
+        const name = `git ${args.find((arg, i) => !arg.startsWith("-") && args[i - 1] !== "-c")}`;
         if (error.killed) return reject(new Error(`${name} took too long and was stopped.`));
         reject(new Error(gitReason(stderr, reasonLines(args)) || `${name} failed.`));
       },
