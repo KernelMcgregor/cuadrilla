@@ -1,8 +1,8 @@
-// How the app looks for this user: theme, accent, density, text size and code font. The main process
-// keeps it in the service's home, as it does the layouts; here it is put on the root element for
+// How the app looks for this user: theme, accent, density, text size, code font and motion. The main
+// process keeps it in the service's home, as it does the layouts; here it is put on the root element for
 // the tokens (tokens.css) to use.
 
-import { useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 
 import { accentFor, GRAPHITE, parseHex, textOn } from "./accent";
 
@@ -12,6 +12,9 @@ export const TEXT_SIZES = [12, 13, 14, 15] as const;
 /** The first comes with the app; tokens.css names the fonts of the others. */
 export const CODE_FONTS = ["jetbrains", "system", "menlo", "courier"] as const;
 
+/** `reduced`: nothing moves, things only fade. The system may ask for it too. */
+export const MOTIONS = ["full", "reduced"] as const;
+
 export interface Appearance {
   theme: (typeof THEMES)[number];
   /** `#rrggbb`, as picked; the tokens get it adjusted for contrast. */
@@ -19,6 +22,7 @@ export interface Appearance {
   density: (typeof DENSITIES)[number];
   textSize: (typeof TEXT_SIZES)[number];
   codeFont: (typeof CODE_FONTS)[number];
+  motion: (typeof MOTIONS)[number];
 }
 
 export const DEFAULT_APPEARANCE: Appearance = {
@@ -27,9 +31,11 @@ export const DEFAULT_APPEARANCE: Appearance = {
   density: "comfortable",
   textSize: 13,
   codeFont: "jetbrains",
+  motion: "full",
 };
 
 const DARK = "(prefers-color-scheme: dark)";
+const LESS_MOTION = "(prefers-reduced-motion: reduce)";
 
 const oneOf = <T>(choices: readonly T[], value: unknown, otherwise: T): T =>
   choices.includes(value as T) ? (value as T) : otherwise;
@@ -46,14 +52,16 @@ export function parseAppearance(stored: unknown): Appearance {
     density: oneOf(DENSITIES, raw.density, DEFAULT_APPEARANCE.density),
     textSize: oneOf(TEXT_SIZES, raw.textSize, DEFAULT_APPEARANCE.textSize),
     codeFont: oneOf(CODE_FONTS, raw.codeFont, DEFAULT_APPEARANCE.codeFont),
+    motion: oneOf(MOTIONS, raw.motion, DEFAULT_APPEARANCE.motion),
   };
 }
 
-function apply({ theme, accent, density, textSize, codeFont }: Appearance) {
+function apply({ theme, accent, density, textSize, codeFont, motion }: Appearance) {
   const root = document.documentElement;
   root.dataset.theme = theme;
   root.dataset.density = density;
   root.dataset.codeFont = codeFont;
+  root.dataset.motion = motion;
   root.style.setProperty("--text-size", `${textSize}px`);
   for (const side of ["light", "dark"] as const) {
     const shown = accentFor(accent, side);
@@ -100,21 +108,35 @@ function subscribe(listener: () => void) {
 
 export const useAppearance = (): Appearance => useSyncExternalStore(subscribe, () => current);
 
-const systemDark = () => typeof window.matchMedia === "function" && window.matchMedia(DARK).matches;
+const asks = (query: string) =>
+  typeof window.matchMedia === "function" && window.matchMedia(query).matches;
 
-function subscribeSystem(listener: () => void) {
-  if (typeof window.matchMedia !== "function") return () => {};
-  const query = window.matchMedia(DARK);
-  query.addEventListener("change", listener);
-  return () => query.removeEventListener("change", listener);
+/** Whether the system asks for something now, as a media query. */
+function useSystem(query: string): boolean {
+  const follow = useCallback(
+    (listener: () => void) => {
+      if (typeof window.matchMedia !== "function") return () => {};
+      const asked = window.matchMedia(query);
+      asked.addEventListener("change", listener);
+      return () => asked.removeEventListener("change", listener);
+    },
+    [query],
+  );
+  return useSyncExternalStore(follow, () => asks(query));
 }
 
 /** Whether the window is dark now, for libraries that take their theme in code. */
 export function useDark(): boolean {
   const { theme } = useAppearance();
-  const system = useSyncExternalStore(subscribeSystem, systemDark);
+  const system = useSystem(DARK);
   return theme === "system" ? system : theme === "dark";
 }
+
+/** Whether things may only fade: the user's switch, or the system, asks for less motion. */
+export const lessMotion = (): boolean => current.motion === "reduced" || asks(LESS_MOTION);
+
+/** Whether the system itself asks for less motion, whatever the switch says. */
+export const useSystemLessMotion = (): boolean => useSystem(LESS_MOTION);
 
 /** A colour token's value now, as `rgb(…)`, for libraries that draw outside CSS. */
 export function tokenColour(token: `--${string}`): string {

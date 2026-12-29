@@ -56,7 +56,18 @@ export function InboxButton({ state }: { state: LiveState | null }) {
         onClick={() => setOpen(!open)}
       >
         <Icon name="inbox" size="sm" />
-        Inbox{waiting > 0 && ` ${waiting}`}
+        <span>
+          Inbox
+          {waiting > 0 && (
+            <>
+              {" "}
+              {/* Another count is another element, which pops in (design/motion.css). */}
+              <span key={waiting} className="inbox-count">
+                {waiting}
+              </span>
+            </>
+          )}
+        </span>
       </Button>
       {open && (
         <div

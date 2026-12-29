@@ -7,6 +7,7 @@ import { useState } from "react";
 import type { Stash } from "../../main/source";
 import { Button, IconButton } from "../design/Button";
 import { Dialog } from "../design/Dialog";
+import { Rows } from "../design/List";
 import type { Run, RunIn } from "./runs";
 
 export function Stashes({
@@ -33,7 +34,7 @@ export function Stashes({
           {error}
         </p>
       )}
-      <ul>
+      <Rows>
         {stashes.map((stash) => {
           const { hash, message, branch, date } = stash;
           const when = new Date(date).toLocaleString();
@@ -60,7 +61,7 @@ export function Stashes({
             </li>
           );
         })}
-      </ul>
+      </Rows>
       {dropping !== null && (
         <Dialog title="Drop this stash?" onClose={() => setDropping(null)}>
           <div className="source-discard">

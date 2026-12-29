@@ -12,7 +12,7 @@ import { problem as message } from "../chats/api";
 import { Dot } from "../design/Badge";
 import { Button } from "../design/Button";
 import { Icon } from "../design/Icon";
-import { List, ListRow } from "../design/List";
+import { List, ListRow, Rows } from "../design/List";
 import { Segmented } from "../design/Segmented";
 import { SkillsPage } from "../skills/SkillsPage";
 import { useLiveState } from "../tasks/useLiveState";
@@ -599,7 +599,7 @@ export function WorkflowsPanel({
         {current.length > 0 && (
           <>
             <h3 className="workflows-heading">Running now</h3>
-            <ul className="workflows-running" aria-label="Running now">
+            <Rows className="workflows-running" aria-label="Running now">
               {current.map((run) => (
                 <li key={run.chat} title={run.place === null ? undefined : `Step ${run.place}`}>
                   <Dot tone={run.waiting ? "waiting" : "working"} aria-hidden="true" />
@@ -610,7 +610,7 @@ export function WorkflowsPanel({
                   </span>
                 </li>
               ))}
-            </ul>
+            </Rows>
           </>
         )}
         <p className="workflows-about">

@@ -11,6 +11,7 @@ import type { PullSummary, PullsResult } from "../../main/forge";
 import { groupChats, type ListedChat, stateOf } from "../chats/list";
 import { useChatRows } from "../chats/open";
 import { readChats, useChatChanges } from "../chats/api";
+import { Rows } from "../design/List";
 import { ForgeProblem } from "../forge/SignIn";
 import { Menu } from "../design/Menu";
 import { useReveal } from "../layout/reveal";
@@ -103,7 +104,7 @@ export function ChatsAndPulls({
       {leads.length > 0 && (
         <section className="source-list" aria-label="Chats' branches">
           <h3>Chats&rsquo; branches</h3>
-          <ul>
+          <Rows>
             {leads.map((lead) => {
               const chat = rows.find((each) => each.id === lead.id);
               const pull = list.find((each) => each.branch === branchOf(lead));
@@ -118,7 +119,7 @@ export function ChatsAndPulls({
                 />
               );
             })}
-          </ul>
+          </Rows>
         </section>
       )}
       <PullList

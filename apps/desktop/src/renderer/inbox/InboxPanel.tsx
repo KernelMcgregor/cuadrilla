@@ -13,6 +13,7 @@ import { ago, type ListedChat } from "../chats/list";
 import { pullsOf, useBranchPulls } from "../chats/pulls";
 import { Dot } from "../design/Badge";
 import { Button } from "../design/Button";
+import { Rows } from "../design/List";
 import { Markdown } from "../design/Markdown";
 import { Dictation } from "../dictation/Dictation";
 import { useDraft } from "../layout/drafts";
@@ -92,7 +93,7 @@ export function InboxPanel({
         </ul>
       )}
       {need > 0 && (
-        <ul className="cards" aria-label="Waiting on you">
+        <Rows className="cards" aria-label="Waiting on you">
           {open.map((decision) => (
             <Waiting
               key={decision.id}
@@ -107,10 +108,10 @@ export function InboxPanel({
               onRead={() => onRead(decisionMark(decision))}
             />
           ))}
-        </ul>
+        </Rows>
       )}
       {finished.length > 0 && (
-        <ul className="cards" aria-label="Finished">
+        <Rows className="cards" aria-label="Finished">
           {finished.map((chat) => (
             <Result
               key={chat.id}
@@ -119,7 +120,7 @@ export function InboxPanel({
               onRead={() => onRead(chatMark(chat))}
             />
           ))}
-        </ul>
+        </Rows>
       )}
       {unread.length + ended.length > 0 && (
         <div className="inbox-foot">

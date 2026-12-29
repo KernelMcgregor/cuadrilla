@@ -2,11 +2,18 @@
 
 import type { ComponentProps, ReactNode } from "react";
 
+import { useListMotion } from "./motion";
+
+/** A plain list whose rows come and go: a new one fades in, and the others slide to their places. */
+export function Rows(props: Omit<ComponentProps<"ul">, "ref">) {
+  return <ul {...props} ref={useListMotion<HTMLUListElement>()} />;
+}
+
 export function List({ label, children }: { label?: string; children: ReactNode }) {
   return (
-    <ul className="ui-list" aria-label={label}>
+    <Rows className="ui-list" aria-label={label}>
       {children}
-    </ul>
+    </Rows>
   );
 }
 

@@ -11,6 +11,7 @@ import { NoChat } from "../chats/NoChat";
 import { FOLLOW_MS, problem } from "../chats/api";
 import { Avatar } from "../design/Avatar";
 import { Badge } from "../design/Badge";
+import { Rows } from "../design/List";
 import { Markdown } from "../design/Markdown";
 import { useDraft } from "../layout/drafts";
 import { useReveal } from "../layout/reveal";
@@ -138,7 +139,7 @@ function Team({
             </>
           )}
         </h3>
-        <ul>
+        <Rows>
           {team.map((member, n) => (
             <MemberCard
               key={member.id}
@@ -151,7 +152,7 @@ function Team({
               onOpen={() => open(member.id)}
             />
           ))}
-        </ul>
+        </Rows>
       </section>
       <section className="conversation-column" aria-label="Team messages">
         {!running && <p className="stale">The service is not running; this may be out of date.</p>}

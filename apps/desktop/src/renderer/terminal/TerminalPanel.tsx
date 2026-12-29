@@ -14,6 +14,7 @@ import { useOpenChat, type OpenChat } from "../chats/open";
 import { serverName } from "../chats/servers";
 import { Dot } from "../design/Badge";
 import { Button, IconButton } from "../design/Button";
+import { Rows } from "../design/List";
 import { Menu, type MenuItem } from "../design/Menu";
 import { Tab, Tabs } from "../design/Tabs";
 import { useOpenSettings, useReveal } from "../layout/reveal";
@@ -305,13 +306,13 @@ function Servers({ chat }: { chat: OpenChat }) {
   const servers = useServerCards(chat.servers.filter((server) => !server.run));
   if (servers.length === 0) return null;
   return (
-    <ul className="terminal-servers" aria-label="Servers">
+    <Rows className="terminal-servers" aria-label="Servers">
       {servers.map((server) => (
         <li key={server.port}>
           <Server chat={chat} server={server} />
         </li>
       ))}
-    </ul>
+    </Rows>
   );
 }
 
