@@ -617,6 +617,37 @@ SCREENS.push(
   },
 );
 
+/** A screen the app has nowhere to show yet, shot as the nearest screen it has: `near`'s
+ *  scene and steps, marked missing with the issue that builds it. */
+function nearest(name: string, near: string, uses: string[], issue: number): Screen {
+  const like = SCREENS.find((screen) => screen.name === near);
+  if (!like) throw new Error(`no screen ${near}`);
+  return {
+    name,
+    scene: like.scene,
+    uses,
+    show: like.show,
+    like: near,
+    missing: `shot as ${near} until #${issue} builds it`,
+    ...(like.changes ? { changes: true as const } : {}),
+  };
+}
+
+// Easy to follow (M12), approved 2026-12-29.
+SCREENS.push(
+  nearest("41-chat-what-happened", "15-chat-in-review", ["chat", "chats"], 731),
+  nearest("42-chat-working-groups", "01-chat-busy", ["chat", "chats"], 731),
+  nearest("43-team-agent-detail", "04-tab-team", ["team"], 732),
+  nearest("44-source-by-task", "16-view-source-control", ["source"], 742),
+  nearest("45-history-commit-detail", "16-view-source-control", ["source", "graph"], 733),
+  nearest("46-land-menu", "15-chat-in-review", ["chat", "pr"], 735),
+  nearest("47-conflicts", "05-tab-changes", ["changes", "source"], 736),
+  nearest("48-skills-list-detail", "36-skills-and-tools", ["workflows", "skills"], 734),
+  nearest("49-width-1280", "01-chat-busy", ["chat", "layout"], 737),
+  nearest("50-width-1920", "01-chat-busy", ["chat", "layout"], 737),
+  nearest("51-first-run-guide", "01-chat-busy", ["chat", "welcome"], 738),
+);
+
 /** The screens a change to these files (paths from the repo's root) can alter: every screen
  *  for a shared renderer file, none for a change outside the renderer. */
 export function changedScreens(files: string[]): Screen[] {
