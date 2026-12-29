@@ -1021,8 +1021,10 @@ def easy(seed: Seed, folder: Path) -> None:
     seed.record(chat, chat, first, ago("13:02"), "message", "user", ask)
     seed.record(chat, chat, first, ago("13:02"), "reply", chat, split)
 
-    def commit(agent: str, run: int, tree: Path, subject: str, changed: dict, clock: str) -> str:
-        """The agent's edits and its commit of them; the commit's id."""
+    def commit(
+        agent: str, run: int, tree: Path, subject: str, changed: dict, clock: str, why: str = ""
+    ) -> str:
+        """The agent's edits and its commit of them, with `why` as its body; the commit's id."""
         repo.write(tree, changed)
         within = f"{tree.name}/"
         program = "codex" if agent == button else "claude"
@@ -1031,7 +1033,7 @@ def easy(seed: Seed, folder: Path) -> None:
                 chat, agent, run, ago(clock), tree, path, program, since="HEAD", within=within
             )
         when = seed.now - timedelta(minutes=ago(clock))
-        sha = repo.commit(tree, subject, {}, when, author="you")
+        sha = repo.commit(tree, f"{subject}\n\n{why}", {}, when, author="you")
         said = f"[{branch} {sha[:7]}] {subject}"
         seed.commands(
             chat, agent, run, ago(clock), [("command", f"git commit -am '{subject}'", said)]
@@ -1075,7 +1077,7 @@ def easy(seed: Seed, folder: Path) -> None:
         "Add GET /invoices/export.csv with the list's filters",
         "Test the export route",
     )
-    added = commit(route, route_run, back, subject, files.EASY_ROUTE, "13:12")
+    added = commit(route, route_run, back, subject, files.EASY_ROUTE, "13:12", files.EASY_ROUTE_WHY)
     tested = commit(route, route_run, back, test_subject, files.EASY_ROUTE_TEST, "13:17")
     tests = "pytest tests/test_export.py"
     seed.commands(
@@ -1168,7 +1170,10 @@ def easy(seed: Seed, folder: Path) -> None:
             id_, "lead", "lead", "claude", SONNET, places / id_, minutes + 10, branch="",
             title=title,
         )  # fmt: skip
-        seed.repos(id_, f"orch/{id_}")
+        if state == "working":
+            _seats(seed, folder, lead, places / id_, f"orch/{id_}", ago("13:15"))
+        else:
+            seed.repos(id_, f"orch/{id_}")
         ended = None if state == "working" else minutes
         run = seed.run(lead, f"{title}.", minutes + 10, ended, cost=0.2, model=SONNET, tokens=6000)
         seed.record(lead, lead, run, minutes + 10, "message", "user", f"{title}.")
@@ -1176,3 +1181,34 @@ def easy(seed: Seed, folder: Path) -> None:
             seed.asks(lead, run, minutes, TRIAL_PLAN, ["Go ahead", "Change it"])
         if state == "done":
             seed.done(lead, minutes)
+
+
+def _seats(seed: Seed, folder: Path, chat: str, root: Path, branch: str, minutes: float) -> None:
+    """The worktree of Team seats on the billing page, with the commit its agent made in backend
+    that long ago (screens 44 and 45)."""
+    home = Path(seed.store.path).parent
+    copies.make(
+        copies.Copy(root, home / "snapshots" / seed.project.name / root.name),
+        folder,
+        ("backend", "frontend"),
+    )
+    starts = repo.workspace(folder, root, branch)
+    worker = seed.agent(
+        "seats-button", "Export button", "worker", "codex", GPT, root, minutes + 5,
+        parent=chat, purpose="Shows the seats on the billing page",
+    )  # fmt: skip
+    run = seed.run(
+        worker, "Show the seat count.", minutes + 5, minutes, cost=0.1, model=GPT, tokens=5000,
+        sender=chat,
+    )  # fmt: skip
+    subject = "Seat count on the billing page"
+    when = seed.now - timedelta(minutes=minutes)
+    sha = repo.commit(root / "backend", subject, files.EASY_SEATS, when, author="you")
+    made = ("command", f"git commit -am '{subject}'", f"[{branch} {sha[:7]}] {subject}")
+    seed.commands(chat, worker, run, minutes, [made])
+    seed.repos(
+        chat,
+        branch,
+        backend={"start": starts["backend"], "added": 12, "removed": 0, "edited_by": worker},
+        frontend={"start": starts["frontend"], "changed": 0},
+    )
