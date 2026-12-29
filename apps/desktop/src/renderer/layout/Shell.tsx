@@ -160,6 +160,12 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
     update((current) => showView(current, "source"));
   };
 
+  // One no graph took, as of a repository that is gone, must not open on a later visit.
+  const inSource = layout?.view === "source";
+  useEffect(() => {
+    if (!inSource) askCommit(null);
+  }, [inSource]);
+
   const command = (title: string, icon: Item["icon"], run: () => void, keys?: string): Item => ({
     key: `command:${title}`,
     group: "Commands",

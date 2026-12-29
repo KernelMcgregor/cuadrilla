@@ -815,6 +815,13 @@ describe("a structured answer", () => {
     expect(reply.textContent).not.toContain("{");
   });
 
+  it("may be a list", async () => {
+    const data = [{ title: "Add the route" }];
+    record.entries.push({ ...answered(), text: JSON.stringify(data), answer: { data, said: "" } });
+    const log = await open("lead-1a2b", "Add the route");
+    expect(within(log).getByRole("region", { name: "Result" }).textContent).not.toContain("{");
+  });
+
   it("is only what the service says is one: other JSON stays as written", async () => {
     record.entries.push({ ...answered(), answer: null });
     const log = await open();

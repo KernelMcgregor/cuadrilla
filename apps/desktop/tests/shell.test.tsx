@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -9,6 +9,7 @@ import type { SyncStatus } from "../src/main/pullSync";
 import type { ServiceStatus } from "../src/main/service";
 import type { ListedIssue } from "../src/main/trackers";
 import { App } from "../src/renderer/App";
+import { askCommit, useAskedCommit } from "../src/renderer/graph/asked";
 import { closeNewChat } from "../src/renderer/chats/newChatStore";
 import { DEFAULT_LAYOUT, type Layout } from "../src/renderer/layout/model";
 import { selectAgent } from "../src/renderer/session/selection";
@@ -280,6 +281,16 @@ describe("the window", () => {
     expect(await screen.findByRole("main", { name: "Source control" })).toBeTruthy();
     const commit = await screen.findByRole("button", { name: "c6 work" });
     await waitFor(() => expect(commit.getAttribute("aria-expanded")).toBe("true"));
+  });
+
+  it("forgets a commit no graph took once you leave Source control", async () => {
+    await renderApp();
+    await userEvent.click(view("Source control"));
+    const { result } = renderHook(() => useAskedCommit());
+    act(() => askCommit({ hash: "abcdef1", repo: "gone" }));
+    expect(result.current).not.toBeNull();
+    await userEvent.click(view("Usage"));
+    expect(result.current).toBeNull();
   });
 
   it("opens Issues in the layout you used last", async () => {
