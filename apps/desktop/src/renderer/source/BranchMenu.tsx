@@ -26,6 +26,7 @@ import { BranchFacts } from "./BranchFacts";
 import { usePulls } from "./ChatsAndPulls";
 import { useBranchChecks, usePolled } from "./polled";
 import type { Run, RunIn } from "./runs";
+import { shortBranch } from "./shortBranch";
 
 /** How many branches each group shows; the filter finds the rest. */
 const SHOWN = 200;
@@ -197,8 +198,8 @@ function Branches({
     const title =
       agent !== undefined
         ? archived
-          ? "An archived chat's branch"
-          : `Open ${agent.name}`
+          ? `An archived chat's branch (${name})`
+          : `Open ${agent.name} (${name})`
         : worktree
           ? "Checked out in another worktree"
           : name;
@@ -213,7 +214,7 @@ function Branches({
     return (
       <Row
         key={name}
-        name={name}
+        name={agent === undefined ? name : shortBranch(name)}
         title={title}
         current={current}
         disabled={archived || (agent === undefined && (worktree || (busy && !current)))}

@@ -19,6 +19,7 @@ import { problem } from "./api";
 import { teamOf, type ListedChat } from "./list";
 import { runsOn } from "./models";
 import { OpenPull } from "./OpenPull";
+import { shortBranch } from "../source/shortBranch";
 
 /** The most repositories the header has a chip each for. */
 const CHIPS = 3;
@@ -54,20 +55,21 @@ export function ChatHeader({
         ? "waiting on you"
         : !running && workers > 0 && `${workers} ${workers === 1 ? "worker" : "workers"}`,
   ].filter(Boolean);
-  const repos = (chat.repos ?? []).map(({ name, branch }) => `${name} · ${branch}`);
+  const inRepos = chat.repos ?? [];
+  const repos = inRepos.map(({ name, branch }) => `${name} · ${branch}`);
   const error = stop.error ?? failed?.text ?? null;
 
   return (
     <header className="chat-header">
       <div className="chat-header-line">
         {titled && <h2 title={chat.title}>{chat.title}</h2>}
-        {chat.branch && <code title={chat.branch}>{chat.branch}</code>}
+        {chat.branch && <code title={chat.branch}>{shortBranch(chat.branch)}</code>}
         {repos.length > CHIPS ? (
           <code title={repos.join("\n")}>{repos.length} repos</code>
         ) : (
-          repos.map((each) => (
-            <code key={each} title={each}>
-              {each}
+          inRepos.map(({ name, branch }, n) => (
+            <code key={name} title={repos[n]}>
+              {name} · {shortBranch(branch)}
             </code>
           ))
         )}

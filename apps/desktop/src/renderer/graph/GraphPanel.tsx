@@ -23,6 +23,7 @@ import { askCommit, findCommit, useAskedCommit } from "./asked";
 import { Details, type Known } from "./Details";
 import { columnsOf, layOut, type Row } from "./lanes";
 import { Lanes, LanesOn } from "./LaneDrawing";
+import { shortBranch } from "../source/shortBranch";
 
 /** The last graph read, kept when a later read fails, and whether the last one did. */
 interface Read {
@@ -399,14 +400,14 @@ function Commits({
                     type="button"
                     className="on"
                     data-lane={row.colour}
-                    title={`Open ${agent.name}`}
+                    title={`Open ${agent.name} (${commit.branch})`}
                     tabIndex={first ? undefined : -1}
                     onClick={() => {
                       selectAgent(agent.id);
                       reveal("chat");
                     }}
                   >
-                    {commit.branch}
+                    {shortBranch(commit.branch)}
                   </button>
                 )}
                 <span className="author">{author}</span>

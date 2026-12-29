@@ -225,7 +225,8 @@ as you left them.
 
 ### The chat's header
 
-Over the tabs (`src/renderer/chats/ChatHeader.tsx`): the chat's title and branch, what its lead runs
+Over the tabs (`src/renderer/chats/ChatHeader.tsx`): the chat's title and branch
+(without its `orch/`, here and wherever a chat's branch is shown; hover it for the full name), what its lead runs
 on, and how many workers it has, that it waits on you, or that it finished. **Auto (picking)** shows there and in
 Progress while the lead of a chat on Auto has yet to pick its workflow
 ([workflows.md](../../docs/workflows.md#auto)).

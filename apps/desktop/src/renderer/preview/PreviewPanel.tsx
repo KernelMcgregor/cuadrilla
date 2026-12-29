@@ -28,10 +28,13 @@ import { PreviewDrawer, usePreviewLog } from "./PreviewDrawer";
 import { ReadyBar, readyOf } from "./ReadyBar";
 import { chatTabs } from "./shown";
 import { usePreviewTabs } from "./usePreviewTabs";
+import { shortBranch } from "../source/shortBranch";
 
 interface Worktree {
   path: string;
   label: string;
+  /** Its branch in full, for the hover. */
+  branch?: string;
 }
 
 /** Each worktree of the chat once, its own first, named after the first agent in it. */
@@ -41,8 +44,8 @@ function worktreesOf(chat: OpenChat | null): Worktree[] {
   const host = chat.team.find((agent) => agent.id === chat.host);
   for (const agent of [...(host ? [host] : []), ...chat.team]) {
     if (!agent.cwd || seen.has(agent.cwd)) continue;
-    const branch = agent.branch ? ` (${agent.branch})` : "";
-    seen.set(agent.cwd, { path: agent.cwd, label: `${agent.name}${branch}` });
+    const branch = agent.branch ? ` (${shortBranch(agent.branch)})` : "";
+    seen.set(agent.cwd, { path: agent.cwd, label: `${agent.name}${branch}`, branch: agent.branch ?? undefined });
   }
   return [...seen.values()];
 }
@@ -314,7 +317,7 @@ function ChatPreview({ chat }: { chat: OpenChat }) {
             onChange={(event) => setChosen(event.target.value)}
           >
             {worktrees.map((tree) => (
-              <option key={tree.path} value={tree.path}>
+              <option key={tree.path} value={tree.path} title={tree.branch}>
                 {tree.label}
               </option>
             ))}

@@ -135,8 +135,9 @@ the results. The rules are in the docstring of `notify.py` and in
 
 ## Worktrees
 
-An agent that owns a worktree has a `branch` (`orch/<agent-id>`) and a `cwd` under
-`$ORCH_HOME/worktrees/<project>/`. The worktree is created when the agent's first turn starts.
+An agent that owns a worktree has a `branch` and a `cwd` of the same name under
+`$ORCH_HOME/worktrees/<project>/`: after the chat's title, or its id outside a chat
+(`branch_names.py`). The worktree is created when the agent's first turn starts.
 
 | What | Where |
 | --- | --- |

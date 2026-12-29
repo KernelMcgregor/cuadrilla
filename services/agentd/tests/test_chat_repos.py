@@ -81,7 +81,7 @@ def test_a_chat_has_a_worktree_of_each_repository_and_a_copy_of_the_rest(
 ) -> None:
     lead, root = chat(orch, "TOUCH frontend/new.txt")
 
-    branch = f"orch/{lead.id}"
+    branch = repo_trees.branch_of(lead)
     trees = repo_trees.read(orch.store, lead)
     assert [(t.name, t.branch, t.base_ref) for t in trees] == [
         ("backend", branch, "trunk"),
@@ -121,7 +121,7 @@ def test_a_repository_cloned_in_later_joins_at_the_next_turn(
 
     names = [tree.name for tree in repo_trees.read(orch.store, lead)]
     assert names == ["app", "backend", "frontend"]
-    assert git.current_branch(root / "app") == f"orch/{lead.id}"
+    assert git.current_branch(root / "app") == repo_trees.branch_of(lead)
     assert copies.changed(copies.of("my-app", lead.id, lead.cwd)) == 0
 
 
@@ -170,7 +170,7 @@ def test_an_agent_is_told_its_repositories_and_who_commits(
 
     ctx = json.loads((config.run_dir(started["run_id"]) / "ctx.json").read_text())
     prompt = ctx["system_prompt"]
-    assert f"`orch/{lead.id}`" in prompt
+    assert f"`{repo_trees.branch_of(lead)}`" in prompt
     assert "`backend` (from `trunk`)" in prompt and "`frontend` (from `main`)" in prompt
     assert "you commit the task's work" in prompt and "- Commits: none" not in prompt
     assert "this task opens none" not in prompt
@@ -193,7 +193,7 @@ def test_sub_agents_share_the_workspace_or_start_from_its_commits(
     assert repo_trees.read(orch.store, worker) == repo_trees.read(orch.store, lead)
     assert (Path(alone.cwd) / "backend/api.txt").exists()
     trees = {tree.name: tree for tree in repo_trees.read(orch.store, alone)}
-    assert trees["backend"].base_ref == f"orch/{lead.id}"
+    assert trees["backend"].base_ref == repo_trees.branch_of(lead)
     assert touched(orch, alone) == ["backend"]
 
 
@@ -241,7 +241,7 @@ def test_work_in_any_repository_is_unsaved_until_it_is_merged(
     orch.delete_chat("my-app", lead.id, confirm=True)
     assert not root.exists()
     for name in ("backend", "frontend"):
-        assert not git.branch_exists(folder / name, f"orch/{lead.id}")
+        assert not git.branch_exists(folder / name, repo_trees.branch_of(lead))
         assert len(git.git(folder / name, "worktree", "list").splitlines()) == 1
     assert repo_trees.read(orch.store, lead) == []
 
@@ -260,7 +260,7 @@ def test_a_task_is_cleaned_up_once_each_repository_it_changed_is_merged(
 
     assert orch.clean_up_task(lead.id, heads)["archived"] == lead.id
     assert not root.exists()
-    assert not git.branch_exists(folder / "backend", f"orch/{lead.id}")
+    assert not git.branch_exists(folder / "backend", repo_trees.branch_of(lead))
 
     turn(orch, lead, "TOUCH frontend/more.txt")  # the chat goes on, from the base
     assert not (root / "frontend/new.txt").exists() and (root / "frontend/more.txt").exists()
@@ -278,17 +278,17 @@ def test_a_finished_chats_workspace_goes_only_when_all_of_it_is_safe(
     later = chat_state.clock() + chats.CLEAR_AFTER * 2
     monkeypatch.setattr(chat_state, "clock", lambda: later)
 
-    run_git(folder / "backend", "merge", "-q", f"orch/{lead.id}")
+    run_git(folder / "backend", "merge", "-q", repo_trees.branch_of(lead))
     assert orch.clear_worktrees() == [] and root.exists()  # frontend's is only here
 
-    run_git(folder / "frontend", "merge", "-q", f"orch/{lead.id}")
+    run_git(folder / "frontend", "merge", "-q", repo_trees.branch_of(lead))
     (root / "compose.yml").write_text("more\n")
     assert orch.clear_worktrees() == [] and root.exists()  # not applied
 
     orch.apply_chat("my-app", lead.id)
     assert orch.clear_worktrees() == [lead.id]
     assert not root.exists()
-    assert git.branch_exists(folder / "backend", f"orch/{lead.id}")
+    assert git.branch_exists(folder / "backend", repo_trees.branch_of(lead))
 
     turn(orch, lead, "again")
     assert (root / "backend/api.txt").exists() and (root / "frontend/page.txt").exists()
@@ -300,12 +300,12 @@ def test_an_untouched_repositorys_branch_goes_with_the_worktree(
 ) -> None:
     lead, root = chat(orch)
     commit(root / "backend", "api.txt")
-    run_git(folder / "backend", "merge", "-q", f"orch/{lead.id}")
+    run_git(folder / "backend", "merge", "-q", repo_trees.branch_of(lead))
     orch.archive_chat("my-app", lead.id)
 
     assert orch.clear_worktrees() == [lead.id]
-    assert git.branch_exists(folder / "backend", f"orch/{lead.id}")
-    assert not git.branch_exists(folder / "frontend", f"orch/{lead.id}")
+    assert git.branch_exists(folder / "backend", repo_trees.branch_of(lead))
+    assert not git.branch_exists(folder / "frontend", repo_trees.branch_of(lead))
 
 
 def test_a_repository_the_owner_deleted_does_not_keep_the_chat(
@@ -447,7 +447,7 @@ def test_work_is_still_told_when_the_branch_it_started_from_is_gone(
     assert orch.wait([alone.id], timeout=60)[0]
     commit(Path(alone.cwd) / "backend", "own.txt")
     git.git(root / "backend", "checkout", "-q", "--detach")
-    git.git(folder / "backend", "branch", "-D", f"orch/{lead.id}")
+    git.git(folder / "backend", "branch", "-D", repo_trees.branch_of(lead))
     assert "1 commit not merged" in (orch.unsaved(orch.agent(alone.id)) or "")
 
 

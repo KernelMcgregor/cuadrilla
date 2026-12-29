@@ -54,6 +54,18 @@ describe("ChatHeader", () => {
     expect(screen.queryByRole("button", { name: /^Actions for/ })).toBeNull();
   });
 
+  it("shows a chat's branch without orch/, and in full on hover", () => {
+    const branch = "orch/show-odds-every-source";
+    const { unmount } = show({ ...CHAT, branch }, [LEAD, CORE]);
+    expect(screen.getByText("show-odds-every-source").title).toBe(branch);
+    unmount();
+
+    const repo = { name: "backend", branch, base: "main", added: 1, removed: 0 };
+    const repos = [{ ...repo, merged: false, edited_by: null, tests: null }];
+    show({ ...CHAT, branch: null, repos }, [LEAD, CORE]);
+    expect(screen.getByText("backend · show-odds-every-source").title).toBe(`backend · ${branch}`);
+  });
+
   it("says the workflow the chat runs when it is its own, with the way to its editor", async () => {
     const opened = vi.fn();
     render(

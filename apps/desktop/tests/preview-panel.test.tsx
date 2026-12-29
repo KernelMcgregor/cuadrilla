@@ -121,8 +121,8 @@ describe("PreviewPanel", () => {
       .getAllByRole("option")
       .map((option) => option.textContent);
     expect(options).toEqual([
-      "fix-login (orch/fix-login-3f2a)",
-      "add-search (orch/add-search-9c1d)",
+      "fix-login (fix-login-3f2a)",
+      "add-search (add-search-9c1d)",
     ]);
   });
 
@@ -182,7 +182,7 @@ describe("PreviewPanel", () => {
   it("opens the typed URL in a tab on the chosen worktree", async () => {
     const user = userEvent.setup();
     await showPanel();
-    await user.selectOptions(screen.getByRole("combobox", { name: "Worktree" }), "add-search (orch/add-search-9c1d)");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Worktree" }), "add-search (add-search-9c1d)");
     await user.type(screen.getByRole("textbox", { name: "URL" }), "localhost:3000{Enter}");
     expect(preview.calls.find((call) => call.name === "open")?.args).toEqual([
       "/src/my-app/.worktrees/add-search-9c1d",

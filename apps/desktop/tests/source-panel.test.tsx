@@ -969,7 +969,8 @@ describe("SourcePanel with several repositories", () => {
     ];
     show(state);
     const chats = await screen.findByRole("region", { name: "Chats' branches" });
-    expect(within(chats).getByText("orch/login-1a2b")).toBeTruthy();
+    const row = within(chats).getByText("login-1a2b").closest("button");
+    expect(row?.title).toContain("(orch/login-1a2b)");
     await userEvent.click(within(await list()).getByRole("button", { name: /backend/ }));
     await waitFor(() =>
       expect(screen.queryByRole("region", { name: "Chats' branches" })).toBeNull(),

@@ -11,7 +11,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Protocol
 
-from .. import config, copies, git, record, repo_trees
+from .. import branch_names, config, copies, git, record, repo_trees
 from ..errors import NeedsConfirmation, OrchestratorError
 from ..models import Agent, Project
 from ..store import Store
@@ -124,10 +124,10 @@ def _copy_owner(store: Store, agent: Agent) -> Agent | None:
     return next((each for each in team if each.owns_copy and each.cwd == agent.cwd), None)
 
 
-def make_copy(store: Store, agent: Agent, project: Project) -> list[str]:
+def make_copy(store: Store, agent: Agent, project: Project, again: bool = False) -> list[str]:
     """Make the agent's copy: of the copy of the agent it starts from (base_ref) when that one
     is there, else of the folder, with a worktree of each repository in it (repo_trees.py). What
-    the chat is told of it."""
+    the chat is told of it. `again`: it had one, so its branches keep their names."""
     copy = copies.of(project.name, agent.id, agent.cwd)
     start = store.get_agent(agent.base_ref) if agent.base_ref else None
     source = Path(start.cwd) if start and start.owns_copy and Path(start.cwd).is_dir() else None
@@ -139,6 +139,10 @@ def make_copy(store: Store, agent: Agent, project: Project) -> list[str]:
         names = None if held is None else held | {n for n in names if not (source / n).exists()}
     about = copies.make(copy, source or Path(project.path), names)
     failed = repo_trees.ensure(store, agent, project)
+    if not again:
+        # A failure costs the better name alone: the branches keep the one they were made with.
+        with contextlib.suppress(git.GitError, copies.CopyError, OSError):
+            branch_names.follow_title(store, agent.id)
     trees = repo_trees.read(store, agent)
     if trees:
         listed = ", ".join(f"`{tree.name}`" for tree in trees)
@@ -275,7 +279,7 @@ def _initialize(orch: Facade, project: Project) -> dict[str, Any]:
     folder = Path(project.path)
     if git.refused(folder):
         raise OrchestratorError(UNREADABLE.format(folder=folder))
-    branches = {agent.id: f"orch/{agent.id}" for agent in owners}
+    branches = {agent.id: repo_trees.branch_of(agent) for agent in owners}
     owned = {branches[a.id]: copies.of(project.name, a.id, a.cwd) for a in owners}
     left: list[copies.LeftOut] = []
     with _told():

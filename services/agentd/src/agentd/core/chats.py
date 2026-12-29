@@ -686,7 +686,7 @@ def clear_worktrees(orch: Facade) -> list[str]:
                 gone = [each for each in owners if _clear(orch, project, each)]
             if gone:
                 names = ", ".join(
-                    f"`{agent.branch or repo_trees.branch_of(agent.id)}`" for agent in gone
+                    f"`{agent.branch or repo_trees.branch_of(agent)}`" for agent in gone
                 )
                 note = f"Removed the worktree of {names}: merged or pushed. The branch stays."
                 with orch.store.transaction() as conn:

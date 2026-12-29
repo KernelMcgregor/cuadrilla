@@ -13,6 +13,7 @@ import { useRunCommands } from "../runs/runs";
 import type { LiveState, ReadyView } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { runsOf, selectTerminal } from "../terminal/selection";
+import { shortBranch } from "../source/shortBranch";
 
 /** The chat's change that waits for you to try it; null: there is none. */
 export const readyOf = (state: LiveState | null, chatId: string): ReadyView | null =>
@@ -46,12 +47,14 @@ export function ReadyBar({
   const ofRuns = servers
     .filter((server) => server.run)
     .sort((a, b) => order.indexOf(a.run ?? "") - order.indexOf(b.run ?? ""));
-  const branches = [row?.branch, ...(row?.repos ?? []).map((repo) => repo.branch)];
+  const branches = [
+    ...new Set([row?.branch, ...(row?.repos ?? []).map((repo) => repo.branch)].filter((name) => !!name)),
+  ] as string[];
   const about = [
     ...(ofRuns.length > 0 ? ofRuns : servers).map(({ run, port }) =>
       run ? `${run} :${port}` : `:${port}`,
     ),
-    ...new Set(branches.filter(Boolean)),
+    ...branches.map(shortBranch),
   ];
   const confirmed = runs?.confirmed === true;
   const unconfirmed = runs !== null && !confirmed && runs.commands.length > 0;
@@ -90,7 +93,7 @@ export function ReadyBar({
     <section className="ready-bar" aria-label="Ready to test">
       <div className="ready-line">
         <strong>Ready to test</strong>
-        <span className="about">{about.join(" · ")}</span>
+        <span className="about" title={branches.join(", ") || undefined}>{about.join(" · ")}</span>
         {unconfirmed && servers.length === 0 && (
           <Button
             onClick={() => {

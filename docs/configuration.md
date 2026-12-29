@@ -293,7 +293,8 @@ role's `false` is final. `cuadrilla capabilities` lists them;
 
 A new chat's title is the first line of your message, cut at 60 characters, until a model has summed
 the message up in 3 to 6 words, in the language you wrote it in. That takes a few seconds, and the
-chat doesn't wait for it. A title you give the chat is never replaced.
+chat doesn't wait for it. A title you give the chat is never replaced. The
+chat's [branch](concepts.md#names-of-branches) is named after the title.
 
 The chat's own program writes it, on a cheap model: `haiku` on Claude Code, `gpt-6-luna` on Codex.
 It is asked once, with the first 4000 characters of your message, in an empty folder, where it can
@@ -1090,7 +1091,7 @@ The main files under `~/.orchestrator/` (or `$ORCH_HOME`):
 | path | contents |
 |---|---|
 | `orch.db` | the SQLite database: projects, agents, turns, events, settings, budgets, board, decisions, notices |
-| `worktrees/<project>/<agent-id>/` | agents' worktrees, and the chats' copies of a folder without Git |
+| `worktrees/<project>/<name>/` | agents' worktrees, and the chats' copies of a folder without Git |
 | `snapshots/<project>/<agent-id>/` | the snapshots of such a copy ([concepts.md](concepts.md#folders-without-git)) |
 | `workspace/` | the orchestrator's working directory |
 | `roles/`, `loadout.toml` | your roles and loadout overrides |

@@ -205,6 +205,15 @@ def branch_exists(repo: str | Path, branch: str, timeout: float | None = None) -
     return _run(repo, args, timeout)[0] == 0
 
 
+def branches_under(repo: str | Path, prefix: str) -> list[str]:
+    """The branches whose names begin with `prefix` (`orch/`), here and on the remotes as last
+    fetched, each without its remote's name. Raises GitError."""
+    where = (f"refs/heads/{prefix}**", f"refs/remotes/*/{prefix}**")
+    args = ("for-each-ref", "--format=%(refname)", *where)
+    refs = git(repo, *args, timeout=CHECK_TIMEOUT, env=own_env()).splitlines()
+    return [ref.split("/", 2 if ref.startswith("refs/heads/") else 3)[-1] for ref in refs]
+
+
 def add_worktree(repo: str | Path, path: str | Path, branch: str, base_ref: str) -> None:
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     if branch_exists(repo, branch):

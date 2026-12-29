@@ -150,7 +150,7 @@ def test_a_pull_request_opens_in_each_changed_repository(
         both(root)
         (root / "compose.yml").write_text("more\n")
 
-    lead, _ = ended(orch, folder, {"action": "pull_request"}, change)
+    lead, root = ended(orch, folder, {"action": "pull_request"}, change)
     run_end(orch, lead)
 
     note = notes(orch, lead)[-1]
@@ -158,7 +158,7 @@ def test_a_pull_request_opens_in_each_changed_repository(
     assert "1 file outside the repositories" in note
     created = [call for call in gh["calls"]() if call.startswith("pr create")]
     assert "--base trunk" in created[0] and "--base main" in created[1], created
-    assert all(git.branch_exists(path, f"orch/{lead}") for path in bare.values())
+    assert all(git.branch_exists(path, f"orch/{root.name}") for path in bare.values())
     body = gh["body"].read_text()
     assert "`backend`: 1 file changed against `trunk`" in body
 

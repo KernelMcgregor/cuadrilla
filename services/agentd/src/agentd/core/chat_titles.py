@@ -4,8 +4,10 @@
 The chat starts with its first line as the title (chats.title_of). `request` then starts a process
 of its own (`python -m agentd.core.chat_titles <chat id>`, launcher.launch_title), so that no
 message waits for the model. It asks once, without tools, in a folder with nothing in it. A title
-the owner gave in the meantime stays (Store.sum_up_title). Without an answer that can be a title
-(offline, not logged in, too slow) the first line stays, and only the log says why.
+the owner gave in the meantime stays (Store.sum_up_title). A chat that has its branches already,
+in a folder of several repositories, has them renamed after the title (branch_names.follow_title).
+Without an answer that can be a title (offline, not logged in, too slow) the first line stays, and
+only the log says why.
 """
 
 from __future__ import annotations
@@ -17,7 +19,18 @@ import sys
 import tempfile
 from pathlib import Path
 
-from .. import config, loadout, owner, preview, providers, roles, step_runs
+from .. import (
+    branch_names,
+    config,
+    copies,
+    git,
+    loadout,
+    owner,
+    preview,
+    providers,
+    roles,
+    step_runs,
+)
 from ..models import Agent
 from ..providers.base import QuickTurn, RunContext, turn_stream
 from ..providers.locate import run_cli
@@ -77,7 +90,14 @@ def write(store: Store, chat_id: str) -> bool:
         return False
     if run and run.trial:
         title = TRIAL_TITLE + title
-    return store.sum_up_title(chat.id, title, chat.title)
+    if not store.sum_up_title(chat.id, title, chat.title):
+        return False
+    try:
+        if branch := branch_names.follow_title(store, chat.id):
+            branch_names.note_renamed(store, chat.id, branch)
+    except (git.GitError, copies.CopyError, OSError) as exc:  # the branch keeps its name
+        print(f"the branch of {chat.id} is not renamed: {redact(repr(exc))[:500]}", file=sys.stderr)
+    return True
 
 
 def ask(store: Store, chat: Agent, prompt: str) -> str:

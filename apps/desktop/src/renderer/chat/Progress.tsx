@@ -27,6 +27,7 @@ import {
   type Step,
 } from "./record";
 import { clock, spoken } from "./words";
+import { shortBranch } from "../source/shortBranch";
 
 export const TONES: Record<string, Tone> = { running: "working", waiting: "waiting", failed: "failed" };
 
@@ -149,7 +150,7 @@ function Repos({ repos }: { repos: readonly RepoCard[] }) {
             <div className="card-head">
               <Icon name="folder" size="sm" />
               <strong className="name">{name}</strong>
-              <code title={branch}>{branch}</code>
+              <code title={branch}>{shortBranch(branch)}</code>
             </div>
             <p className="standing">
               <Counts added={added} removed={removed} />
