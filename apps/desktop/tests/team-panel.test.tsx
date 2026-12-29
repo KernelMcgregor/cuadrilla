@@ -274,9 +274,9 @@ describe("the roster's looks", () => {
 
 describe("TeamPanel", () => {
   it("writes the paths in messages and in what an agent is at short", async () => {
-    const tree = `/Users/sam/.orchestrator/worktrees/my-app/${CORE}`;
+    const tree = `/Users/dev/.orchestrator/worktrees/my-app/${CORE}`;
     checklists[1].steps[1].text = `Test ${tree}/src/api.ts`;
-    messages[LEAD][1].body = `Changed \`${tree}/src/api.ts\`, as in /Users/sam/notes.md`;
+    messages[LEAD][1].body = `Changed \`${tree}/src/api.ts\`, as in /Users/dev/notes.md`;
     messages[LEAD][1].attachment_path = `${tree}/.agents/notes/event.md`;
     const log = await open();
     const state = structuredClone(STATE);

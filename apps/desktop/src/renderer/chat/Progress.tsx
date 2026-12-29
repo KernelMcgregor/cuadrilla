@@ -395,6 +395,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 /** Reads out the steps that got done with the latest change, in words; what was done before the
  *  chat showed is no news. */
 export function StepsDone({ checklists }: { checklists: Checklist[] }) {
+  const shorten = useContext(ShortenContext);
   const [seen, setSeen] = useState(checklists);
   const [text, setText] = useState("");
   if (seen !== checklists) {
@@ -402,7 +403,7 @@ export function StepsDone({ checklists }: { checklists: Checklist[] }) {
     const news = ticks(seen, checklists);
     if (news !== "") setText(news);
   }
-  return <Announce label="Steps done" text={text} />;
+  return <Announce label="Steps done" text={shorten(text)} />;
 }
 
 function ticks(before: readonly Checklist[], now: readonly Checklist[]): string {

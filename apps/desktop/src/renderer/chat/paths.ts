@@ -38,6 +38,8 @@ export function placesOf(state: LiveState | null): Places {
 const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** The name of a folder ends here. */
 const END = "(?![\\w-]|\\.\\w)";
+/** The name of a file starts here, `$id.tsx` or `+page.svelte` too, and not a sentence's end. */
+const FILE = "(?!\\.(?:\\s|$))[^\\s/)\\]}>\"'`,;:!?]";
 const NAME = "[\\w-]+(?:\\.[\\w-]+)*";
 
 export function shortener({ home, states }: Places): Shorten {
@@ -49,7 +51,7 @@ export function shortener({ home, states }: Places): Shorten {
   );
   const own = folders.length === 0 ? null : `(?:${folders.join("|")})`;
   const inWorktree =
-    own && new RegExp(`${own}/worktrees/(${NAME})/${NAME}(?:/(?=[\\w.@*\\[-])|${END})`, "g");
+    own && new RegExp(`${own}/worktrees/(${NAME})/${NAME}(?:/(?=${FILE})|${END})`, "g");
   const inOwn = own && new RegExp(own + END, "g");
   return (text) => {
     let out = inHome ? text.replace(inHome, "~") : text;

@@ -261,14 +261,14 @@ describe("ChatPanel", () => {
   });
 
   it("writes paths short everywhere but in a command's details and a block of code", async () => {
-    const tree = "/Users/sam/.orchestrator/worktrees/my-app/core-3f2a";
+    const tree = "/Users/dev/.orchestrator/worktrees/my-app/core-3f2a";
     const state = live([
-      agent("lead-1a2b", { name: "fix-login", role: "lead", cwd: "/Users/sam/src/my-app" }),
+      agent("lead-1a2b", { name: "fix-login", role: "lead", cwd: "/Users/dev/src/my-app" }),
       agent("core-3f2a", { name: "core", parent_id: "lead-1a2b", status: "running", cwd: tree }),
     ]);
     const command = `cd ${tree} && grep -rn login src | head`;
     record.entries = [
-      entry(1, "message", { text: "look in /Users/sam/Downloads/my-app" }),
+      entry(1, "message", { text: "look in /Users/dev/Downloads/my-app" }),
       entry(2, "commands", { ...CORE, ok: true, commands: [ran(2, command)] }),
       entry(3, "tool", { ...CORE, tool: "Read", text: `{"path": "${tree}/src/a.ts"}`, ok: true }),
       entry(4, "error", { author: "system", text: `No file ${tree}/src/b.ts` }),

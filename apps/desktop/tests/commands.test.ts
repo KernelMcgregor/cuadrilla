@@ -6,7 +6,7 @@ import { ran } from "./fixtures/record";
 
 describe("commandNames", () => {
   it.each([
-    ["cd /Users/sam/.orchestrator/worktrees/my-app/w-1 && grep -rn 'a | b' src | head -5", ["grep"]],
+    ["cd /Users/dev/.orchestrator/worktrees/my-app/w-1 && grep -rn 'a | b' src | head -5", ["grep"]],
     ["sed -n '1,20p' src/a.ts; sed -n 1p b.ts", ["sed"]],
     ["cargo clippy --all", ["cargo clippy"]],
     ["pnpm vitest NumberRoll", ["pnpm vitest NumberRoll"]],
