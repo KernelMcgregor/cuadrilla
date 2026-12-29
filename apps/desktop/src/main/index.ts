@@ -105,6 +105,7 @@ import {
   type SyncResult,
 } from "./source";
 import { Stashes } from "./stashes";
+import { chatTree, TaskReader, type TaskWork, unwatched } from "./tasks";
 import { serviceSettings } from "./settings";
 import { useLoginShellPath } from "./shellPath";
 import {
@@ -543,9 +544,37 @@ async function main(): Promise<void> {
   });
   // Its Source control view: what it has to commit, push and pull, and the view's actions.
   const source = new SourceControl(runGit, runGitRemote, (path) => shell.trashItem(path));
+  // In a chat's worktree, whose settings its agents can write, only what you ask for runs.
+  const chatSource = new SourceControl(unwatched(runGit), unwatched(runGitRemote), (path) =>
+    shell.trashItem(path),
+  );
+  /** Where the page's action is: a repository of the window's folder or, with a chat's id, that
+   *  chat's worktree of it; null when there is none: never the checkout in its place. */
+  const placeOf = async (sender: WebContents, repo: unknown, chat: unknown) => {
+    if (chat === undefined) {
+      const path = await windowRepo(sender, repo);
+      return path === null ? null : { path, run: runGit, source };
+    }
+    const folder = folderOf(sender);
+    const path = folder && (await chatTree(runGit, liveState, folder.path, chat, repo));
+    return path ? { path, run: unwatched(runGit), source: chatSource } : null;
+  };
+  const noPlace = (chat: unknown) =>
+    chat === undefined
+      ? "This window has no such repository."
+      : "This chat has no worktree there now.";
   ipcMain.handle("git:source", async (event, repo: unknown): Promise<SourceState | null> => {
     const path = await windowRepo(event.sender, repo);
     return path === null ? null : source.read(path);
+  });
+  // What each chat has in its worktree, for the sections by task.
+  const taskReaders = new Map<string, TaskReader>();
+  ipcMain.handle("git:tasks", async (event): Promise<TaskWork[]> => {
+    const folder = folderOf(event.sender);
+    if (folder === null) return [];
+    const reader = taskReaders.get(folder.path) ?? new TaskReader(runGit);
+    taskReaders.set(folder.path, reader);
+    return reader.read(liveState, folder.path);
   });
   ipcMain.handle("git:sync", async (event, action: unknown, repo: unknown): Promise<SyncResult> => {
     const path = await windowRepo(event.sender, repo);
@@ -561,13 +590,16 @@ async function main(): Promise<void> {
     return source.addRemote(path, url);
   });
   // One changed file, before and after, for the diff beside the sidebar.
-  ipcMain.handle("git:diff", async (event, file: unknown, side: unknown, repo: unknown): Promise<FileDiff> => {
-    const path = await windowRepo(event.sender, repo);
-    if (path === null) return { kind: "failed", error: "This window has no such repository." };
-    if (!isText(file) || (side !== "staged" && side !== "unstaged"))
-      return { kind: "failed", error: "git:diff needs a file and a side" };
-    return readFileDiff(runGit, path, file, side);
-  });
+  ipcMain.handle(
+    "git:diff",
+    async (event, file: unknown, side: unknown, repo: unknown, chat: unknown): Promise<FileDiff> => {
+      const at = await placeOf(event.sender, repo, chat);
+      if (at === null) return { kind: "failed", error: noPlace(chat) };
+      if (!isText(file) || (side !== "staged" && side !== "unstaged"))
+        return { kind: "failed", error: "git:diff needs a file and a side" };
+      return readFileDiff(at.run, at.path, file, side);
+    },
+  );
   // A commit picked in the graph, and one of the files it changed.
   ipcMain.handle(
     "git:commitDetails",
@@ -588,12 +620,15 @@ async function main(): Promise<void> {
   );
   const isPaths = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText);
   for (const action of ["stage", "unstage"] as const) {
-    ipcMain.handle(`git:${action}`, async (event, paths: unknown, repo: unknown): Promise<SyncResult> => {
-      const path = await windowRepo(event.sender, repo);
-      if (path === null) return { ok: false, error: "This window has no such repository." };
-      if (!isPaths(paths)) return { ok: false, error: `git:${action} needs the files` };
-      return source[action](path, paths);
-    });
+    ipcMain.handle(
+      `git:${action}`,
+      async (event, paths: unknown, repo: unknown, chat: unknown): Promise<SyncResult> => {
+        const at = await placeOf(event.sender, repo, chat);
+        if (at === null) return { ok: false, error: noPlace(chat) };
+        if (!isPaths(paths)) return { ok: false, error: `git:${action} needs the files` };
+        return at.source[action](at.path, paths);
+      },
+    );
   }
   const isHunk = (value: unknown): value is Hunk =>
     typeof value === "object" &&
@@ -603,27 +638,33 @@ async function main(): Promise<void> {
   for (const action of ["stageHunk", "unstageHunk"] as const) {
     ipcMain.handle(
       `git:${action}`,
-      async (event, file: unknown, hunk: unknown, repo: unknown): Promise<SyncResult> => {
-        const path = await windowRepo(event.sender, repo);
-        if (path === null) return { ok: false, error: "This window has no such repository." };
+      async (event, file: unknown, hunk: unknown, repo: unknown, chat: unknown): Promise<SyncResult> => {
+        const at = await placeOf(event.sender, repo, chat);
+        if (at === null) return { ok: false, error: noPlace(chat) };
         if (!isText(file) || !isHunk(hunk))
           return { ok: false, error: `git:${action} needs a file and a hunk` };
-        return source[action](path, file, hunk);
+        return at.source[action](at.path, file, hunk);
       },
     );
   }
-  ipcMain.handle("git:discard", async (event, file: unknown, repo: unknown): Promise<SyncResult> => {
-    const path = await windowRepo(event.sender, repo);
-    if (path === null) return { ok: false, error: "This window has no such repository." };
-    if (!isText(file)) return { ok: false, error: "git:discard needs a file" };
-    return source.discard(path, file);
-  });
-  ipcMain.handle("git:commit", async (event, message: unknown, repo: unknown): Promise<SyncResult> => {
-    const path = await windowRepo(event.sender, repo);
-    if (path === null) return { ok: false, error: "This window has no such repository." };
-    if (typeof message !== "string") return { ok: false, error: "git:commit needs a message" };
-    return source.commit(path, message);
-  });
+  ipcMain.handle(
+    "git:discard",
+    async (event, file: unknown, repo: unknown, chat: unknown): Promise<SyncResult> => {
+      const at = await placeOf(event.sender, repo, chat);
+      if (at === null) return { ok: false, error: noPlace(chat) };
+      if (!isText(file)) return { ok: false, error: "git:discard needs a file" };
+      return at.source.discard(at.path, file);
+    },
+  );
+  ipcMain.handle(
+    "git:commit",
+    async (event, message: unknown, repo: unknown, chat: unknown): Promise<SyncResult> => {
+      const at = await placeOf(event.sender, repo, chat);
+      if (at === null) return { ok: false, error: noPlace(chat) };
+      if (typeof message !== "string") return { ok: false, error: "git:commit needs a message" };
+      return at.source.commit(at.path, message);
+    },
+  );
   // Its branches, to switch, create, rename and delete; a chat's is its agents' alone.
   const branches = new Branches(source, runGit, runGitRemote);
   const owned = (sender: WebContents) => chatBranches(liveState, folderOf(sender)?.path ?? "");

@@ -28,6 +28,7 @@ import type { Folder, OpenResult, ShownFolder } from "../main/folders";
 import type { CommitDetails } from "../main/commit";
 import type { FileDiff, Side } from "../main/fileDiff";
 import type { GitGraph, GitHead } from "../main/git";
+import type { TaskWork } from "../main/tasks";
 import type { Hunk } from "../main/hunks";
 import type { SourceState, SyncAction, SyncResult } from "../main/source";
 import type { PreviewLog } from "../main/previewLog";
@@ -205,7 +206,8 @@ const api = {
     cancel: (): Promise<void> => ipcRenderer.invoke("forge:signInCancel"),
   },
   /** The Git of the window's folder. `repo` names one of its repositories, by its directory, when
-   *  it holds several (src/main/repos.ts). */
+   *  it holds several (src/main/repos.ts); `chat`, a chat's id, means its worktree in place of
+   *  your checkout (src/main/tasks.ts). */
   git: {
     /** The folder's repositories: its own, or those one level down in it; none without Git. */
     repos: (): Promise<RepoSummary[]> => ipcRenderer.invoke("git:repos"),
@@ -222,6 +224,8 @@ const api = {
     /** The window's folder for Source control: its branch, changes and commits to push and pull;
      *  null without Git. */
     source: (repo?: string): Promise<SourceState | null> => ipcRenderer.invoke("git:source", repo),
+    /** What each chat has in its worktree: its changes, and its commits that haven't landed. */
+    tasks: (): Promise<TaskWork[]> => ipcRenderer.invoke("git:tasks"),
     /** Fetch, Pull or Push the window's folder; a failure says why, in git's words. */
     sync: (action: SyncAction, repo?: string): Promise<SyncResult> =>
       ipcRenderer.invoke("git:sync", action, repo),
@@ -229,8 +233,8 @@ const api = {
     addRemote: (url: string, repo?: string): Promise<SyncResult> =>
       ipcRenderer.invoke("git:addRemote", url, repo),
     /** A changed file before and after: what is staged of it, or what isn't. */
-    diff: (path: string, side: Side, repo?: string): Promise<FileDiff> =>
-      ipcRenderer.invoke("git:diff", path, side, repo),
+    diff: (path: string, side: Side, repo?: string, chat?: string): Promise<FileDiff> =>
+      ipcRenderer.invoke("git:diff", path, side, repo, chat),
     /** A commit's message and files, by its full hash; null when it can't be read. */
     commitDetails: (hash: string, repo?: string): Promise<CommitDetails | null> =>
       ipcRenderer.invoke("git:commitDetails", hash, repo),
@@ -238,21 +242,21 @@ const api = {
     commitDiff: (hash: string, path: string, repo?: string): Promise<FileDiff> =>
       ipcRenderer.invoke("git:commitDiff", hash, path, repo),
     /** Puts changes in the next commit, or takes them out; paths as `source` lists them. */
-    stage: (paths: string[], repo?: string): Promise<SyncResult> =>
-      ipcRenderer.invoke("git:stage", paths, repo),
-    unstage: (paths: string[], repo?: string): Promise<SyncResult> =>
-      ipcRenderer.invoke("git:unstage", paths, repo),
+    stage: (paths: string[], repo?: string, chat?: string): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:stage", paths, repo, chat),
+    unstage: (paths: string[], repo?: string, chat?: string): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:unstage", paths, repo, chat),
     /** The same for one hunk of a file, as `diff` lists them; refused once it has changed. */
-    stageHunk: (path: string, hunk: Hunk, repo?: string): Promise<SyncResult> =>
-      ipcRenderer.invoke("git:stageHunk", path, hunk, repo),
-    unstageHunk: (path: string, hunk: Hunk, repo?: string): Promise<SyncResult> =>
-      ipcRenderer.invoke("git:unstageHunk", path, hunk, repo),
+    stageHunk: (path: string, hunk: Hunk, repo?: string, chat?: string): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:stageHunk", path, hunk, repo, chat),
+    unstageHunk: (path: string, hunk: Hunk, repo?: string, chat?: string): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:unstageHunk", path, hunk, repo, chat),
     /** Undoes what isn't staged of a file; a new file goes to the Trash. */
-    discard: (path: string, repo?: string): Promise<SyncResult> =>
-      ipcRenderer.invoke("git:discard", path, repo),
+    discard: (path: string, repo?: string, chat?: string): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:discard", path, repo, chat),
     /** Commits what is staged. */
-    commit: (message: string, repo?: string): Promise<SyncResult> =>
-      ipcRenderer.invoke("git:commit", message, repo),
+    commit: (message: string, repo?: string, chat?: string): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:commit", message, repo, chat),
     /** The local branches and those only a remote has; null without Git. */
     branches: (repo?: string): Promise<BranchList | null> =>
       ipcRenderer.invoke("git:branches", repo),
