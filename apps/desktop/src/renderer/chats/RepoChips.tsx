@@ -74,7 +74,11 @@ export function RepoChips({ chat, team }: { chat: ListedChat; team: readonly Age
           onClick={() => show(chip)}
         >
           <span className="chat-repo-name">{chip.name}</span>{" "}
-          {chip.changed && chip.added + chip.removed > 0 ? <Counts {...chip} /> : said(chip)}
+          {chip.changed && chip.added + chip.removed > 0 ? (
+            <Counts added={chip.added} removed={chip.removed} />
+          ) : (
+            said(chip)
+          )}
         </button>
       ))}
       {rest.length > 0 && (

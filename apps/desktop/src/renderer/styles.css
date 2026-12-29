@@ -7110,6 +7110,7 @@ button.skill-row:hover {
 }
 
 .chat-header .about {
+  flex: 0 1000 auto; /* cut short before the title is */
   overflow: hidden;
   color: var(--text-muted);
   font-size: var(--text-sm);

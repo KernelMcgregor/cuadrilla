@@ -73,6 +73,8 @@ test("changes two of a folder's repositories in one chat", async () => {
     await expect
       .poll(() => [committed("backend"), committed("frontend")], { timeout: 60_000 })
       .toEqual(["1", "1"]);
+    // The list to commit from gives way to the committed files: a click before that could miss.
+    await expect(files.getByRole("button", { name: "By file" })).toBeVisible({ timeout: 30_000 });
     await files.getByRole("button", { name: /index\.ts/ }).click();
     const diff = page.getByRole("region", { name: "Diff" });
     await expect(diff.getByText("backend · index.ts")).toBeVisible();
