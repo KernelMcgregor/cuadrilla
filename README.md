@@ -55,14 +55,18 @@ one step further and organizes the work itself.
 
 ## Features
 
+**Chats run by a team.** A lead plans the work, splits it between workers and a reviewer, and
+keeps a live checklist per agent (the screenshot above). Follow every edit and command as it
+happens, or step away and read the summary.
+
 <table>
 <tr>
 <td width="50%" valign="top">
 
-### Chats run by a team
+### Commit exactly what you choose
 
-A lead plans the work, splits it between workers and a reviewer, and keeps a live checklist per
-agent. Follow every edit and command as it happens, or step away and read the summary.
+Every change, grouped by file, repo and agent. Tick the files and hunks to keep, write the
+message, and open the pull request in one click.
 
 </td>
 <td width="50%" valign="top">
@@ -83,15 +87,7 @@ agents what to change; the same agents pick it up.
 </td>
 </tr>
 <tr>
-<td valign="top">
-
-### Commit exactly what you choose
-
-Every change, grouped by file, repo and agent. Tick the files and hunks to keep, write the
-message, and open the pull request in one click.
-
-</td>
-<td valign="top">
+<td colspan="2" valign="top">
 
 ### Automation per project
 
