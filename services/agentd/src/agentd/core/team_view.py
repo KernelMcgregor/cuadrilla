@@ -5,8 +5,10 @@ The agents of a chat mostly share one worktree and one Git author, so Git alone 
 a commit is. The chat's record can (record.py). In this order, a commit is of:
 
 1. the agent whose command printed it (`[branch 1a2b3c4] subject`);
-2. for one cuadrilla made itself (core/git_steps.py), the only agent that edited its files;
-3. the only agent with a commit command running when it was made (`git commit -q`);
+2. for one cuadrilla made itself (core/git_steps.py), the only agent that had edited its files,
+   and nobody's when several had;
+3. the only agent with a commit command running when it was made that printed none (`git commit
+   -q`);
 4. the only agent whose structured answer names it.
 
 One that none of these settles, such as the owner's own, is in `other_commits`: no guess.
@@ -76,13 +78,9 @@ def chat_team(orch: Facade, project_name: str, chat_id: str) -> dict[str, Any]:
     runs = {agent.id: AgentRuns.read(orch.store, agent.id) for agent in team}
     archived = orch.store.archived(project.name)
     # An agent deleted since is none of the team, so nothing is given to it.
-    edited = {
-        agent_id: files
-        for agent_id, files in record.edited_files(orch.store, lead.id).items()
-        if agent_id in runs
-    }
+    edits = [each for each in record.edited_files(orch.store, lead.id) if each.agent_id in runs]
 
-    evidence = _Evidence(orch.store, lead.id, runs, edited)
+    evidence = _Evidence(orch.store, lead.id, runs, edits)
     commits, truncated, unreadable = _commits(orch, project, team, evidence.named())
     whose: dict[str | None, list[dict[str, Any]]] = {}
     for commit in commits:
@@ -91,7 +89,7 @@ def chat_team(orch: Facade, project_name: str, chat_id: str) -> dict[str, Any]:
     agents = []
     for agent in team:
         own = whose.get(agent.id, [])
-        files = _files(edited.get(agent.id, {}), own)
+        files = _files([each for each in edits if each.agent_id == agent.id], own)
         owned = json.loads(agent.owned_paths) if agent.owned_paths else None
         turns = runs[agent.id]
         asked = turns.answers()
@@ -130,33 +128,37 @@ class _Evidence:
         store: Store,
         chat_id: str,
         runs: dict[str, AgentRuns],
-        edited: dict[str, dict[str, dict[str, Any]]],
+        edits: list[record.Edited],
     ) -> None:
         self.commands = [c for c in record.commit_commands(store, chat_id) if c.agent_id in runs]
         self.own = record.own_commits(store, chat_id)
         self.claimed = {agent_id: _claims(each.runs) for agent_id, each in runs.items()}
-        self.edited = edited
+        self.edits = edits
 
     def named(self) -> list[str]:
         """Every commit the record names, by its id, whole or abbreviated."""
         printed = [sha for command in self.commands for sha in command.made]
         claimed = [sha for shas in self.claimed.values() for sha in shas]
-        return list(dict.fromkeys([*printed, *self.own, *claimed]))
+        return list(dict.fromkeys([*printed, *(sha for sha, _ in self.own), *claimed]))
 
     def agent_of(self, commit: dict[str, Any]) -> str | None:
         sha = commit["sha"]
         for command in reversed(self.commands):
             if _names(command.made, sha):
                 return command.agent_id
-        if _names(self.own, sha):
+        noted = next((at for own, at in self.own if sha.startswith(own)), None)
+        if noted is not None:
             paths = set(commit["files"])
-            return _only({key for key, files in self.edited.items() if paths & files.keys()})
+            before = [each for each in self.edits if each.entry_id < noted]
+            return _only({each.agent_id for each in before if each.path in paths})
         # Both times are cut to the second.
         made, second = datetime.fromisoformat(commit["date"]), timedelta(seconds=1)
         at_it = {
             command.agent_id
             for command in self.commands
-            if command.until and command.began <= made <= command.until + second
+            if not command.made
+            and command.until
+            and command.began <= made <= command.until + second
         }
         if at_it:
             return _only(at_it)
@@ -246,10 +248,14 @@ def _landed(place: _Place, ids: list[str]) -> list[dict[str, Any]]:
     ]
 
 
-def _files(
-    edited: dict[str, dict[str, Any]], commits: list[dict[str, Any]]
-) -> list[dict[str, Any]]:
-    files = dict(edited)
+def _files(edits: list[record.Edited], commits: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    files: dict[str, dict[str, Any]] = {}
+    for edit in edits:
+        file = files.setdefault(edit.path, {"path": edit.path, "added": 0, "removed": 0})
+        file["change"] = edit.change
+        for key, lines in (("added", edit.added), ("removed", edit.removed)):
+            known = file[key] is not None and lines is not None
+            file[key] = file[key] + lines if known else None
     for commit in commits:
         for path in commit["files"]:
             unknown = {"path": path, "change": None, "added": None, "removed": None}

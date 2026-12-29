@@ -1010,12 +1010,15 @@ def landed_commits(
     """Those of the commits `ids` (whole or abbreviated) that one of `tips` (branches or other
     revisions; the ones that are gone are left out) has in its history. Raises GitError."""
     known = [tip for name in tips if (tip := resolve_commit(repo, name, env))]
-    ids = [each for each in ids if _ABBREVIATED.fullmatch(each)]
-    if not ids or not known:
+    # One by one: git refuses all of them for one that is ambiguous.
+    whole = [
+        sha
+        for each in ids
+        if known and _ABBREVIATED.fullmatch(each) and (sha := resolve_commit(repo, each, env))
+    ]
+    if not whole:
         return []
-    found, _ = _log(repo, env, "--no-walk", "--ignore-missing", *ids, cap=cap)
-    if not found:
-        return []
+    found, _ = _log(repo, env, "--no-walk", *dict.fromkeys(whole), cap=cap)
     args = ("rev-list", *(commit.sha for commit in found), "--not", *known, "--")
     output = _view(repo, env, *args, cap=cap)
     if output.cut:

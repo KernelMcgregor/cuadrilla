@@ -232,6 +232,39 @@ def test_the_owners_own_commit_is_nobodys(orch: Orchestrator, project: str, lead
     assert [each["sha"] for each in found["other_commits"]] == [sha]
 
 
+@pytest.mark.parametrize(
+    ("command", "output"),
+    [
+        ("git status && npm run merge", ""),
+        ("git merge-base main HEAD", ""),
+        ("git log --grep commit", ""),
+        ("git commit -m other", "[main 1234567] other\n"),  # it made another one
+    ],
+)
+def test_only_a_quiet_commit_command_counts_by_its_time(
+    orch: Orchestrator, project: str, lead: str, command: str, output: str
+) -> None:
+    worker = orch.create_agent(project, parent_id=lead)
+    where = tree(orch, worker)
+    ran(orch, begin(orch, worker), command, output, ms=5000)
+    sha, _ = commit(where, "a.txt", "-q")
+
+    assert [each["sha"] for each in orch.chat_team(project, lead)["other_commits"]] == [sha]
+
+
+def test_an_edit_after_cuadrillas_commit_changes_nothing(
+    orch: Orchestrator, project: str, lead: str
+) -> None:
+    one, two = (orch.create_agent(project, parent_id=lead) for _ in range(2))
+    where = tree(orch, one)
+    edited(orch, begin(orch, one), "a.txt")
+    (where / "a.txt").write_text("a")
+    git_steps._commit(orch.store, orch.agent(lead), "Show live odds")
+    edited(orch, begin(orch, two), "a.txt")
+
+    assert shas(team(orch, lead)[one.id]) == [git.git(where, "rev-parse", "HEAD")]
+
+
 def test_a_worker_may_name_its_commits_in_its_answer(
     orch: Orchestrator, project: str, lead: str
 ) -> None:

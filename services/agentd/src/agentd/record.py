@@ -117,10 +117,14 @@ _TEST = re.compile(
 
 def is_test_run(command: str) -> bool:
     """Whether a command line runs a test suite: one of its commands is a known runner."""
+    return any(_TEST.match(part) for part in _parts(command))
+
+
+def _parts(command: str) -> list[str]:
+    """The commands of a command line."""
     if wrapped := _SHELL.match(command.strip()):
         command = wrapped.group(2)
-    parts = re.split(r"&&|\|\||[;|\n]", command)
-    return any(_TEST.match(part.strip().lstrip("( ")) for part in parts)
+    return [part.strip().lstrip("( ") for part in re.split(r"&&|\|\||[;|\n]", command)]
 
 
 # -- writing ------------------------------------------------------------------------------
@@ -434,7 +438,10 @@ def search(store: Store, project: str, query: str) -> dict[str, dict[str, Any]]:
 # -- what each agent did (core/team_view.py) -------------------------------------------------
 
 # A command that makes commits, and the line git prints for each: "[main 1a2b3c4] Fix odds".
-_COMMITS = re.compile(r"\bgit\b.*\b(?:commit|merge|cherry-pick|revert|am|pull|rebase)\b", re.DOTALL)
+_COMMITS = re.compile(
+    r"(?:\w+=\S*\s+)*git(?:\s+(?:-[cC]\s+\S+|-\S+))*\s+"
+    r"(?:commit|merge|cherry-pick|revert|am)(?=\s|$)"
+)
 _MADE = re.compile(r"^\[[^\]\n]* ([0-9a-f]{7,64})\] ", re.MULTILINE)
 # The line of cuadrilla's own commits (core/git_steps.py).
 _OWN_COMMIT = re.compile(r"Committed \d+ files? on `[^`]*`.*? \(([0-9a-f]{7,64})\): ")
@@ -461,7 +468,7 @@ def commit_commands(store: Store, chat_id: str) -> list[CommitCommand]:
         ).fetchall()
     found = []
     for row in rows:
-        if not _COMMITS.search(row["text"]):
+        if not any(_COMMITS.match(part) for part in _parts(row["text"])):
             continue
         began, took = datetime.fromisoformat(row["ts"]), row["duration_ms"]
         until = None if took is None else began + timedelta(milliseconds=took)
@@ -470,40 +477,43 @@ def commit_commands(store: Store, chat_id: str) -> list[CommitCommand]:
     return found
 
 
-def own_commits(store: Store, chat_id: str) -> list[str]:
-    """The commits cuadrilla itself made in the chat (abbreviated ids), in order."""
+def own_commits(store: Store, chat_id: str) -> list[tuple[str, int]]:
+    """The commits cuadrilla itself made in the chat, in order: the id, abbreviated, and that of
+    the entry that says so."""
     with store.connection() as conn:
         rows = conn.execute(
-            "SELECT text FROM chat_record WHERE chat_id = ? AND kind = ? AND author = ?"
+            "SELECT id, text FROM chat_record WHERE chat_id = ? AND kind = ? AND author = ?"
             " ORDER BY id",
             (chat_id, NOTE, SYSTEM),
         ).fetchall()
-    return [found.group(1) for row in rows if (found := _OWN_COMMIT.match(row["text"]))]
+    return [
+        (found.group(1), row["id"]) for row in rows if (found := _OWN_COMMIT.match(row["text"]))
+    ]
 
 
-def edited_files(store: Store, chat_id: str) -> dict[str, dict[str, dict[str, Any]]]:
-    """The files each agent of the chat wrote with its tools, by agent and path: {path, change
-    (the last), added, removed}, the lines of all its edits (None: not known of one)."""
+@dataclass(frozen=True)
+class Edited:
+    """One file of an EDIT, without its diff, which can be long."""
+
+    entry_id: int
+    agent_id: str
+    path: str
+    change: str | None
+    added: int | None
+    removed: int | None
+
+
+def edited_files(store: Store, chat_id: str) -> list[Edited]:
+    """The files the chat's agents wrote with their tools, edit by edit, in order."""
     with store.connection() as conn:
-        # Without the diffs, which can be long.
         rows = conn.execute(
-            "SELECT agent_id, json_extract(value, '$.path') AS path,"
-            " json_extract(value, '$.change') AS change, json_extract(value, '$.added') AS added,"
-            " json_extract(value, '$.removed') AS removed"
-            " FROM chat_record, json_each(chat_record.edits)"
+            "SELECT chat_record.id, agent_id, json_extract(value, '$.path'),"
+            " json_extract(value, '$.change'), json_extract(value, '$.added'),"
+            " json_extract(value, '$.removed') FROM chat_record, json_each(chat_record.edits)"
             " WHERE chat_id = ? AND edits IS NOT NULL ORDER BY chat_record.id",
             (chat_id,),
         ).fetchall()
-    found: dict[str, dict[str, dict[str, Any]]] = {}
-    for row in rows:
-        file = found.setdefault(row["agent_id"], {}).setdefault(
-            row["path"], {"path": row["path"], "change": None, "added": 0, "removed": 0}
-        )
-        file["change"] = row["change"]
-        for key in ("added", "removed"):
-            known = file[key] is not None and row[key] is not None
-            file[key] = file[key] + row[key] if known else None
-    return found
+    return [Edited(*row) for row in rows]
 
 
 def answer_of(run: Run) -> dict[str, Any] | None:
