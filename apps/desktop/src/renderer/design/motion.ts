@@ -31,6 +31,37 @@ export function slideFrom(element: Element, x: number, y: number, speed: Speed =
   play(element, { translate: `${x}px ${y}px` }, timing(speed, "in-out"));
 }
 
+/** Slides a details pane out as it came in (`.details-pane`), just before it closes. What moves is a
+ *  picture of it, over what shows next, so the pane itself is gone at once. */
+export function slideAway(pane: HTMLElement) {
+  if (typeof pane.animate !== "function" || pane.parentElement === null) return;
+  const tokens = getComputedStyle(document.documentElement);
+  const picture = pane.cloneNode(true) as HTMLElement;
+  picture.inert = true;
+  picture.setAttribute("aria-hidden", "true");
+  const { offsetLeft, offsetTop, offsetWidth, offsetHeight } = pane;
+  Object.assign(picture.style, {
+    ...{ position: "absolute", animation: "none" },
+    ...{ left: `${offsetLeft}px`, top: `${offsetTop}px` },
+    ...{ width: `${offsetWidth}px`, height: `${offsetHeight}px` },
+  });
+  pane.parentElement.append(picture);
+  // A copy starts at its top.
+  const copies = picture.querySelectorAll("[data-scrolls]");
+  pane.querySelectorAll("[data-scrolls]").forEach((each, n) => {
+    copies[n].scrollTop = each.scrollTop;
+  });
+  const gone = () => picture.remove();
+  picture
+    .animate([{ translate: tokens.getPropertyValue("--motion-slide").trim() || "0px", opacity: 0 }, {}], {
+      duration: inMs(tokens.getPropertyValue("--motion-close")),
+      easing: tokens.getPropertyValue("--ease-out").trim() || "ease",
+      direction: "reverse",
+      fill: "forwards",
+    })
+    .finished.then(gone, gone);
+}
+
 interface Place {
   left: number;
   top: number;

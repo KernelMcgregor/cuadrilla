@@ -10,6 +10,7 @@ import {
   harnessName,
   placeOf,
   serverSays,
+  syncedLast,
   warningsOf,
   type ServerRow,
 } from "../src/renderer/skills/inventory";
@@ -30,9 +31,15 @@ it("names harnesses, places and groups as people do", () => {
   const plugin = skill("~/.claude/plugins/x/skills/plan/SKILL.md", {
     source: { kind: "plugin", plugin: "superpowers@market" },
   });
-  expect([placeOf(plugin), groupOf(plugin)]).toEqual(["superpowers", "Plugins"]);
+  expect([placeOf(plugin), groupOf(plugin)]).toEqual(["superpowers", "Plugin: superpowers"]);
   expect(groupOf(skill(".claude/skills/a/SKILL.md"))).toBe("This repo");
   expect(groupOf(skill("~/.claude/skills/a/SKILL.md"))).toBe("You");
+  const synced = skill("~/.claude/skills/synced/one/two/docs/SKILL.md");
+  expect(groupOf(synced)).toBe("Synced from Claude");
+  expect(groupOf(skill(".claude/skills/synced/a/SKILL.md"))).toBe("This repo");
+  const repos = skill(".claude/skills/a/SKILL.md");
+  const mine = skill("~/.claude/skills/z/SKILL.md");
+  expect(syncedLast([repos, synced, mine, plugin])).toEqual([repos, mine, synced, plugin]);
   const nested = { source: { kind: "repo", repo: "backend" } } as const;
   expect(groupOf(skill("backend/.claude/skills/a/SKILL.md", nested))).toBe("backend");
 });

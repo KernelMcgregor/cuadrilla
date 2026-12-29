@@ -405,7 +405,7 @@ describe("the window", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(view("Workflows").getAttribute("aria-current")).toBe("page");
     const workflows = screen.getByRole("main", { name: "Workflows" });
-    expect(within(workflows).getByRole("heading", { name: "Skills and tools" })).toBeTruthy();
+    expect(within(workflows).getByRole("region", { name: "Skills and tools" })).toBeTruthy();
   });
 });
 
