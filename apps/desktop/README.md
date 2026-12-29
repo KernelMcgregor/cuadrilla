@@ -870,8 +870,10 @@ finds the commands in the project's files ([where](../../docs/configuration.md#r
 
 ## Source control
 
-The Source control view (`src/renderer/source/`) shows the folder's Git as VS Code does: a
-sidebar, with the [commit graph](#the-commit-graph) beside it, or the diff of the file you picked.
+The Source control view (`src/renderer/source/`) shows the folder's Git as VS Code does, on two
+pages. **Changes** is a sidebar with the diff of the file you picked beside it, and **History** the
+[commit graph](#the-commit-graph). The button beside the view's name goes from one to the other
+(`Side.tsx`), and the view opens on the one you saw last. Changes has:
 
 - **Branch:** the branch checked out, its upstream (`origin/main`) and how many commits there are
   to push and to pull, with **Fetch**, **Pull** and **Push**. A branch that isn't on a remote yet
@@ -889,7 +891,7 @@ sidebar, with the [commit graph](#the-commit-graph) beside it, or the diff of th
   switch, git's reason names the files and nothing changes. A chat's branch opens the chat: it
   can't be switched to, renamed or deleted here, as its agents work on it in a worktree. Nor can
   another branch checked out in a worktree.
-- **What the host says of a branch** (`BranchFacts.tsx`) is beside it in that list and in the graph's:
+- **What the host says of a branch** (`BranchFacts.tsx`) is beside it in that list and at its last commit in History:
   its pull request, where its reviews stand and its checks (`#66 · approved · checks passed`), or
   **No CI** when the repository runs none. A branch without a pull request has the checks of its
   pushed commit, for the 20 of `origin` with the newest commits; one never pushed shows nothing.
@@ -933,7 +935,7 @@ hunk**: only that hunk goes into the next commit, or out of it, and the file on 
 is (`git apply --cached`, with `--reverse` to unstage; `src/main/hunks.ts`). Changes with more than
 two unchanged lines between them are hunks of their own. One that changed since it was drawn is
 refused. A new, deleted, binary or conflicted file has no hunk headers: it is staged whole.
-A click on the same file, or Escape, brings the graph back; so does committing it. A binary file
+A click on the same file, or Escape, closes the diff; so does committing it. A binary file
 and one over 2 MB say so instead (`src/main/fileDiff.ts`).
 
 The page names a file by its path, and the main process acts only on a path that is one of the
@@ -947,7 +949,7 @@ own checkout, the action is refused. A file watcher set in the repository's sett
 **A folder with several repositories** ([ADR 0019](../../docs/adr/0019-folder-with-several-repos.md)):
 opened on `my-app/`, which is no repository but holds `frontend/` and `backend/`, the sidebar
 starts with **Repositories**: each with its branch and what it has to push, pull and commit, those
-with something to do first. A click, or the switcher above the graph, picks the one the rest of the
+with something to do first. A click, or the switcher beside it, picks the one the rest of the
 view is about; **All repositories** in the switcher shows the changes and pull requests of each
 under its name. The repositories are found one level down each time they are read
 (`src/main/repos.ts`), so one you clone into the folder shows up by itself. The top bar says how
@@ -979,19 +981,23 @@ every 30 seconds; the top bar's branch and the graph follow at once.
 
 ## The commit graph
 
-Beside Source control's sidebar (`src/renderer/graph/`), **Branches** draws the commits of every
-local branch, of the remote branches they track and of what is checked out, as VS Code's Source
-Control Graph does.
+Source control's **History** (`src/renderer/graph/`) draws the commits of every local branch, of
+the remote branches they track and of what is checked out, as VS Code's Source Control Graph does.
 
-- **Rows:** the base branch's own commits come first, then the newest first; a commit always comes
-  after its children. Each row has the commit's subject, its chat (or its branch, when that is no
-  chat's), who made it and its age.
-- **Lanes** (`lanes.ts`): the base's is on the left, in the text's colour; each other branch has a
-  colour, which its name in the row has too. A remote branch has the colour of the local one that
-  tracks it, and a branch that was merged and is gone has one of its own.
-- **Tags and other branches** on a commit have a chip after its message, or a count when there are
+- **Rows:** the newest first; a commit always comes after its children. Each row has the commit's
+  subject, who made it and when: its time today, its day this week, else its date.
+- **Lanes** (`lanes.ts`): one per chat's branch, with the chat's title at its top, and one per other
+  branch, with its name. The base's is on the left, in the text's colour. A remote branch has the
+  colour of the local one that tracks it, and a branch that was merged and is gone has a lane of
+  its own, without a name.
+- **Tags and other branches** on a commit have a chip after its subject, or a count when there are
   several. `origin/main` there shows how far you have pushed: the commits above it on `main` are to
   push. A commit to pull has a dashed node.
+- **What shows** (`Filters.tsx`) is picked in the sidebar: all branches, one chat, a branch that is no
+  chat's, the base alone, or what one agent made. A lane keeps its colour whatever shows. An agent
+  is listed by its name, so one name in two chats is one line. In a folder with several
+  repositories, they are above that, each with how many chats work in it.
+- **Find a commit** narrows what shows to the commits whose subject, hash or author match.
 - **Who made it** (`whose.ts`): agents mostly share a worktree and commit with the repository's
   `user.email`, so the service says which one it was, from the chat's record
   (`GET /api/projects/<name>/chats/<id>/team`). It is asked for each chat that works on a
@@ -999,15 +1005,17 @@ Control Graph does.
   changes. An archived chat isn't asked, so what it landed is told by its email alone. A
   commit on a chat's branch that the record doesn't settle says "Not known". Any other commit with
   that email is yours ("You"), and one with another email has its Git author.
-- **A commit** opens under its row with a click or Enter; the up and down arrows go from one to the
-  next, and Escape or a second click closes it (`Details.tsx`). It shows the subject,
-  the body as Markdown, the hash, whether it is to push or to pull, and each file it changed with
-  its lines added and removed. A merge is compared with its first parent. The last commit of a branch has the branch's
-  pull request, review and checks too, as the [branch menu](#source-control) shows them.
-- **A file of a commit** opens before and after in the same editor as
-  [the sidebar's](#source-control), in place of the graph. Escape, or the arrow in its bar, goes
-  back to the commit.
-- **All branches** narrows the graph to one branch. A click on a chat's title opens the chat.
+- **A commit** opens in a pane on the right with a click or Enter (`Details.tsx`). The up and down
+  arrows go from one to the next, and Escape, its close button or a second click closes it. It
+  shows the hash, the subject, the body as Markdown, the agent, the chat, the branch, whether it is
+  to push or to pull, and each file it changed with its lines added and removed. A merge is
+  compared with its first parent. The last commit of a branch has the branch's pull request, review
+  and checks too, as the [branch menu](#source-control) shows them. **Open the chat** goes to its
+  chat, and the menu copies its hash or its message. Where there is no room beside the list
+  (about 1000 px for both), the pane lies over it.
+- **A file of a commit**, or **Show the diff** for its first, opens before and after in the same
+  editor as [the one of Changes](#source-control), in place of the list. Escape, or the arrow in
+  its bar, goes back to the commit.
 
 The sidebar's pull requests come from the host of the repo's `origin` remote: GitHub (`github.com`) or
 GitLab (`gitlab.com`, or a host with `gitlab` as one of its labels, such as

@@ -1,22 +1,29 @@
-// A commit of the graph, opened under its row: its subject and its body, its hash,
-// author, date and refs, whether it is to push or to pull, at a branch's tip what the host says of
-// that branch, and the files it changed, each of which opens its diff.
+// The commit picked in History, in a pane on its right, as docs/design/45-history-commit-detail.png
+// draws it: its hash, time and subject, its body, who made it, in which chat and on which branch,
+// and the files it changed, each of which opens its diff. At a branch's tip it also has what the
+// host says of that branch.
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { CommitDetails, CommitFile } from "../../main/commit";
 import type { GraphBranch, GraphCommit } from "../../main/git";
 import { splitMessage } from "../changes/message";
+import { Button, IconButton } from "../design/Button";
 import { Counts } from "../design/Counts";
 import { Icon } from "../design/Icon";
 import { Markdown } from "../design/Markdown";
+import { Menu } from "../design/Menu";
 import { BranchFacts } from "../source/BranchFacts";
-import { KIND, LETTER, SHOWN, split } from "../source/Changes";
+import { KIND, SHOWN } from "../source/Changes";
 import { usePulls } from "../source/ChatsAndPulls";
 import { useBranchChecks } from "../source/polled";
 import type { LiveState } from "../tasks/state";
+import { Author } from "./Author";
+import type { ShownChat } from "./Filters";
+import { longWhen } from "./when";
+import type { Maker, Unsettled } from "./whose";
 
-const SYNC = { outgoing: "To push", incoming: "To pull" } as const;
+const SYNC = { outgoing: "to push", incoming: "to pull" } as const;
 
 /** The commits read so far: one never changes, so it is read once. */
 export type Known = Map<string, CommitDetails>;
@@ -24,16 +31,20 @@ export type Known = Map<string, CommitDetails>;
 /** Must be keyed by the commit. */
 export function Details({
   commit,
-  author,
+  maker,
+  chat,
   tips,
   state,
   repo,
   known,
   returned,
   onPick,
+  onOpenChat,
+  onClose,
 }: {
   commit: GraphCommit;
-  author: string;
+  maker: Maker | Unsettled | undefined;
+  chat: ShownChat | undefined;
   /** The local branches it is the last commit of. */
   tips: readonly GraphBranch[];
   state: LiveState;
@@ -42,6 +53,8 @@ export function Details({
   /** The file whose diff was just closed: it gets the focus back. */
   returned: string | null;
   onPick(file: CommitFile, details: CommitDetails): void;
+  onOpenChat(chatId: string): void;
+  onClose(): void;
 }) {
   // Undefined while it is read, null when it can't be.
   const [details, setDetails] = useState<CommitDetails | null | undefined>(known.get(commit.hash));
@@ -60,69 +73,124 @@ export function Details({
     };
   }, [commit.hash, repo, known]);
   const back = useRef<HTMLButtonElement>(null);
-  useLayoutEffect(() => back.current?.focus(), []);
+  useLayoutEffect(() => {
+    if (returned !== null) back.current?.focus();
+  }, [returned]);
 
-  if (details === undefined) return <p className="quiet">Reading the commit…</p>;
-  if (details === null) {
-    return (
-      <p className="source-error" role="alert">
-        This commit can&rsquo;t be read.
-      </p>
-    );
-  }
-  const { files } = details;
-  const { subject, body } = splitMessage(details.message);
+  const files = details?.files ?? [];
+  const { subject, body } = splitMessage(details?.message ?? commit.message);
+  const agent = typeof maker === "object" ? maker.agent : undefined;
+  const chatId = chat?.id ?? agent?.chatId;
+  // Its own branch has a line of its own.
+  const refs = commit.refs.filter(({ kind, name }) => kind === "tag" || name !== commit.branch);
+  const copy = (text: string) => void navigator.clipboard?.writeText(text);
   return (
     <>
-      <p className="whole">{subject}</p>
-      {body !== "" && (
-        <div className="commit-body">
-          <Markdown text={body} />
-        </div>
-      )}
-      <p className="about">
-        <code>{commit.hash}</code>
-        <span>{author}</span>
-        <span>{new Date(commit.committerDate).toLocaleString()}</span>
-        {commit.sync !== null && <span>{SYNC[commit.sync]}</span>}
-        {commit.refs.map(({ kind, name }) => (
-          <span key={`${kind}:${name}`} className="ref">
-            {name}
-          </span>
-        ))}
-      </p>
-      {tips.length > 0 && <Tips tips={tips} state={state} repo={repo} />}
-      {files.length === 0 ? (
-        <p className="quiet">No files changed.</p>
-      ) : (
-        <ul className="files" aria-label="Files changed">
-          {files.slice(0, SHOWN).map((file) => {
-            const { path, from, kind, added, removed } = file;
-            const [name, folder] = split(path);
-            return (
-              <li key={path} className="change" data-kind={kind}>
-                <button
-                  type="button"
-                  className="change-open"
-                  title={from === null ? path : `${from} → ${path}`}
-                  ref={path === returned ? back : undefined}
-                  onClick={() => onPick(file, details)}
-                >
-                  <Icon name="document" size="sm" />
-                  <span className="name">{name}</span>
-                  <span className="folder">{folder}</span>
-                </button>
-                {added !== null && removed !== null && <Counts added={added} removed={removed} />}
-                <span className="kind" role="img" title={KIND[kind]} aria-label={KIND[kind]}>
-                  {LETTER[kind]}
+      <header>
+        <p>
+          <code title={commit.hash}>{commit.hash.slice(0, 7)}</code>
+          <time
+            dateTime={commit.committerDate}
+            title={new Date(commit.committerDate).toLocaleString()}
+          >
+            {longWhen(commit.committerDate)}
+          </time>
+          {commit.sync !== null && <span>{SYNC[commit.sync]}</span>}
+          <IconButton icon="close" label="Close the commit" onClick={onClose} />
+        </p>
+        <h3>{subject || "No message"}</h3>
+      </header>
+      <div className="commit-about">
+        {body !== "" && (
+          <div className="commit-body">
+            <Markdown text={body} />
+          </div>
+        )}
+        <dl>
+          <Fact name={agent === undefined && typeof maker === "object" ? "Author" : "Agent"}>
+            <Author maker={maker} />
+          </Fact>
+          {chat !== undefined && (
+            <Fact name="Chat">
+              <span className="lane-dot" data-lane={chat.colour} />
+              <span className="name">{chat.title}</span>
+            </Fact>
+          )}
+          <Fact name="Branch">
+            <code>{commit.branch}</code>
+          </Fact>
+          {repo !== undefined && <Fact name="Repo">{repo}</Fact>}
+          {refs.length > 0 && (
+            <Fact name="Also at">
+              {refs.map(({ kind, name }) => (
+                <span key={`${kind}:${name}`} className="ref">
+                  {name}
                 </span>
-              </li>
-            );
-          })}
-          {files.length > SHOWN && <li className="quiet">and {files.length - SHOWN} more</li>}
-        </ul>
-      )}
+              ))}
+            </Fact>
+          )}
+          {tips.length > 0 && <Tips tips={tips} state={state} repo={repo} />}
+        </dl>
+        {details === undefined && <p className="quiet">Reading the commit…</p>}
+        {details === null && (
+          <p className="source-error" role="alert">
+            This commit can&rsquo;t be read.
+          </p>
+        )}
+        {details && files.length === 0 && <p className="quiet">No files changed.</p>}
+        {details && files.length > 0 && (
+          <section aria-label="Files">
+            <h4>Files</h4>
+            <ul aria-label="Files changed">
+              {files.slice(0, SHOWN).map((file) => {
+                const { path, from, kind, added, removed } = file;
+                return (
+                  <li key={path}>
+                    <button
+                      type="button"
+                      title={`${KIND[kind]}: ${from === null ? path : `${from} → ${path}`}`}
+                      ref={path === returned ? back : undefined}
+                      onClick={() => onPick(file, details)}
+                    >
+                      <Icon name="document" size="sm" />
+                      <code>{path}</code>
+                    </button>
+                    {added !== null && removed !== null ? (
+                      <Counts added={added} removed={removed} />
+                    ) : (
+                      <span className="quiet">{KIND[kind]}</span>
+                    )}
+                  </li>
+                );
+              })}
+              {files.length > SHOWN && <li className="quiet">and {files.length - SHOWN} more</li>}
+            </ul>
+          </section>
+        )}
+        <div className="commit-actions">
+          {chatId !== undefined && <Button onClick={() => onOpenChat(chatId)}>Open the chat</Button>}
+          {details && files.length > 0 && (
+            <Button onClick={() => onPick(files[0], details)}>Show the diff</Button>
+          )}
+          <Menu
+            label="More for this commit"
+            items={[
+              ["Copy hash", () => copy(commit.hash)],
+              ["Copy message", () => copy(details?.message ?? commit.message)],
+            ]}
+          />
+        </div>
+      </div>
     </>
+  );
+}
+
+function Fact({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <div>
+      <dt>{name}</dt>
+      <dd>{children}</dd>
+    </div>
   );
 }
 
@@ -147,9 +215,9 @@ function Tips({
     return pull !== undefined || known ? [{ name, pull, checks: checks[name] }] : [];
   });
   return found.map(({ name, ...facts }) => (
-    <p key={name} className="about">
-      <code>{name}</code>
+    <Fact key={name} name="On the host">
+      {tips.length > 1 && <code>{name}</code>}
       <BranchFacts {...facts} />
-    </p>
+    </Fact>
   ));
 }

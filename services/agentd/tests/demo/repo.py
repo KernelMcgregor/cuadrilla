@@ -184,7 +184,15 @@ def ethera(root: Path, now: datetime, *, easy: bool = False) -> Path:
         each = root / name
         each.mkdir(parents=True)
         git(each, "init", "-q", "-b", "main")
-        commit(each, "Start", tree, now - timedelta(days=12))
+        if easy:  # the owner's own commits (screen 45)
+            git(each, "config", "user.email", "you@example.com")
+            commit(each, "Release 2.4.0", tree, now - timedelta(days=7))
+            retries = {"RETRIES.md": "Webhooks are sent again for a day.\n"}
+            commit(each, "Stripe webhook retries", retries, now - timedelta(days=5, hours=22))
+            team = {"TEAM.md": "A workspace is now a team.\n"}
+            commit(each, "Rename workspace to team", team, now - timedelta(days=4))
+        else:
+            commit(each, "Start", tree, now - timedelta(days=12))
         git(each, "remote", "add", "origin", f"git@github.com:ethera/{name}.git")
         track(each, "main")
     return root

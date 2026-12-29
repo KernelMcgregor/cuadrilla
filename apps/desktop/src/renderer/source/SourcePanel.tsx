@@ -1,15 +1,17 @@
-// The Source control view (ADR 0013), as docs/design/16-view-source-control.png and 29 draw it: the
-// folder's Git as in VS Code. A sidebar with the branch and Fetch, Pull and Push (Branch.tsx), the
-// uncommitted changes to stage, discard and commit (Changes.tsx), the commits to push and to pull,
-// and each chat's branch and the open pull requests (ChatsAndPulls.tsx); beside it, the commit
-// graph (graph/GraphPanel.tsx), or the diff of the file you picked (DiffView.tsx). A folder without Git gets Initialize Git
-// (NoGit.tsx), and one that holds several repositories a list of them and a switcher (Repos.tsx),
-// for one of them at a time or all. Everything comes from the window's folder (src/main/source.ts,
-// src/main/forge.ts).
+// The Source control view (ADR 0013): the folder's Git as in VS Code, on two pages (Side.tsx).
+// Changes, as docs/design/16-view-source-control.png and 29 draw its sidebar: the branch and Fetch, Pull
+// and Push (Branch.tsx), the uncommitted changes to stage, discard and commit (Changes.tsx), the
+// commits to push and to pull, and each chat's branch and the open pull requests
+// (ChatsAndPulls.tsx); beside it, the diff of the file you picked (DiffView.tsx). History: the commits of
+// every branch, by chat and by agent (graph/GraphPanel.tsx). A folder without Git gets Initialize
+// Git (NoGit.tsx), and one that holds several repositories a list of them and a switcher
+// (Repos.tsx), for one of them at a time or all. Everything comes from the window's folder
+// (src/main/source.ts, src/main/forge.ts).
 
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { Change, SourceCommit, SourceState } from "../../main/source";
+import { Empty } from "../design/Empty";
 import { useAskedCommit } from "../graph/asked";
 import { GraphPanel } from "../graph/GraphPanel";
 import { childRepos, type LiveState } from "../tasks/state";
@@ -21,18 +23,9 @@ import { DiffView, type Look } from "./DiffView";
 import { NoGit, Refused, withoutGit } from "./NoGit";
 import { usePolled } from "./polled";
 import { RepoList, RepoSwitcher, UNREADABLE, useRepos } from "./Repos";
+import { keepPage, lastPage, type Page, PageButton, Side } from "./Side";
 import { Stashes } from "./Stashes";
 import { IDLE, type Run, type RunIn, useRuns } from "./runs";
-
-/** The sidebar, under the view's name: the Shell leaves the heading of this view to it. */
-function Side({ several = false, children }: { several?: boolean; children: ReactNode }) {
-  return (
-    <section className="source-side" data-several={several} aria-label="Source control">
-      <h2 id="view-source">Source control</h2>
-      {children}
-    </section>
-  );
-}
 
 /** Where the file is now: on its side, or on the other after it was staged or unstaged; null
  *  once it has no change left. */
@@ -83,7 +76,14 @@ export function SourcePanel({ onStartChat }: { onStartChat(branch: string, repo?
   const repos = useRepos(state);
   const [picked, setPicked] = useState<{ repo: string | null } | null>(null);
   const [runs, run] = useRuns();
-  // The file whose diff shows in place of the graph, and how its diff is drawn.
+  const [page, setPage] = useState<Page>(lastPage);
+  const went = useRef(false);
+  const go = (next: Page) => {
+    went.current = true;
+    keepPage(next);
+    setPage(next);
+  };
+  // The file whose diff shows, and how its diff is drawn.
   const [file, setFile] = useState<Picked | null>(null);
   const [look, setLook] = useState<Look>("split");
   const [seen, setSeen] = useState<Seen | null>(null);
@@ -91,12 +91,14 @@ export function SourcePanel({ onStartChat }: { onStartChat(branch: string, repo?
     setSeen({ repo, changes });
     setFile((now) => now && follow(now, changes ?? []));
   }, []);
-  // The graph it is in shows, in place of all the repositories or a file's diff.
+  // The history it is in shows.
   const asked = useAskedCommit();
   useEffect(() => {
     if (asked === null) return;
     setPicked(asked.repo === undefined ? null : { repo: asked.repo });
     setFile(null);
+    keepPage("history");
+    setPage("history");
   }, [asked]);
   /** The same file again closes it. */
   const pickFile = (next: Picked) =>
@@ -162,14 +164,10 @@ export function SourcePanel({ onStartChat }: { onStartChat(branch: string, repo?
     }
     if (!all) {
       return (
-        <GraphPanel
-          key={current}
-          state={state}
-          repo={current}
-          switcher={switcher}
-          look={look}
-          onLook={setLook}
-        />
+        <section className="source-main">
+          {switcher && <header className="source-bar">{switcher}</header>}
+          <Empty icon="document">Pick a file to see its changes.</Empty>
+        </section>
       );
     }
     return (
@@ -194,6 +192,23 @@ export function SourcePanel({ onStartChat }: { onStartChat(branch: string, repo?
     );
   };
 
+  // Without Git there is no history to go to.
+  const git = seen?.changes !== null || unreadable(state);
+  if (page === "history" && git) {
+    return (
+      <div className="source">
+        <GraphPanel
+          state={state}
+          repos={several?.map(({ name }) => name)}
+          repo={current ?? several?.[0].name}
+          onRepo={pickRepo}
+          page={<PageButton to="changes" focused={went.current} onGo={go} />}
+          look={look}
+          onLook={setLook}
+        />
+      </div>
+    );
+  }
   return (
     <div
       className="source"
@@ -204,7 +219,16 @@ export function SourcePanel({ onStartChat }: { onStartChat(branch: string, repo?
         setFile(null);
       }}
     >
-      <Side several={several !== null}>
+      <Side
+        several={several !== null}
+        action={
+          // Not before it is known that there is Git.
+          git &&
+          (seen !== null || several !== null) && (
+            <PageButton to="history" focused={went.current} onGo={go} />
+          )
+        }
+      >
         {several && <RepoList repos={several} current={current ?? null} onPick={pickRepo} />}
         {!all && (
           <SourceSide

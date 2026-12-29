@@ -51,35 +51,46 @@ const DESIGN = drawn(
 );
 
 describe("the design's screen", () => {
-  it("has the base's commits first, then the newest, with their common one last", () => {
-    expect(hashes(orderCommits(DESIGN))).toBe("typo bump ui core retry plan parse release");
+  it("has the newest first, with their common one last", () => {
+    expect(hashes(orderCommits(DESIGN))).toBe("ui core retry plan parse typo bump release");
   });
 
   it("gives each branch a lane and a colour, the base's on the left", () => {
     const rows = layOut(DESIGN);
     expect(at(rows)).toEqual([
-      "typo:0:0",
-      "bump:0:0",
       "ui:1:1",
       "core:1:1",
       "retry:2:2",
       "plan:3:3",
       "parse:2:2",
+      "typo:0:0",
+      "bump:0:0",
       "release:0:0",
     ]);
     expect(columnsOf(rows)).toBe(4);
     // Nothing runs into the first, and every lane ends in the last.
-    expect(lines(rows, "typo")).toEqual(["out 0>0"]);
+    expect(lines(rows, "ui")).toEqual(["out 1>1"]);
     expect(lines(rows, "release")).toEqual(["in 0>0", "in 1>0", "in 2>0", "in 3>0"]);
-    expect(lines(rows, "parse")).toEqual(["through 0>0", "through 1>1", "in 2>2", "through 3>3", "out 2>2"]);
+    expect(lines(rows, "parse")).toEqual(["through 1>1", "in 2>2", "through 3>3", "out 2>2"]);
   });
 
-  it("narrows to one branch", () => {
-    const rows = layOut(DESIGN, "chat/espn-fix");
-    expect(at(rows)).toEqual(["retry:1:1", "parse:1:1", "release:0:0"]);
+  it("narrows to some branches, each in the colour it has among all", () => {
+    const rows = layOut(DESIGN, { branches: ["chat/espn-fix"] });
+    expect(at(rows)).toEqual(["retry:1:2", "parse:1:2", "release:0:0"]);
     // The base's lane starts at its first commit.
     expect(lines(rows, "parse")).toEqual(["in 1>1", "out 1>1"]);
     expect(lines(rows, "release")).toEqual(["in 1>0"]);
+    const two = layOut(DESIGN, { branches: ["chat/espn-fix", "chat/number-roll"] });
+    expect(two.map(({ commit }) => commit.hash)).toEqual(["ui", "core", "retry", "parse", "release"]);
+  });
+
+  it("joins picked commits only where one is the other's parent", () => {
+    const rows = layOut(DESIGN, { hashes: new Set(["ui", "retry", "parse", "typo"]) });
+    expect(rows.map(({ commit }) => commit.hash)).toEqual(["ui", "retry", "parse", "typo"]);
+    expect(lines(rows, "ui")).toEqual([]);
+    expect(lines(rows, "retry")).toEqual(["out 1>1"]);
+    expect(lines(rows, "parse")).toEqual(["in 1>1"]);
+    expect(lines(rows, "typo")).toEqual([]);
   });
 });
 
@@ -90,7 +101,7 @@ describe("layOut", () => {
   });
 
   it("opens a lane for a merged branch and closes it where that started", () => {
-    const rows = layOut(graph());
+    const rows = layOut(graph(), { branches: ["main"] });
     expect(lines(rows, "c5")).toContain("out 0>1");
     const merged = rows.find((row) => row.commit.hash === "c4")!;
     expect([merged.column, rows.find((row) => row.commit.hash === "c5")!.lines.at(-1)?.colour]).toEqual([
@@ -147,7 +158,7 @@ describe("layOut", () => {
     behind.branches[0].upstream = "origin/main";
     behind.commits[0].refs = [{ name: "origin/main", kind: "remote" }];
     expect(at(layOut(behind))).toEqual(["theirs:0:0", "mine:0:0"]);
-    expect(hashes(orderCommits(behind, "main"))).toBe("theirs mine");
+    expect(hashes(orderCommits(behind, { branches: ["main"] }))).toBe("theirs mine");
   });
 
   it("takes the colours in turn when there are more branches than colours", () => {
