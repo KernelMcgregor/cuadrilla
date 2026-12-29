@@ -111,7 +111,9 @@ is a group with its name, purpose, time and duration, folded once it is over; cu
 are small and grey; and at rest a chat of several agents has the Showing bar, with *Lead only* and
 *Fold all*. The card *What happened* takes the place of screen 15's bar and of the buttons under the last
 reply, the composer is under both columns, and Progress has no card per repository (30). Until #735,
-**Open PR** or **Merge** stands where 41 has **Land**. A worker's own conversation (3) has no groups, as it is all one agent's.
+**Open PR** or **Merge** stands where 41 has **Land**, and **Mark done** where its header has the ⋯ menu.
+The Changes tab counts the repositories as on screen 30, the Plan tab shows for any workflow with a plan
+(8), and a reviewer that approved is *approved*, as in the Team tab. A worker's own conversation (3) has no groups, as it is all one agent's.
 
 | # | Screen | Image |
 | --- | --- | --- |

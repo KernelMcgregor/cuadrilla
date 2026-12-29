@@ -12,6 +12,13 @@ import { TONES, type Worker } from "./Progress";
 import { LEADS } from "./TurnItem";
 import { spoken } from "./words";
 
+/** What a lead with workers did: it planned their work, and checked it if it went on after them. */
+function led(lead: Worker, workers: readonly Worker[]): string {
+  const others = workers.filter((each) => each.id !== lead.id && each.last !== null);
+  const after = others.every((each) => Date.parse(each.last!) <= Date.parse(lead.last ?? ""));
+  return others.length > 0 && after ? "planned, checked" : "planned";
+}
+
 function standing(status: string, work: AgentWork | undefined): string {
   const files = work?.files.length ?? 0;
   return [
@@ -49,7 +56,8 @@ export function TeamAside({
       </header>
       <div className="progress-body">
         <ul className="cards">
-          {workers.map(({ id, status }) => {
+          {workers.map((worker) => {
+            const { id, status } = worker;
             const name = who.name(id);
             const job = who.job(id) ?? (id === lead ? LEADS : null);
             const tone = (TONES[status] as Exclude<Tone, "merged"> | undefined) ?? "done";
@@ -68,7 +76,11 @@ export function TeamAside({
                   <Dot tone={tone} />
                 </div>
                 {job !== null && <p className="purpose">{shorten(job.purpose)}</p>}
-                <p className="standing">{standing(status, team?.get(id))}</p>
+                <p className="standing">
+                  {id === lead && status === "done"
+                    ? `Done · ${led(worker, workers)}`
+                    : standing(status, team?.get(id))}
+                </p>
               </li>
             );
           })}

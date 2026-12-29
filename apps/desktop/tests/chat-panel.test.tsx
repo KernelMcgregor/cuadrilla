@@ -729,6 +729,14 @@ describe("ChatPanel", () => {
       expect(card.querySelector("dl")).toBeNull();
     });
 
+    it("says that the lead checked the work only when it went on after its workers", async () => {
+      record.entries.push(entry(12, "reply", { ...CORE, text: "One more thing." }));
+      await show();
+      const team = screen.getByRole("complementary", { name: "Team" });
+      const lead = within(team).getByRole("listitem", { name: "Lead" });
+      expect(lead.textContent).toMatch(/Done · planned$/);
+    });
+
     it("has the team beside it: what each was for and what it did", async () => {
       did = {
         agents: [
@@ -746,7 +754,7 @@ describe("ChatPanel", () => {
         expect(card("core").textContent).toBe("CcoreAdds the routeDone · 14 min · backend · 3 files"),
       );
       expect(card("Lead").textContent).toContain("Plans the task, splits it and checks the result");
-      expect(card("Lead").textContent).toContain("· 3 min");
+      expect(card("Lead").textContent).toContain("Done · planned, checked");
       await userEvent.click(within(team).getByRole("button", { name: "core" }));
       expect(screen.getByRole("complementary", { name: "About core" })).toBeTruthy();
       expect(screen.queryByRole("region", { name: "What happened" })).toBeNull();
@@ -1000,7 +1008,7 @@ describe("the chat's workflow steps", () => {
       ["Spec", "done", null],
       ["Build", "done", null],
       ["Review", "waiting", "step"],
-      ["PR", "pending", null],
+      ["Land", "pending", null],
     ]);
     // A screen reader hears each step's state too.
     expect(within(await list()).getByText(": waiting on you")).toBeTruthy();

@@ -135,16 +135,16 @@ const STATES: Record<string, string> = {
   pending: "to come",
 };
 
-const ENDS: Record<string, string> = { pull_request: "PR", merge: "Merge" };
+/** The ends that bring the work into its base, by a pull request or a merge. */
+const LANDS: ReadonlySet<string> = new Set(["pull_request", "merge"]);
 
 /** The run's steps in a row, then what its end does. A gate shows only while it waits: once
  *  passed, it is part of the step before it. */
 function Stepper({ run }: { run: WorkflowRun }) {
   const steps = run.steps.filter((step) => step.kind !== "gate" || step.current);
-  const end = ENDS[run.end ?? ""];
   const all = [
     ...steps.map((step) => ({ ...step, name: spoken(step.id) })),
-    ...(end ? [{ id: "end", name: end, state: run.status === "done" ? "done" : "pending", current: false }] : []),
+    ...(LANDS.has(run.end ?? "") ? [{ id: "end", name: "Land", state: run.status === "done" ? "done" : "pending", current: false }] : []),
   ];
   return (
     <ol className="stepper" aria-label={`Steps of ${spoken(run.workflow)}`}>
