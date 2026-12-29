@@ -24,7 +24,6 @@ import {
   looks,
   readLatest,
   readMessages,
-  shownName,
   treeLines,
   usesNow,
   useTeam,
@@ -224,7 +223,7 @@ function Said({
       <Avatar name={from} look={look} />
       <div className="message-text">
         <div className="message-top">
-          <strong>{shownName(from)}</strong>
+          <strong>{from}</strong>
           <span className="message-to">→ {to}</span>
           {message.contract && <Badge>contract</Badge>}
           {message.mode === "blocking" && <Badge>blocking</Badge>}

@@ -366,6 +366,13 @@
   line-height: 1;
 }
 
+/* The lead's icon, at any size of the square. */
+.ui-avatar .ui-icon {
+  width: 65%;
+  height: 65%;
+  stroke-width: 2.5;
+}
+
 .ui-avatar[data-size="sm"] {
   width: 14px;
   height: 14px;

@@ -219,12 +219,25 @@ describe("ChatPanel", () => {
     act(closeNewChat);
   });
 
+  it("says what the lead did with cuadrilla's tools, in words", async () => {
+    record.entries = [
+      entry(1, "tool", { tool: "mcp__orch__step_result", ok: true, duration_ms: 3 }),
+      entry(2, "tool", { ...CORE, tool: "mcp__orch__read_inbox" }),
+    ];
+    const log = await open("lead-1a2b", "Lead reported the step's result");
+    expect(within(log).getByText(/is reading its messages/).textContent).toBe(
+      "core is reading its messages · step 2 of 2",
+    );
+    expect(log.textContent).not.toContain("mcp__");
+  });
+
   it("shows your messages and the lead's replies as a conversation", async () => {
     const log = await open();
     expect(within(log).getByRole("listitem", { name: "You" }).textContent).toContain(
       "fix the login",
     );
-    const reply = within(log).getByRole("listitem", { name: "fix-login" });
+    const reply = within(log).getByRole("listitem", { name: "Lead" });
+    expect(reply.querySelector('.ui-avatar [data-icon="lead"]')).toBeTruthy();
     expect(reply.className).toBe("line agent");
     expect(reply.textContent).toContain("The login is fixed.");
   });
@@ -366,19 +379,19 @@ describe("ChatPanel", () => {
     expect(bar.textContent).toContain("core runs on claude · Sonnet");
     expect(within(log).queryByText("fix the login")).toBeNull();
     // Its brief first, and its edits unfolded.
-    expect(within(log).getByText(/^Brief from fix-login/)).toBeTruthy();
+    expect(within(log).getByText(/^Brief from the lead/)).toBeTruthy();
     expect(within(log).getByLabelText("Changes to src/api/events.ts")).toBeTruthy();
     // Beside it, the agent alone.
     const about = screen.getByRole("complementary", { name: "About core" });
     expect(about.textContent).toContain("events.ts+2 −1");
-    expect(about.textContent).toContain("2 with fix-login");
+    expect(about.textContent).toContain("2 with the lead");
     // The composer is the lead's, so it is not here.
     expect(screen.queryByRole("textbox")).toBeNull();
 
     await userEvent.click(pill(/^Everyone/));
     expect(within(log).getByText("fix the login")).toBeTruthy();
     expect(screen.queryByRole("group", { name: "Showing" })).toBeNull();
-    expect(screen.getByRole("textbox", { name: "Message to fix-login" })).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Message to Lead" })).toBeTruthy();
     await userEvent.click(within(progress()).getByRole("button", { name: "core" }));
     expect(within(log).queryByText("fix the login")).toBeNull();
   });
@@ -393,7 +406,7 @@ describe("ChatPanel", () => {
     const bar = screen.getByRole("group", { name: "Showing" });
     expect(await within(bar).findByText(purpose)).toBeTruthy();
     expect(within(bar).getByRole("button", { name: /^core/ }).textContent).toContain("Worker");
-    expect(within(bar).getByRole("button", { name: /^fix-login/ }).querySelector(".ui-badge")).toBeNull();
+    expect(within(bar).getByRole("button", { name: /^Lead/ }).querySelector(".ui-badge")).toBeNull();
     const reply = within(log).getByRole("listitem", { name: "core" });
     expect(within(reply).getByText("Worker").className).toBe("ui-badge");
     expect(within(reply).getByText(purpose)).toBeTruthy();
@@ -424,7 +437,7 @@ describe("ChatPanel", () => {
       ["Change the event", "done"],
       ["Run the tests", "in_progress"],
     ]);
-    const lead = within(progress()).getByRole("listitem", { name: "fix-login" });
+    const lead = within(progress()).getByRole("listitem", { name: "Lead" });
     expect(lead.querySelector(".checklist")).toBeNull();
     expect(lead.textContent).toContain("Waiting for core");
   });
@@ -465,7 +478,7 @@ describe("ChatPanel", () => {
   it("sends a follow-up to the lead and reads the record again", async () => {
     await open();
     const before = reads(`${CHAT}/record`);
-    await userEvent.type(screen.getByRole("textbox", { name: "Message to fix-login" }), "and logout");
+    await userEvent.type(screen.getByRole("textbox", { name: "Message to Lead" }), "and logout");
     await userEvent.click(screen.getByRole("button", { name: "Send now" }));
     expect(call).toHaveBeenCalledWith("POST", "/api/agents/lead-1a2b/messages", {
       message: "and logout",
@@ -621,7 +634,7 @@ describe("ChatPanel", () => {
     expect(screen.queryByRole("button", { name: "Open preview" })).toBeNull();
 
     await userEvent.click(within(bar).getByRole("button", { name: "Ask for changes" }));
-    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Message to fix-login" }));
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Message to Lead" }));
     await userEvent.click(within(bar).getByRole("button", { name: "Mark done" }));
     expect(call).toHaveBeenCalledWith("POST", `${CHAT}/done`, {});
   });
@@ -635,7 +648,7 @@ describe("ChatPanel", () => {
     expect(bar.textContent).toContain("chat/login");
     expect(screen.queryByRole("region", { name: "In review" })).toBeNull();
     await userEvent.click(within(bar).getByRole("button", { name: "Something is off" }));
-    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Message to fix-login" }));
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Message to Lead" }));
     await userEvent.click(within(bar).getByRole("button", { name: "Looks good" }));
     expect(call).toHaveBeenCalledWith("POST", `${CHAT}/looks-good`, { round: 4 });
   });
@@ -643,7 +656,7 @@ describe("ChatPanel", () => {
   it("puts the cursor in the composer when the Preview sent you there", async () => {
     writeIn("lead-1a2b");
     await open();
-    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Message to fix-login" }));
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Message to Lead" }));
   });
 
   it("shows the plan you approved under the reply before it, and its text on asking", async () => {

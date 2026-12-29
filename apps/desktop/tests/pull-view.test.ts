@@ -659,7 +659,7 @@ describe("taskWorktree", () => {
     const busy = state();
     busy.projects[0].agents[1].status = "running";
     Object.assign(busy.projects[0].agents[0], { queued_runs: 1 });
-    expect(taskWorktree(busy, "lead-1")?.busy).toEqual(["lead", "worker"]);
+    expect(taskWorktree(busy, "lead-1")?.busy).toEqual(["The lead", "worker"]);
   });
 
   it("gives a repository of the workspace, named or the first the chat changed", () => {

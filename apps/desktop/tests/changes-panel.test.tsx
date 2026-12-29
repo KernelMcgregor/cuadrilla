@@ -455,7 +455,7 @@ describe("grouping the files", () => {
     const login = await within(listed).findByRole("button", { name: /login\.ts/ });
     expect(within(login).getByRole("img", { name: "core" })).toBeTruthy();
     const readme = within(listed).getByRole("button", { name: /README\.md/ });
-    expect(within(readme).getByRole("img", { name: "lead" })).toBeTruthy();
+    expect(within(readme).getByRole("img", { name: "Lead" })).toBeTruthy();
 
     await userEvent.click(within(listed).getByRole("button", { name: "By agent" }));
     const core = within(listed).getByRole("region", { name: "core" });

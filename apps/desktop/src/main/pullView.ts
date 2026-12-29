@@ -465,7 +465,14 @@ export function taskWorktree(
       (agent) =>
         agent.cwd === cwd && (agent.status === "running" || Number(agent.queued_runs ?? 0) > 0),
     )
-    .map((agent) => (typeof agent.name === "string" ? agent.name : "An agent"));
+    .map((agent) =>
+      // Its own name is made from the task's text.
+      agent.id === task.lead.id
+        ? "The lead"
+        : typeof agent.name === "string"
+          ? agent.name
+          : "An agent",
+    );
   const worktree = "repo" in found && found.repo !== undefined ? join(cwd, found.repo) : cwd;
   return { project: task.project, ...found, worktree, busy };
 }

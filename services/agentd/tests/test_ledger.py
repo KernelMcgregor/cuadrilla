@@ -239,6 +239,14 @@ def test_a_lead_whose_context_keeps_growing_is_flagged(o):
     assert "170,000" in flag["text"]
 
 
+def test_the_flag_of_a_chat_names_it_by_its_title(o):
+    o.store.set_title("fix-login-3f2a", "Fix the login")
+    for tokens in (100_000, 130_000, 150_000, 170_000):
+        turn(o, "fix-login-3f2a", 0.1, context=tokens)
+    (flag,) = lead_flags(o)
+    assert flag["text"].startswith("Fix the login: the lead's context grew")
+
+
 @pytest.mark.parametrize(
     "contexts",
     [

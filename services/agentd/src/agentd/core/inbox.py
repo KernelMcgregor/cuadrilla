@@ -14,11 +14,15 @@ from __future__ import annotations
 from .. import approvals, plans, step_runs, task_workflow, workflows
 from ..decisions import Decision
 from ..store import Store
-from . import done_means, memories
+from . import chats, done_means, memories
 
 
 def without_answer(store: Store, decision: Decision, name: str) -> str:
-    """What happens until the owner answers `decision`, asked by the agent called `name`."""
+    """What happens until the owner answers `decision`, asked by the agent called `name`.
+    A chat's lead is "The lead": its own name is made from the task's text."""
+    agent = store.get_agent(decision.agent_id)
+    if agent and agent.project and agent in chats.leads(store, store.list_agents(agent.project)):
+        name = "The lead"
     if decision.kind == plans.KIND:
         return f"{name} stays in plan mode and changes nothing until you answer."
     if decision.kind == memories.KIND:

@@ -121,7 +121,7 @@ describe("PreviewPanel", () => {
       .getAllByRole("option")
       .map((option) => option.textContent);
     expect(options).toEqual([
-      "fix-login (orch/fix-login-3f2a)",
+      "Lead (orch/fix-login-3f2a)",
       "add-search (orch/add-search-9c1d)",
     ]);
   });
@@ -333,7 +333,7 @@ describe("sharing with agents", () => {
     await user.click(screen.getByRole("button", { name: "Desktop ▾" }));
     const items = screen.getAllByRole("menuitemcheckbox", { name: /^Share/ });
     expect(items.map((item) => [item.textContent, item.getAttribute("aria-checked")])).toEqual([
-      ["Share with fix-login", "false"],
+      ["Share with Lead", "false"],
       ["Share with tests", "false"],
       ["Share with add-search", "false"],
       ["Share with not-started", "false"],
@@ -453,7 +453,7 @@ describe("selecting an element", () => {
     await showPanel();
     await user.click(selectButton());
     await act(async () => preview.choose(ELEMENT));
-    expect(within(await box()).getByRole("button", { name: "Send to fix-login" })).toBeTruthy();
+    expect(within(await box()).getByRole("button", { name: "Send to Lead" })).toBeTruthy();
   });
 
   it("keeps your words when sending fails, and closes on Escape or with its page", async () => {
