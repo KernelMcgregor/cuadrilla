@@ -1,5 +1,5 @@
 // The Workflows view's sidebar on two of its pages, with the way to the third (Skills and tools,
-// skills/SkillsPage.tsx, has its own): Workflows or Roles, then where each one listed comes from, with
+// skills/SkillsPage.tsx, has none): Workflows or Roles, then where each one listed comes from, with
 // how many, and what the page adds under it. Beside the editor (`list`), the workflows themselves.
 
 import type { ReactNode } from "react";

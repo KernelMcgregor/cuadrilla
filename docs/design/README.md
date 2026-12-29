@@ -94,6 +94,11 @@ Since #723, a chat's lead has an icon in its square where these screens draw an 
 as the one a message goes to, and the chat's header ends with how the chat stands (*working*,
 *waiting on you*, *ready to test*, *finished*).
 
+Since #734, Skills and tools is laid out as screen 48 in place of 36 to 38: the kinds in a row under
+the tabs, and a skill, or its editor, beside the list. What 37 and 38 draw inside a skill's page still
+holds, less a title that repeats the skill's name. 48 doesn't draw the arrow before the name, which goes
+**Back**, nor the line that spells out a warning.
+
 ## Added for easy to follow (M12)
 
 Approved by the owner on 2026-12-29 for M12 (Easy to follow, #721). The same made-up project of
