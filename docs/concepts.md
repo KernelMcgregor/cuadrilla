@@ -124,6 +124,14 @@ prescribe the attribution lines: then the agent uses exactly those lines, withou
 line, ` via cuadrilla` or the bot's trailer. The interactive `cuadrilla chat` session gets the
 Claude Code rules too.
 
+### Commit messages
+
+An agent that commits is told to write a subject of at most 72 characters in the imperative, a blank
+line, and a body that says why, with the co-author lines at the end
+([ADR 0030](adr/0030-commit-subject-and-body.md)). Its role prompt or its Workflow section says so,
+whatever program it runs on. On Claude Code a hook also reads the subject from the agent's
+`git commit` command: when it is longer, the commit goes ahead and the agent is told to reword it.
+
 ## Worktrees and branches
 
 An agent whose role works in a worktree gets `~/.orchestrator/worktrees/<project>/<agent-id>`

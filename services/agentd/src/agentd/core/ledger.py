@@ -221,6 +221,8 @@ def _lead_context_flags(orch: Facade) -> list[dict[str, Any]]:
         point = compact_at or last[-1].context_window
         if not point or tokens < point * CONTEXT_SHARE:
             continue
+        # A chat's lead has a title; its name is made from the task's text.
+        whose = f"{agent.title}: the lead's" if agent.title else f"{agent.name}'s"
         flags.append(
             {
                 "kind": "lead_context",
@@ -228,7 +230,7 @@ def _lead_context_flags(orch: Facade) -> list[dict[str, Any]]:
                 "project": agent.project,
                 "context_tokens": tokens,
                 "text": (
-                    f"{agent.name}'s context grew in each of its last {GROWING_TURNS} turns,"
+                    f"{whose} context grew in each of its last {GROWING_TURNS} turns,"
                     f" to {tokens:,} tokens"
                 ),
             }

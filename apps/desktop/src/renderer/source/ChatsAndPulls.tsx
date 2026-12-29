@@ -19,6 +19,7 @@ import { mac } from "../palette/keys";
 import { selectAgent } from "../session/selection";
 import { type AgentView, childRepos, type DecisionView, type LiveState } from "../tasks/state";
 import { statusOf } from "../tasks/tree";
+import { chatName } from "../team/team";
 import { CHECKS, reviewOf } from "./BranchFacts";
 import { useGitChanges } from "./changed";
 import { failure } from "./runs";
@@ -112,7 +113,7 @@ export function ChatsAndPulls({
                   key={lead.id}
                   branch={branchOf(lead)!}
                   repo={holds.length > 0 ? inside : undefined}
-                  title={chat?.title ?? lead.name}
+                  title={chat?.title ?? chatName(lead)}
                   fact={whereIs(chat, lead, pull, state?.decisions ?? [])}
                   onOpen={() => open(lead, "chat")}
                 />

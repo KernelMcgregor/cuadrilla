@@ -98,7 +98,12 @@ export function InboxPanel({
             <Waiting
               key={decision.id}
               decision={decision}
-              chat={chatOf(decision.agent_id, agents, chats)?.title ?? null}
+              chat={
+                chatOf(decision.agent_id, agents, chats)?.title ??
+                // Until the chats are read: the lead's own name is a cut of the task's text.
+                agents.find((agent) => agent.id === decision.agent_id)?.title ??
+                null
+              }
               unread={unread.includes(decision)}
               onRead={() => onRead(decisionMark(decision))}
             />

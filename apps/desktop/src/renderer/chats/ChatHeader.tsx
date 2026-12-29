@@ -1,11 +1,13 @@
 // The open chat's header, over its tabs: its title, its branch (in a folder of several repositories,
-// the one in each it changed), what its lead runs on and how many workers it has, or the workflow
-// it runs, with the way to its editor; then Open PR, Stop while its agents work, or Mark done once it is in review. A chat with
-// one agent has that agent's actions here; with more, each has them on its card in the Team tab.
+// a chip for each with what the chat changed there), what its lead runs on, how many workers it has
+// and how it stands, or the workflow it runs, with the way to its editor; then Open PR, Stop while
+// its agents work, or Mark done once it is in review. A chat with one agent has that agent's actions
+// here; with more, each has them on its card in the Team tab.
 
 import { useState } from "react";
 
 import { agentsOf, PICKING } from "../chat/record";
+import { LEAD } from "../design/Avatar";
 import { Button } from "../design/Button";
 import { useOpenWorkflow } from "../layout/reveal";
 import { readyOf } from "../preview/ReadyBar";
@@ -19,9 +21,15 @@ import { problem } from "./api";
 import { teamOf, type ListedChat } from "./list";
 import { runsOn } from "./models";
 import { OpenPull } from "./OpenPull";
+import { RepoChips } from "./RepoChips";
 
-/** The most repositories the header has a chip each for. */
-const CHIPS = 3;
+/** How the chat stands, in words. */
+const STATES: Record<string, string> = {
+  working: "working",
+  waiting: "waiting on you",
+  in_review: "finished",
+  done: "finished",
+};
 
 export function ChatHeader({
   chat,
@@ -42,19 +50,16 @@ export function ChatHeader({
   const workers = Math.max(team.length, chat.agents ?? 1) - 1;
   const openWorkflow = useOpenWorkflow();
   // A chat that runs a workflow of its own is about that; the others, about their lead.
-  const running = showsRun(chat) && (chat.state === "working" || chat.state === "waiting");
+  const active = chat.state === "working" || chat.state === "waiting";
+  const running = showsRun(chat) && active;
   const about = [
     running && `Workflow: ${workflowTitle(chat.workflow as string)}`,
-    !running && lead && shownName(lead.name),
+    !running && lead && LEAD,
     !running && lead && runsOn(state, lead),
     chat.workflow === null && PICKING,
-    chat.state === "in_review" || chat.state === "done"
-      ? "finished"
-      : chat.state === "waiting" && readyOf(state, chat.id) === null
-        ? "waiting on you"
-        : !running && workers > 0 && `${workers} ${workers === 1 ? "worker" : "workers"}`,
+    active && !running && workers > 0 && `${workers} ${workers === 1 ? "worker" : "workers"}`,
+    readyOf(state, chat.id) !== null && chat.state === "waiting" ? "ready to test" : STATES[chat.state],
   ].filter(Boolean);
-  const repos = (chat.repos ?? []).map(({ name, branch }) => `${name} · ${branch}`);
   const error = stop.error ?? failed?.text ?? null;
 
   return (
@@ -62,21 +67,13 @@ export function ChatHeader({
       <div className="chat-header-line">
         {titled && <h2 title={chat.title}>{chat.title}</h2>}
         {chat.branch && <code title={chat.branch}>{chat.branch}</code>}
-        {repos.length > CHIPS ? (
-          <code title={repos.join("\n")}>{repos.length} repos</code>
-        ) : (
-          repos.map((each) => (
-            <code key={each} title={each}>
-              {each}
-            </code>
-          ))
-        )}
+        <RepoChips chat={chat} team={team} />
         <span className="about">{about.join(" · ")}</span>
         <span className="chat-header-end">
           {team.length === 1 && workers === 0 && lead && <Alone agent={lead} state={state} />}
           {/* The open tab's own actions, which it draws here (the Plan tab's: #584). */}
           {titled && <div id="chat-actions" />}
-          {titled && !chat.archived && (chat.branch || repos.length > 0) && (
+          {titled && !chat.archived && (chat.branch || (chat.repos ?? []).length > 0) && (
             <OpenPull chat={chat} project={project} />
           )}
           {running && titled && (
@@ -104,7 +101,7 @@ export function ChatHeader({
 
 /** The chat's only agent: its marks, its menu, and what the menu opens. */
 function Alone({ agent, state }: { agent: AgentView; state: LiveState | null }) {
-  const { menu, below } = useAgentActions(agent, state);
+  const { menu, below } = useAgentActions(agent, state, LEAD);
   return (
     <>
       {below}
@@ -127,11 +124,11 @@ function useStop(chatId: string, team: readonly AgentView[]) {
     // the others going.
     const lead = working.filter((agent) => agent.id === chatId);
     const failures: string[] = [];
-    for (const { id, name } of working.filter((agent) => agent.id !== chatId).concat(lead)) {
+    for (const agent of working.filter((agent) => agent.id !== chatId).concat(lead)) {
       try {
-        await window.openfleet.agentd.call("POST", `/api/agents/${encodeURIComponent(id)}/stop`, {});
+        await window.openfleet.agentd.call("POST", `/api/agents/${encodeURIComponent(agent.id)}/stop`, {});
       } catch (failure) {
-        failures.push(`${name}: ${problem(failure)}`);
+        failures.push(`${shownName(agent, chatId)}: ${problem(failure)}`);
       }
     }
     setError(failures.length > 0 ? failures.join("; ") : null);

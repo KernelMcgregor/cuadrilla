@@ -291,7 +291,7 @@ def system_prompt(
         f"Working directory: {agent.cwd}",
     ]
     if project and not project.git:
-        context.append(folders.context(agent, project, trees))
+        context.append(folders.context(agent, project, trees, lead=role.lead))
     if agent.branch:
         context.append(
             f"You work on branch `{agent.branch}` in your own git worktree, "

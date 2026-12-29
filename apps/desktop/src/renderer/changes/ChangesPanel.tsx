@@ -14,7 +14,7 @@
 import { Fragment, useContext, useEffect, useRef, useState } from "react";
 
 import { type DiffFile, splitDiff } from "../../main/diff";
-import { chatPath, problem } from "../chats/api";
+import { problem } from "../chats/api";
 import { NoChat } from "../chats/NoChat";
 import { useOpenChat, type OpenChat } from "../chats/open";
 import { Avatar } from "../design/Avatar";
@@ -39,6 +39,7 @@ import {
   written,
 } from "./changes";
 import { CommitForm, CommitRows, Hunks } from "./CommitPanel";
+import { Apply, FolderFiles, useCopy } from "./copy";
 import { Lines, Meta, type Send, SendForm, useSend } from "./parts";
 import { openChange, usePicked } from "./selection";
 import { useUncommitted } from "./uncommitted";
@@ -57,8 +58,12 @@ export function ChangesPanel() {
 
 function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; owner: string }) {
   const { commits, error, refresh } = open;
-  const picked = usePicked(chat.id).path;
+  // `only`: the repository whose files alone show, picked in the chat's header.
+  const { path: picked, repo: only } = usePicked(chat.id);
+  const pick = (file: string | null, of: string) => openChange(chat.id, file, of, only);
   const repos = open.changes?.repos ?? [];
+  const listed = (files: readonly ChangedFile[]) =>
+    only === null ? files : files.filter((each) => repoOf(each.path, [{ name: only }]) !== null);
   // Whether the file is in a repository's worktree: reverted there, not applied to the folder.
   const inGit = (each: string) => chat.git || repoOf(each, repos) !== null;
   // What an agent at work has not committed is still being written: it is chosen from once the
@@ -70,26 +75,29 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
     open.changes,
     picked,
     refresh,
+    only,
   );
   // The tab opens once it is known which of its looks applies.
   const opened = useRef(false);
   if (open.changes !== null && !choosing.reading) opened.current = true;
   const changes = opened.current ? open.changes : null;
+  const files = listed(changes?.files ?? []);
   const toCommit = choosing.list?.repos.flatMap((repo) => repo.files) ?? [];
   const choose = toCommit.length > 0;
-  const folders = byFolder(changes?.files ?? []);
+  const folders = byFolder(files);
   const path = picked ?? toCommit[0]?.path ?? folders[0]?.[1][0].path ?? null;
   const uncommitted = toCommit.find((each) => each.path === path) ?? null;
   const file = uncommitted ?? changes?.files.find((each) => each.path === path) ?? null;
   const copy = useCopy(chat, owner, refresh);
   // The copy is the lead's.
   const inCopy = !chat.git && owner === chat.id;
-  const loose = changes?.files.filter((each) => !inGit(each.path)).length ?? 0;
+  const loose = files.filter((each) => !inGit(each.path)).map((each) => each.path);
   // Before its first turn has made it, there is no worktree to read.
   const starting =
     changes === null && chat.team.some((each) => ["running", "waiting", "new"].includes(each.status));
-  const nameOf = (id: string) => chat.team.find((each) => each.id === id)?.name ?? id;
-  const colours = looks(members(chat.id, chat.team, []), chat.id);
+  const team = members(chat.id, chat.team, []);
+  const nameOf = (id: string) => team.find((each) => each.id === id)?.name ?? id;
+  const colours = looks(team, chat.id);
   const several = chat.team.length > 1;
   // Whom the picked file's messages go to.
   const of = path === null ? owner : agentOfFile(path, owner, chat.team);
@@ -97,7 +105,7 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
   const [group, setGroup] = useState<Group>("file");
   const every = useEveryOwner(chat, owner, changes, group === "agent");
   // Beside what is to be committed: what the branch has already, and the folder's other files.
-  const others = changes?.files.filter(({ path: each }) => !toCommit.some((f) => f.path === each)) ?? [];
+  const others = files.filter(({ path: each }) => !toCommit.some((f) => f.path === each));
   const rest = (
     [
       ["Committed", others.filter((each) => inGit(each.path))],
@@ -123,7 +131,7 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
                 <Meta file={each} />
               </>
             }
-            onClick={() => openChange(chat.id, each.path, place)}
+            onClick={() => pick(each.path, place)}
           />
         );
       })}
@@ -152,10 +160,18 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
             onChange={setGroup}
           />
         )}
+        {only !== null && (
+          <p className="changes-only">
+            Only <strong>{only}</strong>
+            <Button variant="link" onClick={() => openChange(chat.id, null, owner)}>
+              Show all changes
+            </Button>
+          </p>
+        )}
         {chat.owners.length > 1 && (choose || group !== "agent") && (
           <label className="changes-owner">
             Changes of{" "}
-            <select value={owner} onChange={(event) => openChange(chat.id, null, event.target.value)}>
+            <select value={owner} onChange={(event) => pick(null, event.target.value)}>
               {chat.owners.map((id) => (
                 <option key={id} value={id}>
                   {nameOf(id)}
@@ -188,7 +204,7 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
                   <CommitRows
                     of={choosing}
                     path={path}
-                    onPick={(each) => openChange(chat.id, each, owner)}
+                    onPick={(each) => pick(each, owner)}
                   />
                   {rest.map(([label, files]) => (
                     <section key={label} aria-label={label}>
@@ -209,7 +225,7 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
                   );
                 })}
               {!choose && group === "agent" &&
-                byAgent(chat, every).map(({ id, lists }) => (
+                byAgent(chat, every, listed).map(({ id, lists }) => (
                   <section key={id} aria-label={nameOf(id)}>
                     <h3>{nameOf(id)}</h3>
                     {lists === null ? (
@@ -227,7 +243,7 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
                 (commits === null ? (
                   <p className="placeholder">The commits could not be read.</p>
                 ) : (
-                  byCommit(changes.files, commits).map(({ commit, files }) => {
+                  byCommit(files, commits).map(({ commit, files }) => {
                     const subject =
                       commit === null ? "Not committed" : commit.subject || "(no message)";
                     const label = commit?.repo ? `${commit.repo} · ${subject}` : subject;
@@ -247,10 +263,16 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
               {choose ? (
                 <CommitForm of={choosing} />
               ) : (
-                <p className="changes-branch">{branchLine(changes, commits)}</p>
+                <p className="changes-branch">
+                  {/* Whether it is pushed is known of all the repositories together. */}
+                  {only === null
+                    ? branchLine(changes, commits)
+                    : branchLine({ ...changes, files: [...files], total: files.length }, null)}
+                </p>
               )}
-              {inCopy && (chat.repos.length === 0 || loose > 0) && (
-                <Apply copy={copy} none={loose === 0} />
+              {inCopy && chat.repos.length === 0 && <Apply copy={copy} none={loose.length === 0} />}
+              {inCopy && chat.repos.length > 0 && loose.length > 0 && (
+                <FolderFiles paths={loose} copy={copy} />
               )}
             </footer>
           </>
@@ -285,7 +307,11 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
         {changes !== null && file === null && (
           <p className="pane-state">
             {path === null ? (
-              `No changes against ${chat.git ? changes.base : "the folder"}.`
+              only !== null ? (
+                `No changes in ${only}.`
+              ) : (
+                `No changes against ${chat.git ? changes.base : "the folder"}.`
+              )
             ) : (
               <>
                 <code>{path}</code> has no changes now.
@@ -380,15 +406,17 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
 function byAgent(
   chat: OpenChat,
   every: ReadonlyMap<string, ChangeList | null>,
+  listed: (files: readonly ChangedFile[]) => readonly ChangedFile[],
 ): { id: string; lists: { place: string; files: ChangedFile[] }[] | null }[] {
   const found = new Map<string, { place: string; files: ChangedFile[] }[] | null>();
   for (const place of chat.owners) {
     const list = every.get(place) ?? null;
-    if (list === null || list.files.length === 0) {
+    const files = listed(list?.files ?? []);
+    if (list === null || files.length === 0) {
       if (!found.has(place)) found.set(place, list === null ? null : []);
       continue;
     }
-    for (const file of list.files) {
+    for (const file of files) {
       const id = agentOfFile(file.path, place, chat.team);
       const lists = found.get(id) ?? [];
       const own = lists.find((each) => each.place === place);
@@ -505,103 +533,5 @@ function Diff({
       )}
       {patch.truncated && <p className="placeholder">The diff is cut short here.</p>}
     </>
-  );
-}
-
-interface Copy {
-  busy: boolean;
-  /** Why the last action failed, or what it left out. */
-  error: string | null;
-  /** The file just undone, and what puts its changes back. */
-  back: { path: string; undo(): void } | null;
-  /** What an apply would overwrite, to be confirmed. */
-  asking: string | null;
-  /** `inGit`: it is in a repository's worktree. */
-  undo(path: string, inGit: boolean): void;
-  apply(confirm: boolean): void;
-  cancel(): void;
-}
-
-/** What you can do with the changes: revert a file of a repository's worktree, or, in a folder
- *  without Git, undo a file of the chat's copy and apply the changes to the folder. */
-function useCopy(chat: OpenChat, owner: string, refresh: () => Promise<void>): Copy {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [back, setBack] = useState<Copy["back"]>(null);
-  const [asking, setAsking] = useState<string | null>(null);
-  const working = useRef(false);
-
-  async function act(
-    action: "revert" | "undo" | "apply",
-    body: object,
-    done: (reply: Reply) => void,
-  ) {
-    if (working.current) return;
-    working.current = true;
-    setBusy(true);
-    setError(null);
-    setAsking(null);
-    try {
-      const path =
-        action === "revert"
-          ? `/api/agents/${encodeURIComponent(owner)}/code/revert`
-          : `${chatPath(chat.project, chat.id)}/${action}`;
-      done(((await window.openfleet.agentd.call("POST", path, body)) ?? {}) as Reply);
-      await refresh();
-    } catch (failure) {
-      setError(problem(failure));
-    } finally {
-      working.current = false;
-      setBusy(false);
-    }
-  }
-
-  const undo = (path: string, inGit: boolean, to?: string) =>
-    void act(inGit ? "revert" : "undo", { path, ...(to !== undefined && { to }) }, ({ snapshot }) => {
-      const undone = to === undefined && snapshot !== undefined;
-      setBack(undone ? { path, undo: () => undo(path, inGit, snapshot) } : null);
-    });
-
-  return {
-    busy,
-    error,
-    back,
-    asking,
-    undo: (path, inGit) => undo(path, inGit),
-    apply: (confirm) =>
-      void act("apply", { confirm }, ({ confirm: question, too_large = [] }) => {
-        if (question !== undefined) return setAsking(question);
-        setBack(null);
-        if (too_large.length > 0) setError(`Too large to apply: ${too_large.join(", ")}.`);
-      }),
-    cancel: () => setAsking(null),
-  };
-}
-
-interface Reply {
-  snapshot?: string;
-  confirm?: string;
-  too_large?: string[];
-}
-
-function Apply({ copy, none }: { copy: Copy; none: boolean }) {
-  return (
-    <div className="changes-apply">
-      {copy.asking === null ? (
-        <Button variant="primary" disabled={copy.busy || none} onClick={() => copy.apply(false)}>
-          Apply to folder
-        </Button>
-      ) : (
-        <div role="alert">
-          <p>{copy.asking}</p>
-          <Button disabled={copy.busy} onClick={() => copy.apply(true)}>
-            Overwrite
-          </Button>{" "}
-          <Button variant="ghost" onClick={copy.cancel}>
-            Cancel
-          </Button>
-        </div>
-      )}
-    </div>
   );
 }

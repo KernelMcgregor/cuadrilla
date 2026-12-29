@@ -66,16 +66,35 @@ test("changes two of a folder's repositories in one chat", async () => {
     // Your own checkouts are as they were.
     expect(existsSync(join(folder, "frontend/src"))).toBe(false);
 
+    // The chat is in review for a moment before the service's reviewer starts, and its commits come
+    // after that one.
+    const committed = (name: string) =>
+      git(join(folder, name), "rev-list", "--count", "--branches=orch/*", "--not", "main").trim();
+    await expect
+      .poll(() => [committed("backend"), committed("frontend")], { timeout: 60_000 })
+      .toEqual(["1", "1"]);
+    // The list to commit from gives way to the committed files: a click before that could miss.
+    await expect(files.getByRole("button", { name: "By file" })).toBeVisible({ timeout: 30_000 });
     await files.getByRole("button", { name: /index\.ts/ }).click();
     const diff = page.getByRole("region", { name: "Diff" });
     await expect(diff.getByText("backend · index.ts")).toBeVisible();
     await diff.getByRole("button", { name: "Revert file" }).click();
     // The service had committed the change, so its revert is one to commit too.
-    await expect(files.getByRole("checkbox", { name: "Commit index.ts" })).toBeChecked();
+    await expect(files.getByRole("checkbox", { name: "Commit index.ts" })).toBeChecked({
+      timeout: 30_000,
+    });
     await files.getByRole("button", { name: "Commit to backend" }).click();
-    await expect(files.getByRole("region", { name: "backend" })).toHaveCount(0);
+    await expect(files.getByRole("region", { name: "backend" })).toHaveCount(0, { timeout: 30_000 });
 
-    await files.getByRole("button", { name: "Apply to folder" }).click();
+    // The header's chips say which repositories it changed, and show the files of one alone.
+    const header = page.locator(".chat-header");
+    await expect(header.getByRole("button", { name: "docs no changes" })).toBeVisible();
+    await header.getByRole("button", { name: /^frontend \+1/ }).click();
+    await expect(files.getByRole("button", { name: /compose\.yml/ })).toHaveCount(0);
+    await files.getByRole("button", { name: "Show all changes" }).click();
+
+    await expect(files.getByText("1 file in the folder, outside any repo: compose.yml")).toBeVisible();
+    await files.getByRole("button", { name: "Apply", exact: true }).click();
     await expect(files.getByRole("button", { name: /compose\.yml/ })).toHaveCount(0);
     expect(readFileSync(join(folder, "compose.yml"), "utf8")).toBe("services: {web: {}}\n");
     expect(git(join(folder, "backend"), "status", "--porcelain")).toBe("");

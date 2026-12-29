@@ -164,7 +164,7 @@ describe("GraphPanel", () => {
     await screen.findByText("c6 work");
     expect([text("c6", "author"), text("l1", "author"), text("c4", "author")]).toEqual([
       "you",
-      "fix-login",
+      "Lead",
       "Dev",
     ]);
   });
@@ -264,14 +264,14 @@ describe("A commit of the graph", () => {
   const DETAILS: CommitDetails = {
     hash: "c6",
     parent: "c5c5c5c5c5",
-    message: "c6 work\n\nWhy it was done.",
+    message: "c6 work\n\nWhy it was **done**.\n\n- One reason",
     files: [FILE, { path: "logo.png", from: null, kind: "added", added: null, removed: null }],
   };
   let read: ReturnType<typeof vi.fn<(hash: string, repo?: string) => Promise<CommitDetails | null>>>;
   const commitDiff = vi.fn(async () => ({ kind: "text", before: "1", after: "2" }) as const);
   const opener = (hash: string) => screen.getByRole("button", { name: `${hash} work` });
   const open = async (hash: string) => {
-    await screen.findByText("c6 work");
+    await screen.findByRole("button", { name: "c6 work" });
     await userEvent.click(opener(hash));
   };
   const file = () => screen.findByRole("button", { name: /^a\.ts/ });
@@ -288,7 +288,10 @@ describe("A commit of the graph", () => {
     show(live([]));
     await open("c6");
     expect(opener("c6").getAttribute("aria-expanded")).toBe("true");
-    expect(await within(row("c6")).findByText(/Why it was done/)).toBeTruthy();
+    // The body is drawn as Markdown, and only here: the row has the subject.
+    expect((await within(row("c6")).findByText("done")).tagName).toBe("STRONG");
+    expect(within(row("c6")).getByText("One reason").tagName).toBe("LI");
+    expect(opener("c6").textContent).toBe("c6 work");
     expect(within(row("c6")).getByText("To push")).toBeTruthy();
     const files = within(screen.getByRole("list", { name: "Files changed" })).getAllByRole("listitem");
     expect(files.map((each) => each.textContent)).toEqual(["a.tssrc+3 −1M", "logo.pngA"]);

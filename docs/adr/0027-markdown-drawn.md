@@ -1,6 +1,7 @@
 # ADR 0027: Text that is Markdown is drawn as Markdown
 
-**Status:** accepted, 2026-12-26
+**Status:** accepted, 2026-12-26. [ADR 0030](0030-commit-subject-and-body.md) changes one point:
+a commit's body is drawn as Markdown.
 
 ## Context
 

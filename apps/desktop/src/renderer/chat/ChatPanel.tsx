@@ -13,6 +13,7 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { ChangesContext, repoOf, totals } from "../changes/changes";
+import { ChatFolderFiles } from "../changes/copy";
 import { openChange } from "../changes/selection";
 import { chatPath, problem as message, readChats, useChatChanges } from "../chats/api";
 import { ChatHeader } from "../chats/ChatHeader";
@@ -21,6 +22,7 @@ import { runsOn } from "../chats/models";
 import { NoChat } from "../chats/NoChat";
 import { pullsOf, useBranchPulls } from "../chats/pulls";
 import { Announce, PAUSE_MS } from "../design/Announce";
+import { LEAD } from "../design/Avatar";
 import { Button } from "../design/Button";
 import { repoOfCommit } from "../graph/asked";
 import type { TabId } from "../layout/model";
@@ -32,7 +34,7 @@ import { onSelectAgent, selectAgent, selectedAgent, takeWriting } from "../sessi
 import { childRepos, type AgentView, type LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { MemberCard } from "../team/MemberCard";
-import { chatIdOf, jobOf, looks, members, shownName } from "../team/team";
+import { chatIdOf, chatName, jobOf, looks, members, shownName } from "../team/team";
 import { asChatRun, showsRun, type RunRow, type WorkflowRun } from "../workflows/runs";
 import { FileChip, LineItem, LiveLine, PlanCard, type Who } from "./Lines";
 import {
@@ -183,7 +185,11 @@ function Outside({
   state: LiveState | null;
   running: boolean;
 }) {
-  const team = members(chatIdOf(agentId, agents), agents, []);
+  // With no chat over them to say which it is, each goes by its title or its own name.
+  const team = members(chatIdOf(agentId, agents), agents, []).map((member) => ({
+    ...member,
+    name: member.agent ? chatName(member.agent) : member.name,
+  }));
   return (
     <div className="chat outside" data-stale={!running}>
       {!running && <p className="stale">The service is not running; this may be out of date.</p>}
@@ -307,8 +313,10 @@ function Conversation({
   const working = team.filter((id) => byId.get(id)?.status === "running");
 
   const names = new Map<string, string>([["user", "you"]]);
-  for (const agent of agents) names.set(agent.id, shownName(agent.name));
-  for (const each of checklists) names.set(each.agent_id, shownName(each.name));
+  for (const agent of agents) names.set(agent.id, shownName(agent, chat.id));
+  for (const each of checklists) names.set(each.agent_id, each.name);
+  // The chat's id is its lead's.
+  names.set(chat.id, LEAD);
   const workersOnly = team.filter((id) => id !== chat.id);
   const colours = looks(members(chat.id, agents, checklists), chat.id);
   const who: Who = {
@@ -372,6 +380,14 @@ function Conversation({
     const { name, branch } = repo;
     return { name, branch, added: now.added, removed: now.removed, standing: standingOf(repo, live, who) };
   });
+  // What the chat changed in no repository, once it rests: yours to apply to the folder.
+  const resting = (chat.state === "in_review" || chat.state === "done") && !chat.archived;
+  const outside =
+    resting && places.length > 0 && opened?.owner === chat.id
+      ? (opened.changes?.files ?? [])
+          .map((each) => each.path)
+          .filter((path) => repoOf(path, places) === null)
+      : [];
   const planned = approvedPlan(run);
   const replies = shown.filter(
     (line) => line.type === "reply" && line.entry.agent_id === chat.id,
@@ -457,7 +473,7 @@ function Conversation({
     <div className="chat conversation-view" data-stale={!running}>
       {beside && <ChatHeader chat={chat} project={project} state={state} titled={false} />}
       {!running && <p className="stale">The service is not running; this may be out of date.</p>}
-      <StepsDone checklists={checklists} />
+      <StepsDone checklists={checklists} who={who} />
       <Announce
         label="What agents are doing"
         text={seen.map((each) => `${who.name(each.agentId)}: ${shorten(doingText(each))}`).join(". ")}
@@ -575,6 +591,13 @@ function Conversation({
                 ))}
               {reviewing && showing === null && shown.length > 0 && (
                 <Finished chat={chat} who={who} changed={changed} />
+              )}
+              {opened !== null && outside.length > 0 && showing === null && (
+                <ChatFolderFiles
+                  chat={{ id: chat.id, project }}
+                  paths={outside}
+                  refresh={opened.refresh}
+                />
               )}
             </ol>
           )}

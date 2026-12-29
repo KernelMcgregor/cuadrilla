@@ -26,6 +26,7 @@ import {
   type RecordEntry,
 } from "./record";
 import { ResultCard } from "./ResultCard";
+import { toolsUsed } from "./tools";
 import { clock, short } from "./words";
 
 /** The chat's agents, as its lines show them. */
@@ -151,6 +152,9 @@ export function LineItem({
 /** "the lead" in a sentence; any other agent by its name. */
 export const the = (name: string) => (name === "Lead" ? "the lead" : name);
 
+/** What these verbs are about is a file, a command or a tool; the others', plain words. */
+const CODE = new Set(["editing", "running", "using"]);
+
 /** What an agent does right now, and which step of its checklist that is; of a file in one of
  *  several repositories, where it is. */
 export function LiveLine({
@@ -179,7 +183,7 @@ export function LiveLine({
         ) : (
           <>
             {" "}
-            is {verb} <code>{what}</code>
+            is {verb} {CODE.has(verb) ? <code>{what}</code> : what}
           </>
         )}
         {step !== null && !inRepo && ` · step ${step.at} of ${step.of}`}
@@ -437,9 +441,8 @@ function Team({
 
 function Tools({ entries, who }: { entries: RecordEntry[]; who: Who }) {
   const shorten = useContext(ShortenContext);
-  const names = [...new Set(entries.map((each) => each.tool ?? each.kind))];
   const id = entries[0].agent_id;
-  const said = `${who.name(id)} used ${names.join(", ")}`;
+  const said = `${who.name(id)} ${toolsUsed(entries.map((each) => each.tool ?? each.kind))}`;
   return (
     <Folded
       className="quiet tools"

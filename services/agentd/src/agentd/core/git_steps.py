@@ -23,7 +23,17 @@ import sys
 from collections.abc import Iterator
 from typing import Any
 
-from .. import automation, copies, done_rounds, git, record, repo_trees, step_runs, task_workflow
+from .. import (
+    automation,
+    commit_guard,
+    copies,
+    done_rounds,
+    git,
+    record,
+    repo_trees,
+    step_runs,
+    task_workflow,
+)
 from ..models import MESSAGE, Agent, RunStatus
 from ..redact import redact
 from ..step_runs import StepRun, WorkflowRun
@@ -32,7 +42,6 @@ from ..textfmt import fit_line
 from . import launcher, step_parallel
 
 PUSH, DONE = "push", "done"  # what the process is to do: only push, or all of it
-SUBJECT = 72  # characters of a commit's subject
 TASKS = ".agents/tasks"  # the task folder, which is no part of the work
 AGAIN = "It is tried again when the chat's next turn ends."
 
@@ -69,7 +78,7 @@ def step_done(store: Store, run: WorkflowRun, step: StepRun, lead: Agent) -> Non
         read_only = step.tree is not None
         if profile[automation.COMMIT] == "step" and not read_only:
             title = lead.title or lead.name
-            room = SUBJECT - len(step.step) - 3
+            room = commit_guard.SUBJECT - len(step.step) - 3
             _commit(store, lead, f"{fit_line(title, max(20, room))} ({step.step})")
         if profile[automation.PUSH] == "commit" and not run.trial:
             _deliver(store, lead, PUSH, profile)
@@ -133,7 +142,7 @@ def drafted(store: Store, lead: Agent) -> str:
         "",
     )
     first = next((line for line in asked.splitlines() if line.strip()), "")
-    return fit_line(redact(first) or lead.title or lead.name, SUBJECT)
+    return fit_line(redact(first) or lead.title or lead.name, commit_guard.SUBJECT)
 
 
 def _own(store: Store, run_id: int) -> bool:

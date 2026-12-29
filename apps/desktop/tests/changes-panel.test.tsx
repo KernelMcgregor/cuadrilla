@@ -11,6 +11,7 @@ import {
   byCommit,
   byFolder,
   ChangesContext,
+  folderLine,
   totals,
   useReadChanges,
 } from "../src/renderer/changes/changes";
@@ -454,7 +455,7 @@ describe("grouping the files", () => {
     const login = await within(listed).findByRole("button", { name: /login\.ts/ });
     expect(within(login).getByRole("img", { name: "core" })).toBeTruthy();
     const readme = within(listed).getByRole("button", { name: /README\.md/ });
-    expect(within(readme).getByRole("img", { name: "lead" })).toBeTruthy();
+    expect(within(readme).getByRole("img", { name: "Lead" })).toBeTruthy();
 
     await userEvent.click(within(listed).getByRole("button", { name: "By agent" }));
     const core = within(listed).getByRole("region", { name: "core" });
@@ -670,7 +671,8 @@ describe("in a folder of several repositories", () => {
     await userEvent.click(await within(diff()).findByRole("button", { name: "Undo changes" }));
     await waitFor(() => expect(posts()).toHaveLength(3));
     expect(posts()[2][1]).toBe(`/api/projects/my-app/chats/${LEAD}/undo`);
-    await userEvent.click(screen.getByRole("button", { name: "Apply to folder" }));
+    expect(screen.getByText("1 file in the folder, outside any repo: compose.yml")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Apply" }));
     await waitFor(() => expect(posts()).toHaveLength(4));
     expect(posts()[3][1]).toBe(`/api/projects/my-app/chats/${LEAD}/apply`);
   });
@@ -688,7 +690,67 @@ describe("in a folder of several repositories", () => {
     files = files.slice(1);
     open(state);
     await screen.findByRole("region", { name: "backend" });
-    expect(screen.queryByRole("button", { name: "Apply to folder" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Apply/ })).toBeNull();
+  });
+
+  it("shows one repository's files alone, until you want them all", async () => {
+    openChange(LEAD, null, LEAD, "frontend");
+    open(acrossRepos());
+    const list = await screen.findByRole("region", { name: "Changed files" });
+    await within(list).findByRole("region", { name: "frontend · src" });
+    expect(within(list).queryByRole("region", { name: "backend" })).toBeNull();
+    expect(within(list).queryByRole("button", { name: "Apply" })).toBeNull();
+    expect(within(list).getByText("1 file")).toBeTruthy();
+    // Picking a file keeps to the repository.
+    await userEvent.click(within(list).getByRole("button", { name: /login\.ts/ }));
+    expect(within(list).queryByRole("region", { name: "backend" })).toBeNull();
+    await userEvent.click(within(list).getByRole("button", { name: "Show all changes" }));
+    expect(within(list).getByRole("region", { name: "backend" })).toBeTruthy();
+  });
+
+  it("says so of a repository without changes", async () => {
+    openChange(LEAD, null, LEAD, "docs");
+    open(acrossRepos());
+    expect(await screen.findByText("No changes in docs.")).toBeTruthy();
+  });
+
+  it("commits only in the repository shown", async () => {
+    const state = acrossRepos();
+    const loose = (path: string) => ({ ...file(path), version: "v1", secret: false });
+    const read = call.getMockImplementation() as (...args: unknown[]) => Promise<unknown>;
+    call.mockImplementation(async (method: string, path: string, body: unknown) => {
+      if (path.endsWith("/code/uncommitted")) {
+        return {
+          message: "Add a login",
+          repos: [
+            { name: "backend", files: [loose("backend/api.ts")] },
+            { name: "frontend", files: [loose("frontend/src/login.ts")] },
+          ],
+        };
+      }
+      if (path.includes("/code/uncommitted/patch")) return { version: "v1", splits: false, hunks: [] };
+      if (path.endsWith("/code/commit")) return {};
+      return read(method, path, body);
+    });
+    openChange(LEAD, null, LEAD, "frontend");
+    open(state);
+    const commit = await screen.findByRole("button", { name: "Commit to frontend" });
+    await waitFor(() => expect(commit).toHaveProperty("disabled", false));
+    await userEvent.click(commit);
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    expect(posts()[0][2]).toEqual({
+      message: "Add a login",
+      files: [{ path: "frontend/src/login.ts", version: "v1" }],
+    });
+  });
+
+  it("says what the folder's other files are", () => {
+    expect(folderLine(["PLAN.md", "docs/api.md"])).toBe(
+      "2 notes in the folder, outside any repo: PLAN.md, docs/api.md",
+    );
+    expect(folderLine(["a.md", "b.yml", "c", "d", "e"])).toBe(
+      "5 files in the folder, outside any repo: a.md, b.yml, c and 2 more",
+    );
   });
 
   it("groups by the commits of every repository, and says whether all are pushed", async () => {
