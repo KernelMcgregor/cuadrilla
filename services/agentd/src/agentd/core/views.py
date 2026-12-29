@@ -143,6 +143,7 @@ def view(
         "parent_id": agent.parent_id,
         "status": status,
         "branch": agent.branch or None,
+        "base_ref": agent.base_ref,  # what the branch started from; null: the project's
         "copy": agent.owns_copy,  # of a folder without Git, in place of a worktree
         "owned_paths": json.loads(agent.owned_paths) if agent.owned_paths else None,
         "cwd": agent.cwd,
