@@ -51,6 +51,22 @@ function named(tool: string): string {
   return name === undefined ? tool : `${name} (${server})`;
 }
 
+/** The file a use of a program's own reading tool is about; null: another tool, or not said. */
+export function fileRead(tool: string | null, text: string): string | null {
+  if (tool === null || !/^read(?:_?file)?$/i.test(tool)) return null;
+  try {
+    const given = JSON.parse(text) as Record<string, unknown> | null;
+    const path = given?.file_path ?? given?.path ?? given?.filePath;
+    return typeof path === "string" && path !== "" ? path : null;
+  } catch {
+    return null; // cut short
+  }
+}
+
+/** Whether the tool starts another agent. */
+export const started = (tool: string | null): boolean =>
+  tool !== null && own(tool) === OWN.spawn_agent;
+
 /** What the agent does with it now: a verb, and to what. */
 export function toolNow(tool: string | null): [verb: string, what: string] {
   if (tool === null) return ["using", "a tool"];

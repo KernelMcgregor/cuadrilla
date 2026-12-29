@@ -5895,7 +5895,7 @@ div.chat-settings-row {
 .conversation-view > .stale,
 .conversation-view .conversation-column > :is(.error, .placeholder) {
   margin: 0;
-  padding: var(--space-5) 28px;
+  padding: var(--space-5) 24px;
 }
 
 .chat :is(.when, .note, time) {
@@ -5916,8 +5916,8 @@ div.chat-settings-row {
 }
 
 .conversation-view .conversation {
-  gap: 14px;
-  padding: 21px 20px 14px 28px;
+  gap: 10px;
+  padding: 16px 16px 14px 24px;
   scrollbar-gutter: stable;
 }
 
@@ -6012,6 +6012,142 @@ div.chat-settings-row {
   font-size: var(--text-fine);
 }
 
+/* An agent's turn: who, what for, how long and when; then its lines, or what is left of them once it
+   is folded. */
+.chat .turn {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-row);
+}
+
+.chat .turn-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 24px;
+  padding: 10px 12px 0;
+}
+
+.chat .turn-head > .name {
+  flex: 0 1 auto;
+  overflow: hidden;
+  font-weight: var(--weight-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat .turn-head > .ui-badge {
+  flex: none;
+  text-transform: lowercase;
+}
+
+.chat .turn-head > .purpose {
+  flex: 0 1000 auto; /* cut short before the name is */
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat .turn-end {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  padding-left: 8px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.chat .turn-end time {
+  color: inherit;
+  font-size: inherit;
+}
+
+.chat .turn-end .at-work {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--working);
+}
+
+.chat .turn-end .ui-dot {
+  width: 6px;
+  height: 6px;
+}
+
+.chat .turn-end .ui-icon {
+  display: block;
+  transition: rotate var(--motion-move) var(--ease-in-out);
+}
+
+.chat .turn[data-open="true"] .turn-end .ui-icon {
+  rotate: 90deg;
+}
+
+.chat .turn-lines,
+.chat .turn-last > ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Under the name, beside a line down from the square. */
+.chat .turn-lines {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 6px 12px 10px 46px;
+}
+
+.chat .turn-lines::before {
+  position: absolute;
+  top: 6px;
+  bottom: 10px;
+  left: 23px;
+  width: 2px;
+  background: var(--line);
+  content: "";
+}
+
+.chat .turn-last {
+  padding: 3px 12px 11px 45px;
+}
+
+.chat .came {
+  margin: 5px 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+/* cuadrilla's own lines, and what an agent used: small, grey, after a dot. */
+.chat :is(.conversation > .line:is(.note, .waits), .turn-lines > .line:is(.note, .tools)) {
+  position: relative;
+  padding-left: 24px;
+}
+
+.chat .turn-lines > .line:is(.note, .tools) {
+  overflow: visible;
+}
+
+.chat :is(.conversation > .line:is(.note, .waits), .turn-lines > .line:is(.note, .tools))::before {
+  position: absolute;
+  top: 8px;
+  left: 12px;
+  width: 4px;
+  height: 4px;
+  border-radius: var(--radius-full);
+  background: var(--mark);
+  content: "";
+}
+
+.chat .line:is(.note.error)::before {
+  background: var(--failed);
+}
+
 /* A quiet line: a talk between agents, a note, who finished. */
 .chat .line.quiet:not(.fold) {
   min-height: 23px;
@@ -6055,7 +6191,7 @@ div.chat-settings-row {
   color: var(--text);
 }
 
-.chat .conversation > .line.live {
+.chat :is(.conversation, .turn-lines) > .line.live {
   min-height: 32px;
   padding: 0 10px;
   box-sizing: border-box;
@@ -6558,7 +6694,7 @@ div.chat-settings-row {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
-  margin: 16px 28px 0;
+  margin: 16px 24px 0;
   padding: 12px 14px;
   border: 1px solid var(--line-review);
   border-radius: var(--radius-row);
@@ -6656,8 +6792,33 @@ div.chat-settings-row {
   margin-right: 4px;
 }
 
-.chat .showing .about {
+.chat .showing-end {
+  display: flex;
+  align-items: center;
+  gap: 16px;
   margin-left: auto;
+}
+
+.chat .showing-end .ui-button {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  text-decoration: none;
+}
+
+.chat .showing-end .ui-button:hover {
+  color: var(--text);
+}
+
+/* Once nobody is at work, the bar is part of the page. */
+.chat .showing[data-resting="true"] {
+  gap: 6px;
+  padding: 7px 24px;
+  background: none;
+}
+
+.chat .showing[data-resting="true"] .pill[aria-pressed="true"] {
+  background: var(--surface-control);
+  font-weight: var(--weight-strong);
 }
 
 /* The run of the chat's workflow, over the conversation. Sizes are the design's (screen 11). */

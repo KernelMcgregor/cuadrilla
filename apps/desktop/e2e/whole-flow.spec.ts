@@ -14,6 +14,7 @@ import { expect, test } from "@playwright/test";
 import {
   fakeClaude,
   freePort,
+  inTurns,
   launch,
   openFolder,
   repo,
@@ -80,19 +81,25 @@ test("goes from a folder to a pull request, and works without Git", async () => 
         .getByRole("textbox", { name: /^Message to/ })
         .fill(`CALL spawn_agent ${JSON.stringify(spawn)}`);
       await chat.getByRole("button", { name: "Send now" }).click();
+      await inTurns(log, log.locator(".line.edit"));
       await expect(log.locator(".line.edit")).toContainText("src/login.ts", { timeout: 60_000 });
-      await expect(page.getByRole("tab", { name: "Team 2" })).toBeVisible();
+      // The worker; also the review agent, once it checks the work.
+      await expect(page.getByRole("tab", { name: /^Team [23]$/ })).toBeVisible();
     });
 
     await test.step("see its changes", async () => {
-      await log.getByRole("button", { name: "src/login.ts" }).click();
+      // The worker's turn may end, and fold, as it is clicked.
+      const file = log.getByRole("button", { name: "src/login.ts" });
+      await expect(async () => {
+        await inTurns(log, file, 5_000);
+        await file.click({ timeout: 2_000 });
+      }).toPass({ timeout: 60_000 });
       const changes = page.getByRole("tabpanel", { name: "Changes" });
-      // With the branch's commits, which come from a route of their own.
-      await expect(changes.getByText(/^1 file · \d+ commits? · not pushed$/)).toBeVisible({
-        timeout: 15_000,
-      });
-      const diff = changes.getByRole("table", { name: "Changes to src/login.ts" });
-      await expect(diff).toContainText("+export const login = 1;");
+      // With the branch's commits, which come from a route of their own; once the chat rests, what
+      // is not committed, to choose from.
+      const what = changes.getByText(/^1 file · \d+ commits? · not pushed$/);
+      await expect(what.or(changes.getByText("1 of 1 file"))).toBeVisible({ timeout: 15_000 });
+      await expect(changes.getByRole("table").first()).toContainText("export const login = 1;");
       await expect(page.getByRole("tab", { name: "Changes +1 −0" })).toBeVisible();
     });
 

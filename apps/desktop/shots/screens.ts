@@ -147,9 +147,15 @@ async function fromTheTop(page: Page): Promise<void> {
   await conversation(page).evaluate((log) => log.scrollTo({ top: 0 }));
 }
 
+/** Opens the first turn of the agent, which is folded once it is over. */
+async function openTurn(page: Page, agent: string): Promise<void> {
+  await conversation(page).getByRole("button", { name: `What ${agent} did` }).first().click();
+}
+
 /** Number roll's chat as screen 1 has it, which is also under Settings, the palette and the Inbox. */
 async function busyChat(page: Page): Promise<void> {
   await everyTab(page, NUMBER_ROLL);
+  await openTurn(page, "core");
   await page.getByRole("button", { name: "Changed lines of events.rs" }).click();
   await fromTheTop(page);
 }
@@ -475,6 +481,7 @@ SCREENS.push(
     uses: ["chat", "chats"],
     show: async (page) => {
       await tab(page, "Sign in with passkeys", /^Chat$/);
+      await openTurn(page, "api");
       await page.getByRole("button", { name: "Changed lines of routes.rs" }).click();
       await fromTheTop(page);
     },
