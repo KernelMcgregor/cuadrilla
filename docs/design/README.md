@@ -100,6 +100,11 @@ Approved by the owner on 2026-12-29 for M12 (Easy to follow, #721). The same mad
 two repos as M11, with one chat worked by four agents named for their jobs. Motion is specified in
 [motion.md](motion.md).
 
+Where screens 1, 3, 11, 15 and 30 show a chat otherwise than 41 and 42, these win: each agent's turn
+is a group with its name, purpose, time and duration, folded once it is over; cuadrilla's own lines
+are small and grey; and at rest a chat of several agents has the Showing bar, with *Lead only* and
+*Fold all*. A worker's own conversation (3) has no groups, as it is all one agent's.
+
 | # | Screen | Image |
 | --- | --- | --- |
 | 41 | A chat in review: What happened, each agent's turn as a group, a worker's result as a card (#731) | [41-chat-what-happened.png](41-chat-what-happened.png) |

@@ -26,7 +26,7 @@ import {
   type RecordEntry,
 } from "./record";
 import { ResultCard } from "./ResultCard";
-import { toolsUsed } from "./tools";
+import { fileRead, toolsUsed } from "./tools";
 import { clock, short } from "./words";
 
 /** The chat's agents, as its lines show them. */
@@ -51,6 +51,7 @@ export function LineItem({
   who,
   live,
   unfolded = false,
+  inTurn = false,
   repos = ONE,
   onTeam,
   onChanges,
@@ -59,6 +60,8 @@ export function LineItem({
 }: {
   line: Line;
   who: Who;
+  /** In its agent's turn (TurnItem.tsx), whose head says who it is. */
+  inTurn?: boolean;
   /** What the working agents do right now, for the live lines. */
   live: readonly Doing[];
   /** Edits show their changed lines at once: one agent's conversation is about them. */
@@ -87,13 +90,15 @@ export function LineItem({
       const job = who.job(id);
       return (
         <li className="line agent" aria-label={who.name(id)}>
-          <Face who={who} id={id} size="lg" />
+          {!inTurn && <Face who={who} id={id} size="lg" />}
           <div className="reply">
-            <p className="who">
-              <strong>{who.name(id)}</strong> {job !== null && <Badge>{job.role}</Badge>}{" "}
-              <time>{clock(line.entry.ts)}</time>
-            </p>
-            {job !== null && <p className="purpose">{shorten(job.purpose)}</p>}
+            {!inTurn && (
+              <p className="who">
+                <strong>{who.name(id)}</strong> {job !== null && <Badge>{job.role}</Badge>}{" "}
+                <time>{clock(line.entry.ts)}</time>
+              </p>
+            )}
+            {!inTurn && job !== null && <p className="purpose">{shorten(job.purpose)}</p>}
             {text !== "" && <Markdown text={text} shorten={shorten} />}
             {answer !== null && (
               <ResultCard
@@ -126,19 +131,18 @@ export function LineItem({
         />
       );
     case "commands":
-      return <Commands entry={line.entry} who={who} />;
+      return <Commands entry={line.entry} who={who} repos={repos} />;
     case "team":
       return <Team entries={line.entries} who={who} onTeam={onTeam} />;
     case "tools":
-      return <Tools entries={line.entries} who={who} />;
+      return <Tools entries={line.entries} who={who} inTurn={inTurn} />;
     case "live": {
       const doing = live.find((each) => each.agentId === line.agentId);
-      return doing ? <LiveLine doing={doing} who={who} repos={repos} /> : null;
+      return doing ? <LiveLine doing={doing} who={who} repos={repos} inTurn={inTurn} /> : null;
     }
     case "note":
       return (
         <li className={`line note ${line.entry.kind}`}>
-          {line.entry.agent_id && <Face who={who} id={line.entry.agent_id} size="line" />}
           <div className="body">
             {line.entry.kind === "error" && "Failed: "}
             {shorten(line.entry.text)}
@@ -161,10 +165,12 @@ export function LiveLine({
   doing,
   who,
   repos = ONE,
+  inTurn = false,
 }: {
   doing: Doing;
   who: Who;
   repos?: InRepos;
+  inTurn?: boolean;
 }) {
   const shorten = useContext(ShortenContext);
   const { agentId, verb, step } = doing;
@@ -175,8 +181,18 @@ export function LiveLine({
       <Face who={who} id={agentId} size="line" />
       <span className="ui-dot" data-tone="working" />
       <span className="body">
-        {who.name(agentId)}
-        {what === null ? (
+        {!inTurn && who.name(agentId)}
+        {inTurn ? (
+          what === null ? (
+            "Working"
+          ) : verb === null ? (
+            what
+          ) : (
+            <>
+              {capital(verb)} {CODE.has(verb) ? <code>{what}</code> : what}
+            </>
+          )
+        ) : what === null ? (
           " is working"
         ) : verb === null ? (
           `: ${what}`
@@ -186,12 +202,14 @@ export function LiveLine({
             is {verb} {CODE.has(verb) ? <code>{what}</code> : what}
           </>
         )}
-        {step !== null && !inRepo && ` · step ${step.at} of ${step.of}`}
+        {step !== null && !inRepo && !inTurn && ` · step ${step.at} of ${step.of}`}
       </span>
       <span className="when">live</span>
     </li>
   );
 }
+
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** Whether a fold is open: as `open` says when it shows and when that changes (a batch fails, an
  *  agent finishes); in between, as you leave it. */
@@ -360,9 +378,21 @@ function FileDiff({ file, name }: { file: EditFile; name: ReactNode }) {
   );
 }
 
-function Commands({ entry, who }: { entry: RecordEntry; who: Who }) {
+/** The one repository every command of a batch names; null: none, or several. */
+function repoOfAll(commands: readonly RecordEntry[], repos: InRepos): string | null {
+  const names = commands.map(({ text }) =>
+    repos.filter(({ name }) => text.split(/[^\w.-]+/).includes(name)).map(({ name }) => name),
+  );
+  const [first] = names[0] ?? [];
+  return first !== undefined && names.every((each) => each.length === 1 && each[0] === first)
+    ? first
+    : null;
+}
+
+function Commands({ entry, who, repos }: { entry: RecordEntry; who: Who; repos: InRepos }) {
   const commands = entry.commands ?? [];
   const result = outcome(entry);
+  const repo = repoOfAll(commands, repos);
   const ran = `${commands.length} ${commands.length === 1 ? "command" : "commands"}`;
   return (
     <Folded
@@ -375,7 +405,7 @@ function Commands({ entry, who }: { entry: RecordEntry; who: Who }) {
           <Icon name="prompt" size="sm" />
           <span>Ran {ran}</span>
           <span aria-hidden="true">·</span>
-          <span className="last">{batchText(commands)}</span>
+          <span className="last">{batchText(commands)}{repo !== null && ` · ${repo}`}</span>
         </>
       }
       end={
@@ -439,7 +469,18 @@ function Team({
   );
 }
 
-function Tools({ entries, who }: { entries: RecordEntry[]; who: Who }) {
+/** What an agent used, without its name: "Read src/a.ts and 2 more", "Used Grep, Glob". */
+function used(entries: readonly RecordEntry[], shorten: (text: string) => string): string {
+  const files = entries.map((each) => fileRead(each.tool, each.text));
+  const read = [...new Set(files.filter((file) => file !== null))];
+  if (read.length > 0 && files.every((file) => file !== null)) {
+    return `Read ${shorten(read[0])}${read.length > 1 ? ` and ${read.length - 1} more` : ""}`;
+  }
+  const times = entries.length > 1 ? ` · ${entries.length} times` : "";
+  return capital(toolsUsed(entries.map((each) => each.tool ?? each.kind))) + times;
+}
+
+function Tools({ entries, who, inTurn }: { entries: RecordEntry[]; who: Who; inTurn: boolean }) {
   const shorten = useContext(ShortenContext);
   const id = entries[0].agent_id;
   const said = `${who.name(id)} ${toolsUsed(entries.map((each) => each.tool ?? each.kind))}`;
@@ -451,10 +492,10 @@ function Tools({ entries, who }: { entries: RecordEntry[]; who: Who }) {
       open={false}
       head={
         <>
-          <Face who={who} id={id} size="line" />
+          {!inTurn && <Face who={who} id={id} size="line" />}
           <span className="last">
-            {said}
-            {entries.length > 1 && ` · ${entries.length} times`}
+            {inTurn ? used(entries, shorten) : said}
+            {!inTurn && entries.length > 1 && ` · ${entries.length} times`}
           </span>
         </>
       }

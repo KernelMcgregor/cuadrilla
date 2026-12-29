@@ -190,6 +190,8 @@ details[open]::details-content {
 }
 
 .chat .fold-body,
+.chat .turn-lines,
+.chat .turn-last,
 .chat .plan-card-text {
   animation:
     fade-in var(--motion-base) var(--ease-out),

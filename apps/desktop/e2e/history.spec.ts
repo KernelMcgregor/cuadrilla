@@ -9,7 +9,16 @@ import { delimiter, join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { chatList, fakeClaude, freePort, launch, openFolder, repo, startTask } from "./helpers";
+import {
+  chatList,
+  fakeClaude,
+  freePort,
+  inTurns,
+  launch,
+  openFolder,
+  repo,
+  startTask,
+} from "./helpers";
 
 test("finds an archived chat by its record, reopens it and continues it", async () => {
   // A cold service start (up to a minute) and two turns of the fake CLI.
@@ -68,6 +77,7 @@ test("finds an archived chat by its record, reopens it and continues it", async 
     // A follow-up continues it: the lost session gives way to a new one, from a summary.
     await chat.getByRole("textbox", { name: "Message to lead" }).fill("add a legend");
     await chat.getByRole("button", { name: "Send now" }).click();
+    await inTurns(log, log.locator(".line.note"));
     await expect(log.locator(".line.note")).toContainText("no longer exists", { timeout: 60_000 });
     await expect(log.locator(".line.agent").last()).toContainText("add a legend", {
       timeout: 60_000,

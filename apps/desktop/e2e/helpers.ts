@@ -203,3 +203,15 @@ export async function startTask(page: Page, task: string): Promise<void> {
     });
   }, task);
 }
+
+/** Waits for a line of the conversation, which may be in a turn that is over, so folded: opens
+ *  those until it shows. */
+export async function inTurns(log: Locator, line: Locator, timeout = 60_000): Promise<void> {
+  const folded = log.getByRole("button", { name: /^What .+ did$/, expanded: false });
+  await expect(async () => {
+    if (!(await line.isVisible()) && (await folded.count()) > 0) {
+      await folded.first().click({ timeout: 2_000 });
+    }
+    await expect(line).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout });
+}

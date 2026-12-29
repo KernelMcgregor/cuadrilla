@@ -560,8 +560,14 @@ whose lead it is, or the one of the lead above it. The service pushes the chat's
 and its agents' checklists to it as they change (`GET /api/live?chat=<id>`,
 [docs/usage.md](../../docs/usage.md)), whatever program ran each agent.
 
-- **The conversation:** your messages on the right; the agents' replies on the left, each with its
-  name, its colour and the time, and their Markdown drawn ([above](#text-that-is-markdown)).
+- **The conversation:** your messages on the right; the agents' on the left, their Markdown drawn
+  ([above](#text-that-is-markdown)).
+- **Turns** (`chat/turns.ts`): what an agent did, from the message that started it to its last word,
+  is one group, also when others work at the same time. Its head has the agent's name, its role,
+  what it is for, how long it took and when it began. It is open while the agent works; once the
+  turn is over it folds to its last message, a plan or file it brought, and what came of it ("3
+  files · 2 commits · result"). Click its head to open it. An agent that waits for those at work
+  has a line under them.
 - **A worker's result**, when its role has an output schema, is a card (`chat/ResultCard.tsx`): how
   it went, the summary, the commits, the tests, what is still open, and everything else under its
   name, whatever its shape. A commit opens in Source control's [graph](#the-commit-graph).
@@ -581,9 +587,9 @@ and its agents' checklists to it as they change (`GET /api/live?chat=<id>`,
   `cuadrilla`. A command's details and a block of code in a message, which you may copy, keep them
   whole.
 - **Quiet lines** for the messages between workers ("core and renderer talked · 2 messages"), with
-  **Team** to read them in the [Team tab](#the-team-tab), and for other tool uses ("core used Read,
-  Grep"), folded until you open them. What the lead and a worker tell each other is in that worker's
-  conversation and in the Team tab. Notifications, notes and failed turns are lines of their own.
+  **Team** to read them in the [Team tab](#the-team-tab), and for other tool uses ("Read
+  `src/api.ts` and 2 more", "Used Grep, Glob"), folded until you open them. What the lead and a worker tell each other is in that worker's
+  conversation and in the Team tab. cuadrilla's own lines are small and grey, after a dot.
 - **Live lines:** what each working agent does right now, its command or edit that has not ended,
   else the step of its checklist in progress. A lead that waits for its workers has none.
 - **The run**, over the conversation while a chat on a workflow other than `default` works or waits
@@ -598,7 +604,8 @@ and its agents' checklists to it as they change (`GET /api/live?chat=<id>`,
   it does something itself.
 - **One agent's conversation:** click its name in Progress or in the Team tab. It holds the agent's
   turns, its brief from the lead and the messages it sent and got, with its edits unfolded. The
-  **Showing** bar over it goes to another agent, or back to **Everyone**. Beside it are its card, the
+  **Showing** bar over it goes to another agent, to the **Lead only**, or back to **Everyone**; once
+  the chat rests, a chat of several agents always has it, with **Fold all** for the turns. Beside it are its card, the
   files it changed, the paths it owns and whom it talked with. The composer is the lead's, so a
   worker's conversation has none: message a worker in the Team tab.
 - **In review:** a bar says how the agents ended and the pull request that is open, with **Ask for
