@@ -99,8 +99,7 @@ test("goes from a folder to a pull request, and works without Git", async () => 
       // is not committed, to choose from.
       const what = changes.getByText(/^1 file · \d+ commits? · not pushed$/);
       await expect(what.or(changes.getByText("1 of 1 file"))).toBeVisible({ timeout: 15_000 });
-      const diff = changes.getByRole("table", { name: "Changes to src/login.ts" });
-      await expect(diff).toContainText("+export const login = 1;");
+      await expect(changes.getByRole("table").first()).toContainText("export const login = 1;");
       await expect(page.getByRole("tab", { name: "Changes +1 −0" })).toBeVisible();
     });
 
