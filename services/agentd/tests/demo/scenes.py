@@ -1171,7 +1171,7 @@ def easy(seed: Seed, folder: Path) -> None:
             title=title,
         )  # fmt: skip
         if state == "working":
-            _seats(seed, folder, lead, places / id_, f"orch/{id_}", ago("13:22"))
+            _seats(seed, folder, lead, places / id_, f"orch/{id_}", ago("13:15"))
         else:
             seed.repos(id_, f"orch/{id_}")
         ended = None if state == "working" else minutes

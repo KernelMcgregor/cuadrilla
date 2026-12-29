@@ -9584,7 +9584,7 @@ button.member-name:focus-visible {
 .source-page {
   box-sizing: border-box;
   height: 24px;
-  margin-top: 10px;
+  margin-top: 12px;
   padding: 0 10px;
   font-size: var(--text-sm);
 }
@@ -9602,8 +9602,12 @@ button.member-name:focus-visible {
   gap: var(--space-4);
   align-items: center;
   justify-content: space-between;
-  min-height: 30px;
+  height: 30px;
   padding: 0 4px;
+}
+
+.source-side[data-history="true"] > header {
+  padding: 0;
 }
 
 .source-side > header > h2 {
@@ -10399,7 +10403,7 @@ button.member-name:focus-visible {
 
 /* What History shows, in the sidebar. */
 .history-filter {
-  padding-top: 14px;
+  padding-top: 13px;
 }
 
 .source-side .history-filter h3 {
@@ -10407,7 +10411,7 @@ button.member-name:focus-visible {
 }
 
 .history-filter ul {
-  margin: 5px 0 0;
+  margin: 8px 0 0;
   padding: 0;
   list-style: none;
 }
@@ -10479,6 +10483,10 @@ button.member-name:focus-visible {
   padding: 0 20px;
 }
 
+.history-bar .ui-button {
+  gap: 6px;
+}
+
 .source-bar .history-find {
   box-sizing: border-box;
   width: 220px;
@@ -10508,12 +10516,13 @@ button.member-name:focus-visible {
   position: relative;
   display: flex;
   height: 47px;
-  box-shadow: none;
+  isolation: isolate;
 }
 
 /* Under its row, and under the lanes, which go on over it. */
 .commit::before {
   position: absolute;
+  z-index: -1;
   inset: 0;
   border-bottom: 1px solid var(--line);
   content: "";
@@ -10639,7 +10648,7 @@ button.member-name:focus-visible {
 
 .commit-pane header {
   flex: none;
-  padding: 11px 18px 14px;
+  padding: 10px 18px 13px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -10663,7 +10672,7 @@ button.member-name:focus-visible {
 }
 
 .commit-pane h3 {
-  margin: 6px 0 0;
+  margin: 4px 0 0;
   font-size: var(--text-lg);
   font-weight: var(--weight-strong);
   line-height: 20px;
@@ -10673,7 +10682,7 @@ button.member-name:focus-visible {
 .commit-about {
   flex: 1;
   min-height: 0;
-  padding: 15px 18px 24px;
+  padding: 14px 18px 24px;
   overflow: auto;
 }
 
@@ -10682,8 +10691,14 @@ button.member-name:focus-visible {
   overflow-wrap: anywhere;
 }
 
+.commit-about .commit-body :not(pre) > code {
+  padding: 1px 4px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-hover);
+}
+
 .commit-about dl {
-  margin: 10px 0 0;
+  margin: 8px 0 0;
 }
 
 .commit-about dl > div {
@@ -10724,7 +10739,7 @@ button.member-name:focus-visible {
 }
 
 .commit-about h4 {
-  margin: 14px 0 5px;
+  margin: 11px 0 5px;
   color: var(--text-faint);
   font-size: var(--text-xs);
   font-weight: var(--weight-strong);
@@ -10750,6 +10765,7 @@ button.member-name:focus-visible {
   flex: 1;
   gap: 8px;
   align-items: center;
+  justify-content: flex-start;
   min-width: 0;
   min-height: 0;
   padding: 0;
@@ -10772,7 +10788,9 @@ button.member-name:focus-visible {
 }
 
 .commit-about .counts {
+  display: flex;
   flex: none;
+  gap: 8px;
   font-size: var(--text-sm);
 }
 
@@ -10796,6 +10814,11 @@ button.member-name:focus-visible {
 .commit-actions :is(.ui-button, [aria-haspopup="menu"]) {
   box-sizing: border-box;
   height: 28px;
+}
+
+.commit-actions [aria-haspopup="menu"] {
+  width: 38px;
+  border: 1px solid var(--line-strong);
 }
 
 /* A tag or a branch on the commit, besides the one its row names. */

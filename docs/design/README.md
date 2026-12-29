@@ -114,6 +114,12 @@ two repos as M11, with one chat worked by four agents named for their jobs. Moti
 | 50 | At 1920 × 1080: the picked agent opens in a pane (#737) | [50-width-1920.png](50-width-1920.png) |
 | 51 | The first chat's guide, step 2 of 5, with a glossary word (#738) | [51-first-run-guide.png](51-first-run-guide.png) |
 
+Source control has two pages, **Changes** (44) and **History** (45), with a button beside the view's
+name to go from one to the other, which neither draws (#733). The graph of screen 16 is History's now:
+until 44 is built, Changes has the sidebar of 16 and 29, and asks for a file where 16 has its graph.
+In 45, the app's demo has the Export button's commits in frontend, as 44 has them, so backend's
+history is shorter; `origin/main` has a chip, as on screen 16; and a commit from a week ago or more has its date.
+
 ## What they settle
 
 - **Chats.** A window is a folder and a chat is a task. A chat is Working, Waiting on you, In
