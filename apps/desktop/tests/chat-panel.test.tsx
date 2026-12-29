@@ -732,8 +732,8 @@ describe("ChatPanel", () => {
     it("has the team beside it: what each was for and what it did", async () => {
       did = {
         agents: [
-          { agent_id: "lead-1a2b", worked_seconds: 180, repos: [], files: [], result: null },
-          { agent_id: "core-3f2a", worked_seconds: 840, repos: ["backend"], files: [{}, {}, {}], result: null },
+          { agent_id: "lead-1a2b", worked_seconds: 180, repos: [], files: [], commits: [], result: null },
+          { agent_id: "core-3f2a", worked_seconds: 840, repos: ["backend"], files: [{}, {}, {}], commits: [], result: null },
         ],
       };
       const rest = structuredClone(STATE);

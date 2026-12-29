@@ -5,50 +5,21 @@
 import { useContext } from "react";
 
 import { Dot, type Tone } from "../design/Badge";
-import { took } from "../workflows/runs";
+import { verdict, worked, type AgentWork } from "../team/work";
 import { Face, type Who } from "./Lines";
 import { ShortenContext } from "./paths";
 import { TONES, type Worker } from "./Progress";
-import { isObject, resultOf } from "./result";
 import { LEADS } from "./TurnItem";
 import { spoken } from "./words";
 
-/** What an agent did, of the route's fields those that show here. */
-export interface Did {
-  seconds: number;
-  repos: string[];
-  files: number;
-  /** What its answer came to, for one that only judged: "approved". */
-  verdict: string | null;
-}
-
-export function asTeam(raw: unknown): ReadonlyMap<string, Did> | null {
-  if (!isObject(raw) || !Array.isArray(raw.agents)) return null;
-  return new Map(
-    raw.agents.filter(isObject).map((agent) => {
-      const answer = isObject(agent.result) ? agent.result.answer : null;
-      const status = resultOf(isObject(answer) ? answer.data : null).status?.text ?? null;
-      const did: Did = {
-        seconds: Number(agent.worked_seconds) || 0,
-        repos: Array.isArray(agent.repos) ? agent.repos.map(String) : [],
-        files: Array.isArray(agent.files) ? agent.files.length : 0,
-        verdict: status === null || status === "Done" ? null : status.toLowerCase(),
-      };
-      return [String(agent.agent_id), did];
-    }),
-  );
-}
-
-const lasted = (seconds: number) =>
-  took(new Date(0).toISOString(), new Date(seconds * 1000).toISOString());
-
-function standing(status: string, did: Did | undefined): string {
+function standing(status: string, work: AgentWork | undefined): string {
+  const files = work?.files.length ?? 0;
   return [
     spoken(status),
-    did && did.seconds > 0 && lasted(did.seconds),
-    did && did.files > 0 && did.repos.join(", "),
-    did && did.files > 0 && `${did.files} ${did.files === 1 ? "file" : "files"}`,
-    did && did.files === 0 && did.verdict,
+    work && worked(work.worked_seconds),
+    work && files > 0 && work.repos.join(", "),
+    files > 0 && `${files} ${files === 1 ? "file" : "files"}`,
+    work && files === 0 && verdict(work),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -66,7 +37,7 @@ export function TeamAside({
   lead: string;
   who: Who;
   /** Null or undefined: not read, or an older agentd. */
-  team: ReadonlyMap<string, Did> | null | undefined;
+  team: ReadonlyMap<string, AgentWork> | null | undefined;
   onShow(id: string): void;
 }) {
   const shorten = useContext(ShortenContext);

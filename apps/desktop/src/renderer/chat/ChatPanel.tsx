@@ -35,6 +35,7 @@ import { onSelectAgent, selectAgent, selectedAgent, takeWriting } from "../sessi
 import { childRepos, type AgentView, type LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { MemberCard } from "../team/MemberCard";
+import { asWork } from "../team/work";
 import { chatIdOf, chatName, jobOf, looks, members, shownName } from "../team/team";
 import { asChatRun, showsRun, type RunRow, type WorkflowRun } from "../workflows/runs";
 import { FileChip, LineItem, LiveLine, PlanCard, type Who } from "./Lines";
@@ -70,7 +71,7 @@ import { asOutcome, useRead } from "./outcome";
 import { OutcomeCard } from "./OutcomeCard";
 import { RunStrip } from "./RunStrip";
 import { Showing } from "./Showing";
-import { asTeam, TeamAside } from "./TeamAside";
+import { TeamAside } from "./TeamAside";
 import { LEADS, TurnItem } from "./TurnItem";
 import { turns, type Turn } from "./turns";
 
@@ -386,7 +387,7 @@ function Conversation({
   const now = `${starts} ${chat.state} ${chat.last_activity} ${entries.at(-1)?.id} ${ready?.round} ${total?.added} ${total?.removed}`;
   const several = team.length > 1;
   const outcome = useRead(resting ? `${base}/outcome` : null, now, asOutcome);
-  const did = useRead(resting && several ? `${base}/team` : null, now, asTeam);
+  const did = useRead(resting && several ? `${base}/team` : null, now, asWork);
   const outside =
     resting && places.length > 0 && opened?.owner === chat.id
       ? (opened.changes?.files ?? [])

@@ -573,7 +573,7 @@ and its agents' checklists to it as they change (`GET /api/live?chat=<id>`,
 - **A worker's result**, when its role has an output schema, is a card (`chat/ResultCard.tsx`): how
   it went, the summary, the commits, the tests, what is still open, and everything else under its
   name, whatever its shape. A commit opens in Source control's [graph](#the-commit-graph).
-  **Show raw** has the JSON. The service says which reply is one (`answer`), never its characters.
+  **Show raw** has the JSON, with the branch too, which the chat's header shows. The service says which reply is one (`answer`), never its characters.
 - **The plan** you approved, under the reply before it: its steps, the workers, and **Open** for its
   text (`GET /api/projects/<name>/chats/<id>/steps/<step>/file`).
 - **Edit cards:** "core edited `src/events.ts` +22 −3", folded. The card opens to the changed
@@ -656,28 +656,35 @@ The Team tab (`src/renderer/team/`) shows when the open chat has more than one a
 many. It is that chat's team only; no screen shows the messages of every chat at once.
 
 - **Agents**, on the left, a card each, under the one that started it: its square, in a colour the
-  Changes tab gives it too, its model (after its program, when that is not the lead's), how many of
-  its steps are done, and one line with what it is at and the files it owns. That is its open tool
-  use ("Editing Ticker.ts"), whom it waits for, its current step, or how it ended; **Waiting on you**
-  marks one with a question open for you, **Taken over** one you drive, **Archived** one you
-  archived. The model's tooltip says how full its conversation is. A click on a card opens that
-  agent's own conversation in the Chat tab.
-- **Messages**, on the right: every message between the chat's agents, oldest first
+  Changes tab gives it too, its name and role, its program and model, how it stands, and what it is
+  for. A card at work says what it is at: its open tool use ("Editing Ticker.ts"), whom it waits
+  for, or its current step, with how many are done. **Waiting on you** marks one with a question
+  open for you, **Taken over** one you drive, **Archived** one you archived. The last line is what
+  it did: the repositories it changed, in a folder of several (**both repos** for one that changed
+  none, such as the lead), how many files and commits, or a reviewer's verdict, how long it worked,
+  what that cost, and the paths it owns when it may not edit them all. Over the cards is what all of
+  them cost and worked. The model's tooltip says how full its conversation is.
+- **The picked agent**, on the right (`AgentDetail.tsx`), at first a worker that is at work: its
+  result, as the [card of the chat](#the-chat-tab) or as text, its commits, the files it changed,
+  the messages it sent and got, and its brief, folded. A commit opens in the
+  [graph](#the-commit-graph), a file in the [Changes tab](#the-changes-tab). **Show its turn in the
+  chat** opens its own conversation.
+- **All messages**, beside its messages: every message between the chat's agents, oldest first
   (`GET /api/teams/<lead>/messages`, [docs/usage.md](../../docs/usage.md)). The same words sent to
   several agents show once. A message that fixes an interface others rely on is marked
   **contract**, one that wakes its reader **blocking**, and one its reader has not had yet "not
   read yet". One taken back is not shown.
-- **To** picks one agent for the box under them, at first a worker that is at work. Enter sends,
-  Shift+Enter starts a new line. The message starts a turn, so it is in that agent's
-  conversation, not in this list.
+- **The box** under them writes to the picked agent; **To** picks another. Enter sends, Shift+Enter
+  starts a new line. The message starts a turn, so it is in that agent's conversation, not in this
+  list. **Add an agent** starts a message to the lead, which starts the agents of its chat.
 
-The messages are read again when an agent's status changes and, while one works, every 2.5
-seconds.
+What the agents did comes from `GET /api/projects/<name>/chats/<id>/team`. It is read again when an
+agent's status changes and, while one works, every 10 seconds; the messages every 2.5 seconds.
 
 ### An agent's actions
 
-The `⋯` menu of an agent (`src/renderer/team/AgentActions.tsx`) shows on its card in the Team tab
-when the pointer or the focus is there. It is also in the chat's header for a chat with one agent,
+The `⋯` menu of an agent (`src/renderer/team/AgentActions.tsx`) is beside the picked agent's name
+in the Team tab. It is also in the chat's header for a chat with one agent,
 and on the card of an agent [outside any chat](#the-chat-list). An archived agent has none.
 
 - **Stop** its turn, or **Compact** its conversation.

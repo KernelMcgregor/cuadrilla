@@ -18,7 +18,7 @@ import { spoken } from "../chat/words";
 import { chatPath } from "../chats/api";
 import type { AgentView, LiveState } from "../tasks/state";
 import { LEAD, LOOKS } from "../design/Avatar";
-import { statusOf, waitingOnYou } from "../tasks/tree";
+import { statusOf, statusTone, waitingOnYou } from "../tasks/tree";
 
 /** What an agent is for, as its name's chip and the line under it say it. */
 export interface Job {
@@ -40,6 +40,8 @@ export interface Member {
   name: string;
   /** Its role and what it is for; null: whoever started it did not say. */
   job: Job | null;
+  /** By its id; "" when an older service does not say it of an archived one. */
+  role: string;
   status: string;
   /** How far below the lead it is; an archived agent counts as right below it. */
   depth: number;
@@ -101,7 +103,7 @@ export function members(
     seen.add(agent.id);
     const checklist = lists.get(agent.id) ?? null;
     const { id, status } = agent;
-    out.push({ id, name: shownName(agent, chatId), job: jobOf(agent), status, depth, agent, checklist });
+    out.push({ id, name: shownName(agent, chatId), job: jobOf(agent), role: agent.role, status, depth, agent, checklist });
     for (const each of agents) if (each.parent_id === agent.id) add(each, depth + 1);
   };
   const lead = agents.find((agent) => agent.id === chatId);
@@ -114,7 +116,7 @@ export function members(
     if (agent) add(agent, 1);
     else {
       const depth = id === chatId ? 0 : 1;
-      out.push({ id, name: id === chatId ? LEAD : name, job: jobOf(checklist), status, depth, agent, checklist });
+      out.push({ id, name: id === chatId ? LEAD : name, job: jobOf(checklist), role: checklist.role ?? "", status, depth, agent, checklist });
     }
   }
   return out;
@@ -201,6 +203,33 @@ export function activity(
   if (status === "new") return { text: "Not started" };
   return { text: `${status[0].toUpperCase()}${status.slice(1)}` };
 }
+
+/** How an agent of the chat stands, in a word, and what it is at while it works. */
+export function standing(
+  member: Member,
+  team: readonly Member[],
+  state: LiveState | null,
+  using: string | null,
+): { word: string; tone?: "working" | "waiting" | "failed" | "done"; doing: string | null } {
+  const { text, tone } = activity(member, team, state, using);
+  if (member.agent === null || tone !== undefined) return { word: text, tone, doing: null };
+  const status = statusOf(member.agent);
+  if (status !== "running" && status !== "idle") {
+    return { word: text, tone: statusTone(member.agent), doing: null };
+  }
+  return { word: "Working", tone: "working", doing: text === "Working" ? null : text };
+}
+
+/** Its role as its chip says it: "worker". */
+export const roleWord = (role: string): string =>
+  role === "" ? "agent" : role.startsWith("own.") ? "own role" : spoken(role).toLowerCase();
+
+/** What it is for; a chat's lead always is for the same, and says none. */
+export const purposeOf = (member: Member, chatId: string): string | null =>
+  member.job?.purpose ??
+  (member.id === chatId && member.role === "lead"
+    ? "Plans the task, splits it and checks the result"
+    : null);
 
 /** The colour of each agent's square: the lead's, then its workers' in the tree's order. Workers
  *  called by a number (w1, w2) have its colour, and the others those left. The Team and Changes

@@ -99,6 +99,18 @@ describe("ResultCard", () => {
     expect(card.textContent).toContain(`${tree}/src/a.ts`);
   });
 
+  it.each([
+    ["6 new, 48 pass · tests/test_api.py", "6 new, 48 pass", "passed"],
+    ["12 passed, no failures", "12 passed, no failures", "passed"],
+    ["1 failed, 3 passed", "1 failed, 3 passed", "failed"],
+    ["not run", "not run", undefined],
+  ])("colours how the tests ended: %s", (tests, ended, tone) => {
+    render(<ResultCard data={{ tests }} />);
+    expect(field("Tests").textContent).toBe(tests);
+    const said = field("Tests").firstElementChild as HTMLElement;
+    expect([said.textContent, said.dataset.tone]).toEqual([ended, tone]);
+  });
+
   it.each(Object.keys(ANSWERS))("shows all of a %s's answer, and none of its JSON", (role) => {
     const schema = JSON.parse(readFileSync(join(ROLES, `${role}.schema.json`), "utf8"));
     const data = ANSWERS[role];
@@ -107,7 +119,8 @@ describe("ResultCard", () => {
     render(<ResultCard data={data} />);
     const text = card().textContent!;
     expect(text).not.toMatch(/[{}]|\[object|_/);
-    const { status: _status, verdict: _verdict, ...rest } = data;
+    // The chat's header has the branch.
+    const { status: _status, verdict: _verdict, branch: _branch, ...rest } = data;
     for (const leaf of leaves(rest)) {
       const drawn = leaf === HASH ? "0123456" : leaf.replace(/[*`]/g, "");
       expect(text.toLowerCase()).toContain(drawn.toLowerCase());
@@ -132,7 +145,7 @@ describe("ResultCard", () => {
   it("draws the summary's Markdown, and lists what is still open", () => {
     render(<ResultCard data={ANSWERS.worker} />);
     expect(within(card()).getByText("the login").tagName).toBe("STRONG");
-    expect(within(field("Still open") as HTMLElement).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(field("Open") as HTMLElement).getAllByRole("listitem")).toHaveLength(1);
   });
 
   it("says where a finding is, and how bad", () => {

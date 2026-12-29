@@ -3,6 +3,8 @@
 
 import { expect, type ElectronApplication, type Locator, type Page } from "@playwright/test";
 
+import { size } from "./capture";
+
 /** Which window a screen is shot in: the demo's OpenTicker at the moment of most screens
  *  (`main`), the same project later, when Number roll has opened its pull request (`later`),
  *  the same with nothing learned, spent or tracked (`empty`), the folder without Git
@@ -43,6 +45,20 @@ async function view(page: Page, title: string): Promise<void> {
   // The Workflows library has a heading of its own with the view's name.
   await expect(page.getByRole("heading", { name: title, level: 2 }).first()).toBeVisible();
 }
+
+/** What holds more than its width, in the window or in the part of it: it would scroll sideways. */
+const wider = (page: Page, part: string): Promise<string[]> =>
+  page.evaluate(
+    (within) =>
+      [...document.querySelectorAll(`html, body, ${within}, ${within} *`)]
+        .filter((each) => {
+          const { display, overflowX } = getComputedStyle(each);
+          const shown = display !== "inline" && overflowX !== "hidden" && overflowX !== "clip";
+          return shown && each.clientWidth > 0 && each.scrollWidth > each.clientWidth + 1;
+        })
+        .map((each) => `${each.tagName}.${each.className}`),
+    part,
+  );
 
 async function chat(page: Page, title: string): Promise<void> {
   await views(page).getByRole("button", { name: "Chats" }).click();
@@ -643,13 +659,22 @@ function nearest(name: string, near: string, uses: string[], issue: number): Scr
 
 const INVOICES = "Invoice export to CSV";
 
+/** Nothing in it scrolls sideways, on a small window or a wide one. */
+async function fitsEveryWidth(page: Page, app: ElectronApplication, view: string): Promise<void> {
+  for (const width of [1280, 1600, 2560]) {
+    await size(app, width, 900);
+    await expect.poll(() => wider(page, view), `scrolls sideways at ${width}`).toEqual([]);
+  }
+  await size(app, 1440, 900);
+}
+
 // Easy to follow (M12), approved 2026-12-29.
 SCREENS.push(
   {
     name: "41-chat-what-happened",
     scene: "easy",
     uses: ["chat", "chats"],
-    show: async (page) => {
+    show: async (page, { app }) => {
       await tab(page, INVOICES, /^Preview$/);
       await tab(page, INVOICES, /^Pull request$/);
       await tab(page, INVOICES, /^Chat$/);
@@ -657,6 +682,7 @@ SCREENS.push(
       await expect(card).toContainText("The reviewer found no blockers.");
       await expect(page.getByRole("complementary", { name: "Team" })).toContainText("14 min");
       await openTurn(page, "CSV export route");
+      await fitsEveryWidth(page, app, ".conversation-view");
       await fromTheTop(page);
     },
   },
@@ -664,14 +690,25 @@ SCREENS.push(
     name: "42-chat-working-groups",
     scene: "easy-working",
     uses: ["chat", "chats"],
-    show: async (page) => {
+    show: async (page, { app }) => {
       await tab(page, INVOICES, /^Pull request$/);
       await tab(page, INVOICES, /^Chat$/);
       await page.getByRole("button", { name: "Changed lines of InvoiceList.tsx" }).click();
+      await fitsEveryWidth(page, app, ".conversation-view");
       await fromTheTop(page);
     },
   },
-  nearest("43-team-agent-detail", "04-tab-team", ["team"], 732),
+  {
+    name: "43-team-agent-detail",
+    scene: "easy",
+    uses: ["team", "chats", "chat"],
+    show: async (page, { app }) => {
+      await tab(page, INVOICES, /^Team/);
+      await expect(page.getByRole("region", { name: "Files it changed" })).toBeVisible();
+      await fitsEveryWidth(page, app, ".team-view");
+      await page.mouse.move(0, 0);
+    },
+  },
   nearest("44-source-by-task", "16-view-source-control", ["source"], 742),
   nearest("45-history-commit-detail", "16-view-source-control", ["source", "graph"], 733),
   nearest("46-land-menu", "15-chat-in-review", ["chat", "pr"], 735),

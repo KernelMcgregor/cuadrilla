@@ -8,6 +8,8 @@ import { IconButton } from "../design/Button";
 import { Menu } from "../design/Menu";
 import { useDraft } from "../layout/drafts";
 
+const ADD = "Add an agent that ";
+
 export interface Taker {
   id: string;
   name: string;
@@ -18,18 +20,30 @@ export function MessageBox({
   takers,
   onTo,
   onSent,
+  asking = false,
+  onAsked,
 }: {
   to: Taker;
   /** The agents that take a message. */
   takers: readonly Taker[];
   onTo(id: string): void;
   onSent(): void;
+  /** Another agent is to be asked for, in words to finish; `onAsked` once they are there. */
+  asking?: boolean;
+  onAsked?(): void;
 }) {
   const [text, setText] = useDraft(`message:${to.id}`, "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   useEffect(() => setError(null), [to.id]);
+  useEffect(() => {
+    if (!asking) return;
+    // What is written already stays.
+    if (text === "") setText(ADD);
+    box.current?.focus();
+    onAsked?.();
+  }, [asking]);
 
   async function send() {
     if (busy) return;
@@ -81,7 +95,7 @@ export function MessageBox({
         <textarea
           ref={box}
           aria-label={`Message to ${to.name}`}
-          placeholder="Message one agent directly…"
+          placeholder="Message this agent directly…"
           rows={1}
           value={text}
           readOnly={busy}

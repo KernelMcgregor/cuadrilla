@@ -57,7 +57,7 @@ const SEVERITY = new Map<string, Tone>([
 
 /** Where the key's own words would not say it. */
 const LABELS = new Map<string, string>([
-  ["open", "Still open"],
+  ["open", "Open"],
   ["memory", "To remember"],
   ["acceptance", "Done when"],
 ]);
@@ -88,7 +88,8 @@ export function resultOf(data: unknown): Result {
   if (!isObject(data)) {
     return { ...result, fields: isEmpty(data) ? [] : [{ key: "result", label: "Result", value: data }] };
   }
-  const shown: string[] = [];
+  // The chat's header has the branch.
+  const shown = ["branch"];
   const state = ["status", "verdict"].find((key) => isText(data[key]));
   if (state !== undefined) {
     const word = data[state] as string;
