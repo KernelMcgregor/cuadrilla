@@ -119,6 +119,11 @@ two repos as M11, with one chat worked by four agents named for their jobs. Moti
 | 50 | At 1920 × 1080: the picked agent opens in a pane (#737) | [50-width-1920.png](50-width-1920.png) |
 | 51 | The first chat's guide, step 2 of 5, with a glossary word (#738) | [51-first-run-guide.png](51-first-run-guide.png) |
 
+Where screens 4 and 43 differ, 43 wins. The app's Team tab has what 43 doesn't draw: **All
+messages**, beside the picked agent's messages, opens every message of the chat, and the paths an
+agent owns are on its card when it may not edit them all. Its files are in the order of their paths,
+and a reviewer's card doesn't count the files it read, which not every program reports.
+
 Source control has two pages, **Changes** (44) and **History** (45), with a button beside the view's
 name to go from one to the other, which neither draws (#733). The graph of screen 16 is History's now:
 until 44 is built, Changes has the sidebar of 16 and 29, and asks for a file where 16 has its graph.

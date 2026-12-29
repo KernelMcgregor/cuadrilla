@@ -111,17 +111,23 @@ async function showTeam() {
   await screen.findByRole("listitem", { name: "docs" });
 }
 
+/** Picks the agent: its actions are in its details. */
+async function details(name: string) {
+  await userEvent.click(within(card(name)).getByRole("button", { name }));
+  return within(screen.getByRole("article", { name }));
+}
+
 async function choose(name: string, action: string) {
-  await userEvent.click(within(card(name)).getByRole("button", { name: `Actions for ${name}` }));
+  await userEvent.click((await details(name)).getByRole("button", { name: `Actions for ${name}` }));
   await userEvent.click(screen.getByRole("menuitem", { name: action }));
 }
 
-describe("an agent's actions on its card in the Team tab", () => {
+describe("an agent's actions in the Team tab", () => {
   it("shows its status, context, and whether it waits on you or is taken over", async () => {
     await showTeam();
     const lead = card("Lead");
     expect(within(lead).getByText("Working")).toBeTruthy();
-    expect(within(lead).getByTitle("ctx 24% · 48k of 200k").textContent).toBe("Opus");
+    expect(within(lead).getByTitle("ctx 24% · 48k of 200k").textContent).toBe("claude · Opus");
     expect(within(card("tests")).getByText("Waiting on you · Taken over")).toBeTruthy();
   });
 
@@ -133,7 +139,7 @@ describe("an agent's actions on its card in the Team tab", () => {
 
   it("has none for an archived agent", async () => {
     await showTeam();
-    expect(within(card("docs")).queryByRole("button", { name: "Actions for docs" })).toBeNull();
+    expect((await details("docs")).queryByRole("button", { name: "Actions for docs" })).toBeNull();
   });
 
   it("opens the agent's terminal, and shows it with the agent's chat", async () => {
@@ -148,7 +154,7 @@ describe("an agent's actions on its card in the Team tab", () => {
     terminal.api.open.mockRejectedValueOnce(new Error("/gone is not a directory"));
     await showTeam();
     await choose("tests", "Open terminal");
-    expect((await within(card("tests")).findByRole("alert")).textContent).toBe(
+    expect((await screen.findByRole("alert")).textContent).toBe(
       "/gone is not a directory",
     );
     expect(reveal).not.toHaveBeenCalled();
@@ -226,13 +232,13 @@ describe("an agent's actions on its card in the Team tab", () => {
     expect(screen.queryByRole("form", { name: "Model of tests" })).toBeNull();
   });
 
-  it("shows agentd's error on the card", async () => {
+  it("shows agentd's error in its details", async () => {
     await showTeam();
     answers["/api/agents/lead-1a2b/compact"] = () => {
       throw new Error("nothing to compact");
     };
     await choose("Lead", "Compact");
-    expect((await within(card("Lead")).findByRole("alert")).textContent).toBe(
+    expect((await screen.findByRole("alert")).textContent).toBe(
       "nothing to compact",
     );
   });
