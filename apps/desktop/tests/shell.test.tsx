@@ -15,6 +15,8 @@ import { selectAgent } from "../src/renderer/session/selection";
 import type { LiveState } from "../src/renderer/tasks/state";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder, MY_APP } from "./fixtures/folder";
+import { graph } from "./fixtures/graph";
+import { entry } from "./fixtures/record";
 import { noGit, noIssues } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
@@ -252,6 +254,32 @@ describe("the window", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Start chat" }));
     await waitFor(() => expect(view("Chats").getAttribute("aria-current")).toBe("page"));
     expect(shownTab()).toBe("Chat");
+  });
+
+  it("goes from a commit of a worker's result to Source control's graph, with it open", async () => {
+    current = live([agent("lead-1a2b", { role: "lead" })]);
+    const data = { status: "done", commits: [{ hash: "abcdef1", subject: "fix: the token" }] };
+    const reply = entry(1, "reply", { text: JSON.stringify(data), answer: { data, said: "" } });
+    window.openfleet.agentd.call = vi.fn(async (_method: string, path: string) =>
+      path.endsWith("/chats")
+        ? { chats: [{ id: "lead-1a2b", title: "Fix the login", state: "done", workflow: "default", agents: 1 }] }
+        : path.endsWith("/record")
+          ? { entries: [reply], more: false }
+          : { checklists: [], chats: [] },
+    ) as unknown as typeof window.openfleet.agentd.call;
+    const read = graph();
+    read.commits[3].hash = `abcdef1${"0".repeat(33)}`;
+    window.openfleet.git.graph = async () => read;
+    window.openfleet.git.source = async () => ({
+      ...{ branch: "main", head: "0123456", upstream: null, remotes: [], ahead: 0, behind: 0 },
+      ...{ changes: [], toPush: [], toPull: [], stashes: [] },
+    });
+    selectAgent("lead-1a2b");
+    await renderApp();
+    await userEvent.click(await screen.findByRole("button", { name: "abcdef1 fix: the token" }));
+    expect(await screen.findByRole("main", { name: "Source control" })).toBeTruthy();
+    const commit = await screen.findByRole("button", { name: "c6 work" });
+    await waitFor(() => expect(commit.getAttribute("aria-expanded")).toBe("true"));
   });
 
   it("opens Issues in the layout you used last", async () => {
