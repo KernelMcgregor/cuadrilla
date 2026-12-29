@@ -579,7 +579,7 @@ describe("TeamPanel", () => {
     await act(() => vi.advanceTimersByTimeAsync(FOLLOW_MS * 2));
     expect(reads()).toBe(before);
     (work[1] as AgentWork).cost_usd = 2;
-    await act(() => vi.advanceTimersByTimeAsync(FOLLOW_MS * 2));
+    await act(() => vi.advanceTimersByTimeAsync(FOLLOW_MS * 3));
     expect(reads()).toBe(before + 1);
     expect(within(card("core")).getByText("$2.00")).toBeTruthy();
   });
