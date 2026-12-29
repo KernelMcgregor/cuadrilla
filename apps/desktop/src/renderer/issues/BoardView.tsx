@@ -20,7 +20,7 @@ import { Menu } from "../design/Menu";
 import type { AgentView } from "../tasks/state";
 import { statusOf } from "../tasks/tree";
 import { useLiveState } from "../tasks/useLiveState";
-import { chatsWaiting, looks } from "../team/team";
+import { chatsWaiting, looks, shownName } from "../team/team";
 import {
   columnsOf,
   type Grouping,
@@ -276,7 +276,7 @@ function workerOf(chats: string[], agents: AgentView[], waiting: ReadonlySet<str
   if (agent === undefined) return null;
   const status = statusOf(agent);
   return {
-    name: agent.name,
+    name: shownName(agent, chat),
     look: looks(team, chat).get(agent.id) ?? 0,
     does: agent.id === chat && waiting.has(chat) ? "waits on you" : (WORDS[status] ?? status),
   };
@@ -363,10 +363,11 @@ export function LiveList({ moves }: { moves: IssueMove[] }) {
   const { state } = useLiveState();
   const agents = agentsOf(state);
   useMinutes(moves.length > 0);
-  const who = (move: IssueMove) =>
-    move.by === "you"
-      ? "You"
-      : (agents.find((agent) => agent.id === move.agent)?.name ?? move.agent ?? "An agent");
+  const who = (move: IssueMove) => {
+    if (move.by === "you") return "You";
+    const agent = agents.find((each) => each.id === move.agent);
+    return agent === undefined ? (move.agent ?? "An agent") : shownName(agent, agent.id);
+  };
   return (
     <section className="board-live" aria-label="Live">
       <h3>Live</h3>

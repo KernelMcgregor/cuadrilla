@@ -22,6 +22,7 @@ import { Icon } from "../design/Icon";
 import { useReveal } from "../layout/reveal";
 import { selectAgent } from "../session/selection";
 import type { AgentView, LiveState } from "../tasks/state";
+import { chatName } from "../team/team";
 import { BranchFacts } from "./BranchFacts";
 import { usePulls } from "./ChatsAndPulls";
 import { useBranchChecks, usePolled } from "./polled";
@@ -198,7 +199,7 @@ function Branches({
       agent !== undefined
         ? archived
           ? "An archived chat's branch"
-          : `Open ${agent.name}`
+          : `Open ${chatName(agent)}`
         : worktree
           ? "Checked out in another worktree"
           : name;

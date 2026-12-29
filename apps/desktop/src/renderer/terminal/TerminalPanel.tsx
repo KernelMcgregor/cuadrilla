@@ -20,6 +20,7 @@ import { useOpenSettings, useReveal } from "../layout/reveal";
 import { useRunCommands } from "../runs/runs";
 import type { ServerView } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
+import { shownName } from "../team/team";
 import { RunPanes } from "./RunPanes";
 import { TerminalView } from "./TerminalView";
 import {
@@ -54,7 +55,10 @@ export function TerminalPanel() {
 
   // The chat's own: those of its agents.
   const terminals =
-    all?.filter((terminal) => chat?.team.some((agent) => agent.id === terminal.agentId)) ?? null;
+    all?.flatMap((terminal) => {
+      const agent = chat?.team.find(({ id }) => id === terminal.agentId);
+      return chat && agent ? [calledAs(terminal, shownName(agent, chat.id))] : [];
+    }) ?? null;
   const shells = terminals?.filter((terminal) => terminal.kind !== "run") ?? [];
   // The run commands, when they were picked or nothing else is open and they run.
   const running =
@@ -83,6 +87,13 @@ export function TerminalPanel() {
     />
   );
 }
+
+/** The terminal with its agent called `name`, also in a take-over's title. */
+const calledAs = (terminal: TerminalInfo, name: string): TerminalInfo => ({
+  ...terminal,
+  agentName: name,
+  title: terminal.kind === "takeover" ? `${name} (take-over)` : terminal.title,
+});
 
 function ChatTerminals({
   chat,

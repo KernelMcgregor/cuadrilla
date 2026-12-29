@@ -21,6 +21,7 @@ import { runsOn } from "../chats/models";
 import { NoChat } from "../chats/NoChat";
 import { pullsOf, useBranchPulls } from "../chats/pulls";
 import { Announce, PAUSE_MS } from "../design/Announce";
+import { LEAD } from "../design/Avatar";
 import { Button } from "../design/Button";
 import { repoOfCommit } from "../graph/asked";
 import type { TabId } from "../layout/model";
@@ -183,7 +184,11 @@ function Outside({
   state: LiveState | null;
   running: boolean;
 }) {
-  const team = members(chatIdOf(agentId, agents), agents, []);
+  // With no chat over them to be the lead of, each goes by its own name.
+  const team = members(chatIdOf(agentId, agents), agents, []).map((member) => ({
+    ...member,
+    name: member.agent?.name ?? member.name,
+  }));
   return (
     <div className="chat outside" data-stale={!running}>
       {!running && <p className="stale">The service is not running; this may be out of date.</p>}
@@ -307,8 +312,10 @@ function Conversation({
   const working = team.filter((id) => byId.get(id)?.status === "running");
 
   const names = new Map<string, string>([["user", "you"]]);
-  for (const agent of agents) names.set(agent.id, shownName(agent.name));
-  for (const each of checklists) names.set(each.agent_id, shownName(each.name));
+  for (const agent of agents) names.set(agent.id, shownName(agent, chat.id));
+  for (const each of checklists) names.set(each.agent_id, each.name);
+  // The chat's id is its lead's.
+  names.set(chat.id, LEAD);
   const workersOnly = team.filter((id) => id !== chat.id);
   const colours = looks(members(chat.id, agents, checklists), chat.id);
   const who: Who = {
@@ -457,7 +464,7 @@ function Conversation({
     <div className="chat conversation-view" data-stale={!running}>
       {beside && <ChatHeader chat={chat} project={project} state={state} titled={false} />}
       {!running && <p className="stale">The service is not running; this may be out of date.</p>}
-      <StepsDone checklists={checklists} />
+      <StepsDone checklists={checklists} who={who} />
       <Announce
         label="What agents are doing"
         text={seen.map((each) => `${who.name(each.agentId)}: ${shorten(doingText(each))}`).join(". ")}

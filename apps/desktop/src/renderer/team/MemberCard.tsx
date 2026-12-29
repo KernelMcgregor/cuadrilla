@@ -11,7 +11,7 @@ import { Badge } from "../design/Badge";
 import type { AgentView, LiveState } from "../tasks/state";
 import { contextLabel } from "../tasks/tree";
 import { useAgentActions } from "./AgentActions";
-import { activity, ownsLabel, shownName, type Member } from "./team";
+import { activity, ownsLabel, type Member } from "./team";
 
 interface CardProps {
   member: Member;
@@ -38,7 +38,7 @@ export function MemberCard({ member, ...rest }: CardProps) {
 }
 
 function LiveCard({ agent, ...rest }: CardProps & { agent: AgentView }) {
-  const { menu, below } = useAgentActions(agent, rest.state);
+  const { menu, below } = useAgentActions(agent, rest.state, rest.member.name);
   return <Card {...rest} menu={menu} below={below} />;
 }
 
@@ -54,8 +54,7 @@ function Card({
   below,
 }: CardProps & { menu?: ReactNode; below?: ReactNode }) {
   const shorten = useContext(ShortenContext);
-  const { depth, agent, checklist, job } = member;
-  const name = shownName(member.name);
+  const { name, depth, agent, checklist, job } = member;
   const total = checklist?.total ?? 0;
   const done = checklist?.done ?? 0;
   const now = activity(member, team, state, using);
@@ -63,7 +62,7 @@ function Card({
   return (
     <li
       className="member"
-      aria-label={member.name}
+      aria-label={name}
       data-depth={depth}
       style={{ marginLeft: `calc(${depth} * var(--member-step))` }}
     >
@@ -84,7 +83,7 @@ function Card({
           <button
             type="button"
             className="member-name"
-            title={`Open ${member.name}'s conversation`}
+            title={`Open ${name}'s conversation`}
             onClick={onOpen}
           >
             {name}

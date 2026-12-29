@@ -17,6 +17,8 @@ export interface AgentView {
   id: string;
   project: string;
   name: string;
+  /** Its chat's title, on the lead of one; null or missing: it leads none, or an older agentd. */
+  title?: string | null;
   role: string;
   /** What it is for, in one line; null or missing: not said, or an older agentd. */
   purpose?: string | null;

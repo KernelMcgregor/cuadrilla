@@ -624,7 +624,7 @@ describe("PullPanel asks before an agent gets an outsider's words", () => {
     readPull.mockResolvedValue({ ok: true, branch: BRANCH, view: byVisitor() });
     render(inChat(<PullPanel />));
     const bar = await askForChanges();
-    await userEvent.click(within(bar).getByRole("button", { name: "Send to lead" }));
+    await userEvent.click(within(bar).getByRole("button", { name: "Send to Lead" }));
     expect(posts()).toEqual([]);
     await userEvent.click(within(bar).getByRole("button", { name: /^Send only the 1/ }));
     const { message } = posts()[0][2] as { message: string };
@@ -667,7 +667,7 @@ describe("PullPanel sends review threads to an agent", () => {
     const bar = await askForChanges();
     await userEvent.click(screen.getByRole("checkbox", { name: "Agents may resolve" }));
     await userEvent.type(within(bar).getByRole("textbox"), "Keep it small.");
-    await userEvent.click(within(bar).getByRole("button", { name: "Send to lead" }));
+    await userEvent.click(within(bar).getByRole("button", { name: "Send to Lead" }));
     expect(posts()).toHaveLength(1);
     const message = sentMessage();
     expect(message).toMatch(/^Keep it small\.\n\n/);
@@ -684,7 +684,7 @@ describe("PullPanel sends review threads to an agent", () => {
     render(inChat(<PullPanel />));
     const bar = await askForChanges();
     await userEvent.click(within(bar).getByRole("checkbox", { name: "With the 2 unresolved threads" }));
-    const send = within(bar).getByRole("button", { name: "Send to lead" });
+    const send = within(bar).getByRole("button", { name: "Send to Lead" });
     expect(send).toHaveProperty("disabled", true);
     await userEvent.type(within(bar).getByRole("textbox"), "Rename it.");
     await userEvent.click(send);
@@ -706,7 +706,7 @@ describe("PullPanel sends review threads to an agent", () => {
     render(inChat(<PullPanel />));
     const bar = await askForChanges();
     await userEvent.type(within(bar).getByRole("textbox"), "Smaller.");
-    await userEvent.click(within(bar).getByRole("button", { name: "Send to lead" }));
+    await userEvent.click(within(bar).getByRole("button", { name: "Send to Lead" }));
     expect((await within(bar).findByRole("alert")).textContent).toBe("agent lead-1a2b is taken over");
     expect(within(bar).getByRole("textbox")).toHaveProperty("value", "Smaller.");
   });
