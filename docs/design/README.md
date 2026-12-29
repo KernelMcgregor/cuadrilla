@@ -114,6 +114,11 @@ two repos as M11, with one chat worked by four agents named for their jobs. Moti
 | 50 | At 1920 × 1080: the picked agent opens in a pane (#737) | [50-width-1920.png](50-width-1920.png) |
 | 51 | The first chat's guide, step 2 of 5, with a glossary word (#738) | [51-first-run-guide.png](51-first-run-guide.png) |
 
+Where screens 4 and 43 differ, 43 wins. The app's Team tab has what 43 doesn't draw: **All
+messages**, beside the picked agent's messages, opens every message of the chat, and the paths an
+agent owns are on its card when it may not edit them all. Its files are in the order of their paths,
+and a reviewer's card doesn't count the files it read, which not every program reports.
+
 ## What they settle
 
 - **Chats.** A window is a folder and a chat is a task. A chat is Working, Waiting on you, In

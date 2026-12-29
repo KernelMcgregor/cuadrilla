@@ -211,8 +211,8 @@
   --search-least: 140px;
 
   /* The Team tab's cards: how far one is in from the agent that started it, and the room between. */
-  --member-step: 27px;
-  --member-gap: 10px;
+  --member-step: 34px;
+  --member-gap: 8px;
 
   --icon-sm: 1.077rem;
   --icon-md: 1.231rem;
