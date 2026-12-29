@@ -49,9 +49,16 @@ describe("ChatHeader", () => {
     expect(screen.getByRole("heading", { name: "Fix the login" })).toBeTruthy();
     expect(screen.getByText("chat/login")).toBeTruthy();
     expect(document.getElementById("chat-actions")).toBeTruthy(); // for the open tab's actions
-    expect(screen.getByText("Lead · claude · Opus · 1 worker")).toBeTruthy();
+    expect(screen.getByText("Lead · claude · Opus · 1 worker · working")).toBeTruthy();
     // With more agents, each has its actions on its card in the Team tab.
     expect(screen.queryByRole("button", { name: /^Actions for/ })).toBeNull();
+  });
+
+  it("says the title once, though the lead's name is made from it", () => {
+    show(CHAT, [{ ...LEAD, name: "fix-the-login", title: "Fix the login" }]);
+    const header = screen.getByRole("banner").textContent ?? "";
+    expect(header.match(/fix.the.login/gi)).toHaveLength(1);
+    expect(header).toContain("Lead · claude · Opus");
   });
 
   it("says the workflow the chat runs when it is its own, with the way to its editor", async () => {
@@ -65,7 +72,7 @@ describe("ChatHeader", () => {
         />
       </OpenWorkflowContext.Provider>,
     );
-    expect(screen.getByText("Workflow: Spec, build, approve")).toBeTruthy();
+    expect(screen.getByText("Workflow: Spec, build, approve · working")).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Edit workflow" }));
     expect(opened).toHaveBeenCalledWith("spec-build-approve");
   });
@@ -85,14 +92,14 @@ describe("ChatHeader", () => {
 
   it("says that the chat waits on you", () => {
     show({ ...CHAT, state: "waiting" }, [{ ...LEAD, status: "done" }]);
-    expect(screen.getByText("Lead · claude · Opus · waiting on you")).toBeTruthy();
+    expect(screen.getByText("Lead · claude · Opus · 1 worker · waiting on you")).toBeTruthy();
   });
 
-  it("says who is in a chat that is ready to test, which the bar under it says", () => {
+  it("says who is in a chat that is ready to test, and that it is", () => {
     const ready = { chat: CHAT.id, project: "my-app", round: 1, since: null, preview: true, commits: "you" };
     const state = live([{ ...LEAD, status: "done" }, CORE], { ready: [ready] });
     render(<ChatHeader chat={{ ...CHAT, state: "waiting" }} project="my-app" state={state} />);
-    expect(screen.getByText("Lead · claude · Opus · 1 worker")).toBeTruthy();
+    expect(screen.getByText("Lead · claude · Opus · 1 worker · ready to test")).toBeTruthy();
   });
 
   it("stops the working agents, the workers before the lead", async () => {
@@ -121,9 +128,9 @@ describe("ChatHeader", () => {
   it("has the actions of a chat's only agent", async () => {
     show({ ...CHAT, agents: 1 }, [{ ...LEAD, paused_by_user: true }]);
     expect(screen.getByText("Taken over")).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Actions for lead" }));
+    await userEvent.click(screen.getByRole("button", { name: "Actions for Lead" }));
     await userEvent.click(screen.getByRole("menuitem", { name: "Archive" }));
-    expect(await screen.findByRole("alertdialog", { name: "Archive lead?" })).toBeTruthy();
+    expect(await screen.findByRole("alertdialog", { name: "Archive Lead?" })).toBeTruthy();
   });
 
   it("shows an archived chat, whose agents the live state leaves out", () => {

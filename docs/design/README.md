@@ -90,6 +90,10 @@ Source control keeps the list of screens 16 and 29, with no ticks. Its diff has,
 header as screen 34's, with **Stage hunk** or **Unstage hunk** in place of the tick (#703). Screen 29
 doesn't draw it.
 
+Since #723, a chat's lead has an icon in its square where these screens draw an **L**, is *Lead* also
+as the one a message goes to, and the chat's header ends with how the chat stands (*working*,
+*waiting on you*, *ready to test*, *finished*).
+
 ## What they settle
 
 - **Chats.** A window is a folder and a chat is a task. A chat is Working, Waiting on you, In

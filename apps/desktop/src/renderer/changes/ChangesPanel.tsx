@@ -88,8 +88,9 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
   // Before its first turn has made it, there is no worktree to read.
   const starting =
     changes === null && chat.team.some((each) => ["running", "waiting", "new"].includes(each.status));
-  const nameOf = (id: string) => chat.team.find((each) => each.id === id)?.name ?? id;
-  const colours = looks(members(chat.id, chat.team, []), chat.id);
+  const team = members(chat.id, chat.team, []);
+  const nameOf = (id: string) => team.find((each) => each.id === id)?.name ?? id;
+  const colours = looks(team, chat.id);
   const several = chat.team.length > 1;
   // Whom the picked file's messages go to.
   const of = path === null ? owner : agentOfFile(path, owner, chat.team);

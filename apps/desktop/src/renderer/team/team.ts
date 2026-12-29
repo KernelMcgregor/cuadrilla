@@ -17,7 +17,7 @@ import {
 import { spoken } from "../chat/words";
 import { chatPath } from "../chats/api";
 import type { AgentView, LiveState } from "../tasks/state";
-import { LOOKS } from "../design/Avatar";
+import { LEAD, LOOKS } from "../design/Avatar";
 import { statusOf, waitingOnYou } from "../tasks/tree";
 
 /** What an agent is for, as its name's chip and the line under it say it. */
@@ -36,6 +36,7 @@ export function jobOf(of: { role?: string; purpose?: string | null } | null): Jo
 
 export interface Member {
   id: string;
+  /** As the app calls it (`shownName`). */
   name: string;
   /** Its role and what it is for; null: whoever started it did not say. */
   job: Job | null;
@@ -99,8 +100,8 @@ export function members(
     if (seen.has(agent.id)) return;
     seen.add(agent.id);
     const checklist = lists.get(agent.id) ?? null;
-    const { id, name, status } = agent;
-    out.push({ id, name, job: jobOf(agent), status, depth, agent, checklist });
+    const { id, status } = agent;
+    out.push({ id, name: shownName(agent, chatId), job: jobOf(agent), status, depth, agent, checklist });
     for (const each of agents) if (each.parent_id === agent.id) add(each, depth + 1);
   };
   const lead = agents.find((agent) => agent.id === chatId);
@@ -113,7 +114,7 @@ export function members(
     if (agent) add(agent, 1);
     else {
       const depth = id === chatId ? 0 : 1;
-      out.push({ id, name, job: jobOf(checklist), status, depth, agent, checklist });
+      out.push({ id, name: id === chatId ? LEAD : name, job: jobOf(checklist), status, depth, agent, checklist });
     }
   }
   return out;
@@ -227,8 +228,19 @@ export function looks(
 /** The colours the others have beside numbered workers, whose first two are the most used. */
 const BESIDE_NUMBERS = [3, 5, 4, 6, 1, 2];
 
-/** A chat's lead called just "lead" is written as a name. */
-export const shownName = (name: string) => (name === "lead" ? "Lead" : name);
+/** What the app calls an agent of the chat. Its lead is "Lead": the lead's own name is made from
+ *  the task's text. An agent at the top that leads nothing, outside any chat, keeps its name. */
+export function shownName(
+  { id, name, role, title }: Pick<AgentView, "id" | "name" | "role" | "title">,
+  chatId: string,
+): string {
+  // Only a chat's lead has a title; one started from the command line may have none.
+  const leads = title != null || (id === chatId && role === "lead");
+  return leads || name === "lead" ? LEAD : name;
+}
+
+/** The chat an agent is of, to open it: by its title, else the agent by its name. */
+export const chatName = ({ name, title }: Pick<AgentView, "name" | "title">) => title ?? name;
 
 /** For each agent of the list, the lines that join it to those above: the depths they are at,
  *  and whether each goes on to the next agent. */

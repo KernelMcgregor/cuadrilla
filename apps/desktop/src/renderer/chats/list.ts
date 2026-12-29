@@ -5,7 +5,7 @@
 import { chatOf, type Checklist, type ChatSummary } from "../chat/record";
 import type { Dot, Tone } from "../design/Badge";
 import type { AgentView, DecisionView } from "../tasks/state";
-import { chatIdOf } from "../team/team";
+import { chatIdOf, shownName } from "../team/team";
 
 export interface ListedChat extends ChatSummary {
   /** Set once you (`manual`) or the idle rule (`auto`) marked it done, also while its agents
@@ -188,7 +188,7 @@ export function summary(
     case "working": {
       const busy = atWork(chat.id, team);
       return [
-        working(busy, team),
+        working(chat.id, busy, team),
         steps(busy, checklists),
         chat.marked_done ? "done once finished" : "",
       ]
@@ -224,8 +224,12 @@ export function atWork(chatId: string, team: readonly AgentView[]): AgentView[] 
   return workers.length > 0 ? workers : running;
 }
 
-function working(busy: readonly AgentView[], team: readonly AgentView[]): string {
-  const names = busy.map((agent) => agent.name);
+function working(
+  chatId: string,
+  busy: readonly AgentView[],
+  team: readonly AgentView[],
+): string {
+  const names = busy.map((agent) => shownName(agent, chatId));
   if (names.length > 2) return `${names.length} agents working`;
   if (names.length > 0) return `${names.join(" and ")} working`;
   // Nobody runs: a turn is about to start, or you moved the chat back to working.

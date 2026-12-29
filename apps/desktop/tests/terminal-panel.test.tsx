@@ -345,7 +345,7 @@ describe("Take-over in the Terminal panel", () => {
     render(inChat(<TerminalPanel />));
 
     await userEvent.click(await screen.findByRole("button", { name: "Terminal actions" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Take over fix login" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Take over Lead" }));
 
     expect(terminal.api.takeOver).toHaveBeenCalledWith("fix-login-3f2a");
     act(() =>
@@ -354,7 +354,7 @@ describe("Take-over in the Terminal panel", () => {
         terminalInfo("t-9", { kind: "takeover", title: "fix login (take-over)" }),
       ]),
     );
-    const tab = screen.getByRole("tab", { name: "fix login (take-over)" });
+    const tab = screen.getByRole("tab", { name: "Lead (take-over)" });
     expect(tab.getAttribute("aria-selected")).toBe("true");
   });
 
@@ -386,7 +386,7 @@ describe("Take-over in the Terminal panel", () => {
     render(inChat(<TerminalPanel />));
 
     await userEvent.click(await screen.findByRole("button", { name: "Terminal actions" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Take over fix login" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Take over Lead" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
       "cannot take over: a turn is running",
     );

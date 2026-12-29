@@ -5,6 +5,7 @@
 
 import type { AgentView, LiveState } from "../tasks/state";
 import { commandNames } from "./commands";
+import { toolNow } from "./tools";
 
 export interface EditFile {
   path: string;
@@ -316,7 +317,7 @@ export function batchText(commands: readonly RecordEntry[]): string {
 /** What an agent does right now. */
 export interface Doing {
   agentId: string;
-  /** "editing", "running" or "using", and what; null when only its checklist's step is known,
+  /** "editing", "running", "using" or what one of cuadrilla's tools does, and what; null when only its checklist's step is known,
    *  which is then `what`. */
   verb: string | null;
   what: string | null;
@@ -359,7 +360,7 @@ function doing(entry: RecordEntry): [verb: string, what: string] {
   if (entry.kind === "edit") {
     return ["editing", (entry.edits ?? []).map((file) => base(file.path)).join(", ") || "files"];
   }
-  if (entry.kind === "tool") return ["using", entry.tool ?? "a tool"];
+  if (entry.kind === "tool") return toolNow(entry.tool);
   return ["running", commandNames(entry.text).join(", ") || "a command"];
 }
 

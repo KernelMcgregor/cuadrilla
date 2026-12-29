@@ -49,3 +49,10 @@ def test_the_live_state_carries_it(orch: Orchestrator, project: str) -> None:
     (shown,) = TestClient(app, base_url="http://localhost").get("/api/state").json()["decisions"]
 
     assert shown["without_answer"] == f"{lead.id} waits for your answer."
+
+
+def test_a_chats_lead_is_called_the_lead(orch: Orchestrator, project: str) -> None:
+    lead = orch.create_agent(project, name="so-i-have-like", role="lead", title="Odds sources")
+    asked = orch.request_decision(lead.id, "Which port?")
+
+    assert listed(orch)[asked.id] == "The lead waits for your answer."
