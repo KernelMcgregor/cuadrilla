@@ -1,10 +1,8 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/KernelMcgregor/cuadrilla/main/docs/images/logo.png" alt="" width="112">
-
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/KernelMcgregor/cuadrilla/main/docs/images/wordmark-dark.svg">
-  <img src="https://raw.githubusercontent.com/KernelMcgregor/cuadrilla/main/docs/images/wordmark-light.svg" alt="cuadrilla" height="64">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/KernelMcgregor/cuadrilla/main/docs/images/logo-wordmark-dark.png">
+  <img src="https://raw.githubusercontent.com/KernelMcgregor/cuadrilla/main/docs/images/logo-wordmark-light.png" alt="cuadrilla" width="520">
 </picture>
 
 **The IDE for teams of coding agents.**
