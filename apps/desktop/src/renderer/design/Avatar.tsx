@@ -16,8 +16,9 @@ export function Avatar({
   named = false,
 }: {
   name: string;
-  /** 0 for the lead, then 1 to LOOKS. Null for you, in the accent. */
-  look: number | null;
+  /** 0 for the lead, then 1 to LOOKS. Null for you, in the accent; `person`: anyone who is no agent,
+   *  in grey beside the agents' colours. */
+  look: number | "person" | null;
   /** 14, 16 (a quiet line), 18 (a card's head), 20 or 24 pixels (a reply). */
   size?: "sm" | "line" | "head" | "md" | "lg";
   /** Nothing beside it says the name, so it says it itself. */

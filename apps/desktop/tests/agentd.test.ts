@@ -23,6 +23,7 @@ describe("allowed", () => {
     expect(allowed("GET", "/api/inventory?project=my-app")).toBe(true);
     expect(allowed("POST", "/api/inventory/skill/save")).toBe(true);
     expect(allowed("POST", "/api/inventory/skill/copy")).toBe(true);
+    expect(allowed("GET", "/api/inventory/instruction?project=my-app&path=%2Fa%2FAGENTS.md")).toBe(true);
     expect(allowed("GET", "/api/inventory/skill?project=my-app&path=%2Fa%2FSKILL.md")).toBe(true);
     expect(allowed("GET", "/api/automation")).toBe(true);
     expect(allowed("GET", "/api/automation?project=my+app&chat=fix-login-3f2a")).toBe(true);
@@ -64,6 +65,8 @@ describe("allowed", () => {
     expect(allowed("GET", "/api/projects/my%20app/chats/fix-login-3f2a/record")).toBe(true);
     expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/record?before=40")).toBe(true);
     expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/checklists")).toBe(true);
+    expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/team")).toBe(true);
+    expect(allowed("POST", "/api/projects/my-app/chats/fix-login-3f2a/team")).toBe(false);
     expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/steps")).toBe(true);
     expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/pull-request")).toBe(true);
     expect(allowed("POST", "/api/projects/my-app/chats/fix-login-3f2a/pull-request")).toBe(true);

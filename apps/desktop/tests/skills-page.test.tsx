@@ -14,6 +14,7 @@ import { agent, live } from "./fixtures/live";
 const RELEASE = skill(".claude/skills/release/SKILL.md", { description: "Cuts a **release**." });
 const MINE = skill("~/.claude/skills/commit/SKILL.md");
 const TEXT = "# Release\n\nRun `pnpm release` in <500 ms.\n";
+const RULES = "---\nglobs: src/**\n---\n\nUse `pnpm`.\n";
 const at = { source: { kind: "repo" as const, repo: "my-app" }, harnesses: ["claude"] };
 
 let listing: Inventory;
@@ -38,13 +39,14 @@ beforeEach(() => {
         ...{ event: "PreToolUse", matcher: "Bash", type: "command", runs: "./check.sh", on: false },
       },
     ],
-    roles: [{ name: "spec-writer", origin: "built-in", file: null, description: "Writes specs" }],
+    roles: [{ name: "spec-writer", origin: "built-in", file: null, description: "Writes specs", tools: ["Read"], skills: ["release"], used_by: ["ship"] }],
     problems: [{ file: ".claude/skills/broken/SKILL.md", reason: "no frontmatter" }],
   });
   call = vi.fn(async (_method: string, path: string, body?: unknown) => {
     if (path.startsWith("/api/inventory/skill/")) return post(path.split("/").at(-1), body);
     if (path.startsWith("/api/inventory/skill?"))
       return { name: "release", description: "Cuts a release.", text: TEXT, version: "v1", locked };
+    if (path.startsWith("/api/inventory/instruction?")) return { text: RULES };
     if (path.startsWith("/api/inventory?")) {
       if (failing !== null) throw new Error(failing);
       return listing;
@@ -79,61 +81,131 @@ async function open() {
 const page = () => screen.getByRole("region", { name: "Skills and tools" });
 const kind = (name: RegExp) => within(screen.getByRole("list", { name: "Kinds" })).getByRole("button", { name });
 
-it("lists the skills by source, with who reads them, warnings and unreadable files", async () => {
+const details = (name: string) => screen.getByRole("article", { name });
+
+it("lists the skills by source in short rows, with what to watch for", async () => {
   await open();
   const repo = screen.getByRole("region", { name: "Skills: This repo" });
-  const row = within(repo).getByRole("button");
-  expect(within(row).getByText("release", { selector: ".skill-about strong" })).toBeTruthy();
-  expect(within(row).getByText(".claude/skills/release")).toBeTruthy();
-  expect(within(row).getByText("Claude Code")).toBeTruthy();
-  expect(within(row).getByText("Only in .claude/skills: Codex won't see it")).toBeTruthy();
+  const row = within(repo).getByRole("button", { name: /^release/ });
+  expect(within(row).getByText("release", { selector: ".skill-name strong" })).toBeTruthy();
+  // The whole path and the warning's words are its tooltips, not text of the row.
+  expect(row.title).toBe(".claude/skills/release/SKILL.md");
+  expect(within(row).getByRole("img", { name: "Only in .claude/skills: Codex won't see it" })).toBeTruthy();
+  expect(row.textContent).toBe("releaseCuts a release.");
   expect(screen.getByRole("region", { name: "Skills: You" })).toBeTruthy();
   expect(screen.getByText(/no frontmatter/)).toBeTruthy();
-  expect(kind(/^Skills/).textContent).toBe("Skills2");
+  expect(kind(/^Skills/).textContent).toBe("Skills 2");
+  expect(screen.getByText("Pick a skill to read it here.")).toBeTruthy();
 });
 
-it("opens a skill as a page, and goes back", async () => {
+it("opens a skill beside the list, which stays with its row marked", async () => {
   const user = await open();
-  await user.click(screen.getByRole("button", { name: /^release/ }));
-  expect(await screen.findByRole("heading", { name: "Release" })).toBeTruthy();
-  expect(screen.getByText("pnpm release").tagName).toBe("CODE");
+  const row = screen.getByRole("button", { name: /^release/ });
+  await user.click(row);
+  const shown = details("release");
+  expect(await within(shown).findByText("pnpm release")).toBeTruthy();
+  // Its title is the header's already.
+  expect(within(shown).getAllByRole("heading")).toHaveLength(1);
+  expect(within(shown).getByText("This repo")).toBeTruthy();
+  expect(within(shown).getByText("Claude Code")).toBeTruthy();
+  expect(within(shown).getByText("Only in .claude/skills: Codex won't see it")).toBeTruthy();
   expect(call).toHaveBeenCalledWith(
     "GET",
     "/api/inventory/skill?project=my-app&path=%2Fsrc%2Fmy-app%2F.claude%2Fskills%2Frelease%2FSKILL.md",
   );
-  await user.click(screen.getByRole("button", { name: "Copy path" }));
+  await user.click(within(shown).getByRole("button", { name: "Copy path" }));
   expect(await navigator.clipboard.readText()).toBe(RELEASE.path);
-  await user.click(screen.getByRole("button", { name: "All skills" }));
-  expect(screen.getByRole("region", { name: "Skills: You" })).toBeTruthy();
+  expect(row.isConnected).toBe(true);
+  expect(row.getAttribute("aria-current")).toBe("true");
+  await user.click(screen.getByRole("button", { name: /^commit/ }));
+  expect(details("commit")).toBeTruthy();
+  expect(row.getAttribute("aria-current")).toBeNull();
 });
 
-it("searches the kind that shows", async () => {
+it("closes the details with Back or Escape, and goes back to the row", async () => {
   const user = await open();
-  await user.click(screen.getByRole("button", { name: "Search skills" }));
-  await user.type(screen.getByRole("searchbox", { name: "Search skills" }), "COMMIT");
+  const row = screen.getByRole("button", { name: /^release/ });
+  await user.click(row);
+  await user.click(screen.getByRole("button", { name: "Back" }));
+  expect(screen.queryByRole("article")).toBeNull();
+  expect(document.activeElement).toBe(row);
+  await user.click(row);
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("article")).toBeNull();
+});
+
+it("filters the kind that shows as you type; Escape clears that before it closes the details", async () => {
+  const user = await open();
+  await user.click(screen.getByRole("button", { name: /^release/ }));
+  const search = screen.getByRole<HTMLInputElement>("searchbox", { name: "Filter skills" });
+  expect(search.placeholder).toBe("Filter 2 skills");
+  await user.type(search, "COMMIT");
   expect(within(page()).queryByRole("button", { name: /^release/ })).toBeNull();
   expect(within(page()).getByRole("button", { name: /^commit/ })).toBeTruthy();
+  expect(details("release")).toBeTruthy();
+  await user.type(search, "x");
+  expect(screen.getByText("Nothing here has “COMMITx”.")).toBeTruthy();
   await user.keyboard("{Escape}");
   expect(within(page()).getByRole("button", { name: /^release/ })).toBeTruthy();
+  expect(details("release")).toBeTruthy();
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("article")).toBeNull();
 });
 
-it("shows the other kinds in plain words", async () => {
+it("shows the other kinds the same way, in plain words", async () => {
   const user = await open();
   await user.click(kind(/^Tools/));
-  expect(within(screen.getByRole("region", { name: "Tools: Claude Code" })).getByText("Run shell commands")).toBeTruthy();
+  const tools = screen.getByRole("region", { name: "Tools: Claude Code" });
+  await user.click(within(tools).getByRole("button", { name: /^Bash/ }));
+  expect(within(details("Bash")).getByText("Run shell commands")).toBeTruthy();
   await user.click(kind(/^Hooks/));
-  expect(screen.getByText("Before a tool runs: Bash")).toBeTruthy();
-  expect(screen.getByText("Off")).toBeTruthy();
+  expect(screen.queryByRole("article")).toBeNull();
+  const hook = screen.getByRole("button", { name: /^Before a tool runs: Bash/ });
+  expect(within(hook).getByText("Off")).toBeTruthy();
+  await user.click(hook);
+  const shown = details("Before a tool runs: Bash");
+  expect(within(shown).getByText("./check.sh").tagName).toBe("CODE");
+  expect(within(shown).getByText(".claude/settings.json")).toBeTruthy();
   await user.click(kind(/^MCP servers/));
   expect(screen.getByText("Servers that give your agents more tools show here.")).toBeTruthy();
-  await user.click(kind(/^Instructions/));
-  expect(screen.getByText("AGENTS.md")).toBeTruthy();
 });
 
-it("opens a role on the Roles page", async () => {
+it("shows an MCP server's facts", async () => {
+  listing.mcp_servers = [
+    {
+      ...at,
+      ...{ file: ".mcp.json", path: "/src/my-app/.mcp.json", name: "tickets", transport: "stdio" },
+      ...{ target: "npx", env: ["TICKETS_KEY"], headers: [], tools: ["read", "write"], on: true },
+    },
+  ];
+  const user = await open();
+  await user.click(kind(/^MCP servers/));
+  await user.click(screen.getByRole("button", { name: /^tickets/ }));
+  const facts = within(details("tickets")).getAllByRole("definition").map((each) => each.textContent);
+  expect(facts).toEqual(["npx", "read and write", "TICKETS_KEY"]);
+});
+
+it("shows an instruction file's text, its frontmatter as code", async () => {
+  const user = await open();
+  await user.click(kind(/^Instructions/));
+  const row = screen.getByRole("button", { name: /^AGENTS\.md/ });
+  expect(within(row).getByText("Read by Claude Code")).toBeTruthy();
+  await user.click(row);
+  expect((await screen.findByText("pnpm")).tagName).toBe("CODE");
+  expect(screen.getByText("globs: src/**").tagName).toBe("CODE");
+  expect(call).toHaveBeenCalledWith(
+    "GET",
+    "/api/inventory/instruction?project=my-app&path=%2Fsrc%2Fmy-app%2FAGENTS.md",
+  );
+});
+
+it("shows a role, and opens it on the Roles page", async () => {
   const user = await open();
   await user.click(kind(/^Roles/));
   await user.click(screen.getByRole("button", { name: /^spec writer/ }));
+  const facts = within(details("spec writer")).getAllByRole("definition").map((each) => each.textContent);
+  expect(facts).toEqual(["Read", "release", "ship"]);
+  await user.click(screen.getByRole("button", { name: "Open in Roles" }));
   expect(await screen.findByRole("region", { name: "Roles" })).toBeTruthy();
 });
 
@@ -150,7 +222,7 @@ it("reads again when you come back to the window", async () => {
   await open();
   listing = { ...listing, skills: [RELEASE] };
   window.dispatchEvent(new Event("focus"));
-  await waitFor(() => expect(kind(/^Skills/).textContent).toBe("Skills1"));
+  await waitFor(() => expect(kind(/^Skills/).textContent).toBe("Skills 1"));
 });
 
 const field = (name: string) => screen.getByRole<HTMLInputElement>("textbox", { name });
@@ -179,6 +251,16 @@ it("edits a skill's fields and text, and saves them to its file", async () => {
     ...{ name: "release", description: "Ships it.", text: `${TEXT}Then stop.` },
   });
   expect(await screen.findByRole("button", { name: "Edit" })).toBeTruthy();
+});
+
+it("keeps what you wrote while you look at another, and Escape doesn't close it", async () => {
+  const user = await edit();
+  await user.type(field("Description"), " Fast.");
+  await user.keyboard("{Escape}");
+  expect(field("Description").value).toBe("Cuts a release. Fast.");
+  await user.click(screen.getByRole("button", { name: /^commit/ }));
+  await user.click(screen.getByRole("button", { name: /^release/ }));
+  expect(field("Description").value).toBe("Cuts a release. Fast.");
 });
 
 it("says what is wrong at its field, and keeps what you wrote", async () => {
