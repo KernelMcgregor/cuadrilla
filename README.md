@@ -1,62 +1,144 @@
-# cuadrilla
+<div align="center">
 
-cuadrilla (a working name) is an agent-first IDE: you direct teams of coding agents that talk to
-each other, with Git, terminals, a browser preview and memory built around them. You open a folder,
-as in VS Code, and each message you send starts a chat that a team of agents works on, with any
-coding agent and model. The
-product is described in [docs/spec.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/spec.md) and the order of work in
-[docs/build-plan.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/build-plan.md). Its agent service started from the code of Spartito
-(MIT, see `NOTICE`). It used to be called openfleet: the `openfleet` command still works for
-one release ([upgrading from `openfleet`](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/usage.md#upgrading-from-openfleet)).
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/KernelMcgregor/cuadrilla/main/docs/images/logo-wordmark-dark.png">
+  <img src="https://raw.githubusercontent.com/KernelMcgregor/cuadrilla/main/docs/images/logo-wordmark-light.png" alt="cuadrilla" width="520">
+</picture>
 
-What runs today is that service: it runs Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Antigravity CLI, Grok Build and Factory Droid agents headless and in
-parallel, each in its own git worktree and branch. You steer them through one orchestrator agent
-(shown as *Maestro*) from a web dashboard or the command line, instead of managing many terminal
-sessions by hand.
+**The IDE for teams of coding agents.**
+
+Open a folder, say what you want, and a crew of agents (Claude Code, Codex, OpenCode, Cursor,
+Gemini CLI and more) plans it, splits it, builds it in parallel and hands it back for review.
+
+[![Release](https://img.shields.io/github/v/release/KernelMcgregor/cuadrilla?include_prereleases&label=release&color=c8102e)](https://github.com/KernelMcgregor/cuadrilla/releases)
+[![CI](https://github.com/KernelMcgregor/cuadrilla/actions/workflows/ci.yml/badge.svg?branch=next)](https://github.com/KernelMcgregor/cuadrilla/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-111113)](https://github.com/KernelMcgregor/cuadrilla/blob/main/LICENSE)
+[![macOS](https://img.shields.io/badge/macOS-supported-111113?logo=apple)](https://github.com/KernelMcgregor/cuadrilla#platform-support)
+
+[Download](https://github.com/KernelMcgregor/cuadrilla/releases) ·
+[Quick start](https://github.com/KernelMcgregor/cuadrilla#quick-start) ·
+[Docs](https://github.com/KernelMcgregor/cuadrilla#documentation) ·
+[Roadmap](https://github.com/KernelMcgregor/cuadrilla/blob/main/ROADMAP.md)
+
+<br>
+
+<img src="https://raw.githubusercontent.com/KernelMcgregor/cuadrilla/main/docs/images/chat.png" alt="A chat in cuadrilla: the lead splits a task between two workers, their edits stream in, and the Progress panel shows each agent's checklist" width="900">
+
+</div>
+
+---
+
+> A *cuadrilla* is a bullfighter's crew: a team of specialists who work as one around a single
+> goal. This one writes code.
+
+## Why cuadrilla
+
+Coding agents got good enough to work on their own, so the bottleneck moved to *you*: one
+terminal per agent, branches to keep apart, results to copy from one session to the next, and no
+idea which one is waiting for an answer. Terminals built for agents, like
+[cmux](https://github.com/manaflow-ai/cmux), make many sessions easier to watch. cuadrilla goes
+one step further and organizes the work itself.
+
+- **You talk to one lead, not ten terminals.** Each message starts a chat. A lead agent plans
+  the task, starts the workers it needs and tells you when it's done.
+- **Agents work in parallel without stepping on each other.** Each gets its own Git worktree and
+  branch, they message each other directly, and they can work across several repos at once
+  (a frontend and a backend, say).
+- **Any agent, any model.** Mix Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Antigravity
+  CLI, Grok Build and Factory Droid in one team, and pick the model and effort per agent.
+- **As hands-on or hands-off as each project needs.** Review every change yourself, let agents
+  open draft pull requests, or let them merge into the branches you allow.
+- **Done means done.** Work is finished when it passes the project's checks and a review agent,
+  or when you say so, not when an agent claims it is.
+
+## Features
+
+**Chats run by a team.** A lead plans the work, splits it between workers and a reviewer, and
+keeps a live checklist per agent (the screenshot above). Follow every edit and command as it
+happens, or step away and read the summary.
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### Commit exactly what you choose
+
+Every change, grouped by file, repo and agent. Tick the files and hunks to keep, write the
+message, and open the pull request in one click.
+
+</td>
+<td width="50%" valign="top">
+
+### Test it in the Preview
+
+A finished change starts its dev server in the app. Click any element on the page and tell the
+agents what to change; the same agents pick it up.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+<img src="https://raw.githubusercontent.com/KernelMcgregor/cuadrilla/main/docs/images/changes.png" alt="The Changes tab with a checkbox per file and per hunk, and a commit box for two repos">
+</td>
+<td valign="top">
+<img src="https://raw.githubusercontent.com/KernelMcgregor/cuadrilla/main/docs/images/preview.png" alt="The Preview tab with an element picked and a note for the agent">
+</td>
+</tr>
+<tr>
+<td colspan="2" valign="top">
+
+### Automation per project
+
+**Hands-on**, **Review** or **Autopilot**, or your own mix: plan first or not, who commits,
+when a pull request opens, which branches agents may merge into.
+
+</td>
+</tr>
+<tr>
+<td colspan="2" align="center">
+<img src="https://raw.githubusercontent.com/KernelMcgregor/cuadrilla/main/docs/images/automation.png" alt="Project settings: the Hands-on, Review and Autopilot presets and the settings under them" width="720">
+</td>
+</tr>
+</table>
+
+And also:
+
+- **Source control built in:** a commit graph, branches, stashes, pull requests with their
+  checks and review threads, GitHub and GitLab.
+- **Workflows:** reusable step-by-step recipes (plan, build, review, ship) with roles, drawn on a
+  canvas.
+- **Skills and tools in one place:** every skill, instruction file, hook, MCP server and role
+  your agents see, which programs read each, and an editor for your skills.
+- **Memory:** what agents learn about a project is kept, and you choose what stays.
+- **Inbox and notifications:** plans to approve, questions and reviews, in one list.
+- **Usage:** tokens and cost per chat, agent and model.
+- **Overnight mode:** queue work before bed and read the morning summary.
+- **Local first:** the app and its agents run on your Mac, and all state is one local SQLite
+  database.
+
+## How it works
 
 ```
-you ── orchestrator (Maestro)
-        └─ project ── project lead (in the project's main checkout)
-                        ├─ worker    (own git worktree, branch orch/<agent-id>)
-                        ├─ reviewer  (reads the worker's worktree after it finishes)
-                        └─ ...
+you ── chat ── lead (plans, splits, checks)
+                ├─ worker    (own Git worktree and branch)
+                ├─ worker    (another worktree, in parallel)
+                └─ reviewer  (reads the workers' changes)
 ```
+
+Every agent is a headless session of a coding CLI with a role. A message to an agent starts a
+*turn*: cuadrilla records it in a local SQLite database and runs the CLI in the agent's
+worktree. Leads get tools to start agents, wait for them, message them and ask you for
+decisions; when agents finish, their answers go back to whoever started them. The desktop app,
+the web dashboard, the command line and the agents' tools are all views on the same database.
+More: [concepts](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/concepts.md) and
+[architecture](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/architecture.md).
 
 The command is `cuadrilla`; the Python package and its distribution are `agentd`
 (`services/agentd`). The internal names stay as they were: the `orch` MCP server and its tools,
 the `ORCH_*` variables, `~/.orchestrator`, `orch.db` and the agents' `orch/` branches
 ([ADR 0004](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/adr/0004-working-name.md)).
-
-## Features
-
-- One conversation with an orchestrator agent that briefs a project lead per project; leads
-  start and coordinate their own agents.
-- Agents run headless (`claude -p`, `codex exec`) in parallel, each in its own git worktree and
-  branch, or in a worktree shared with another agent (review, test, fix).
-- Packaged roles: orchestrator, lead, planner, worker, reviewer, tester, explorer, test-runner,
-  curator; custom roles are Markdown files.
-- Results travel up automatically: a parent is woken with its agents' answers when they are
-  done; tasks can depend on each other and embed another agent's answer.
-- Web dashboard: conversations, tool calls, queued messages, model and effort per agent,
-  context size, tokens and cost.
-- Model and effort per tier (orchestrator, lead, worker), per provider, globally or per
-  project; per-agent overrides.
-- An automation profile per project, set in the desktop app: Hands-on (you test, commit and open
-  the pull request), Review (agents commit and open a draft) or Autopilot (they also merge into the
-  branches you list). A chat can have its own
-  ([docs/automation.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/automation.md)).
-- Work is done when it passes the project's checks and a review agent, or when you say so, not when
-  an agent does.
-- The hands-on loop in the desktop app: a finished change starts its Preview, you comment on the page, the same
-  agents change it, and you commit the files and hunks you choose and open the pull request.
-- One page with every skill, instruction file, hook, MCP server and role that shapes a project's
-  agents, which programs read each, and an editor for the project's skills.
-- Persistent task board per project, and a list of decisions that wait for you.
-- Automatic compaction of long conversations, automatic archiving of finished agents, keeping
-  the machine awake while agents work, desktop notifications.
-- The dashboard as a desktop application: a background service, an installable page,
-  notifications whose click opens the agent or decision, and its own window (`cuadrilla app`).
-- No daemon: every turn is its own process; all state is in one SQLite database.
+The product's behaviour is described in
+[docs/spec.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/spec.md).
 
 ## Requirements
 
@@ -112,7 +194,7 @@ Without the extras (`--editable .`), `cuadrilla app` opens a browser window, and
 notifications do not come from cuadrilla itself. Remove the install with
 `uv tool uninstall agentd`. To run the checkout without installing it, see
 [Development](https://github.com/KernelMcgregor/cuadrilla#development).
-Installed under an earlier name (the command `spartito` or older)? See
+Installed under an earlier name? See
 [Upgrading to the distribution name `agentd`](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/usage.md#upgrading-to-the-distribution-name-agentd).
 
 cuadrilla keeps its state in `~/.orchestrator/`. Set `ORCH_HOME` to use another directory.
@@ -187,18 +269,6 @@ git merge orch/fix-login-3f2a
 cuadrilla archive fix-login-3f2a     # hide it from the lists; everything is kept
 ```
 
-## How it fits together
-
-Every agent is a headless Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Antigravity CLI, Grok Build or Factory Droid session with a role. A message to an agent
-starts a *turn*: `cuadrilla`, the dashboard or the MCP server records it in a SQLite database
-under `~/.orchestrator/` and starts one detached runner process, which runs the CLI in the
-agent's worktree and records its output as events. The orchestrator and the project leads
-get the `orch` MCP tools to start agents, wait for them, keep the task board and ask you for
-decisions; when an agent and its sub-agents are done, their parent receives their answers in
-an automatic notification turn. The command line, the dashboard, the desktop window and the
-MCP tools are views on the same database. More: [docs/concepts.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/concepts.md),
-[docs/architecture.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/architecture.md).
-
 ## Documentation
 
 - [docs/concepts.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/concepts.md): orchestrator, leads, roles, worktrees, turns, results.
@@ -246,6 +316,13 @@ node --check src/agentd/web/static/app.js
 How to contribute, the checks a change must pass and how to report a bug:
 [CONTRIBUTING.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/CONTRIBUTING.md).
 
+## Contributing
+
+Issues and pull requests are welcome. Read
+[CONTRIBUTING.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/CONTRIBUTING.md) first: setup, the checks a
+change must pass, and how to report a bug.
+
 ## License
 
-MIT, see [LICENSE](https://github.com/KernelMcgregor/cuadrilla/blob/main/LICENSE).
+MIT, see [LICENSE](https://github.com/KernelMcgregor/cuadrilla/blob/main/LICENSE) and
+[NOTICE](https://github.com/KernelMcgregor/cuadrilla/blob/main/NOTICE).
