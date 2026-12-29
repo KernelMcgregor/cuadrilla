@@ -13,6 +13,7 @@ when the provider's session is gone (runner.execute).
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 import sqlite3
@@ -382,7 +383,7 @@ def entries(
             Entry.batch(batches[row["id"]]) if row["id"] in batches else Entry.from_row(row)
             for row in reversed(shown)
         ]
-        _in_words(conn, [entry for entry in found if entry.kind == NOTICE])
+        _in_words(conn, chat_id, [entry for entry in found if entry.kind == NOTICE])
     for entry in found:
         entry.answer = answers.get(entry.id)
     return found, len(rows) > limit
@@ -431,30 +432,40 @@ def _finished(text: str) -> dict[str, Any] | None:
         return None
 
 
-def _in_words(conn: sqlite3.Connection, notices: list[Entry]) -> None:
-    """Have the notifications that agents finished say so in words. The agent got its JSON, and
-    each agent's answer is its own reply in the record."""
-    found = [(entry, data) for entry in notices if (data := _finished(entry.text))]
-    if not found:
-        return
-    names = {row["id"]: row["name"] for row in conn.execute("SELECT id, name FROM agents")}
+def _told(data: dict[str, Any], names: dict[str, str]) -> str:
+    """Such a notification in words: "core and tests finished; still working: docs"."""
 
     def listed(ids: list[str]) -> str:
         named = [names.get(each, each) for each in ids]
         return " and ".join(filter(None, [", ".join(named[:-1]), named[-1]]))
 
+    by_end: dict[str, list[str]] = {}
+    for agent in [*data["agents"], *data.get("not_shown", [])]:
+        ended = _ENDED.get(agent["status"], agent["status"])
+        by_end.setdefault(ended, []).append(agent["id"])
+    parts = [f"{listed(ids)} {ended}" for ended, ids in by_end.items()]
+    if more := data.get("not_shown_more"):
+        parts.append(f"{more} more ended")
+    if running := data.get("still_running"):
+        others = data.get("still_running_more")
+        parts.append(f"still working: {listed(running)}" + (f" (+{others})" if others else ""))
+    return "; ".join(parts)
+
+
+def _in_words(conn: sqlite3.Connection, chat_id: str, notices: list[Entry]) -> None:
+    """Have the notifications that agents finished say so in words. The agent got its JSON, and
+    each agent's answer is its own reply in the record. One of another shape stays as it is."""
+    found = [(entry, data) for entry in notices if (data := _finished(entry.text))]
+    if not found:
+        return
+    rows = conn.execute(
+        "SELECT id, name FROM agents WHERE project = (SELECT project FROM agents WHERE id = ?)",
+        (chat_id,),
+    )
+    names = {row["id"]: row["name"] for row in rows}
     for entry, data in found:
-        by_end: dict[str, list[str]] = {}
-        for agent in [*data["agents"], *data.get("not_shown", [])]:
-            ended = _ENDED.get(agent["status"], agent["status"])
-            by_end.setdefault(ended, []).append(agent["id"])
-        parts = [f"{listed(ids)} {ended}" for ended, ids in by_end.items()]
-        if more := data.get("not_shown_more"):
-            parts.append(f"{more} more ended")
-        if running := data.get("still_running"):
-            others = data.get("still_running_more")
-            parts.append(f"still working: {listed(running)}" + (f" (+{others})" if others else ""))
-        entry.text = "; ".join(parts)
+        with contextlib.suppress(KeyError, TypeError, AttributeError):
+            entry.text = _told(data, names) or entry.text
 
 
 SNIPPET = 160  # characters around a match

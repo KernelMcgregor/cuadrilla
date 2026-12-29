@@ -637,3 +637,15 @@ def test_turns_from_before_the_record_are_in_the_summary(
 
     assert "User: An old message\nYou: An old answer" in text
     assert record.summary(orch.store, orch.agent(lead.id), run.id) == ""
+
+
+@pytest.mark.parametrize("body", ['{"agents":[{"name":"x"}]}', '{"agents":7}', '{"agents":[{"id"'])
+def test_a_notification_of_another_shape_stays_as_it_is(
+    orch: Orchestrator, project: str, body: str
+) -> None:
+    orch.create_agent("demo", name="lead", worktree=False)
+    [agent] = orch.store.list_agents("demo")
+    text = f"[orch notification] Agents finished.\n{body}"
+    with orch.store.connection() as conn:
+        record._add(conn, agent.id, record.NOTICE, record.SYSTEM, text)
+    assert [entry.text for entry in kept(orch, agent.id)] == [text]
