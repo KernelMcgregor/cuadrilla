@@ -16,6 +16,7 @@ import type { TabId } from "../src/renderer/layout/model";
 import { RevealContext } from "../src/renderer/layout/reveal";
 import { TopBar } from "../src/renderer/layout/TopBar";
 import { useHead } from "../src/renderer/layout/useHead";
+import { askCommit } from "../src/renderer/graph/asked";
 import { onSelectAgent } from "../src/renderer/session/selection";
 import { SourcePanel } from "../src/renderer/source/SourcePanel";
 import type { LiveState } from "../src/renderer/tasks/state";
@@ -973,6 +974,16 @@ describe("SourcePanel with several repositories", () => {
     await waitFor(() =>
       expect(screen.queryByRole("region", { name: "Chats' branches" })).toBeNull(),
     );
+  });
+
+  it("shows the graph of the repository a commit is asked for in, with the commit open", async () => {
+    show(folder());
+    await screen.findByText("frontend.ts");
+    act(() => askCommit({ hash: "c4", repo: "backend" }));
+    expect(await screen.findByText("backend.ts")).toBeTruthy();
+    const commit = await screen.findByRole("button", { name: "c4 work" });
+    await waitFor(() => expect(commit.getAttribute("aria-expanded")).toBe("true"));
+    expect(graphs).toHaveBeenLastCalledWith("my-app", "backend");
   });
 
   it("switches between them and to all of them", async () => {

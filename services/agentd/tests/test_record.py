@@ -81,6 +81,60 @@ def use(monkeypatch: pytest.MonkeyPatch, name: str, cls: type) -> None:
     monkeypatch.setitem(providers.PROVIDERS, name, cls())
 
 
+# -- a structured answer ----------------------------------------------------------------------
+
+SCHEMA = {"type": "object"}
+ANSWER = {"status": "done", "summary": "Fixed.", "commits": []}
+FENCED = f"All done.\n\n```json\n{json.dumps(ANSWER)}\n```\n"
+
+
+def answers(orch: Orchestrator, chat_id: str) -> list[dict[str, Any] | None]:
+    return [entry.answer for entry in kept(orch, chat_id) if entry.kind == "reply"]
+
+
+@pytest.mark.parametrize(
+    ("replies", "structured", "found"),
+    [
+        ([json.dumps(ANSWER)], ANSWER, [{"data": ANSWER, "said": ""}]),
+        ([FENCED], ANSWER, [{"data": ANSWER, "said": "All done."}]),
+        # A program that gives the answer beside its text.
+        (["Looking.", "All done."], ANSWER, [None, {"data": ANSWER, "said": "All done."}]),
+        ([json.dumps(ANSWER), "Bye."], ANSWER, [{"data": ANSWER, "said": ""}, None]),
+        # Before its turn has ended, or when that failed.
+        ([json.dumps(ANSWER)], None, [{"data": ANSWER, "said": ""}]),
+        (["I could not."], None, [None]),
+        (["42"], 42, [None]),
+    ],
+)
+def test_the_reply_that_is_a_structured_answer_says_so(
+    orch: Orchestrator,
+    project: str,
+    no_runners: None,
+    replies: list[str],
+    structured: Any,
+    found: list[dict[str, Any] | None],
+) -> None:
+    agent, run = queued(orch, "fix it", output_schema=SCHEMA)
+    for text in replies:
+        record.reply(orch.store, run, text)
+    if structured is not None:
+        orch.store.finish_run(run.id, RunStatus.DONE, result=replies[-1], structured=structured)
+
+    assert answers(orch, agent.id) == found
+    shown = [entry.text for entry in kept(orch, agent.id) if entry.kind == "reply"]
+    assert shown == replies  # the text stays as it was written
+
+
+def test_json_in_a_reply_nobody_asked_a_schema_of_is_text(
+    orch: Orchestrator, project: str, no_runners: None
+) -> None:
+    agent, run = queued(orch, "show me the config")
+    record.reply(orch.store, run, json.dumps(ANSWER))
+    orch.store.finish_run(run.id, RunStatus.DONE, result=json.dumps(ANSWER))
+
+    assert answers(orch, agent.id) == [None]
+
+
 # -- one shape for every provider ------------------------------------------------------------
 
 

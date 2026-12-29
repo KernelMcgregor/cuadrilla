@@ -13,13 +13,14 @@ import { usePicked } from "../src/renderer/changes/selection";
 import { ChatPanel } from "../src/renderer/chat/ChatPanel";
 import type { RecordEntry } from "../src/renderer/chat/record";
 import { offerAttachment } from "../src/renderer/session/offered";
-import { RevealContext } from "../src/renderer/layout/reveal";
+import { OpenCommitContext, RevealContext } from "../src/renderer/layout/reveal";
 import { selectAgent, selectedAgent, writeIn } from "../src/renderer/session/selection";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
 import { noGit, noIssues } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
+import { graph } from "./fixtures/graph";
 import { entry, ran, said } from "./fixtures/record";
 import { noRelease } from "./fixtures/release";
 import { noForge } from "./fixtures/signIn";
@@ -824,6 +825,85 @@ describe("the checks of the work", () => {
     await open();
     await screen.findByRole("complementary", { name: "Progress" });
     expect(screen.queryByRole("region", { name: "Checks" })).toBeNull();
+  });
+});
+
+describe("a structured answer", () => {
+  const DATA = { status: "done", commits: [{ hash: "abc1234", subject: "fix: the token" }] };
+  const answered = (said = "") =>
+    entry(12, "reply", {
+      ...{ ...CORE, author: "core-3f2a", text: `${said}${JSON.stringify(DATA)}` },
+      answer: { data: DATA, said },
+    });
+
+  it("is a card under what the worker said, with none of its JSON", async () => {
+    record.entries.push(answered("All **done**."));
+    const log = await open("lead-1a2b", "fix: the token");
+    const reply = within(log).getByRole("listitem", { name: "core" });
+    expect(within(reply).getByText("done").tagName).toBe("STRONG");
+    expect(within(reply).getByRole("region", { name: "Result" }).textContent).toContain("Done");
+    expect(reply.textContent).not.toContain("{");
+  });
+
+  it("may be a list", async () => {
+    const data = [{ title: "Add the route" }];
+    record.entries.push({ ...answered(), text: JSON.stringify(data), answer: { data, said: "" } });
+    const log = await open("lead-1a2b", "Add the route");
+    expect(within(log).getByRole("region", { name: "Result" }).textContent).not.toContain("{");
+  });
+
+  it("is only what the service says is one: other JSON stays as written", async () => {
+    record.entries.push({ ...answered(), answer: null });
+    const log = await open();
+    expect(within(log).queryByRole("region", { name: "Result" })).toBeNull();
+    expect(within(log).getByRole("listitem", { name: "core" }).textContent).toContain('{"status"');
+  });
+
+  const openCommit = vi.fn();
+  async function clickCommit(state: typeof STATE) {
+    openCommit.mockClear();
+    record.entries.push(answered());
+    window.openfleet.agentd.current = async () => state;
+    selectAgent("lead-1a2b");
+    render(
+      <OpenCommitContext.Provider value={openCommit}>
+        <ChatPanel />
+      </OpenCommitContext.Provider>,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "abc1234 fix: the token" }));
+  }
+
+  it("opens a commit of it in the graph", async () => {
+    await clickCommit(STATE);
+    await waitFor(() => expect(openCommit).toHaveBeenCalledWith("abc1234", undefined));
+  });
+
+  it("opens it in the repository that has it, in a folder of several", async () => {
+    const place = (name: string) => ({
+      ...{ name, branch: "chat/login", base: "main", changed: true, added: 1, removed: 0 },
+    });
+    const state = structuredClone(STATE);
+    Object.assign(state.projects[0], {
+      git: false,
+      repos: ["backend", "frontend"].map((name) => ({ name, path: `~/src/my-app/${name}`, branch: "main" })),
+    });
+    state.projects[0].agents[1].repos = [place("backend"), place("frontend")];
+    window.openfleet.git.graph = async (_project, name) => {
+      const read = graph();
+      if (name === "frontend") read.commits[3].hash = `abc1234${"0".repeat(33)}`;
+      return read;
+    };
+    await clickCommit(state);
+    await waitFor(() => expect(openCommit).toHaveBeenCalledWith("abc1234", "frontend"));
+  });
+
+  it("links no commit in a folder without Git", async () => {
+    const state = structuredClone(STATE);
+    Object.assign(state.projects[0], { git: false });
+    window.openfleet.agentd.current = async () => state;
+    record.entries.push(answered());
+    await open("lead-1a2b", "fix: the token");
+    expect(screen.queryByRole("button", { name: /abc1234/ })).toBeNull();
   });
 });
 

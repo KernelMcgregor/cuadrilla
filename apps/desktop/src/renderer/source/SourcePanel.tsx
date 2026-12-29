@@ -10,6 +10,7 @@
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 
 import type { Change, SourceCommit, SourceState } from "../../main/source";
+import { useAskedCommit } from "../graph/asked";
 import { GraphPanel } from "../graph/GraphPanel";
 import { childRepos, type LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
@@ -90,6 +91,13 @@ export function SourcePanel({ onStartChat }: { onStartChat(branch: string, repo?
     setSeen({ repo, changes });
     setFile((now) => now && follow(now, changes ?? []));
   }, []);
+  // The graph it is in shows, in place of all the repositories or a file's diff.
+  const asked = useAskedCommit();
+  useEffect(() => {
+    if (asked === null) return;
+    setPicked(asked.repo === undefined ? null : { repo: asked.repo });
+    setFile(null);
+  }, [asked]);
   /** The same file again closes it. */
   const pickFile = (next: Picked) =>
     setFile((now) => (now?.path === next.path && now.side === next.side ? null : next));

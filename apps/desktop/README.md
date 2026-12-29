@@ -538,6 +538,10 @@ and its agents' checklists to it as they change (`GET /api/live?chat=<id>`,
 
 - **The conversation:** your messages on the right; the agents' replies on the left, each with its
   name, its colour and the time, and their Markdown drawn ([above](#text-that-is-markdown)).
+- **A worker's result**, when its role has an output schema, is a card (`chat/ResultCard.tsx`): how
+  it went, the summary, the commits, the tests, what is still open, and everything else under its
+  name, whatever its shape. A commit opens in Source control's [graph](#the-commit-graph).
+  **Show raw** has the JSON. The service says which reply is one (`answer`), never its characters.
 - **The plan** you approved, under the reply before it: its steps, the workers, and **Open** for its
   text (`GET /api/projects/<name>/chats/<id>/steps/<step>/file`).
 - **Edit cards:** "core edited `src/events.ts` +22 −3", folded. The card opens to the changed

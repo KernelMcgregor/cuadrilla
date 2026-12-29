@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CommitDetails } from "../src/main/commit";
 import type { GitGraph } from "../src/main/git";
 import type { ServiceStatus } from "../src/main/service";
+import { askCommit } from "../src/renderer/graph/asked";
 import { GraphPanel } from "../src/renderer/graph/GraphPanel";
 import type { TabId } from "../src/renderer/layout/model";
 import { RevealContext } from "../src/renderer/layout/reveal";
@@ -381,5 +382,37 @@ describe("A commit of the graph", () => {
     await open("c5");
     await act(async () => answer({ ...DETAILS, files: [] }));
     expect(screen.getByText("No files changed.")).toBeTruthy();
+  });
+});
+
+describe("a commit another view asks for", () => {
+  afterEach(() => act(() => askCommit(null)));
+
+  it("opens, short hash or whole, with every branch shown", async () => {
+    askCommit({ hash: "C4" });
+    show(live([]));
+    await waitFor(() => expect(row("c4").dataset.open).toBe("true"));
+    expect(document.activeElement).toBe(within(row("c4")).getByRole("button", { name: "c4 work" }));
+    act(() => askCommit({ hash: "l1" }));
+    await waitFor(() => expect(row("l1").dataset.open).toBe("true"));
+    expect(row("c4").dataset.open).toBe("false");
+  });
+
+  it("opens once: the graph shown again has none open", async () => {
+    askCommit({ hash: "c4" });
+    const { unmount } = show(live([]));
+    await waitFor(() => expect(row("c4").dataset.open).toBe("true"));
+    unmount();
+    show(live([]));
+    await screen.findByText("c4 work");
+    expect(row("c4").dataset.open).toBe("false");
+  });
+
+  it("says so when the graph has no such commit, until you open another", async () => {
+    askCommit({ hash: "fffffff0000" });
+    show(live([]));
+    expect((await screen.findByRole("alert")).textContent).toBe("Commit fffffff isn’t in this graph.");
+    await userEvent.click(screen.getByRole("button", { name: "c6 work" }));
+    expect(screen.queryByText(/isn’t in this graph/)).toBeNull();
   });
 });

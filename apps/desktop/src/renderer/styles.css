@@ -6171,6 +6171,123 @@ button.skill-row:hover {
   border-top: 1px solid var(--line);
 }
 
+/* A structured answer: how it went, the summary, and the rest under their names. */
+.chat .result-card {
+  box-sizing: border-box;
+  max-width: 720px;
+  padding: 0 12px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-row);
+  overflow-wrap: anywhere;
+}
+
+.chat .ui-markdown + .result-card {
+  margin-top: 7px;
+}
+
+.chat .result-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  font-size: var(--text-sm);
+}
+
+.chat .result-head .ui-button {
+  margin-left: auto;
+}
+
+.chat .result-card dl {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 0;
+}
+
+.chat .result-card dt {
+  margin-bottom: 2px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.chat .result-card dd {
+  margin: 0;
+}
+
+.chat .result-card dd > ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 18px;
+  list-style: disc;
+}
+
+.chat .result-card :is(.result-commits, ul[data-code="true"]) {
+  padding: 0;
+  list-style: none;
+}
+
+.chat .result-commits :is(button, li:not(:has(button))) {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.chat .result-commits code {
+  flex: none;
+}
+
+.chat .result-commits button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.chat .result-commits button:hover span {
+  text-decoration: underline;
+}
+
+.chat .result-item > p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  margin: 0;
+}
+
+.chat .result-item > p > strong {
+  font-weight: var(--weight-medium);
+}
+
+/* One of a list's own fields: the name beside what it holds. */
+.chat .result-item dl {
+  gap: 2px;
+  margin: 2px 0 0;
+  font-size: var(--text-sm);
+}
+
+.chat .result-item dl > div {
+  display: flex;
+  gap: 8px;
+}
+
+.chat .result-item dt {
+  flex: none;
+  width: 104px;
+  margin: 0;
+}
+
+.chat .result-item dd {
+  flex: 1;
+  min-width: 0;
+}
+
+.chat .result-card > .output {
+  margin: 10px 0 0;
+}
+
 /* A file handed over for your approval, and its text once it is opened. */
 .chat .file-chip {
   margin-top: 7px;

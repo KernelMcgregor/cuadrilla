@@ -22,13 +22,14 @@ import { NoChat } from "../chats/NoChat";
 import { pullsOf, useBranchPulls } from "../chats/pulls";
 import { Announce, PAUSE_MS } from "../design/Announce";
 import { Button } from "../design/Button";
+import { repoOfCommit } from "../graph/asked";
 import type { TabId } from "../layout/model";
-import { useReveal } from "../layout/reveal";
+import { useOpenCommit, useReveal } from "../layout/reveal";
 import { ReadyBar, readyOf } from "../preview/ReadyBar";
 import { Composer } from "../session/Composer";
 import { LeadModel } from "../session/LeadModel";
 import { onSelectAgent, selectAgent, selectedAgent, takeWriting } from "../session/selection";
-import type { AgentView, LiveState } from "../tasks/state";
+import { childRepos, type AgentView, type LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { MemberCard } from "../team/MemberCard";
 import { chatIdOf, jobOf, looks, members, shownName } from "../team/team";
@@ -223,6 +224,7 @@ function Conversation({
   // What agentd pushes, which a read must not replace: its answer may be older.
   const pushed = useRef({ record: false, checklists: false });
   const reveal = useReveal();
+  const openCommit = useOpenCommit();
   const base = chatPath(project, chat.id);
 
   const read = useCallback(async () => {
@@ -412,6 +414,13 @@ function Conversation({
     show("changes");
   }
 
+  function showCommit(hash: string, agentId: string) {
+    const trees = (byId.get(agentId) ?? lead)?.repos ?? inRepos;
+    const changed = trees.filter((repo) => !("changed" in repo) || repo.changed);
+    const names = (changed.length > 0 ? changed : trees).map((repo) => repo.name);
+    void repoOfCommit(project, hash, names).then((repo) => openCommit(hash, repo));
+  }
+
   function showOnly(id: string | null) {
     pinned.current = true;
     setShowing(id);
@@ -421,6 +430,10 @@ function Conversation({
     showOnly(null);
     box.current?.focus();
   }
+
+  // A folder without Git has no graph, unless it holds repositories.
+  const folder = state?.projects.find((each) => each.name === project);
+  const hasGit = folder !== undefined && (folder.git !== false || childRepos(folder).length > 0);
 
   // While something is under way: the workflow, or an agent's steps. A chat of one agent without
   // either has nothing to follow but its conversation.
@@ -521,6 +534,7 @@ function Conversation({
                   repos={places}
                   onTeam={team.length > 1 ? () => show("team") : undefined}
                   onChanges={byId.has(chat.id) ? showChange : undefined}
+                  onCommit={hasGit ? showCommit : undefined}
                 >
                   {planned && line === planAfter && (
                     <PlanCard
