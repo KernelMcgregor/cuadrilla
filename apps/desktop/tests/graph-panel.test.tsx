@@ -116,7 +116,7 @@ describe("GraphPanel", () => {
     expect([text("c4", "message"), text("c4", "on"), text("c4", "author")]).toEqual([
       "c4 work",
       "fix/typo",
-      "Dev",
+      "DDev",
     ]);
     expect(row("c4").querySelector("time")?.getAttribute("datetime")).toBe("2026-01-01T12:00:00Z");
     // The branch's name and its lane have one colour.
@@ -134,7 +134,7 @@ describe("GraphPanel", () => {
     show(live([worker, LEAD]));
     const selected: string[] = [];
     const stop = onSelectAgent((id) => selected.push(id));
-    const buttons = await screen.findAllByRole("button", { name: "lead-1a2b" });
+    const buttons = await screen.findAllByRole("button", { name: "fix-login" });
     expect(buttons[0].title).toContain("(orch/lead-1a2b)");
     expect(buttons.filter((button) => button.tabIndex === 0)).toHaveLength(1);
     await userEvent.click(buttons[1]);
@@ -154,19 +154,19 @@ describe("GraphPanel", () => {
       }),
     );
     show(live([LEAD]));
-    expect(await screen.findByRole("button", { name: "origin/lead" })).toBeTruthy();
+    expect(await screen.findByTitle("Open fix-login (origin/lead)")).toBeTruthy();
   });
 
-  it("says who made a commit: you, or a chat's agent, which commits as you", async () => {
+  it("says who made a commit: you, someone else, or nobody known on a chat's branch", async () => {
     readGraph.mockResolvedValue(
       graph({ commits: graph().commits.map((c) => ({ ...c, yours: c.hash !== "c4" })) }),
     );
     show(live([LEAD]));
     await screen.findByText("c6 work");
     expect([text("c6", "author"), text("l1", "author"), text("c4", "author")]).toEqual([
-      "you",
-      "Lead",
-      "Dev",
+      "YYou",
+      "Not known",
+      "DDev",
     ]);
   });
 

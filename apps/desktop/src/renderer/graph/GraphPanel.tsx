@@ -1,7 +1,7 @@
 // The commit graph beside Source control's sidebar, as docs/design/16-view-source-control.png
 // draws it: the base branch and every chat's, their lanes (lanes.ts, LaneDrawing.tsx) and a row for each
-// commit, with its branch, its author and its age. Tags and other branches on a commit have a chip
-// after its message. The menu in the bar narrows it to one branch; a chat's branch opens the chat.
+// commit, with its chat or its branch, who made it (whose.ts) and its age. Tags and other branches
+// on a commit have a chip after its message. The menu in the bar narrows it to one branch; a chat's branch opens the chat.
 // A click on a commit opens it under its row (Details.tsx), and one on a file of it shows the
 // file's diff in place of the graph, until Escape or the arrow in its bar.
 // The main process reads it (src/main/git.ts), again whenever the sidebar is (usePolled).
@@ -9,8 +9,9 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
 import type { FileDiff } from "../../main/fileDiff";
-import type { GitGraph, GraphBranch, GraphCommit } from "../../main/git";
+import type { GitGraph, GraphCommit } from "../../main/git";
 import { ago } from "../chats/list";
+import { Avatar } from "../design/Avatar";
 import { IconButton } from "../design/Button";
 import { Empty } from "../design/Empty";
 import { Menu } from "../design/Menu";
@@ -18,13 +19,14 @@ import { useReveal } from "../layout/reveal";
 import { selectAgent } from "../session/selection";
 import { DiffPane, type Look } from "../source/DiffView";
 import { usePolled } from "../source/polled";
+import { agentsOf } from "../chat/record";
 import type { AgentView, LiveState } from "../tasks/state";
-import { chatName, shownName } from "../team/team";
+import { chatIdOf, chatName } from "../team/team";
 import { askCommit, findCommit, useAskedCommit } from "./asked";
 import { Details, type Known } from "./Details";
 import { columnsOf, layOut, type Row } from "./lanes";
 import { Lanes, LanesOn } from "./LaneDrawing";
-import { shortBranch } from "../source/shortBranch";
+import { agentsByBranch, type Maker, useWhose } from "./whose";
 
 /** The last graph read, kept when a later read fails, and whether the last one did. */
 interface Read {
@@ -123,6 +125,13 @@ function Graph({
   const only = graph?.branches.some(({ name }) => name === picked) ? picked : null;
   const rows = useMemo(() => (graph === null ? [] : layOut(graph, only)), [graph, only]);
   const agents = agentsByBranch(state, repo, graph?.branches ?? []);
+  const whose = useWhose(state, project, repo, graph, agents);
+  const everyone = agentsOf(state);
+  /** The chat an agent works in, by its title. */
+  const chatOf = (agent: AgentView) => {
+    const id = chatIdOf(agent.id, everyone);
+    return chatName(everyone.find((each) => each.id === id) ?? agent);
+  };
 
   const [open, setOpen] = useState<string | null>(null);
   const [file, setFile] = useState<Opened | null>(null);
@@ -226,6 +235,8 @@ function Graph({
               <Commits
                 rows={rows}
                 agents={agents}
+                whose={whose}
+                chatOf={chatOf}
                 open={open}
                 onOpen={(hash) => {
                   setOpen(hash);
@@ -257,30 +268,6 @@ function Graph({
       )}
     </section>
   );
-}
-
-/** The agent of each branch: the chat's lead before the others that work on it. */
-function agentsByBranch(
-  state: LiveState,
-  repo: string | undefined,
-  branches: readonly GraphBranch[],
-): Map<string, AgentView> {
-  const agents = new Map<string, AgentView>();
-  const live = state.projects[0].agents.filter(({ id }) => !state.archived?.includes(id));
-  const leadsFirst = live.toSorted(
-    (a, b) => Number(a.parent_id !== null) - Number(b.parent_id !== null),
-  );
-  for (const agent of leadsFirst) {
-    const branch =
-      agent.branch || agent.repos?.find((each) => each.name === repo && each.changed)?.branch;
-    if (branch && !agents.has(branch)) agents.set(branch, agent);
-  }
-  // What only the branch's remote has yet is the chat's too.
-  for (const { name, upstream } of branches) {
-    const agent = agents.get(name);
-    if (agent !== undefined && upstream !== null) agents.set(upstream, agent);
-  }
-  return agents;
 }
 
 function CommitDiff({
@@ -327,12 +314,16 @@ function CommitDiff({
 function Commits({
   rows,
   agents,
+  whose,
+  chatOf,
   open,
   onOpen,
   details,
 }: {
   rows: Row[];
   agents: ReadonlyMap<string, AgentView>;
+  whose(commit: GraphCommit): Maker | null | undefined;
+  chatOf(agent: AgentView): string;
   /** The commit whose details show. */
   open: string | null;
   onOpen(hash: string | null): void;
@@ -371,7 +362,7 @@ function Commits({
         const agent = agents.get(commit.branch);
         const first = !seen.has(commit.branch);
         seen.add(commit.branch);
-        const author = authorOf(commit, agent);
+        const maker = whose(commit);
         const opened = commit.hash === open;
         return (
           <li key={commit.hash} className="commit" data-commit={commit.hash} data-open={opened}>
@@ -401,17 +392,17 @@ function Commits({
                     type="button"
                     className="on"
                     data-lane={row.colour}
-                    title={`Open ${chatName(agent)} (${commit.branch})`}
+                    title={`Open ${chatOf(agent)} (${commit.branch})`}
                     tabIndex={first ? undefined : -1}
                     onClick={() => {
                       selectAgent(agent.id);
                       reveal("chat");
                     }}
                   >
-                    {shortBranch(commit.branch)}
+                    {chatOf(agent)}
                   </button>
                 )}
-                <span className="author">{author}</span>
+                <Author maker={maker} />
                 <time
                   dateTime={commit.committerDate}
                   title={new Date(commit.committerDate).toLocaleString()}
@@ -423,7 +414,7 @@ function Commits({
             {opened && (
               <div className="commit-row">
                 <LanesOn row={row} columns={columns} />
-                <div className="details">{details(commit, author)}</div>
+                <div className="details">{details(commit, maker?.name ?? "Not known")}</div>
               </div>
             )}
           </li>
@@ -433,9 +424,21 @@ function Commits({
   );
 }
 
-/** Agents mostly commit with your identity: on a chat's branch, that is the chat's agent. */
-function authorOf({ author, yours }: GraphCommit, agent: AgentView | undefined): string {
-  return yours ? (agent === undefined ? "you" : shownName(agent, agent.id)) : author;
+function Author({ maker }: { maker: Maker | null | undefined }) {
+  if (maker === undefined) return <span className="author" />;
+  if (maker === null) {
+    return (
+      <span className="author" title="The chat’s record doesn’t say who made this commit">
+        Not known
+      </span>
+    );
+  }
+  return (
+    <span className="author" title={maker.name}>
+      <Avatar name={maker.name} look={maker.look} size="head" />
+      <span className="name">{maker.name}</span>
+    </span>
+  );
 }
 
 function Refs({ commit }: { commit: GraphCommit }) {

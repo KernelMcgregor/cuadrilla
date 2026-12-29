@@ -399,6 +399,11 @@
   font-size: var(--text-xs);
 }
 
+.ui-avatar[data-look="person"] {
+  background: var(--text-muted);
+  color: var(--surface);
+}
+
 .ui-avatar[data-look="0"] {
   background: var(--agent-0);
   color: var(--on-agent);

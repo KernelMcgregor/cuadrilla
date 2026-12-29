@@ -958,15 +958,20 @@ local branch, of the remote branches they track and of what is checked out, as V
 Control Graph does.
 
 - **Rows:** the base branch's own commits come first, then the newest first; a commit always comes
-  after its children. Each row has the commit's subject, its branch, its author and its age.
+  after its children. Each row has the commit's subject, its chat (or its branch, when that is no
+  chat's), who made it and its age.
 - **Lanes** (`lanes.ts`): the base's is on the left, in the text's colour; each other branch has a
   colour, which its name in the row has too. A remote branch has the colour of the local one that
   tracks it, and a branch that was merged and is gone has one of its own.
 - **Tags and other branches** on a commit have a chip after its message, or a count when there are
   several. `origin/main` there shows how far you have pushed: the commits above it on `main` are to
   push. A commit to pull has a dashed node.
-- **Author:** "you", for a commit with the repository's `user.email`. Agents mostly commit with
-  that email too, so on a chat's branch it is the chat's agent.
+- **Who made it** (`whose.ts`): agents mostly share a worktree and commit with the repository's
+  `user.email`, so the service says which one it was, from the chat's record
+  (`GET /api/projects/<name>/chats/<id>/team`). It is asked for each chat with a branch in the
+  graph, three at a time, and again when that branch or one of its agents' status changes. A
+  commit on a chat's branch that the record doesn't settle says "Not known". Any other commit with
+  that email is yours ("You"), and one with another email has its Git author.
 - **A commit** opens under its row with a click or Enter; the up and down arrows go from one to the
   next, and Escape or a second click closes it (`Details.tsx`). It shows the subject,
   the body as Markdown, the hash, whether it is to push or to pull, and each file it changed with
@@ -975,7 +980,7 @@ Control Graph does.
 - **A file of a commit** opens before and after in the same editor as
   [the sidebar's](#source-control), in place of the graph. Escape, or the arrow in its bar, goes
   back to the commit.
-- **All branches** narrows the graph to one branch. A click on a chat's branch opens the chat.
+- **All branches** narrows the graph to one branch. A click on a chat's title opens the chat.
 
 The sidebar's pull requests come from the host of the repo's `origin` remote: GitHub (`github.com`) or
 GitLab (`gitlab.com`, or a host with `gitlab` as one of its labels, such as
