@@ -88,7 +88,12 @@ test("goes from a folder to a pull request, and works without Git", async () => 
     });
 
     await test.step("see its changes", async () => {
-      await log.getByRole("button", { name: "src/login.ts" }).click();
+      // The worker's turn may end, and fold, as it is clicked.
+      const file = log.getByRole("button", { name: "src/login.ts" });
+      await expect(async () => {
+        await inTurns(log, file, 5_000);
+        await file.click({ timeout: 2_000 });
+      }).toPass({ timeout: 60_000 });
       const changes = page.getByRole("tabpanel", { name: "Changes" });
       // With the branch's commits, which come from a route of their own; once the chat rests, what
       // is not committed, to choose from.

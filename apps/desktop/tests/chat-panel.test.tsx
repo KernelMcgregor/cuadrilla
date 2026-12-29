@@ -855,6 +855,28 @@ describe("an agent's turn", () => {
     expect(turn(log, "Lead").textContent).toContain("Plans the task, splits it and checks the result");
   });
 
+  it("does not fold under your pointer or focus, until you leave it or fold it", async () => {
+    const log = await open();
+    const core = turn(log, "core");
+    const over = structuredClone(STATE);
+    over.projects[0].agents[1].status = "done";
+    await userEvent.hover(within(core).getByText("Run the tests"));
+    act(() => pushState(over));
+    await waitFor(() => expect(core.textContent).not.toContain("working"));
+    expect(core.dataset.open).toBe("true");
+    await userEvent.unhover(core);
+    expect(core.dataset.open).toBe("false");
+
+    act(() => pushState(structuredClone(STATE)));
+    await waitFor(() => expect(core.dataset.open).toBe("true"));
+    await userEvent.hover(core);
+    act(() => pushState(structuredClone(over)));
+    await waitFor(() => expect(core.textContent).not.toContain("working"));
+    expect(core.dataset.open).toBe("true");
+    await userEvent.click(within(core).getByRole("button", { name: "What core did" }));
+    expect(core.dataset.open).toBe("false");
+  });
+
   it("says a structured answer in a line when folded, and as its card when open", async () => {
     const answer = { data: { status: "done", summary: "The event is new." }, said: "" };
     record.entries.push(entry(12, "reply", { ...CORE, run_id: 7, answer }));

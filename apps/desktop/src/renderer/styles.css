@@ -6667,6 +6667,12 @@ div.chat-settings-row {
 .chat .happened-card > header > .ui-badge[data-tone="review"] {
   border-color: transparent;
   background: var(--line-review);
+  color: var(--on-review);
+}
+
+/* They say how it ended: nothing here changes state. */
+.chat .happened-card [data-tone] {
+  transition: none;
 }
 
 .chat .happened-card .meta {

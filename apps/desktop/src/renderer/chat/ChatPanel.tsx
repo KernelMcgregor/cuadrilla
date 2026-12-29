@@ -519,21 +519,21 @@ function Conversation({
     </Fragment>
   );
 
-  const draw = (line: Line, turn?: Turn) => (
+  /** `inTurn`: in its agent's turn; `whole`: with what stands under it. */
+  const draw = (line: Line, inTurn = false, whole = true) => (
     <LineItem
       key={line.key}
       line={line}
       who={who}
       live={live}
       unfolded={one !== undefined}
-      inTurn={turn !== undefined}
+      inTurn={inTurn}
       repos={places}
       onTeam={several ? () => show("team") : undefined}
       onChanges={byId.has(chat.id) ? showChange : undefined}
       onCommit={hasGit ? showCommit : undefined}
     >
-      {/* A folded turn has them all under it. */}
-      {(turn === undefined || isOpen(turn)) && under(line)}
+      {whole && under(line)}
     </LineItem>
   );
 
@@ -640,7 +640,7 @@ function Conversation({
                     kept={row.lines.map(under)}
                     onFold={(open) => setFolds((was) => new Map(was).set(row.key, open))}
                   >
-                    {(line) => draw(line, row)}
+                    {(line, open) => draw(line, true, open)}
                   </TurnItem>
                 ) : (
                   draw(row)

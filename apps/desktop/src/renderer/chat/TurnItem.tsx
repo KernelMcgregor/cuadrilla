@@ -1,7 +1,7 @@
 // One agent's turn in the conversation (turns.ts): who it is and what for, how long it took and
 // when. While it runs it is open; once over it is folded to its last message and what came of it.
 
-import { useContext, type ReactNode } from "react";
+import { useContext, useState, type ReactNode } from "react";
 
 import { Badge, Dot } from "../design/Badge";
 import { Icon } from "../design/Icon";
@@ -25,7 +25,7 @@ export function TurnItem({
   turn,
   who,
   job,
-  open,
+  open: opened,
   kept,
   onFold,
   children,
@@ -37,15 +37,33 @@ export function TurnItem({
   /** What still shows of it once it is folded: its plan, the files it handed over. */
   kept: ReactNode;
   onFold(open: boolean): void;
-  /** Draws one of its lines. */
-  children(line: Line): ReactNode;
+  /** Draws one of its lines; `open`: with what stands under it, which a folded turn has below. */
+  children(line: Line, open: boolean): ReactNode;
 }) {
   const shorten = useContext(ShortenContext);
   const name = who.name(turn.agentId);
+  // One that is over stays open under your pointer or focus, and folds as you leave it. A click on its
+  // head folds it at once.
+  const [inside, setInside] = useState(false);
+  const [held, setHeld] = useState(opened);
+  if (held !== (opened || (held && inside))) setHeld(opened || (held && inside));
+  const open = opened || (held && inside);
   const last = open ? null : lastOf(turn);
   const came = open ? [] : did(turn);
   return (
-    <li className="turn" aria-label={`${name}'s turn`} data-open={open}>
+    <li
+      className="turn"
+      aria-label={`${name}'s turn`}
+      data-open={open}
+      onPointerEnter={() => setInside(true)}
+      onPointerLeave={(event) => setInside(event.currentTarget.contains(document.activeElement))}
+      onFocus={() => setInside(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) {
+          setInside(event.currentTarget.matches(":hover"));
+        }
+      }}
+    >
       <div className="turn-head">
         <Face who={who} id={turn.agentId} size="lg" />
         <strong className="name">{name}</strong>
@@ -72,24 +90,27 @@ export function TurnItem({
             className="fold-toggle"
             aria-expanded={open}
             aria-label={`What ${name} did`}
-            onClick={() => onFold(!open)}
+            onClick={() => {
+              if (open) setHeld(false);
+              onFold(!open);
+            }}
           >
             <Icon name="collapsed" size="sm" />
           </button>
         </span>
       </div>
       {open ? (
-        <ol className="turn-lines">{turn.lines.map(children)}</ol>
+        <ol className="turn-lines">{turn.lines.map((line) => children(line, true))}</ol>
       ) : (
         <div className="turn-last">
           {last !== null && (
             <ol>
               {last.type === "reply" ? (
                 <Said line={last} name={name}>
-                  {children(last)}
+                  {children(last, false)}
                 </Said>
               ) : (
-                children(last)
+                children(last, false)
               )}
             </ol>
           )}

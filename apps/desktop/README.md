@@ -567,7 +567,8 @@ and its agents' checklists to it as they change (`GET /api/live?chat=<id>`,
   is one group, also when others work at the same time. Its head has the agent's name, its role,
   what it is for, how long it took and when it began. It is open while the agent works; once the
   turn is over it folds to its last message, a plan or file it brought, and what came of it ("3
-  files · 2 commits · result"). Click its head to open it. An agent that waits for those at work
+  files · 2 commits · result"). Click its head to open it. One
+  that ends under your pointer or focus folds as you leave it. An agent that waits for those at work
   has a line under them.
 - **A worker's result**, when its role has an output schema, is a card (`chat/ResultCard.tsx`): how
   it went, the summary, the commits, the tests, what is still open, and everything else under its
