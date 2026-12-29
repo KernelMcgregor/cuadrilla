@@ -2,8 +2,9 @@
 // 04-tab-team.png draws it: on the left a card per agent, each under the one that started it; on
 // the right every message between them, with the contracts marked, and a box to message one.
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { ShortenContext, useShortener } from "../chat/paths";
 import { clock } from "../chat/words";
 import type { RecordEntry } from "../chat/record";
 import { NoChat } from "../chats/NoChat";
@@ -34,10 +35,15 @@ import {
 
 export function TeamPanel() {
   const { state, running, starts } = useLiveState();
+  const shorten = useShortener(state);
   const found = useTeam(useSelectedAgent(), state, starts);
   if (found === null) return <NoChat>A chat's agents show here.</NoChat>;
   if (found.team.length === 0) return <p className="pane-state">Reading the team…</p>;
-  return <Team key={found.chatId} {...found} state={state} running={running} />;
+  return (
+    <ShortenContext value={shorten}>
+      <Team key={found.chatId} {...found} state={state} running={running} />
+    </ShortenContext>
+  );
 }
 
 function Team({
@@ -210,6 +216,7 @@ function Said({
   nameOf: (id: string) => string;
   look: number | null;
 }) {
+  const shorten = useContext(ShortenContext);
   const from = nameOf(message.sender_id);
   const to = message.recipients.map(nameOf).join(", ");
   return (
@@ -227,11 +234,11 @@ function Said({
           </span>
         </div>
         <div className="body">
-          <Markdown text={message.body} />
+          <Markdown text={message.body} shorten={shorten} />
         </div>
         {message.attachment_path && (
           <p className="message-file">
-            <code>{message.attachment_path}</code>
+            <code>{shorten(message.attachment_path)}</code>
           </p>
         )}
       </div>

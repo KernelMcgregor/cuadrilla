@@ -190,11 +190,11 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function open(id = "lead-1a2b", shows = "The login is fixed.") {
+async function open(id = "lead-1a2b", shows = "The login is fixed.", how = { exact: true }) {
   selectAgent(id);
   render(<ChatPanel />);
   const log = await screen.findByRole("list", { name: "Conversation" });
-  await within(log).findByText(shows);
+  await within(log).findByText(shows, how);
   return log;
 }
 
@@ -258,6 +258,36 @@ describe("ChatPanel", () => {
     expect(isOpen(failed)).toBe(true);
     expect(failed.textContent).toContain("exit 1");
     expect(failed.textContent).toContain("1 failed");
+  });
+
+  it("writes paths short everywhere but in a command's details and a block of code", async () => {
+    const tree = "/Users/sam/.orchestrator/worktrees/my-app/core-3f2a";
+    const state = live([
+      agent("lead-1a2b", { name: "fix-login", role: "lead", cwd: "/Users/sam/src/my-app" }),
+      agent("core-3f2a", { name: "core", parent_id: "lead-1a2b", status: "running", cwd: tree }),
+    ]);
+    const command = `cd ${tree} && grep -rn login src | head`;
+    record.entries = [
+      entry(1, "message", { text: "look in /Users/sam/Downloads/my-app" }),
+      entry(2, "commands", { ...CORE, ok: true, commands: [ran(2, command)] }),
+      entry(3, "tool", { ...CORE, tool: "Read", text: `{"path": "${tree}/src/a.ts"}`, ok: true }),
+      entry(4, "error", { author: "system", text: `No file ${tree}/src/b.ts` }),
+      entry(5, "reply", { text: `See \`${tree}/src/c.ts\` in ${tree}.\n\n\`\`\`\ncd ${tree}\n\`\`\`` }),
+    ];
+    const log = await open("lead-1a2b", "src/c.ts", { exact: false });
+    const named = (name: string) => within(log).getByRole("listitem", { name });
+    act(() => pushState(state));
+    await waitFor(() => expect(named("You").textContent).toBe("look in ~/Downloads/my-app"));
+    const batch = named("core ran 1 command");
+    expect(batch.textContent).toBe("Ran 1 command·greppassed");
+    await userEvent.click(within(batch).getByRole("button", { name: "Output of 1 command" }));
+    expect(batch.textContent).toContain(command);
+    const tools = named("core used Read");
+    await userEvent.click(within(tools).getByRole("button"));
+    expect(tools.querySelector("code")?.textContent).toBe('Read {"path": "src/a.ts"}');
+    expect(log.textContent).toContain("Failed: No file src/b.ts");
+    expect(log.textContent).toContain("See src/c.ts in my-app.");
+    expect(log.querySelector("pre code")?.textContent).toBe(`cd ${tree}\n`);
   });
 
   it("gives talks between workers and other tool uses quiet lines", async () => {

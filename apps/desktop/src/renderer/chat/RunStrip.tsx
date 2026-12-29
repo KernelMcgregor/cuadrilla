@@ -2,7 +2,7 @@
 // per step with who runs it and how it stands, the agents it started, the checklist of the one at
 // work, and what the end will do. A gate has a card only while it waits on you.
 
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 
 import { Avatar } from "../design/Avatar";
 import { Markdown } from "../design/Markdown";
@@ -14,6 +14,7 @@ import type { RunStep, WorkflowRun } from "../workflows/runs";
 import type { Checks } from "./checks";
 import { CheckList } from "./CheckList";
 import { Face, type Who } from "./Lines";
+import { ShortenContext } from "./paths";
 import { Steps, type Changed, type Worker } from "./Progress";
 
 const STATES: Record<string, string> = {
@@ -65,6 +66,7 @@ export function RunStrip({
   /** Shows the agent's own conversation. */
   onShow(id: string): void;
 }) {
+  const shorten = useContext(ShortenContext);
   const steps = run.steps.filter((step) => step.kind !== "gate" || step.current);
   const led = steps.filter((step) => step.kind === "agent");
   const looks = stepLooks(led.map((step) => ({ name: nameOf(step), splits: step.splits === true })));
@@ -99,7 +101,7 @@ export function RunStrip({
                 .filter(Boolean)
                 .join(" · ")}
             >
-              {step.output != null && <p>{step.output}</p>}
+              {step.output != null && <p>{shorten(step.output)}</p>}
               {team.length > (own === undefined ? 0 : 1) && (
                 <ul className="run-agents" aria-label="Agents it started">
                   {team
@@ -127,7 +129,7 @@ export function RunStrip({
               )}
               {step.current && step.kind === "gate" && row?.why && (
                 <p>
-                  <Markdown text={row.why} inline />
+                  <Markdown text={row.why} inline shorten={shorten} />
                 </p>
               )}
               {step.current && runner?.checklist && runner.checklist.total > 0 && (

@@ -4,6 +4,7 @@
 // lead's.
 
 import type { AgentView, LiveState } from "../tasks/state";
+import { commandNames } from "./commands";
 
 export interface EditFile {
   path: string;
@@ -255,12 +256,6 @@ export function lines(
 /** Whether a tool use, or a command of a batch, has not ended yet. */
 export const isOpen = (entry: RecordEntry) => entry.ok === null && entry.duration_ms === null;
 
-/** A command line's first line, cut short. */
-export function short(text: string, chars = 60): string {
-  const first = text.trim().split("\n", 1)[0] ?? "";
-  return first.length > chars ? `${first.slice(0, chars - 1)}…` : first;
-}
-
 /** What a batch of commands came to: failed, passed (all succeeded), running, or "" when not
  *  known. */
 export function outcome(entry: RecordEntry): "failed" | "passed" | "running" | "" {
@@ -294,6 +289,18 @@ export function passedTests(entry: RecordEntry): number | null {
   const counts = [...(entry.output ?? "").matchAll(/(\d+) passed\b/g)];
   const last = counts.at(-1);
   return last ? Number(last[1]) : null;
+}
+
+/** What a batch did: each command once, and how many tests passed: "cargo fmt, cargo test (48)". */
+export function batchText(commands: readonly RecordEntry[]): string {
+  const passed = new Map<string, number | null>();
+  for (const command of commands) {
+    const names = commandNames(command.text);
+    for (const name of names) if (!passed.has(name)) passed.set(name, null);
+    const last = names.at(-1);
+    if (last !== undefined && command.kind === "test") passed.set(last, passedTests(command));
+  }
+  return [...passed].map(([name, tests]) => (tests === null ? name : `${name} (${tests})`)).join(", ");
 }
 
 /** What an agent does right now. */
@@ -343,7 +350,7 @@ function doing(entry: RecordEntry): [verb: string, what: string] {
     return ["editing", (entry.edits ?? []).map((file) => base(file.path)).join(", ") || "files"];
   }
   if (entry.kind === "tool") return ["using", entry.tool ?? "a tool"];
-  return ["running", short(entry.text)];
+  return ["running", commandNames(entry.text).join(", ") || "a command"];
 }
 
 /** "editing Ticker.ts"; the step in progress when that is all there is to say. */
