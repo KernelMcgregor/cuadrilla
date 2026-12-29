@@ -19,6 +19,7 @@ import { selectAgent } from "../session/selection";
 import { DiffPane, type Look } from "../source/DiffView";
 import { usePolled } from "../source/polled";
 import type { AgentView, LiveState } from "../tasks/state";
+import { askCommit, findCommit, useAskedCommit } from "./asked";
 import { Details, type Known } from "./Details";
 import { columnsOf, layOut, type Row } from "./lanes";
 import { Lanes, LanesOn } from "./LaneDrawing";
@@ -131,6 +132,28 @@ function Graph({
     setOpen(null);
   };
 
+  // The commit another view asked for, opened once the graph is read.
+  const asked = useAskedCommit();
+  const [missing, setMissing] = useState<string | null>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const [found, setFound] = useState<string | null>(null);
+  useEffect(() => {
+    if (asked === null || graph === null || (asked.repo !== undefined && asked.repo !== repo)) return;
+    const commit = findCommit(graph.commits, asked.hash);
+    askCommit(null);
+    setPicked(null);
+    setFile(null);
+    setOpen(commit?.hash ?? null);
+    setFound(commit?.hash ?? null);
+    setMissing(commit === undefined ? asked.hash : null);
+  }, [asked, graph, repo]);
+  useEffect(() => {
+    if (found === null) return;
+    // The focus brings it into view.
+    list.current?.querySelector<HTMLElement>(`[data-commit="${found}"] button.message`)?.focus();
+    setFound(null);
+  }, [found]);
+
   if (file !== null) {
     return (
       <CommitDiff
@@ -189,10 +212,15 @@ function Graph({
               The branches can&rsquo;t be read again.
             </p>
           )}
+          {missing !== null && (
+            <p className="source-error" role="alert">
+              Commit <code>{missing.slice(0, 7)}</code> isn&rsquo;t in this graph.
+            </p>
+          )}
           {rows.length === 0 ? (
             <Empty icon="source">No commits yet.</Empty>
           ) : (
-            <div className="graph">
+            <div className="graph" ref={list}>
               <Commits
                 rows={rows}
                 agents={agents}
@@ -200,6 +228,7 @@ function Graph({
                 onOpen={(hash) => {
                   setOpen(hash);
                   setReturned(null);
+                  setMissing(null);
                 }}
                 details={(commit, author) => (
                   <Details

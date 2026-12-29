@@ -192,16 +192,27 @@ def schema_in_prompt(prompt: str, schema: dict[str, Any] | None) -> str:
     return f"{prompt}\n\n---\n\n{SCHEMA_ASK}\n\n```json\n{json.dumps(schema, indent=2)}\n```\n"
 
 
-def extract_json(text: str) -> Any | None:
-    """The JSON of an answer to schema_in_prompt: the whole text when it is JSON, else the
-    last code block that is; None when there is none (the answer stays text)."""
-    blocks = [match.group(1) for match in FENCE.finditer(text or "")]
-    for candidate in [text or "", *reversed(blocks)]:
+def split_json(text: str) -> tuple[str, Any] | None:
+    """An answer to schema_in_prompt as what it says around its JSON and that JSON: the whole
+    text when it is JSON, else the last code block that is; None when there is none."""
+    try:
+        return "", json.loads(text)
+    except ValueError:
+        pass
+    for block in reversed(list(FENCE.finditer(text))):
         try:
-            return json.loads(candidate)
+            data = json.loads(block.group(1))
         except ValueError:
             continue
+        return (text[: block.start()] + text[block.end() :]).strip(), data
     return None
+
+
+def extract_json(text: str) -> Any | None:
+    """The JSON of an answer to schema_in_prompt (split_json); None when there is none (the
+    answer stays text)."""
+    found = split_json(text or "")
+    return None if found is None else found[1]
 
 
 # How a commit's Co-Authored-By trailer names cuadrilla; `{project}` is the project's name.

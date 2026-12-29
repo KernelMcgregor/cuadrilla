@@ -32,6 +32,7 @@ import { IconButton } from "../design/Button";
 import { Counts } from "../design/Counts";
 import { Menu } from "../design/Menu";
 import { Tab, Tabs } from "../design/Tabs";
+import { askCommit } from "../graph/asked";
 import { Beside, targetTitle } from "../palette/Beside";
 import { FileView } from "../palette/FileView";
 import { isNewChatKey, isSettingsKey, isTerminalKey, shortcut, TERMINAL_KEYS } from "../palette/keys";
@@ -66,7 +67,12 @@ import {
   type Layout,
   type TabId,
 } from "./model";
-import { OpenSettingsContext, OpenWorkflowContext, RevealContext } from "./reveal";
+import {
+  OpenCommitContext,
+  OpenSettingsContext,
+  OpenWorkflowContext,
+  RevealContext,
+} from "./reveal";
 import { Splitter } from "./Splitter";
 import { TopBar } from "./TopBar";
 import { useHead } from "./useHead";
@@ -149,6 +155,17 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
     if (project !== undefined) openTarget({ kind: "workflow", project, name });
   };
 
+  const openCommit = (hash: string, repo?: string) => {
+    askCommit({ hash, repo });
+    update((current) => showView(current, "source"));
+  };
+
+  // One no graph took, as of a repository that is gone, must not open on a later visit.
+  const inSource = layout?.view === "source";
+  useEffect(() => {
+    if (!inSource) askCommit(null);
+  }, [inSource]);
+
   const command = (title: string, icon: Item["icon"], run: () => void, keys?: string): Item => ({
     key: `command:${title}`,
     group: "Commands",
@@ -198,6 +215,7 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
     <DraftsContext.Provider value={drafts}>
       <RevealContext.Provider value={reveal}>
         <OpenWorkflowContext.Provider value={openWorkflow}>
+        <OpenCommitContext.Provider value={openCommit}>
         <OpenSettingsContext.Provider value={setSettings}>
         <OpenChatContext.Provider value={chat}>
           <div className="app">
@@ -308,6 +326,7 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
           </div>
         </OpenChatContext.Provider>
         </OpenSettingsContext.Provider>
+        </OpenCommitContext.Provider>
         </OpenWorkflowContext.Provider>
       </RevealContext.Provider>
     </DraftsContext.Provider>

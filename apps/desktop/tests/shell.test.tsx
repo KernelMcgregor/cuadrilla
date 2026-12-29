@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -9,12 +9,15 @@ import type { SyncStatus } from "../src/main/pullSync";
 import type { ServiceStatus } from "../src/main/service";
 import type { ListedIssue } from "../src/main/trackers";
 import { App } from "../src/renderer/App";
+import { askCommit, useAskedCommit } from "../src/renderer/graph/asked";
 import { closeNewChat } from "../src/renderer/chats/newChatStore";
 import { DEFAULT_LAYOUT, type Layout } from "../src/renderer/layout/model";
 import { selectAgent } from "../src/renderer/session/selection";
 import type { LiveState } from "../src/renderer/tasks/state";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder, MY_APP } from "./fixtures/folder";
+import { graph } from "./fixtures/graph";
+import { entry } from "./fixtures/record";
 import { noGit, noIssues } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
@@ -252,6 +255,42 @@ describe("the window", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Start chat" }));
     await waitFor(() => expect(view("Chats").getAttribute("aria-current")).toBe("page"));
     expect(shownTab()).toBe("Chat");
+  });
+
+  it("goes from a commit of a worker's result to Source control's graph, with it open", async () => {
+    current = live([agent("lead-1a2b", { role: "lead" })]);
+    const data = { status: "done", commits: [{ hash: "abcdef1", subject: "fix: the token" }] };
+    const reply = entry(1, "reply", { text: JSON.stringify(data), answer: { data, said: "" } });
+    window.openfleet.agentd.call = vi.fn(async (_method: string, path: string) =>
+      path.endsWith("/chats")
+        ? { chats: [{ id: "lead-1a2b", title: "Fix the login", state: "done", workflow: "default", agents: 1 }] }
+        : path.endsWith("/record")
+          ? { entries: [reply], more: false }
+          : { checklists: [], chats: [] },
+    ) as unknown as typeof window.openfleet.agentd.call;
+    const read = graph();
+    read.commits[3].hash = `abcdef1${"0".repeat(33)}`;
+    window.openfleet.git.graph = async () => read;
+    window.openfleet.git.source = async () => ({
+      ...{ branch: "main", head: "0123456", upstream: null, remotes: [], ahead: 0, behind: 0 },
+      ...{ changes: [], toPush: [], toPull: [], stashes: [] },
+    });
+    selectAgent("lead-1a2b");
+    await renderApp();
+    await userEvent.click(await screen.findByRole("button", { name: "abcdef1 fix: the token" }));
+    expect(await screen.findByRole("main", { name: "Source control" })).toBeTruthy();
+    const commit = await screen.findByRole("button", { name: "c6 work" });
+    await waitFor(() => expect(commit.getAttribute("aria-expanded")).toBe("true"));
+  });
+
+  it("forgets a commit no graph took once you leave Source control", async () => {
+    await renderApp();
+    await userEvent.click(view("Source control"));
+    const { result } = renderHook(() => useAskedCommit());
+    act(() => askCommit({ hash: "abcdef1", repo: "gone" }));
+    expect(result.current).not.toBeNull();
+    await userEvent.click(view("Usage"));
+    expect(result.current).toBeNull();
   });
 
   it("opens Issues in the layout you used last", async () => {

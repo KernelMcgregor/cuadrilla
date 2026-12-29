@@ -891,6 +891,9 @@ convenient from scripts:
     over 1 MB, or, with a harness that reports only the path, a file outside the working
     directory, one Git ignores, or the first change of a file an agent makes in a folder
     without Git itself (not in a chat's copy of it).
+  - A `reply` that is the answer to an output schema has it in `answer`: `{"data", "said"}`, the
+    answer itself and what the text says around it. `text` stays as the agent wrote it. `answer`
+    is `null` for any other entry, also for a reply that only looks like JSON.
   - `commands` holds the shell commands an agent ran one after another in a turn, even a single
     one: each in `commands` as an entry of its own, of kind `command` or `test` (it runs a test
     suite), with its `exit_code` (`null`: not reported). The `ok` of the whole is `false` when

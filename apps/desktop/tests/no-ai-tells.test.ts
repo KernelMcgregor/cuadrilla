@@ -93,10 +93,11 @@ describe("the app says errors only", () => {
     expect(errors).toEqual([]);
   });
 
-  it("shows no raw JSON", () => {
+  it("shows no raw JSON, but where you ask for it", () => {
+    const asked = "chat/ResultCard.tsx"; // Show raw, on a worker's result
     expect(
       found(({ name, text }) =>
-        name.endsWith(".tsx") ? (text.match(/>\s*\{\s*JSON\.stringify\(/g) ?? []) : [],
+        name.endsWith(".tsx") && name !== asked ? (text.match(/>\s*\{\s*JSON\.stringify\(/g) ?? []) : [],
       ),
     ).toEqual([]);
   });
