@@ -163,6 +163,7 @@ describe("GraphPanel", () => {
     );
     show(live([LEAD]));
     await screen.findByText("c6 work");
+    await waitFor(() => expect(text("l1", "author")).not.toBe(""));
     expect([text("c6", "author"), text("l1", "author"), text("c4", "author")]).toEqual([
       "YYou",
       "Not known",
