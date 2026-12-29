@@ -13,6 +13,7 @@ when the provider's session is gone (runner.execute).
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 import sqlite3
@@ -366,7 +367,7 @@ def entries(
 ) -> tuple[list[Entry], bool]:
     """The chat's latest `limit` entries (before the entry id `before`), oldest first, and
     whether there are earlier ones. Consecutive commands of one agent are one entry (COMMANDS),
-    in the place of the first and always whole."""
+    in the place of the first and always whole; a notification that agents finished is in words."""
     with store.connection() as conn:
         rows = conn.execute(
             "SELECT * FROM chat_record WHERE chat_id = ? AND (? IS NULL OR id < ?)"
@@ -383,13 +384,93 @@ def entries(
             batches[row["batch"]].append(Entry.from_row(row))
         said = {row["run_id"] for row in shown if row["kind"] == REPLY and row["run_id"]}
         answers = _answers(conn, said)
-    found = [
-        Entry.batch(batches[row["id"]]) if row["id"] in batches else Entry.from_row(row)
-        for row in reversed(shown)
-    ]
+        found = [
+            Entry.batch(batches[row["id"]]) if row["id"] in batches else Entry.from_row(row)
+            for row in reversed(shown)
+        ]
+        _in_words(conn, chat_id, [entry for entry in found if entry.kind == NOTICE])
     for entry in found:
         entry.answer = answers.get(entry.id)
     return found, len(rows) > limit
+
+
+def last_said(store: Store, agent_id: str) -> Entry | None:
+    """The agent's last reply, or why its last turn failed when that came after it."""
+    with store.connection() as conn:
+        row = conn.execute(
+            "SELECT * FROM chat_record WHERE agent_id = ? AND kind IN (?, ?)"
+            " AND run_id IS NOT NULL ORDER BY id DESC LIMIT 1",
+            (agent_id, REPLY, ERROR),
+        ).fetchone()
+        if row is None:
+            return None
+        entry = Entry.from_row(row)
+        if entry.kind == REPLY and entry.run_id is not None:
+            answers = _answers(conn, {entry.run_id})
+            entry.answer = answers.get(entry.id)
+    return entry
+
+
+def last_test(store: Store, chat_id: str) -> Entry | None:
+    """The chat's last test run whose outcome is known; None when files were edited after it."""
+    with store.connection() as conn:
+        row = conn.execute(
+            "SELECT * FROM chat_record WHERE chat_id = ? AND kind = ? AND ok IS NOT NULL"
+            " AND id > (SELECT COALESCE(MAX(id), 0) FROM chat_record WHERE chat_id = ?"
+            " AND kind = ? AND ok IS NOT 0) ORDER BY id DESC LIMIT 1",
+            (chat_id, TEST, chat_id, EDIT),
+        ).fetchone()
+    return Entry.from_row(row) if row else None
+
+
+_ENDED = {"done": "finished", "failed": "failed", "stopped": "stopped"}
+
+
+def _finished(text: str) -> dict[str, Any] | None:
+    """The data of a notification that agents finished (notify.render); None for any other text."""
+    head, _, body = text.rpartition("\n")
+    if not (head.startswith("[orch notification]") and body.startswith('{"agents":')):
+        return None
+    try:
+        return json.loads(body)
+    except ValueError:  # cut short
+        return None
+
+
+def _told(data: dict[str, Any], names: dict[str, str]) -> str:
+    """Such a notification in words: "core and tests finished; still working: docs"."""
+
+    def listed(ids: list[str]) -> str:
+        named = [names.get(each, each) for each in ids]
+        return " and ".join(filter(None, [", ".join(named[:-1]), named[-1]]))
+
+    by_end: dict[str, list[str]] = {}
+    for agent in [*data["agents"], *data.get("not_shown", [])]:
+        ended = _ENDED.get(agent["status"], agent["status"])
+        by_end.setdefault(ended, []).append(agent["id"])
+    parts = [f"{listed(ids)} {ended}" for ended, ids in by_end.items()]
+    if more := data.get("not_shown_more"):
+        parts.append(f"{more} more ended")
+    if running := data.get("still_running"):
+        others = data.get("still_running_more")
+        parts.append(f"still working: {listed(running)}" + (f" (+{others})" if others else ""))
+    return "; ".join(parts)
+
+
+def _in_words(conn: sqlite3.Connection, chat_id: str, notices: list[Entry]) -> None:
+    """Have the notifications that agents finished say so in words. The agent got its JSON, and
+    each agent's answer is its own reply in the record. One of another shape stays as it is."""
+    found = [(entry, data) for entry in notices if (data := _finished(entry.text))]
+    if not found:
+        return
+    rows = conn.execute(
+        "SELECT id, name FROM agents WHERE project = (SELECT project FROM agents WHERE id = ?)",
+        (chat_id,),
+    )
+    names = {row["id"]: row["name"] for row in rows}
+    for entry, data in found:
+        with contextlib.suppress(KeyError, TypeError, AttributeError):
+            entry.text = _told(data, names) or entry.text
 
 
 SNIPPET = 160  # characters around a match

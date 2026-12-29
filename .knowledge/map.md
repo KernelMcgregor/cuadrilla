@@ -33,6 +33,7 @@ links. Paths are under `services/agentd/src/agentd/`; search for the symbol.
   work is done: `core/done_check.py` runs the checks, `done_rounds` (`done_rounds.py`) keeps each
   result with the Git tree it was made on. `core/ready.py` says which chats are ready to test, whose
   Preview the desktop app starts (`main/readyPreviews.ts`). `core/open_pr.py` opens one when the owner asks.
+  `core/outcome.py` sums a chat up: how it ended, its repositories, checks and next step.
 - `skill_overrules` (`automation.py`): where the profile wins over a skill (`skill_lines.py`)
 - `approvals.py`: what an agent may do without asking (`level`, pinned per step in
   `step_permissions`), and the decisions of kind `permission` a stopped turn asks the owner;

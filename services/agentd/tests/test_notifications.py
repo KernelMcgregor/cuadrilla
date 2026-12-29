@@ -25,7 +25,7 @@ import pytest
 from conftest import SLOW_START_SECONDS
 from test_store import OLD_RUN_COLUMNS, OLD_SCHEMA
 
-from agentd import config, mcp_server, messages, notify
+from agentd import config, mcp_server, messages, notify, record
 from agentd.core import delivery, launcher, views
 from agentd.models import Run, RunStatus
 from agentd.service import ORCHESTRATOR_ID, Orchestrator, OrchestratorError
@@ -271,6 +271,26 @@ def test_notify_all_waits_until_every_child_is_settled(
 
     (note,) = notifications(orch, parent)
     assert reported(note) == [fast, slow]
+
+
+def test_the_chat_says_in_words_which_agents_finished(
+    orch: Orchestrator, project: str, as_agent: Callable
+) -> None:
+    parent = lead(orch, project)
+    gate_id = gate(orch, project)
+    spawn(as_agent, parent, "a", name="fast")
+    spawn(as_agent, parent, "b", name="slow", after=[str(gate_id)])
+    (note,) = until(lambda: finished_notes(orch, parent), what="the notification")
+
+    def shown() -> list[str]:
+        entries = record.entries(orch.store, parent)[0]
+        return [entry.text for entry in entries if entry.kind == record.NOTICE]
+
+    assert shown() == ["fast finished; still working: slow"]
+    assert body(note)["agents"]  # what the agent got is unchanged
+    open_gate(orch, gate_id)
+    settle(orch, parent)
+    assert shown()[1:] == ["slow finished"]
 
 
 def test_notify_all_ignores_children_the_parent_never_sent_work(
