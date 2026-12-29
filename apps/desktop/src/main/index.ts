@@ -105,7 +105,7 @@ import {
   type SyncResult,
 } from "./source";
 import { Stashes } from "./stashes";
-import { readTasks, chatTree, type TaskWork, unwatched } from "./tasks";
+import { chatTree, TaskReader, type TaskWork, unwatched } from "./tasks";
 import { serviceSettings } from "./settings";
 import { useLoginShellPath } from "./shellPath";
 import {
@@ -551,7 +551,7 @@ async function main(): Promise<void> {
   /** Where the page's action is: a repository of the window's folder or, with a chat's id, that
    *  chat's worktree of it; null when there is none: never the checkout in its place. */
   const placeOf = async (sender: WebContents, repo: unknown, chat: unknown) => {
-    if (chat === undefined || chat === null) {
+    if (chat === undefined) {
       const path = await windowRepo(sender, repo);
       return path === null ? null : { path, run: runGit, source };
     }
@@ -560,7 +560,7 @@ async function main(): Promise<void> {
     return path ? { path, run: unwatched(runGit), source: chatSource } : null;
   };
   const noPlace = (chat: unknown) =>
-    chat === undefined || chat === null
+    chat === undefined
       ? "This window has no such repository."
       : "This chat has no worktree there now.";
   ipcMain.handle("git:source", async (event, repo: unknown): Promise<SourceState | null> => {
@@ -568,9 +568,13 @@ async function main(): Promise<void> {
     return path === null ? null : source.read(path);
   });
   // What each chat has in its worktree, for the sections by task.
-  ipcMain.handle("git:tasks", (event): Promise<TaskWork[]> | [] => {
+  const taskReaders = new Map<string, TaskReader>();
+  ipcMain.handle("git:tasks", async (event): Promise<TaskWork[]> => {
     const folder = folderOf(event.sender);
-    return folder === null ? [] : readTasks(runGit, liveState, folder.path);
+    if (folder === null) return [];
+    const reader = taskReaders.get(folder.path) ?? new TaskReader(runGit);
+    taskReaders.set(folder.path, reader);
+    return reader.read(liveState, folder.path);
   });
   ipcMain.handle("git:sync", async (event, action: unknown, repo: unknown): Promise<SyncResult> => {
     const path = await windowRepo(event.sender, repo);

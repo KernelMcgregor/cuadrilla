@@ -232,6 +232,10 @@ export const cliToolDeps: CliToolDeps = {
   },
 };
 
+/** The command a failure names, not a setting before it (`-c core.fsmonitor=false`). */
+const commandOf = (args: readonly string[]) =>
+  `git ${args.find((arg, i) => !arg.startsWith("-") && args[i - 1] !== "-c")}`;
+
 /** `git` for the graph. Optional locks are off, so a read never blocks an agent's commit. The
  *  error names only the subcommand: stderr may hold the repo's paths. */
 export const runGit: GitRunner = (args, cwd) =>
@@ -246,7 +250,7 @@ export const runGit: GitRunner = (args, cwd) =>
         maxBuffer: 32 * 1024 * 1024,
         timeout: 15_000,
       },
-      (error, stdout) => (error ? reject(new Error(`git ${args[0]} failed`)) : resolve(stdout)),
+      (error, stdout) => (error ? reject(new Error(`${commandOf(args)} failed`)) : resolve(stdout)),
     );
   });
 
@@ -270,8 +274,7 @@ export const runGitRemote: GitRunner = (args, cwd) =>
       },
       (error, stdout, stderr) => {
         if (!error) return resolve(stdout);
-        // The command, not the value of a setting before it (`-c core.fsmonitor=false`).
-        const name = `git ${args.find((arg, i) => !arg.startsWith("-") && args[i - 1] !== "-c")}`;
+        const name = commandOf(args);
         if (error.killed) return reject(new Error(`${name} took too long and was stopped.`));
         reject(new Error(gitReason(stderr, reasonLines(args)) || `${name} failed.`));
       },

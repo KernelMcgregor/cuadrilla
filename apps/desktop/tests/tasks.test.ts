@@ -8,13 +8,15 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { GitRunner } from "../src/main/git";
 import { readRepos } from "../src/main/repos";
 import { SourceControl } from "../src/main/source";
-import { readTasks, chatTree, unwatched } from "../src/main/tasks";
+import { chatTree, TaskReader, unwatched } from "../src/main/tasks";
 import { GIT_ENV } from "./fixtures/repo";
 
 const runGit: GitRunner = async (args, cwd) =>
   execFileSync("git", args, { cwd, env: { ...GIT_ENV, LC_ALL: "C" }, encoding: "utf8", stdio: "pipe" });
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", args, { cwd, env: GIT_ENV, encoding: "utf8", stdio: "pipe" }).trim();
+
+const readTasks = (run: GitRunner, live: unknown, at: string) => new TaskReader(run).read(live, at);
 
 let root: string;
 let folder: string;
@@ -118,6 +120,35 @@ describe("a folder that is a repository", () => {
     expect(work.repos[0]).toMatchObject({ base: "fix-login", ahead: 1 });
   });
 
+  it("counts from the repository's base once the chat's own is gone, and says when none is there", async () => {
+    commit(tree, "a.ts", "one");
+    const read = async (base_ref: string, base_branch: string) => {
+      const live = state([lead("chat-1", { branch: "fix-login", base_ref })], { base_branch });
+      return (await readTasks(runGit, live, folder))[0].repos[0];
+    };
+    expect(await read("merged-and-deleted", "main")).toMatchObject({ base: "main", ahead: 1 });
+    git(folder, "switch", "-q", "--detach");
+    git(folder, "branch", "-q", "-D", "main");
+    write(tree, "b.ts", "b\n");
+    const unknown = await read("merged-and-deleted", "main");
+    expect(unknown).toMatchObject({ ahead: null, commits: [] });
+    expect(names(unknown.changes)).toEqual(["b.ts"]);
+    expect(unknown.unreadable).toBeUndefined();
+  });
+
+  it("asks git little again while nothing moved", async () => {
+    commit(tree, "a.ts", "one");
+    let calls: string[] = [];
+    const run: GitRunner = async (args, cwd) => (calls.push(args[2]), runGit(args, cwd));
+    const reader = new TaskReader(run);
+    const first = await reader.read(state([chat]), folder);
+    calls = [];
+    expect(await reader.read(state([chat]), folder)).toEqual(first);
+    for (const costly of ["rev-list", "log", "merge-tree"]) expect(calls).not.toContain(costly);
+    commit(tree, "b.ts", "two");
+    expect((await reader.read(state([chat]), folder))[0].repos[0].ahead).toBe(2);
+  });
+
   it("finds the worktree of a chat whose worker owns it, and passes over the rest", async () => {
     const agents = [
       lead("chat-1"),
@@ -152,7 +183,7 @@ describe("a folder that is a repository", () => {
 
   it("never takes your checkout for a chat's worktree", async () => {
     const live = state([chat, lead("in-yours", { branch: "main" }), lead("old", { branch: "fix-login" })], {}, ["old"]);
-    for (const id of ["nobody", "", 7, "in-yours", "old"]) {
+    for (const id of ["nobody", "", 7, null, "in-yours", "old"]) {
       expect(await chatTree(runGit, live, folder, id)).toBeNull();
     }
     expect(await chatTree(runGit, live, join(root, "another"), "chat-1")).toBeNull();

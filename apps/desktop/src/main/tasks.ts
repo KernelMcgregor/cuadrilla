@@ -5,11 +5,10 @@
 
 import { realpath } from "node:fs/promises";
 
-import { worktreeOf } from "./branches";
 import { folderState } from "./folders";
 import { CONCURRENCY, inBatches } from "./forge";
-import type { GitRunner } from "./git";
-import { repoPath } from "./repos";
+import { type GitRunner, parseWorktrees } from "./git";
+import { baseOf, repoPath } from "./repos";
 import { type Change, LIST_LIMIT, parseStatus, readCommits, type SourceCommit, statusOf } from "./source";
 import { reposOf, type TaskAgent, taskOf } from "./task";
 
@@ -23,8 +22,8 @@ export interface WorkRepo {
   changes: Change[];
   /** Those its base doesn't have, here or on a remote: the newest first, at most LIST_LIMIT. */
   commits: SourceCommit[];
-  /** How many there are. */
-  ahead: number;
+  /** How many there are; null when nothing is left to count from: its base is gone. */
+  ahead: number | null;
   /** Git can't read it now. */
   unreadable?: true;
 }
@@ -64,7 +63,7 @@ export const unwatched =
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 
 /** The folder's chats that aren't archived, each with its branch in every repository it may have a
- *  worktree in. */
+ *  worktree in. A lead below another agent is part of that agent's chat, as in the chat list. */
 function chatsOf(state: unknown, folder: string): { chat: string; places: Place[] }[] {
   const { projects = [], archived } = (folderState(state, folder) ?? {}) as {
     projects?: Project[];
@@ -89,13 +88,17 @@ function chatsOf(state: unknown, folder: string): { chat: string; places: Place[
   });
 }
 
-/** Where the chat's branch is checked out; null: nowhere now, or in the checkout itself. */
-async function treeAt(run: GitRunner, checkout: string, branch: string): Promise<string | null> {
-  if (branch === "") return null;
-  const tree = await worktreeOf(run, checkout, branch);
-  if (tree === null) return null;
-  const [one, other] = await Promise.all([realpath(tree), realpath(checkout)]);
-  return one === other ? null : tree;
+/** Where each branch of the repository is checked out, but for the checkout itself. */
+async function treesOf(run: GitRunner, checkout: string): Promise<Map<string, string>> {
+  const listed = parseWorktrees(await run(["worktree", "list", "--porcelain"], checkout));
+  const own = await realpath(checkout);
+  const trees = new Map<string, string>();
+  for (const { branch, path } of listed) {
+    // One that is gone from the disk is still listed until git prunes it.
+    const at = await realpath(path).catch(() => null);
+    if (branch !== null && at !== null && at !== own) trees.set(branch, path);
+  }
+  return trees;
 }
 
 /** The chat's worktree, in the repository of that name when the folder holds several; null when it
@@ -111,60 +114,120 @@ export async function chatTree(
     .find((each) => each.chat === chat)
     ?.places.find((each) => each.repo === (repo ?? null));
   const checkout = place && (await repoPath(folder, place.repo));
-  return checkout ? treeAt(unwatched(run), checkout, place.branch) : null;
+  if (!checkout) return null;
+  const trees = await treesOf(unwatched(run), checkout).catch(() => null);
+  return trees?.get(place.branch) ?? null;
 }
 
-/** The commits of what is checked out that the base doesn't have, here or on a remote as last
- *  fetched, and how many. None once merging them would change nothing: they landed squashed. */
-async function unlanded(
-  run: GitRunner,
-  tree: string,
-  base: string,
-): Promise<{ commits: SourceCommit[]; ahead: number }> {
-  const range = ["HEAD", "--not", base, `--remotes=*/${base}`];
+type Unlanded = Pick<WorkRepo, "commits" | "ahead">;
+
+/** Reads what the chats of a folder have. It is asked often, so what a branch has that its base
+ *  doesn't is kept while neither moves. */
+export class TaskReader {
+  private kept = new Map<string, Unlanded>();
+
+  constructor(private readonly run: GitRunner) {}
+
+  /** Every chat of the folder that has a worktree, with what it has in each repository it
+   *  changed. */
+  async read(state: unknown, folder: string): Promise<TaskWork[]> {
+    const run = unwatched(this.run);
+    const used = new Map<string, Unlanded>();
+    const repos = new Map<string | null, Promise<{ checkout: string; trees: Map<string, string> } | null>>();
+    const repoOf = (name: string | null) => {
+      const known = repos.get(name);
+      if (known !== undefined) return known;
+      const found = (async () => {
+        const checkout = await repoPath(folder, name);
+        return checkout === null ? null : { checkout, trees: await treesOf(run, checkout) };
+      })().catch(() => null);
+      repos.set(name, found);
+      return found;
+    };
+    const places = chatsOf(state, folder).flatMap(({ chat, places }) =>
+      places.filter((place) => place.changed).map((place) => ({ chat, place })),
+    );
+    const read = await inBatches(places, CONCURRENCY, async ({ chat, place }) => {
+      const repo = await repoOf(place.repo);
+      const tree = repo?.trees.get(place.branch);
+      return repo && tree ? [{ chat, work: await this.work(run, repo.checkout, tree, place, used) }] : [];
+    });
+    this.kept = used;
+    const works = new Map<string, WorkRepo[]>();
+    for (const { chat, work } of read.flat()) works.set(chat, [...(works.get(chat) ?? []), work]);
+    return [...works].map(([chat, repos]) => ({ chat, repos }));
+  }
+
+  private async work(
+    run: GitRunner,
+    checkout: string,
+    tree: string,
+    { repo, branch, base }: Place,
+    used: Map<string, Unlanded>,
+  ): Promise<WorkRepo> {
+    const none = { repo, branch, base, changes: [], commits: [], ahead: null };
+    try {
+      const { changes } = parseStatus(await statusOf(run, tree));
+      const from = await basesOf(run, checkout, branch, base);
+      if (from === null) return { ...none, changes };
+      const key = [checkout, from.head, ...from.bases].join("\0");
+      const unlanded = this.kept.get(key) ?? (await readUnlanded(run, tree, from));
+      used.set(key, unlanded);
+      return { ...none, base: from.base, changes, ...unlanded };
+    } catch {
+      return { ...none, unreadable: true };
+    }
+  }
+}
+
+/** What to count a branch's commits from, by their hashes. */
+interface From {
+  /** The branch's own last commit. */
+  head: string;
+  base: string;
+  /** The base's, here and on each remote as last fetched. */
+  bases: string[];
+}
+
+/** The branch's base or, once that is gone (another chat's branch, merged since), the
+ *  repository's own; null: neither is there. */
+async function basesOf(run: GitRunner, checkout: string, branch: string, base: string): Promise<From | null> {
+  for (const known of [base, null]) {
+    const name = known ?? (await baseOf(run, checkout));
+    if (name === "" || name.startsWith("-")) continue;
+    const own = `refs/heads/${branch}`;
+    const refs = [own, `refs/heads/${name}`, `refs/remotes/*/${name}`];
+    const listed = await run(["for-each-ref", "--format=%(objectname) %(refname)", ...refs], checkout);
+    const found = listed
+      .split("\n")
+      .filter((line) => line !== "")
+      .map((line) => [line.slice(line.indexOf(" ") + 1), line.slice(0, line.indexOf(" "))] as const);
+    const head = found.find(([ref]) => ref === own)?.[1];
+    if (head === undefined) return null;
+    // A pattern takes what is below a name too: `refs/heads/main/old`.
+    const bases = found.filter(([ref]) => ref !== own && ref.endsWith(`/${name}`)).map(([, hash]) => hash);
+    // It may be a commit: what a detached head was at.
+    if (bases.length === 0 && /^[0-9a-f]{40,64}$/.test(name)) bases.push(name);
+    if (bases.length > 0) return { head, base: name, bases: [...new Set(bases)] };
+  }
+  return null;
+}
+
+/** The branch's commits that no base has. None once merging them into one would change nothing:
+ *  they landed squashed. When a base changed the same lines since, they count as not landed; so
+ *  they do with a git before 2.38, which can't tell. */
+async function readUnlanded(run: GitRunner, tree: string, { head, bases }: From): Promise<Unlanded> {
+  const range = [head, "--not", ...bases];
   const ahead = Number(await run(["rev-list", "--count", ...range, "--"], tree));
   if (ahead === 0) return { commits: [], ahead };
-  const line = (args: string[]) =>
+  const line = (...args: string[]) =>
     run(args, tree).then(
       (out) => out.trim(),
       () => "",
     );
-  // A pull request lands on the remote first.
-  for (const into of [base, `${base}@{upstream}`]) {
-    const [merged, there] = await Promise.all([
-      line(["merge-tree", "--write-tree", into, "HEAD"]),
-      line(["rev-parse", "--verify", "--quiet", `${into}^{tree}`]),
-    ]);
-    if (merged !== "" && merged === there) return { commits: [], ahead: 0 };
+  for (const base of bases) {
+    const merged = await line("merge-tree", "--write-tree", base, head);
+    if (merged !== "" && merged === (await line("rev-parse", `${base}^{tree}`))) return { commits: [], ahead: 0 };
   }
   return { commits: await readCommits(run, tree, [`--max-count=${LIST_LIMIT}`, ...range]), ahead };
-}
-
-async function readWork(run: GitRunner, tree: string, place: Place): Promise<WorkRepo> {
-  const { repo, branch, base } = place;
-  const none = { repo, branch, base, changes: [], commits: [], ahead: 0 };
-  try {
-    const { changes } = parseStatus(await statusOf(run, tree));
-    // A base that is gone leaves nothing to count from; one like an option is none.
-    const landed = base.startsWith("-") ? none : await unlanded(run, tree, base).catch(() => none);
-    return { ...none, changes, commits: landed.commits, ahead: landed.ahead };
-  } catch {
-    return { ...none, unreadable: true };
-  }
-}
-
-/** Every chat of the folder that has a worktree, with what it has in each repository it changed. */
-export async function readTasks(run: GitRunner, state: unknown, folder: string): Promise<TaskWork[]> {
-  const quiet = unwatched(run);
-  const places = chatsOf(state, folder).flatMap(({ chat, places }) =>
-    places.filter((place) => place.changed).map((place) => ({ chat, place })),
-  );
-  const read = await inBatches(places, CONCURRENCY, async ({ chat, place }) => {
-    const checkout = await repoPath(folder, place.repo);
-    const tree = checkout && (await treeAt(quiet, checkout, place.branch).catch(() => null));
-    return tree ? [{ chat, work: await readWork(quiet, tree, place) }] : [];
-  });
-  const works = new Map<string, WorkRepo[]>();
-  for (const { chat, work } of read.flat()) works.set(chat, [...(works.get(chat) ?? []), work]);
-  return [...works].map(([chat, repos]) => ({ chat, repos }));
 }
