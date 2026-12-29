@@ -920,6 +920,11 @@ and one over 2 MB say so instead (`src/main/fileDiff.ts`).
 
 The page names a file by its path, and the main process acts only on a path that is one of the
 repository's changes at that moment (`SourceControl` in `src/main/source.ts`).
+What each chat has in its worktree (its changes, and its commits that its base doesn't have, here or
+on the remote, merged or squashed) is read by `src/main/tasks.ts`. There the page names the chat and
+the repository, and git says where the chat's branch is checked out; when that is nowhere, or your
+own checkout, the action is refused. A file watcher set in the repository's settings
+(`core.fsmonitor`) is not run in a chat's worktree, as its agents can write those settings.
 
 **A folder with several repositories** ([ADR 0019](../../docs/adr/0019-folder-with-several-repos.md)):
 opened on `my-app/`, which is no repository but holds `frontend/` and `backend/`, the sidebar
