@@ -122,7 +122,7 @@ export function ChatSection({
       ]}
       action={
         work.repos.some((repo) => (repo.ahead ?? 0) > 0) && (
-          <Land project={project} chatId={work.chat} onShowPull={() => show("pr")} />
+          <Land project={project} chatId={work.chat} title={title} onShowPull={() => show("pr")} />
         )
       }
     >

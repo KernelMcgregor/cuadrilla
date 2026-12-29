@@ -922,7 +922,8 @@ on a file shows it before and after in Monaco's diff editor, read-only, opened a
 chat, the repository, the path. For a chat's file it has **Open the chat** and **Show worktree**, and
 under it a line says which agents changed the file. A staged file is compared with the last commit (HEAD); one in
 Changes, with what is staged of it, else with the last commit; one in conflict, with yours.
-**Stage** or **Unstage** is in the bar, and the diff then follows the file to its other group.
+**Stage** or **Unstage** is in the bar for a file of your checkout, and on its row for a chat's; the
+diff then follows the file to its other group.
 Above each hunk, a header says where it is (`@@ -14,3 +14,5 @@`), with **Stage hunk** or **Unstage
 hunk**: only that hunk goes into the next commit, or out of it, and the file on the disk stays as it
 is (`git apply --cached`, with `--reverse` to unstage; `src/main/hunks.ts`). Changes with more than

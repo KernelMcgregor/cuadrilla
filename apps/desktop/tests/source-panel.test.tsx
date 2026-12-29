@@ -190,6 +190,8 @@ describe("SourcePanel", () => {
     expect((await screen.findByTestId("source-branch")).textContent).toBe("main");
     expect(screen.getByText("origin/main")).toBeTruthy();
     expect(screen.getByText("Up to date")).toBeTruthy();
+    expect(button("Push").disabled).toBe(true);
+    expect(button("Push").title).toBe("Nothing to push.");
     expect(screen.getByText("No uncommitted changes")).toBeTruthy();
     for (const name of ["To push", "To pull", "Staged"])
       expect(screen.queryByRole("region", { name })).toBeNull();

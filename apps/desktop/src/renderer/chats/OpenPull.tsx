@@ -137,10 +137,13 @@ export function OpenPull({ chat, project }: { chat: ListedChat; project: string 
 export function Land({
   project,
   chatId,
+  title,
   onShowPull,
 }: {
   project: string;
   chatId: string;
+  /** The chat's, as several may be open at once. */
+  title: string;
   onShowPull(): void;
 }) {
   const [drafts, setDrafts] = useState<Drafts | null>(null);
@@ -164,7 +167,7 @@ export function Land({
   }
   return (
     <>
-      <Button disabled={busy} onClick={() => void start()}>
+      <Button aria-label={`Land ${title}`} disabled={busy} onClick={() => void start()}>
         Land
       </Button>
       {error !== null && (

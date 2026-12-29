@@ -334,15 +334,15 @@ describe("Source control by task", () => {
     };
     replies["/chats/invoice/pull-request"] = { title: "Invoice export", body: "", repos: [repo] };
     show();
-    expect(within(await section(INVOICE)).queryByRole("button", { name: "Land" })).toBeNull();
+    expect(within(await section(INVOICE)).queryByRole("button", { name: `Land ${INVOICE}` })).toBeNull();
     const chat = await open(INVOICE);
-    await userEvent.click(within(chat).getByRole("button", { name: "Land" }));
+    await userEvent.click(within(chat).getByRole("button", { name: `Land ${INVOICE}` }));
     expect(await screen.findByRole("dialog", { name: "Open pull request" })).toBeTruthy();
     await userEvent.keyboard("{Escape}");
     // With one open already, its tab.
     const pull = { number: 7, url: "", state: "open", draft: false };
     replies["/chats/invoice/pull-request"] = { title: "", body: "", repos: [{ ...repo, pull_request: pull }] };
-    await userEvent.click(within(chat).getByRole("button", { name: "Land" }));
+    await userEvent.click(within(chat).getByRole("button", { name: `Land ${INVOICE}` }));
     await waitFor(() => expect(reveal).toHaveBeenLastCalledWith("pr"));
   });
 

@@ -67,16 +67,19 @@ export function SyncBar({
   const sum = (side: "ahead" | "behind") => repos.reduce((all, each) => all + (each.source[side] ?? 0), 0);
   const button = (action: SyncAction, name: string, many = 0) => {
     const able = repos.filter((each) => why(action, each) === null);
+    // One whose upstream is gone from the remote has no count: git says what there is.
     const those =
-      several && action === "push" ? able.filter(({ source }) => (source.ahead ?? 0) > 0) : able;
+      action === "push"
+        ? able.filter((each) => (isNew(each) ? !several : (each.source.ahead ?? 1) > 0))
+        : able;
     const reason =
       those.length > 0 || repos.length === 0
         ? undefined
-        : several
-          ? able.length > 0
-            ? "Nothing to push."
-            : "No repository can do this now."
-          : (why(action, repos[0]) ?? undefined);
+        : able.length > 0
+          ? "Nothing to push."
+          : several
+            ? "No repository can do this now."
+            : (why(action, repos[0]) ?? undefined);
     const isMain = action === "push" && those.length > 0 && (many > 0 || (!several && isNew(repos[0])));
     return (
       <Button

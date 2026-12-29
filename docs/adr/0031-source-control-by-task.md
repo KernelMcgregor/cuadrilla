@@ -24,8 +24,8 @@ land. VS Code gives each worktree a section. The owner approved the same by task
   checkout in its place. Stash is your checkout's alone: a repository's stashes are shared by its
   worktrees.
 - **Fetch, Pull and Push** are of your checkout, in all its repositories at once. Push passes over
-  those with nothing to push, and never publishes a new branch: that is a button by the branch. A
-  chat's work leaves its worktree by **Land**.
+  those with nothing to push, and never publishes a new branch: that is a button by the branch. In a
+  folder that is one repository, Push itself reads Publish, as before. A chat's work leaves its worktree by **Land**.
 - **Who made it** comes from the chat's record, and is left out where the record can't tell.
 - **A file you applied from a chat** is labelled with the chat while it is still exactly what the
   chat wrote. The service keeps what each apply wrote (`applied_files`).

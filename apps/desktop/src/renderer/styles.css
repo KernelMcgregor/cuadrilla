@@ -9901,6 +9901,10 @@ button.member-name:focus-visible {
   justify-content: flex-end;
 }
 
+.source-repo-head > .name + .source-branch .upstream {
+  flex-grow: 0;
+}
+
 .source-repo-head > .name + .source-branch :is(.branch, .upstream) {
   color: var(--text-faint);
   font-size: var(--text-fine);
@@ -10137,6 +10141,10 @@ button.member-name:focus-visible {
 }
 
 /* The commit's message: the card of the Changes tab, at the sidebar's size. */
+.source-message {
+  padding: 4px 0 2px;
+}
+
 .source-message .commit-message {
   border-radius: var(--radius-row);
 }
