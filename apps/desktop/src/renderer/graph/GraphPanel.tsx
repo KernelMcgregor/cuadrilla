@@ -19,6 +19,7 @@ import { selectAgent } from "../session/selection";
 import { DiffPane, type Look } from "../source/DiffView";
 import { usePolled } from "../source/polled";
 import type { AgentView, LiveState } from "../tasks/state";
+import { chatName, shownName } from "../team/team";
 import { askCommit, findCommit, useAskedCommit } from "./asked";
 import { Details, type Known } from "./Details";
 import { columnsOf, layOut, type Row } from "./lanes";
@@ -400,7 +401,7 @@ function Commits({
                     type="button"
                     className="on"
                     data-lane={row.colour}
-                    title={`Open ${agent.name} (${commit.branch})`}
+                    title={`Open ${chatName(agent)} (${commit.branch})`}
                     tabIndex={first ? undefined : -1}
                     onClick={() => {
                       selectAgent(agent.id);
@@ -434,7 +435,7 @@ function Commits({
 
 /** Agents mostly commit with your identity: on a chat's branch, that is the chat's agent. */
 function authorOf({ author, yours }: GraphCommit, agent: AgentView | undefined): string {
-  return yours ? (agent?.name ?? "you") : author;
+  return yours ? (agent === undefined ? "you" : shownName(agent, agent.id)) : author;
 }
 
 function Refs({ commit }: { commit: GraphCommit }) {

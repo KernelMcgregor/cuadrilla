@@ -395,27 +395,27 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 /** Reads out the steps that got done with the latest change, in words; what was done before the
  *  chat showed is no news. */
-export function StepsDone({ checklists }: { checklists: Checklist[] }) {
+export function StepsDone({ checklists, who }: { checklists: Checklist[]; who: Who }) {
   const shorten = useContext(ShortenContext);
   const [seen, setSeen] = useState(checklists);
   const [text, setText] = useState("");
   if (seen !== checklists) {
     setSeen(checklists);
-    const news = ticks(seen, checklists);
+    const news = ticks(seen, checklists, who);
     if (news !== "") setText(news);
   }
   return <Announce label="Steps done" text={shorten(text)} />;
 }
 
-function ticks(before: readonly Checklist[], now: readonly Checklist[]): string {
+function ticks(before: readonly Checklist[], now: readonly Checklist[], who: Who): string {
   return now
-    .flatMap(({ agent_id, name, steps, done, total }) => {
+    .flatMap(({ agent_id, steps, done, total }) => {
       const old = before.find((each) => each.agent_id === agent_id);
       if (old === undefined) return [];
       const was = new Set(old.steps.filter((step) => step.state === "done").map((step) => step.text));
       const fresh = steps.filter((step) => step.state === "done" && !was.has(step.text));
       if (fresh.length === 0) return [];
-      return [`${name}: ${fresh.map((step) => step.text).join(", ")}, ${done} of ${total} steps done`];
+      return [`${who.name(agent_id)}: ${fresh.map((step) => step.text).join(", ")}, ${done} of ${total} steps done`];
     })
     .join(". ");
 }

@@ -18,6 +18,8 @@ type Mode = { kind: "idle" } | { kind: "confirm-archive"; reason: string } | { k
 export function useAgentActions(
   agent: AgentView,
   state: LiveState | null,
+  /** As the app calls it (team.ts, `shownName`). */
+  name: string,
 ): { menu: ReactNode; below: ReactNode } {
   const [mode, setMode] = useState<Mode>({ kind: "idle" });
   const [error, setError] = useState<string | null>(null);
@@ -54,7 +56,7 @@ export function useAgentActions(
 
   const menu = (
     <Menu
-      label={`Actions for ${agent.name}`}
+      label={`Actions for ${name}`}
       items={[
         ["Stop", () => void run(() => call("stop"))],
         ["Compact", () => void run(() => call("compact"))],
@@ -68,7 +70,7 @@ export function useAgentActions(
   const below = (
     <>
       {mode.kind === "confirm-archive" && (
-        <div className="agent-ask" role="alertdialog" aria-label={`Archive ${agent.name}?`}>
+        <div className="agent-ask" role="alertdialog" aria-label={`Archive ${name}?`}>
           <p>
             {mode.reason}. Archiving keeps the branch, worktree and conversation; it only hides
             the agent.
@@ -92,6 +94,7 @@ export function useAgentActions(
       {mode.kind === "model" && (
         <ModelForm
           agent={agent}
+          name={name}
           provider={state?.providers.find((each) => each.name === agent.provider)}
           onCancel={() => setMode({ kind: "idle" })}
           onSave={(changes) =>
@@ -128,11 +131,13 @@ export function AgentMarks({ agent }: { agent: AgentView }) {
 /** The model and effort the agent's next turns run with; empty means the default (null). */
 function ModelForm({
   agent,
+  name,
   provider,
   onSave,
   onCancel,
 }: {
   agent: AgentView;
+  name: string;
   provider: ProviderView | undefined;
   onSave(changes: { model?: string | null; effort?: string | null }): void;
   onCancel(): void;
@@ -151,7 +156,7 @@ function ModelForm({
     onSave(changes);
   }
   return (
-    <form className="agent-ask" aria-label={`Model of ${agent.name}`} onSubmit={submit}>
+    <form className="agent-ask" aria-label={`Model of ${name}`} onSubmit={submit}>
       <label>
         Model
         <input list={listId} value={model} onChange={(event) => setModel(event.target.value)} />
@@ -167,9 +172,9 @@ function ModelForm({
         Effort
         <select value={effort} onChange={(event) => setEffort(event.target.value)}>
           <option value="">Default</option>
-          {provider?.efforts.map((name) => (
-            <option key={name} value={name}>
-              {name}
+          {provider?.efforts.map((each) => (
+            <option key={each} value={each}>
+              {each}
             </option>
           ))}
         </select>

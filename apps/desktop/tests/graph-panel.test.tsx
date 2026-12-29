@@ -165,7 +165,7 @@ describe("GraphPanel", () => {
     await screen.findByText("c6 work");
     expect([text("c6", "author"), text("l1", "author"), text("c4", "author")]).toEqual([
       "you",
-      "fix-login",
+      "Lead",
       "Dev",
     ]);
   });

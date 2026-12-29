@@ -20,6 +20,7 @@ import type { PostResult, PullView, PullViewResult } from "../../main/pullView";
 import { reviewOf } from "../../main/task";
 import { NoChat } from "../chats/NoChat";
 import { useOpenChat } from "../chats/open";
+import { LEAD } from "../design/Avatar";
 import { Dot } from "../design/Badge";
 import { Button, IconButton } from "../design/Button";
 import { Counts } from "../design/Counts";
@@ -28,6 +29,7 @@ import { useSelectedAgent } from "../session/selection";
 import { RepoSwitcher } from "../source/Repos";
 import type { AgentView, LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
+import { shownName } from "../team/team";
 import { Approver, useChatRun } from "./Approver";
 import { members, outsidersIn, recipientOf, taskLead, threadMessage } from "./review";
 import { ReviewDraftPanel } from "./ReviewDraft";
@@ -288,7 +290,10 @@ function Pull({
             const to = recipientOf(thread, task.lead, task.team, repo);
             return deliver(to, written([thread], to), [thread]);
           },
-    recipient: (thread) => (task === null ? "" : recipientOf(thread, task.lead, task.team, repo).name),
+    recipient: (thread) =>
+      task === null
+        ? ""
+        : shownName(recipientOf(thread, task.lead, task.team, repo), task.lead.id),
     sent: (thread) => sent.has(printOf([thread])),
     sending,
     reply: (threadId, body) => post(() => window.openfleet.git.reply(agentId, threadId, body, repo)),
@@ -370,7 +375,6 @@ function Pull({
               <MergeButton view={view} merge={merge} />
               {task !== null && (
                 <AskForChanges
-                  lead={task.lead}
                   // A plain comment is never done with, so it is only sent on its own.
                   unresolved={threads.filter((thread) => !thread.resolved && !thread.plain)}
                   sending={sending}
@@ -423,12 +427,10 @@ function Synced({ host }: { host: string }) {
 
 /** What you want changed, to the lead: your words, every unresolved thread, or both. */
 function AskForChanges({
-  lead,
   unresolved,
   sending,
   onSend,
 }: {
-  lead: AgentView;
   unresolved: ReviewThread[];
   sending: boolean;
   /** Why it failed, or null once sent. */
@@ -467,7 +469,7 @@ function AskForChanges({
     >
       <textarea
         aria-label="What to change"
-        placeholder={`What should ${lead.name} change?`}
+        placeholder={"What should the lead change?"}
         rows={3}
         autoFocus
         value={text}
@@ -505,7 +507,7 @@ function AskForChanges({
             variant="primary"
             disabled={sending || (chosen.length === 0 && text.trim() === "")}
           >
-            Send to {lead.name}
+            Send to {LEAD}
           </Button>
           <Button variant="ghost" onClick={() => setOpen(false)}>
             Cancel
@@ -576,7 +578,7 @@ function CleanUp({
         </Button>
       ) : (
         <p>
-          Remove the agents under {lead.name}, and the task's worktrees and local branches? The
+          Remove the agents under the lead, and the task's worktrees and local branches? The
           chat moves to the Archive.{" "}
           <Button onClick={() => void clean()} disabled={busy}>
             Remove

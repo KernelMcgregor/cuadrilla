@@ -22,6 +22,7 @@ import { useReveal } from "../layout/reveal";
 import { selectAgent, writeIn } from "../session/selection";
 import type { LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
+import { shownName } from "../team/team";
 import { DEVICES } from "./devices";
 import { PickBox, type Pick } from "./PickBox";
 import { PreviewDrawer, usePreviewLog } from "./PreviewDrawer";
@@ -45,7 +46,8 @@ function worktreesOf(chat: OpenChat | null): Worktree[] {
   for (const agent of [...(host ? [host] : []), ...chat.team]) {
     if (!agent.cwd || seen.has(agent.cwd)) continue;
     const branch = agent.branch ? ` (${shortBranch(agent.branch)})` : "";
-    seen.set(agent.cwd, { path: agent.cwd, label: `${agent.name}${branch}`, branch: agent.branch ?? undefined });
+    const label = `${shownName(agent, chat.id)}${branch}`;
+    seen.set(agent.cwd, { path: agent.cwd, label, branch: agent.branch ?? undefined });
   }
   return [...seen.values()];
 }
@@ -57,10 +59,8 @@ interface AgentName {
 
 /** Every agent of the chat. */
 function agentsOf(chat: OpenChat | null): AgentName[] {
-  return (chat?.team ?? []).map((agent) => ({
-    id: agent.id,
-    name: agent.name,
-  }));
+  if (chat === null) return [];
+  return chat.team.map((agent) => ({ id: agent.id, name: shownName(agent, chat.id) }));
 }
 
 /** The agent an element picked in the tab goes to: the one of its worktree that owns the

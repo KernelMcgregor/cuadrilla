@@ -18,6 +18,7 @@ import {
   gathered,
   looks,
   members,
+  shownName,
   ownsLabel,
   treeLines,
   type TeamMessage,
@@ -177,6 +178,17 @@ const card = (name: string) => roster().getByRole("listitem", { name });
 describe("the chat's team", () => {
   const agents = STATE.projects[0].agents;
 
+  it("calls a chat's lead Lead, not by its name, which is made from the task's text", () => {
+    const slug = { name: "so-i-have-like-multiple-odds", role: "lead", title: null };
+    expect(shownName({ ...slug, id: LEAD }, LEAD)).toBe("Lead");
+    expect(shownName({ ...slug, id: LEAD, title: "So I have" }, "another")).toBe("Lead");
+    // A lead below it leads a part of the task, and an agent on top may lead nothing.
+    expect(shownName({ ...slug, id: "sub-1a1a", name: "backend" }, LEAD)).toBe("backend");
+    expect(shownName({ id: "a", name: "helper", role: "worker" }, "a")).toBe("helper");
+    const archived = members(LEAD, [], [list(LEAD, slug.name, "done")]);
+    expect(archived.map((each) => each.name)).toEqual(["Lead"]);
+  });
+
   it("is the lead's, whichever of its agents is picked", () => {
     expect(chatIdOf(UI, agents)).toBe(LEAD);
     expect(chatIdOf(LEAD, agents)).toBe(LEAD);
@@ -305,7 +317,7 @@ describe("TeamPanel", () => {
     expect(
       rows.map((row) => [row.getAttribute("aria-label"), (row as HTMLElement).dataset.depth]),
     ).toEqual([
-      ["lead", "0"],
+      ["Lead", "0"],
       ["core", "1"],
       ["ui", "2"],
       ["docs", "1"],
@@ -323,10 +335,10 @@ describe("TeamPanel", () => {
     expect(core.textContent).toContain("1/2");
     // Its current step, as the record has no open tool use.
     expect(core.textContent).toContain("Run the tests · src/api/**, src/db.ts");
-    expect(card("lead").textContent).toContain("Done · owns shared files");
+    expect(card("Lead").textContent).toContain("Done · owns shared files");
     expect(card("ui").textContent).toContain("Done · owns no files");
     // An agent without steps has no bar.
-    expect(within(card("lead")).queryByRole("progressbar")).toBeNull();
+    expect(within(card("Lead")).queryByRole("progressbar")).toBeNull();
   });
 
   it("says what an agent is editing, from the chat's record", async () => {
@@ -343,7 +355,7 @@ describe("TeamPanel", () => {
     window.openfleet.agentd.current = async () => state;
     checklists[0] = list(LEAD, "lead", "running", [["Wait for the worker", "in_progress"]]);
     await open();
-    expect(await within(card("lead")).findByText("Waiting for core")).toBeTruthy();
+    expect(await within(card("Lead")).findByText("Waiting for core")).toBeTruthy();
   });
 
   it("shows a message sent to several agents once, and code as code", async () => {
@@ -356,8 +368,8 @@ describe("TeamPanel", () => {
     const log = await open();
     const rows = within(log).getAllByRole("listitem");
     expect(rows.map((row) => row.getAttribute("aria-label"))).toEqual([
-      "lead to core, ui",
-      "core to lead",
+      "Lead to core, ui",
+      "core to Lead",
     ]);
     expect(rows[0].textContent).toContain("not read yet");
     expect(within(rows[1]).getByText("LoginChanged").tagName).toBe("CODE");
@@ -381,9 +393,9 @@ describe("TeamPanel", () => {
     const log = await open();
     const rows = within(log).getAllByRole("listitem");
     expect(rows.map((row) => row.getAttribute("aria-label"))).toEqual([
-      "lead to core",
+      "Lead to core",
       "ui to core",
-      "core to lead",
+      "core to Lead",
     ]);
     expect(rows.map((row) => within(row).queryByText("contract") !== null)).toEqual([
       false,
@@ -436,7 +448,7 @@ describe("TeamPanel", () => {
     await userEvent.click(to);
     // An archived agent takes no message.
     const names = screen.getAllByRole("menuitemcheckbox").map((each) => each.textContent);
-    expect(names).toEqual(["lead", "core", "ui"]);
+    expect(names).toEqual(["Lead", "core", "ui"]);
     await userEvent.click(screen.getByRole("menuitemcheckbox", { name: "ui" }));
     // Shift+Enter starts a line; Enter sends.
     const box = screen.getByRole("textbox", { name: "Message to ui" });
