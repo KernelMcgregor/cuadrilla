@@ -83,7 +83,8 @@ test("goes from a folder to a pull request, and works without Git", async () => 
       await chat.getByRole("button", { name: "Send now" }).click();
       await inTurns(log, log.locator(".line.edit"));
       await expect(log.locator(".line.edit")).toContainText("src/login.ts", { timeout: 60_000 });
-      await expect(page.getByRole("tab", { name: "Team 2" })).toBeVisible();
+      // The worker; also the review agent, once it checks the work.
+      await expect(page.getByRole("tab", { name: /^Team [23]$/ })).toBeVisible();
     });
 
     await test.step("see its changes", async () => {

@@ -78,6 +78,12 @@ describe("turns", () => {
     expect(shape(record)).toEqual(["note", [LEAD, "reply", "note"], "note", "team"]);
   });
 
+  it("takes an agent's lines in a row as one turn where the record names none", () => {
+    const own = { run_id: null };
+    const record = [entry(1, "reply", own), edit(2, "a", { agent_id: LEAD, ...own }), entry(3, "reply", { ...CORE, ...own })];
+    expect(shape(record)).toEqual([[LEAD, "reply", "edit"], ["core-3f2a", "reply"]]);
+  });
+
   it("times a turn from what started it to the end of its last command", () => {
     const record = [
       entry(1, "message", { ts: at("13:00") }),
@@ -137,6 +143,9 @@ describe("a folded turn", () => {
     const worker = [edit(1, "a.ts"), edit(2, "a.ts"), edit(3, "b.ts"), entry(4, "reply", { ...CORE, answer })];
     expect(did(only(worker))).toEqual(["2 files", "1 commit", "result"]);
     expect(did(only([spawn(1), spawn(2), entry(3, "reply")]))).toEqual(["started 2 workers"]);
+    const more = { data: { commits: [{ hash: "1a2b3c4", subject: "x" }, { hash: "5d6e7f8", subject: "y" }] }, said: "" };
+    const twice = [entry(1, "reply", { answer }), entry(2, "reply", { answer: more })];
+    expect(did(only(twice))).toEqual(["2 commits", "result"]);
     const commands = entry(1, "commands", { commands: [ran(1, "ls"), ran(2, "pwd")] });
     expect(did(only([commands]))).toEqual(["2 commands"]);
     expect(did(only([edit(1, "a.ts", { ok: false })]))).toEqual([]);

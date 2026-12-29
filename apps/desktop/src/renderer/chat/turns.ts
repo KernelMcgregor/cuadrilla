@@ -15,6 +15,8 @@ export interface Turn {
   /** Null: not over, or its start is not read, so how long it took is not known. */
   ended: string | null;
   running: boolean;
+  /** Its record names no turn: the agent's lines in a row are one. */
+  unnamed: boolean;
 }
 
 export type Row = Line | Turn;
@@ -71,12 +73,12 @@ export function turns(
   const known = times(record);
   const cut = more && record[0]?.run_id != null ? keyOf(record[0].agent_id, record[0].run_id) : null;
 
-  function open(key: string, agentId: string, ts: string): Turn {
+  function open(key: string, agentId: string, ts: string, unnamed = false): Turn {
     const time = known.get(key);
     const ended = time && key !== cut && !Number.isNaN(time.ended) ? time.ended : null;
     const turn: Turn = {
       type: "turn",
-      ...{ key, agentId, lines: [], running: false },
+      ...{ key, agentId, lines: [], running: false, unnamed },
       started: time?.started ?? ts,
       ended: ended === null ? null : new Date(ended).toISOString(),
     };
@@ -99,8 +101,8 @@ export function turns(
     }
     // Of a record that doesn't say the turn: what the agent did in a row.
     const last = out.at(-1);
-    const same = last?.type === "turn" && last.agentId === id && last.key.startsWith("e"); // a line's key
-    (same ? last : open(line.key, id, entry.ts)).lines.push(line);
+    const same = last?.type === "turn" && last.agentId === id && last.unnamed;
+    (same ? last : open(line.key, id, entry.ts, true)).lines.push(line);
   }
 
   for (const { agentId } of doing) {
@@ -138,7 +140,7 @@ export function did(turn: Turn): string[] {
   const files = new Set<string>();
   let workers = 0;
   let commands = 0;
-  let commits = 0;
+  const commits = new Set<string>();
   let result = false;
   for (const line of turn.lines) {
     if (line.type === "edit" && line.entry.ok !== false) {
@@ -148,12 +150,12 @@ export function did(turn: Turn): string[] {
       workers += line.entries.filter((each) => each.ok !== false && started(each.tool)).length;
     } else if (line.type === "reply" && line.entry.answer !== null) {
       result = true;
-      commits = resultOf(line.entry.answer.data).commits.length;
+      for (const { hash } of resultOf(line.entry.answer.data).commits) commits.add(hash);
     }
   }
   const parts = [
     files.size > 0 && count(files.size, "file"),
-    commits > 0 && count(commits, "commit"),
+    commits.size > 0 && count(commits.size, "commit"),
     workers > 0 && `started ${count(workers, "worker")}`,
     result && "result",
   ].filter((part) => typeof part === "string");
