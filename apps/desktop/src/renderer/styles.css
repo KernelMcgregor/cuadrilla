@@ -10757,6 +10757,12 @@ button.member-name:focus-visible {
   font-weight: var(--weight-normal);
 }
 
+/* A chat's title, in words. */
+.commit button.on {
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+}
+
 .commit button.on:hover:enabled {
   background: none;
   text-decoration: underline;
@@ -10765,6 +10771,17 @@ button.member-name:focus-visible {
 .commit .author {
   color: var(--text-muted);
   font-size: var(--text-small);
+}
+
+.commit .author:has(> .ui-avatar) {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.commit .author > .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .commit time {
