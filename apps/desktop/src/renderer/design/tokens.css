@@ -96,6 +96,9 @@
   --dot-idle: #a1a1aa;
   /* Linear's own colour, on its issues' badge. */
   --linear: light-dark(#5e6ad2, #a3acf5);
+  /* What is the repo's own, among what is yours or a plugin's. */
+  --repo: light-dark(#0f766e, #2dd4bf);
+  --surface-repo: light-dark(#e6f4f2, #14302c);
   /* The square before who wrote a comment: a person, a bot, one of your agents. */
   --face-person: #475569;
   --face-bot: #c2410c;
@@ -236,6 +239,10 @@
   --motion-scale: 0.96;
   --motion-pop: 1.3;
   --motion-move: var(--motion-base);
+  /* A pane of details beside its list: how far it comes in, how long that takes, and to leave. */
+  --motion-slide: 24px;
+  --motion-open: 240ms;
+  --motion-close: 160ms;
 
   font-family: var(--font-ui);
   font-size: var(--text-size);
@@ -282,6 +289,7 @@
   --motion-scale: 1;
   --motion-pop: 1;
   --motion-move: 0ms;
+  --motion-slide: 0px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -290,5 +298,6 @@
     --motion-scale: 1;
     --motion-pop: 1;
     --motion-move: 0ms;
+    --motion-slide: 0px;
   }
 }

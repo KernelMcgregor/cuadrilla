@@ -903,7 +903,8 @@ name, `user`, `plugin`, or `app` for an MCP server added in cuadrilla), its `fil
 
 `GET /api/inventory/skill?project=&path=` gives a listed skill's name, description and text, below
 its frontmatter and without tokens of well-known formats (`locked` when it holds one), and the
-file's `version`. `POST /api/inventory/skill/save` writes a skill of the project, or a new one
+file's `version`. `GET /api/inventory/instruction?project=&path=` gives a listed instruction file's
+text, without such tokens. `POST /api/inventory/skill/save` writes a skill of the project, or a new one
 without a `path`, and refuses when the `version` is no longer the file's;
 `POST /api/inventory/skill/copy` copies a plugin's skill or one of yours into the project's folder
 that the same harnesses read. The desktop app shows it all in Workflows, under

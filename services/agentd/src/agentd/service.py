@@ -780,6 +780,7 @@ class Orchestrator:
     # -- what shapes a project's agents, read from the disk (core/inventory.py) --
 
     inventory = inventories.inventory
+    instruction_text = inventories.instruction_text
 
     # the IDE's skill editor (core/skill_editor.py)
     skill_text = skill_editor.skill_text
@@ -990,6 +991,7 @@ class Orchestrator:
     chat_snapshots = folders.chat_snapshots
     undo_file = folders.undo_file
     apply_chat = folders.apply_chat
+    applied_files = folders.applied_files
     initialize_git = folders.initialize_git
     project_repositories = folders.project_repositories
     project_refused = folders.project_refused

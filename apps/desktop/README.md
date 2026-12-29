@@ -339,7 +339,7 @@ Every screen works by keyboard and with VoiceOver, in both themes and with any a
 ### Motion
 
 One set of transitions, in `design/motion.css` and `design/motion.ts`, with the durations (120, 200
-and 320 ms) and the two easings of `design/tokens.css`; a test refuses a duration or an easing set
+and 320 ms, and 240 and 160 ms for a details pane to open and close) and the two easings of `design/tokens.css`; a test refuses a duration or an easing set
 anywhere else. Views and tabs fade and slide in, and the selected tab's underline slides. Menus and
 popovers grow from what opened them, panels come from their edge, and dialogs rise. The Inbox's
 count pops when it changes, a state's colour fades to the next, and a fold opens to its height. A
@@ -347,13 +347,14 @@ list whose rows come and go is a `Rows` (`design/List.tsx`): a new row fades in,
 slide to their places, which closes the gap of one that is gone.
 
 Nothing waits on any of it. The page changes first and the motion plays over it, and what closes is
-gone at once. For the same reason there are no view transitions: while one runs, the browser holds
+gone at once. A list's details pane (`.details-pane`) slides out all the same: `slideAway` leaves a
+picture of it, which takes no input. For the same reason there are no view transitions: while one runs, the browser holds
 the page's drawing and takes its clicks. The Preview's panel only fades, as its native page is
 placed where the panel is when it opens.
 
 With **Reduce motion**, or when the system asks for less motion, things only fade: movement is made
-of four tokens (`--motion-shift`, `--motion-scale`, `--motion-pop`, `--motion-move`), which are then
-none. What moves in code asks `lessMotion()`
+of five tokens (`--motion-shift`, `--motion-slide`, `--motion-scale`, `--motion-pop`,
+`--motion-move`), which are then none. What moves in code asks `lessMotion()`
 (`design/appearance.ts`). While the system asks, the switch shows on and can't be turned off.
 
 ### Text that is Markdown
@@ -965,15 +966,21 @@ local branch, of the remote branches they track and of what is checked out, as V
 Control Graph does.
 
 - **Rows:** the base branch's own commits come first, then the newest first; a commit always comes
-  after its children. Each row has the commit's subject, its branch, its author and its age.
+  after its children. Each row has the commit's subject, its chat (or its branch, when that is no
+  chat's), who made it and its age.
 - **Lanes** (`lanes.ts`): the base's is on the left, in the text's colour; each other branch has a
   colour, which its name in the row has too. A remote branch has the colour of the local one that
   tracks it, and a branch that was merged and is gone has one of its own.
 - **Tags and other branches** on a commit have a chip after its message, or a count when there are
   several. `origin/main` there shows how far you have pushed: the commits above it on `main` are to
   push. A commit to pull has a dashed node.
-- **Author:** "you", for a commit with the repository's `user.email`. Agents mostly commit with
-  that email too, so on a chat's branch it is the chat's agent.
+- **Who made it** (`whose.ts`): agents mostly share a worktree and commit with the repository's
+  `user.email`, so the service says which one it was, from the chat's record
+  (`GET /api/projects/<name>/chats/<id>/team`). It is asked for each chat that works on a
+  branch of the repo, three at a time, and again when that branch or one of its agents' status
+  changes. An archived chat isn't asked, so what it landed is told by its email alone. A
+  commit on a chat's branch that the record doesn't settle says "Not known". Any other commit with
+  that email is yours ("You"), and one with another email has its Git author.
 - **A commit** opens under its row with a click or Enter; the up and down arrows go from one to the
   next, and Escape or a second click closes it (`Details.tsx`). It shows the subject,
   the body as Markdown, the hash, whether it is to push or to pull, and each file it changed with
@@ -982,7 +989,7 @@ Control Graph does.
 - **A file of a commit** opens before and after in the same editor as
   [the sidebar's](#source-control), in place of the graph. Escape, or the arrow in its bar, goes
   back to the commit.
-- **All branches** narrows the graph to one branch. A click on a chat's branch opens the chat.
+- **All branches** narrows the graph to one branch. A click on a chat's title opens the chat.
 
 The sidebar's pull requests come from the host of the repo's `origin` remote: GitHub (`github.com`) or
 GitLab (`gitlab.com`, or a host with `gitlab` as one of its labels, such as
@@ -1503,25 +1510,32 @@ a11y-review`), the workflows that name it and its file. As you type there, it of
 
 ### Skills and tools
 
-The Skills and tools page (`src/renderer/skills/`, `docs/design/` 36 to 38) shows what shapes the
+The Skills and tools page (`src/renderer/skills/`, `docs/design/` 48) shows what shapes the
 folder's agents, as the service's `GET /api/inventory` reads it from the disk
-([what it reads](../../docs/configuration.md#what-shapes-a-projects-agents)), a kind at a time:
+([what it reads](../../docs/configuration.md#what-shapes-a-projects-agents)), a kind at a time. Each
+kind is a compact list under where its rows come from: this repo, another repo of the folder, you,
+the skills Claude Code synced from claude.ai, or a Claude Code plugin. A row is a name and one line,
+with its file as the tooltip. Pick one and it opens beside the list, which stays as it was. **Back**
+or Escape closes it. Where there is no room for both, as beside a chat, it opens over the list.
 
-- **Skills**, under where they come from: this repo, another repo of the folder, you, or a Claude
-  Code plugin. Each has the harnesses that read it, and a warning when it does
-  otherwise than your [automation profile](#automation), when another skill has its name, or when
-  the repo's agents on some harness miss it. A skill opens as a page
-  (`GET /api/inventory/skill`), where **Copy path** copies its file's path and **Edit** opens it in
-  the [skill editor](#the-skill-editor). A plugin's skill and one of yours are only read:
-  **Copy to this project** makes a copy to edit. **New skill** makes one in `.claude/skills/`.
-- **Instructions**, such as `AGENTS.md`, and who reads each.
+- **Skills:** the skill's text (`GET /api/inventory/skill`), with the harnesses that read it. A
+  warning sign, spelled out in the details, says when it does otherwise than your
+  [automation profile](#automation), when another skill has its name, or when the repo's agents on
+  some harness miss it. **Copy path** copies its file's path and **Edit** opens it in the
+  [skill editor](#the-skill-editor). A plugin's skill and one of yours are only read: **Copy to this
+  project** makes a copy to edit. **New skill** makes one in `.claude/skills/`.
+- **Instructions**, such as `AGENTS.md`: who reads each, and its text
+  (`GET /api/inventory/instruction`).
 - **Tools:** what each program can do by itself.
-- **MCP servers:** what each runs or connects to, and what it lets an agent use.
+- **MCP servers:** what each runs or connects to, the tools an agent can use, and the names of the
+  variables it is given.
 - **Hooks:** when each runs, and what.
-- **Roles:** one opens on the [Roles page](#the-roles-page).
+- **Roles:** what each is for, its tools and skills, and the workflows that use it. **Open in Roles**
+  shows it on the [Roles page](#the-roles-page).
 
-**Search** looks through the kind that shows. Files that could not be read are listed with the
-reason. All of it is read again each time you come back to the window.
+The filter over the list looks through the kind that shows as you type; Escape clears it. Files that
+could not be read are listed with the reason. All of it is read again each time you come back to the
+window.
 
 #### The skill editor
 
@@ -1534,7 +1548,8 @@ new name renames the skill's folder too, since agents want the two the same.
 HTML shows as text. A text with something Writing can't hold, such as an image or a paragraph after
 a list inside a list's item, opens as Markdown. A skill that holds a token of a well-known format
 can't be edited here, as the app never shows one, and a file that changed since you opened it is not
-written over. What you didn't save stays until you press **Cancel** or close the folder.
+written over. What you didn't save stays until you press **Cancel** or close the folder, whatever
+else you look at. Escape doesn't close the editor.
 
 ## The preview
 

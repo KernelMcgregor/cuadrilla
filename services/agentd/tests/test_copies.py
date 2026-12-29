@@ -476,6 +476,56 @@ def test_a_chat_works_on_a_copy_and_its_changes_are_reviewed_undone_and_applied(
     assert not root.exists() and folder.is_dir()
 
 
+def test_an_applied_file_is_its_chats_until_it_changes_again(
+    orch: Orchestrator, client: TestClient, plain: str, folder: Path
+) -> None:
+    def applied() -> list[tuple[str, str]]:
+        files = client.get("/api/projects/sales/applied").json()["files"]
+        return [(each["path"], each["chat_id"]) for each in files]
+
+    writes = "\n".join(f"WRITE {name} {json.dumps('one chat')}" for name in ("a.txt", "new.txt"))
+    first, _ = chat(orch, f"Do it\n{writes}\nRUN rm src/b.txt")
+    assert applied() == []
+
+    post(client, f"/chats/{first}/apply")
+    assert applied() == [("a.txt", first), ("new.txt", first), ("src/b.txt", first)]
+
+    write(folder, {"new.txt": "the owner's", "src/b.txt": "back"})
+    assert applied() == [("a.txt", first)]
+    write(folder, {"new.txt": "one chat"})  # as the chat left it again
+    assert applied() == [("a.txt", first), ("new.txt", first)]
+
+    second, _ = chat(orch, f"Do it\nWRITE a.txt {json.dumps('another')}")
+    post(client, f"/chats/{second}/apply")
+    assert applied() == [("a.txt", second), ("new.txt", first)]
+
+    post(client, f"/chats/{first}/delete", confirm=True)
+    assert applied() == [("a.txt", second)]
+
+
+def test_apply_tells_what_it_wrote_even_when_it_stops_halfway(
+    copy: copies.Copy, folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(copy.root, {"a.txt": "two\n", "same.txt": "s", "z.txt": "z"})
+    write(folder, {"same.txt": "s"})  # nothing to write
+    told: list[copies.Written] = []
+    written = copies._written
+
+    def stops(*given: Any) -> Any:
+        yield next(written(*given))
+        raise OSError("disk full")
+
+    monkeypatch.setattr(copies, "_written", stops)
+    with pytest.raises(copies.CopyError, match="disk full"):
+        copies.apply(copy, folder, on_written=told.append)
+    monkeypatch.undo()
+    copies.apply(copy, folder, on_written=told.append)
+    copies.apply(copy, folder, on_written=told.append)  # nothing is left
+
+    assert [list(each) for each in told] == [["a.txt"], ["z.txt"]]
+    assert told[0]["a.txt"] == copies.held(folder / "a.txt")
+
+
 def test_sub_agents_share_the_chats_copy_or_get_a_copy_of_it(
     orch: Orchestrator, plain: str, folder: Path
 ) -> None:
