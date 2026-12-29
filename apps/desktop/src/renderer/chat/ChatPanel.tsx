@@ -33,7 +33,7 @@ import { onSelectAgent, selectAgent, selectedAgent, takeWriting } from "../sessi
 import { childRepos, type AgentView, type LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { MemberCard } from "../team/MemberCard";
-import { chatIdOf, jobOf, looks, members, shownName } from "../team/team";
+import { chatIdOf, chatName, jobOf, looks, members, shownName } from "../team/team";
 import { asChatRun, showsRun, type RunRow, type WorkflowRun } from "../workflows/runs";
 import { FileChip, LineItem, LiveLine, PlanCard, type Who } from "./Lines";
 import {
@@ -184,10 +184,10 @@ function Outside({
   state: LiveState | null;
   running: boolean;
 }) {
-  // With no chat over them to be the lead of, each goes by its own name.
+  // With no chat over them to say which it is, each goes by its title or its own name.
   const team = members(chatIdOf(agentId, agents), agents, []).map((member) => ({
     ...member,
-    name: member.agent?.name ?? member.name,
+    name: member.agent ? chatName(member.agent) : member.name,
   }));
   return (
     <div className="chat outside" data-stale={!running}>
