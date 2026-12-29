@@ -280,9 +280,10 @@ def test_the_easy_scene_says_what_happened_and_while_it_works(
 
     demo(tmp_path / "working", monkeypatch, "easy-working")
     assert chats("Ethera")["Invoice export to CSV"]["state"] == "working"
-    agents = {each["name"]: each["status"] for each in get("/api/state")["projects"][0]["agents"]}
-    assert agents["CSV export route"] == "done" and agents["Export button"] == "running"
-    assert agents["Review the export"] == "new"
+    # By id: another chat has an Export button too.
+    agents = {each["id"]: each["status"] for each in get("/api/state")["projects"][0]["agents"]}
+    assert agents["csv-export-route"] == "done" and agents["export-button"] == "running"
+    assert agents["review-the-export"] == "new"
     assert nothing_starts == []
 
 

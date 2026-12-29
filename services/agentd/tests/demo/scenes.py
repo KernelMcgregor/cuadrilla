@@ -1114,7 +1114,7 @@ def easy(seed: Seed, folder: Path, *, working: bool = False) -> None:
             backend={"start": starts["backend"], "added": 103, "removed": 2, "edited_by": route},
             frontend={"start": starts["frontend"], "added": 5, "removed": 1, "edited_by": button},
         )
-        easy_list(seed, places)
+        easy_list(seed, folder, places, ago("13:15"))
         return
 
     brief = "Add an Export CSV button to the invoice list in frontend. Wait for the route's path."
@@ -1178,7 +1178,7 @@ def easy(seed: Seed, folder: Path, *, working: bool = False) -> None:
         seed.project,
         [{"repo": n, "name": n, "command": "pnpm dev", "port": port} for n, port in ports.items()],
     )
-    easy_list(seed, places)
+    easy_list(seed, folder, places, ago("13:15"))
 
 
 def easy_button(seed: Seed, chat: str, button: str, front: Path) -> None:
@@ -1224,8 +1224,8 @@ def easy_button(seed: Seed, chat: str, button: str, front: Path) -> None:
     seed.workflow_run(chat, "default", "Invoice export", 26, steps, running=True)
 
 
-def easy_list(seed: Seed, places: Path) -> None:
-    """The other chats of Ethera's list."""
+def easy_list(seed: Seed, folder: Path, places: Path, seats: float) -> None:
+    """The other chats of Ethera's list; `seats`: how long ago the first of them made its commit."""
     day = 60 * 24
     for id_, title, minutes, state in [
         ("billing-seats", "Team seats on the billing page", 0, "working"),
@@ -1240,7 +1240,7 @@ def easy_list(seed: Seed, places: Path) -> None:
             title=title,
         )  # fmt: skip
         if state == "working":
-            _seats(seed, folder, lead, places / id_, f"orch/{id_}", ago("13:15"))
+            _seats(seed, folder, lead, places / id_, f"orch/{id_}", seats)
         else:
             seed.repos(id_, f"orch/{id_}")
         ended = None if state == "working" else minutes
