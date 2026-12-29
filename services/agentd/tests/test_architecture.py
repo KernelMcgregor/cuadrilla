@@ -73,6 +73,7 @@ LAYERS = {
     "preview": "domain",  # the desktop app's browser tools, signed for an agent's turn
     "owner": "domain",  # the owner's secret, which the desktop app's calls carry
     "issues": "domain",  # issue statuses that leads set, through the desktop app
+    "applied": "domain",  # owns its table: the files a chat applied to the folder
     "repo_trees": "domain",  # owns its table: the worktrees of a folder's repositories
     "run_commands": "domain",  # owns its table: what a project runs, found and confirmed
     "launch": "domain",  # a worktree's .claude/launch.json: its dev servers

@@ -80,6 +80,10 @@ export interface RoleEntry {
   origin: Origin;
   file: string | null;
   description: string;
+  tools: string[];
+  skills: string[];
+  /** The workflows it runs in. */
+  used_by: string[];
 }
 
 export interface Harness {
@@ -151,7 +155,7 @@ export function useInventory(project: string, starts: number) {
   return { inventory, error, read };
 }
 
-const and = (names: string[]) => new Intl.ListFormat("en-GB").format(names);
+export const and = (names: string[]) => new Intl.ListFormat("en-GB").format(names);
 
 /** A harness's name in a badge: "Gemini" for Gemini CLI, "Copilot" for GitHub Copilot. */
 export function harnessName(harnesses: readonly Harness[], id: string): string {
@@ -159,20 +163,34 @@ export function harnessName(harnesses: readonly Harness[], id: string): string {
   return label.replace(/ CLI$/, "").replace(/^GitHub /, "");
 }
 
+const pluginName = ({ plugin = "" }: From) => plugin.split("@")[0];
+
+/** Claude Code's copy of a skill of claude.ai, in a folder of its own. */
+const isSynced = ({ source, file }: Placed) =>
+  source.kind === "user" && /\/skills\/synced\//.test(file ?? "");
+
 /** The heading a row is under. */
-export function groupOf({ source, file }: Placed): string {
+export function groupOf(row: Placed): string {
+  const { source, file } = row;
   switch (source.kind) {
     case "repo":
       // In a folder of several repositories, a file in one of them starts with its name.
       return source.repo && file?.startsWith(`${source.repo}/`) ? source.repo : "This repo";
     case "user":
-      return "You";
+      return isSynced(row) ? "Synced from Claude" : "You";
     case "plugin":
-      return "Plugins";
+      return `Plugin: ${pluginName(source)}`;
     case "app":
       return "Added in the app";
   }
 }
+
+/** As listed, but with what claude.ai put among yours after it. The service lists the repo's rows,
+ *  then yours, then the plugins'. */
+export const syncedLast = <Row extends Placed>(rows: readonly Row[]): Row[] => {
+  const place = (row: Row) => (isSynced(row) ? 1 : ["plugin", "app"].includes(row.source.kind) ? 2 : 0);
+  return [...rows].sort((one, other) => place(one) - place(other));
+};
 
 /** `rows` by `group`, in the order each is first seen. */
 export function grouped<Row>(rows: readonly Row[], group: (row: Row) => string): [string, Row[]][] {
@@ -190,7 +208,7 @@ export const folderOf = (file: string) => file.replace(/\/SKILL\.md$/, "");
 /** Where a row is, beside its name: a plugin's own name, else its folder. */
 export const placeOf = (skill: SkillRow) =>
   skill.source.kind === "plugin"
-    ? (skill.source.plugin ?? "").split("@")[0]
+    ? pluginName(skill.source)
     : folderOf(skill.file);
 
 /** What a skill sets on a dial of the automation profile, and what the profile says there. */

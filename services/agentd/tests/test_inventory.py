@@ -595,3 +595,19 @@ def test_the_route_of_a_skills_text(orch: Orchestrator, project: str) -> None:
     assert client.get("/api/inventory/skill", params={"project": project}).status_code == 400
     evil = {"origin": "http://evil.test"}
     assert client.get("/api/inventory/skill", params=asked, headers=evil).status_code == 403
+
+
+def test_an_instruction_files_text(orch: Orchestrator, project: str, tmp_path: Path) -> None:
+    root = Path(orch.project(project).path)
+    path = write(root / "AGENTS.md", f"# Ours\n\nUse ghp_{'a' * 36}.\n")
+    client = TestClient(app, base_url="http://localhost")
+    asked = {"project": project, "path": str(path)}
+    text = client.get("/api/inventory/instruction", params=asked).json()["text"]
+    assert text.startswith("# Ours\n\nUse ")
+    assert "ghp_a" not in text
+    evil = {"origin": "http://evil.test"}
+    assert client.get("/api/inventory/instruction", params=asked, headers=evil).status_code == 403
+    others = [write(root / "notes.md", "mine"), write(tmp_path / "elsewhere" / "AGENTS.md", "no")]
+    for other in others:
+        with pytest.raises(OrchestratorError, match="no instruction file"):
+            orch.instruction_text(project, str(other))

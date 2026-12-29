@@ -270,3 +270,10 @@ def apply(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[st
         return orch.apply_chat(path["name"], path["chat_id"], body.get("paths"), confirm)
     except NeedsConfirmation as exc:
         return {"confirm": str(exc)}
+
+
+@route("/api/projects/{name}/applied")
+def applied(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """{files: [{path, chat_id}]}: the folder's files that a chat's apply wrote, or deleted, and
+    that have not changed since."""
+    return {"files": orch.applied_files(request.path_params["name"])}

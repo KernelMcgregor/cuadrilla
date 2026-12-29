@@ -1,7 +1,7 @@
 """What shapes the agents of a project, as the IDE's Skills and tools shows it: the files each
 harness reads (inventory.py), with cuadrilla's own roles and the MCP servers added in it. Read
 from the disk each time and never stored, so a file added outside the app is there too. The
-facade binds inventory."""
+facade binds inventory and instruction_text."""
 
 from __future__ import annotations
 
@@ -10,7 +10,9 @@ from typing import Any, Protocol
 
 from .. import automation, capabilities, skill_routing, skills
 from .. import inventory as files
+from ..errors import OrchestratorError
 from ..models import Project
+from ..redact import redact
 from ..store import Store
 from .folders import repositories
 
@@ -56,6 +58,18 @@ def inventory(orch: Facade, project: str) -> dict[str, Any]:
         **listing,
         "roles": [{key: role[key] for key in ROLE} for role in roles["roles"]],
     }
+
+
+def instruction_text(orch: Facade, project: str, path: str) -> dict[str, str]:
+    """{text}: a listed instruction file's, without tokens of known formats. No other file is
+    read."""
+    rows = listed(orch.project(project))["instructions"]
+    if all(row["path"] != path for row in rows):
+        raise OrchestratorError(f"no instruction file of {project} at {path}")
+    try:
+        return {"text": redact(Path(path).read_text(encoding="utf-8"))}
+    except (OSError, ValueError) as exc:
+        raise OrchestratorError(f"the file can't be read: {exc}") from None
 
 
 def listed(found: Project) -> dict[str, Any]:
