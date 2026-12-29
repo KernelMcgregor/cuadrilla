@@ -865,6 +865,7 @@ protocol in `src/agentd/providers/base.py`. Its self-description is optional:
 | `min_version` | the oldest CLI version it supports, such as `(2, 2, 3)`; an older one is `not_installed` | any version |
 | `reports_context` | whether it reports the context size | not said |
 | `cache_effect` | what a model or effort switch does to the prompt cache: `{"model": …, "effort": …}`, each `restarts`, `may restart` or `keeps` | `may restart` |
+| `quick_turn` | the cheap model, effort and permission mode of a small question of cuadrilla's own, such as a [chat's title](configuration.md#chat-titles) (`providers/base.py`, `QuickTurn`) | its chats keep their first line as the title |
 | `config_env` | the variables that point its CLI at its configuration, carried into the background service | none |
 | `carries_mcp_servers` | whether its turns get the [MCP servers](mcp.md) added in cuadrilla | no |
 | `credit` | its agents' attribution section: `link`, the CLI credited after cuadrilla in a pull request description, and `trailer_rule`, how a commit's trailer names cuadrilla (`providers/kit.py`, `Credit`) | no attribution section |

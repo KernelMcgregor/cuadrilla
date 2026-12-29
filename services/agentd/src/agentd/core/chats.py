@@ -46,6 +46,7 @@ from ..store import Store
 from ..timeline import AgentRuns
 from . import access, auto_pick, folders, launcher, lifecycle, memories, ports, steps, worktrees
 from .archive import due
+from .chat_titles import TRIAL_TITLE
 from .dispatch import LEAD_ROLE
 
 
@@ -89,12 +90,12 @@ AUTO_DONE_BUDGET = 5.0  # seconds; the chats not checked by then are checked nex
 CLEAR_AFTER = timedelta(days=30)  # after the chat was marked done; an archived one's at once
 CLEAR_EVERY = 3600.0
 TITLE_CHARS = 60  # of a title made from a message
-TRIAL_TITLE = "Trial: "  # before the title of a chat that tries a workflow
 TITLE_LIMIT = 200  # of one the owner gives
 
 
 def title_of(message: str) -> str:
-    """A chat's title from its first message: its first line with words in it, without
+    """A chat's title from its first message, until a model has summed it up (chat_titles.py)
+    or the owner gives one: its first line with words in it, without
     Markdown's leading marks, cut at a word."""
     for line in message.splitlines():
         text = " ".join(re.sub(r"^[\s#>*+\-`]+", "", line).split())
@@ -451,7 +452,7 @@ def in_trial(orch: Facade, agent_id: str) -> bool:
 
 
 def rename_chat(orch: Facade, project_name: str, chat_id: str, title: Any) -> dict[str, Any]:
-    """Give the chat another title; returns the chat."""
+    """Give the chat another title, which no model replaces; returns the chat."""
     given = " ".join(title.split()) if isinstance(title, str) else ""
     if not given:
         raise OrchestratorError("a chat's title is a text that is not empty")

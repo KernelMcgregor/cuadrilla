@@ -22,7 +22,7 @@ from home_guard import (  # noqa: F401  (no test reaches a real home: its hooks 
 )
 
 from agentd import chat_ports, config, desktop, providers, workflows
-from agentd.core import availability, dispatch, done_means, step_check, views
+from agentd.core import availability, dispatch, done_means, launcher, step_check, views
 from agentd.providers import agy, claude, codex, cursor, gemini, grok, locate, opencode
 from agentd.service import Orchestrator
 
@@ -60,6 +60,12 @@ def work_counts_as_done(request: pytest.FixtureRequest, monkeypatch: pytest.Monk
         monkeypatch.setenv("FAKE_WORK_DONE", "1")
         monkeypatch.setattr(done_means, "settled", lambda *_: True)
         monkeypatch.setattr(step_check, "_unproven", lambda *_: None)  # a workflow's merge
+
+
+@pytest.fixture(autouse=True)
+def no_title_process(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No new chat starts the process that has a model write its title (core/chat_titles.py)."""
+    monkeypatch.setattr(launcher, "launch_title", lambda chat_id: 1)
 
 
 @pytest.fixture(autouse=True)
