@@ -1301,6 +1301,7 @@ class Store:
             conn.execute("DELETE FROM skill_overrules WHERE project = ?", (name,))
             conn.execute("DELETE FROM run_commands WHERE project = ?", (name,))
             conn.execute("DELETE FROM chat_merges WHERE project = ?", (name,))
+            conn.execute("DELETE FROM applied_files WHERE project = ?", (name,))
             conn.execute("DELETE FROM projects WHERE name = ?", (name,))
 
     # -- settings ---------------------------------------------------------

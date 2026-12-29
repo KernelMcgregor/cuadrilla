@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from agentd import board, decisions
+from agentd import applied, board, decisions
 from agentd import store as store_module
 from agentd.models import Agent, Project, RunStatus, Usage
 from agentd.service import Orchestrator
@@ -301,6 +301,20 @@ def test_removing_an_agent_removes_its_usage(old_db: Path) -> None:
     store.delete_agent("a-1")
 
     assert store.get_usage(run.id) is None
+
+
+def test_a_removed_project_leaves_no_applied_files(tmp_path: Path) -> None:
+    store = Store(tmp_path / "orch.db")
+    store.add_project(Project("gone", str(tmp_path), "main", "fake"))
+    with store.transaction() as conn:
+        applied.note(conn, "gone", "chat-1", {"deleted.txt": None})
+    assert applied.listing(store, "gone", tmp_path) == [
+        {"path": "deleted.txt", "chat_id": "chat-1"}
+    ]
+
+    store.delete_project("gone")
+
+    assert applied.listing(store, "gone", tmp_path) == []
 
 
 MASTER_ERA_SCHEMA = Path(__file__).parent / "fixtures" / "master_era_schema.sql"

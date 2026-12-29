@@ -250,8 +250,13 @@ def apply_chat(
         raise OrchestratorError("'paths' must be a list of files")
     with _alone(orch.project(project_name)), _told():
         project, lead, copy = _chat_copy(orch, project_name, chat_id)
+
+        def note(written: copies.Written) -> None:
+            with orch.store.transaction() as conn:
+                applied.note(conn, project.name, lead.id, written)
+
         try:
-            done = copies.apply(copy, Path(project.path), paths, confirm)
+            done = copies.apply(copy, Path(project.path), paths, confirm, note)
         except copies.Conflict as exc:
             raise NeedsConfirmation(
                 f"changed in {project.name} since this chat copied it, and would be"
@@ -261,7 +266,6 @@ def apply_chat(
         text = f"Applied {count} changed file{'' if count == 1 else 's'} to {project.name}."
         with orch.store.transaction() as conn:
             record.chat_note(conn, lead.id, text)
-            applied.note(conn, project.name, Path(project.path), lead.id, done["applied"])
     return done
 
 

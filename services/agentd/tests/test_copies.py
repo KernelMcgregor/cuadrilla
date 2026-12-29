@@ -503,6 +503,29 @@ def test_an_applied_file_is_its_chats_until_it_changes_again(
     assert applied() == [("a.txt", second)]
 
 
+def test_apply_tells_what_it_wrote_even_when_it_stops_halfway(
+    copy: copies.Copy, folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(copy.root, {"a.txt": "two\n", "same.txt": "s", "z.txt": "z"})
+    write(folder, {"same.txt": "s"})  # nothing to write
+    told: list[copies.Written] = []
+    written = copies._written
+
+    def stops(*given: Any) -> Any:
+        yield next(written(*given))
+        raise OSError("disk full")
+
+    monkeypatch.setattr(copies, "_written", stops)
+    with pytest.raises(copies.CopyError, match="disk full"):
+        copies.apply(copy, folder, on_written=told.append)
+    monkeypatch.undo()
+    copies.apply(copy, folder, on_written=told.append)
+    copies.apply(copy, folder, on_written=told.append)  # nothing is left
+
+    assert [list(each) for each in told] == [["a.txt"], ["z.txt"]]
+    assert told[0]["a.txt"] == copies.held(folder / "a.txt")
+
+
 def test_sub_agents_share_the_chats_copy_or_get_a_copy_of_it(
     orch: Orchestrator, plain: str, folder: Path
 ) -> None:
