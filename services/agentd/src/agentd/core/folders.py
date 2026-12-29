@@ -11,7 +11,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Protocol
 
-from .. import branch_names, config, copies, git, record, repo_trees
+from .. import applied, branch_names, config, copies, git, record, repo_trees
 from ..errors import NeedsConfirmation, OrchestratorError
 from ..models import Agent, Project
 from ..store import Store
@@ -250,8 +250,13 @@ def apply_chat(
         raise OrchestratorError("'paths' must be a list of files")
     with _alone(orch.project(project_name)), _told():
         project, lead, copy = _chat_copy(orch, project_name, chat_id)
+
+        def note(written: copies.Written) -> None:
+            with orch.store.transaction() as conn:
+                applied.note(conn, project.name, lead.id, written)
+
         try:
-            done = copies.apply(copy, Path(project.path), paths, confirm)
+            done = copies.apply(copy, Path(project.path), paths, confirm, note)
         except copies.Conflict as exc:
             raise NeedsConfirmation(
                 f"changed in {project.name} since this chat copied it, and would be"
@@ -262,6 +267,13 @@ def apply_chat(
         with orch.store.transaction() as conn:
             record.chat_note(conn, lead.id, text)
     return done
+
+
+def applied_files(orch: Facade, project_name: str) -> list[dict[str, str]]:
+    """The files of the folder that came from a chat and are still as it applied them:
+    [{path, chat_id}], a deleted one too (applied.py)."""
+    project = orch.project(project_name)
+    return applied.listing(orch.store, project.name, Path(project.path))
 
 
 def initialize_git(orch: Facade, project_name: str) -> dict[str, Any]:

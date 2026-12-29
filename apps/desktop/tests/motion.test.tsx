@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { changeAppearance, DEFAULT_APPEARANCE, lessMotion } from "../src/renderer/design/appearance";
 import { Rows } from "../src/renderer/design/List";
-import { inMs } from "../src/renderer/design/motion";
+import { inMs, slideAway } from "../src/renderer/design/motion";
 import { Tab, Tabs } from "../src/renderer/design/Tabs";
 
 const ROW = 30;
@@ -165,5 +165,31 @@ describe("the tabs' underline", () => {
     const { rerender } = render(tabs("One"));
     rerender(tabs("Two"));
     expect(animated).toEqual([]);
+  });
+});
+
+describe("a details pane that closes", () => {
+  it("leaves a picture of itself, which takes no input and goes when it has slid out", async () => {
+    let done = () => {};
+    HTMLElement.prototype.animate = function (this: HTMLElement, frames, options) {
+      animated.push({
+        text: this.textContent!,
+        from: (frames as Keyframe[])[0],
+        options: options as KeyframeAnimationOptions,
+      });
+      return { finished: new Promise<void>((resolve) => (done = resolve)) } as unknown as Animation;
+    };
+    const { container } = render(<section>Details</section>);
+    slideAway(container.querySelector("section")!);
+    const picture = container.querySelector("section:nth-of-type(2)")!;
+    expect(picture.getAttribute("aria-hidden")).toBe("true");
+    expect((picture as HTMLElement).inert).toBe(true);
+    expect(animated).toMatchObject([
+      { text: "Details", from: { opacity: 0 }, options: { direction: "reverse" } },
+    ]);
+    done();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(container.querySelectorAll("section")).toHaveLength(1);
   });
 });

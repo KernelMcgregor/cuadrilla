@@ -1,4 +1,4 @@
-"""What shapes the agents of Ethera, the project of the hands-on screens (36 to 38): AlphaLox's
+"""What shapes the agents of Ethera, the project of the hands-on screens (36 to 38, and 48): AlphaLox's
 two repos under another name, with the design's skills, instructions, hooks and MCP servers, the
 user's own skills and a Claude Code plugin."""
 
@@ -82,11 +82,16 @@ FOLDER = {
 }
 
 PLUGIN = ".claude/plugins/cache/demo/superpowers"
+SYNCED = ".claude/skills/synced/org/account"
 USER = {
     **skill(
         ".claude/skills", "commit-message", "Conventional commit messages from the staged diff."
     ),
     **skill(".claude/skills", "release", "My old release steps."),
+    # Claude Code's copies of the skills of claude.ai.
+    **skill(SYNCED, "docs", "Make and edit documents to share and comment on."),
+    **skill(SYNCED, "pdf", "Read, fill, merge and split PDF files."),
+    **skill(SYNCED, "xlsx", "Open, edit and build spreadsheets."),
     **skill(f"{PLUGIN}/skills", "brainstorming", "Turn an idea into a design before writing code."),
     f"{PLUGIN}/.claude-plugin/plugin.json": json.dumps({"name": "superpowers"}),
 }

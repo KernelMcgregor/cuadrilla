@@ -31,7 +31,7 @@ import sys
 import tempfile
 import time
 import uuid
-from collections.abc import Collection, Iterable, Iterator
+from collections.abc import Callable, Collection, Iterable, Iterator
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -643,7 +643,11 @@ def undo(copy: Copy, path: str, to: str | None = None) -> dict[str, Any]:
 # -- applying to the folder ------------------------------------------------------------------
 
 
-def _held(path: Path) -> tuple[str, str] | None:
+# The files an apply wrote, each with its mode and content's id; None: it deleted the file.
+type Written = dict[str, tuple[str, str] | None]
+
+
+def held(path: Path) -> tuple[str, str] | None:
     """What the folder's file holds, as a tree says it (mode, content id); None: nothing there.
     A directory: ("040000", "")."""
     try:
@@ -671,12 +675,12 @@ def _in_the_way(folder: Path, change: _Change, deleted: set[str]) -> str | None:
     parts = change.path.split("/")
     for depth in range(1, len(parts)):
         above = "/".join(parts[:depth])
-        held = _held(folder / above)
-        if held is None or above in deleted:
+        there = held(folder / above)
+        if there is None or above in deleted:
             break
-        if held[0] != "040000":
+        if there[0] != "040000":
             return above
-    if change.new and (_held(folder / change.path) or ("",))[0] in ("040000", "special"):
+    if change.new and (held(folder / change.path) or ("",))[0] in ("040000", "special"):
         inside = [
             os.path.relpath(os.path.join(at, name), folder)
             for at, _, names in os.walk(folder / change.path)
@@ -688,12 +692,17 @@ def _in_the_way(folder: Path, change: _Change, deleted: set[str]) -> str | None:
 
 
 def apply(
-    copy: Copy, folder: Path, paths: Collection[str] | None = None, overwrite: bool = False
+    copy: Copy,
+    folder: Path,
+    paths: Collection[str] | None = None,
+    overwrite: bool = False,
+    on_written: Callable[[Written], None] | None = None,
 ) -> dict[str, Any]:
     """Write to the folder what the copy changed (only `paths`, when given), and count the
     changes from there on. A file that changed in the folder since it was copied raises
     Conflict, with nothing written, unless `overwrite`. {applied: the paths, too_large: those
-    left out as too large to be kept}."""
+    left out as too large to be kept}. `on_written` gets what was written, before anything else
+    can change it, also when writing stopped halfway; not a file the folder held already."""
     if not folder.is_dir():
         raise CopyError(f"{folder} is no longer there")
     with _locked(copy):
@@ -714,16 +723,16 @@ def apply(
                 raise CopyError(
                     f"{way} in the folder is in the way of {change.path}: move it first"
                 )
-            held = _held(folder / change.path)
+            there = held(folder / change.path)
             twin = folded.get(change.path.casefold()) if change.new else None
-            if held and (
-                held[0] == "040000"  # emptied by the removals
+            if there and (
+                there[0] == "040000"  # emptied by the removals
                 or (twin and _same_file(folder / twin, folder / change.path))  # Readme, README
             ):
-                held = None
-            if held == change.new:
+                there = None
+            if there == change.new:
                 continue
-            if held != change.old:
+            if there != change.old:
                 conflicts.append(change.path)
             (writes if change.new else removals).append(change)
         if conflicts and not overwrite:
@@ -743,6 +752,9 @@ def apply(
             ) from exc
         finally:
             _advance(copy, since, done)
+            written = {change.path: change.new for change in done if change.path in pending}
+            if written and on_written:
+                on_written(written)
     return {"applied": sorted(change.path for change in done), "too_large": large}
 
 

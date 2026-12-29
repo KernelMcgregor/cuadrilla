@@ -779,6 +779,12 @@ def list_inventory(orch: Orchestrator, request: Request, body: dict) -> dict[str
     return orch.inventory(required(dict(request.query_params), "project"))
 
 
+def instruction_text(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """`?project=&path=`: the text of an instruction file of the inventory, by its row's `path`."""
+    asked = dict(request.query_params)
+    return orch.instruction_text(required(asked, "project"), required(asked, "path"))
+
+
 def skill_text(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
     """`?project=&path=`: a skill of the inventory, by its row's `path`, to show and to edit."""
     asked = dict(request.query_params)
@@ -960,6 +966,7 @@ app = Starlette(
         Route("/api/overnight/seen", api(overnight_seen), methods=["POST"]),
         Route("/api/skills", own_site(api(list_skills))),
         Route("/api/inventory", own_site(api(list_inventory))),
+        Route("/api/inventory/instruction", own_site(api(instruction_text))),
         Route("/api/inventory/skill", own_site(api(skill_text))),
         Route("/api/inventory/skill/save", api(save_skill), methods=["POST"]),
         Route("/api/inventory/skill/copy", api(copy_skill), methods=["POST"]),

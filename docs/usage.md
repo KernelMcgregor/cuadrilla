@@ -983,6 +983,8 @@ convenient from scripts:
     those of `"paths": [...]`: `{"applied": [...], "too_large": [...]}`. When a file changed in
     the folder since it was copied, the reply is `{"confirm": "…"}`, which files, and nothing is
     written, until the request is repeated with `"confirm": true`.
+  - `GET /api/projects/<name>/applied`: `{"files": [{"path", "chat_id"}]}`, the folder's files that
+    a chat's apply wrote or deleted, each until it changes again; the last 1000 applied.
   - `POST /api/projects/<name>/init-git` with `{}` makes the folder a Git repository:
     `{"project", "branch", "agents", "left_out"}`, `agents` those whose copies became worktrees,
     `left_out` what was not committed. Refused while a turn of the project is queued or running.

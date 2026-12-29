@@ -470,6 +470,9 @@ async function skillsAndTools(page: Page): Promise<void> {
   await view(page, "Workflows");
   await page.getByRole("group", { name: "Page" }).getByRole("button", { name: "Skills" }).click();
   await expect(page.getByRole("region", { name: "Skills: This repo" })).toBeVisible();
+  // An earlier screen may have left a skill open.
+  const back = page.getByRole("button", { name: "Back", exact: true });
+  if (await back.isVisible()) await back.click();
 }
 
 // Hands-on to hands-off (M11), approved 2026-12-26.
@@ -578,7 +581,7 @@ SCREENS.push(
     show: async (page) => {
       await skillsAndTools(page);
       await page.getByRole("button", { name: /^migrations/ }).click();
-      await expect(page.getByRole("heading", { name: "Migrations" })).toBeVisible();
+      await expect(page.getByRole("article", { name: "migrations" }).getByText("Steps")).toBeVisible();
       await page.mouse.move(0, 0);
     },
   },
@@ -588,9 +591,6 @@ SCREENS.push(
     uses: ["workflows", "skills"],
     show: async (page) => {
       await skillsAndTools(page);
-      // Screen 37 leaves it open: from the list again, whichever was shot before.
-      const back = page.getByRole("button", { name: "All skills" });
-      if (await back.isVisible()) await back.click();
       await page.getByRole("button", { name: /^migrations/ }).click();
       await page.getByRole("button", { name: "Edit", exact: true }).click();
       await expect(page.getByRole("toolbar", { name: "Formatting" })).toBeVisible();
@@ -661,7 +661,17 @@ SCREENS.push(
   },
   nearest("46-land-menu", "15-chat-in-review", ["chat", "pr"], 735),
   nearest("47-conflicts", "05-tab-changes", ["changes", "source"], 736),
-  nearest("48-skills-list-detail", "36-skills-and-tools", ["workflows", "skills"], 734),
+  {
+    name: "48-skills-list-detail",
+    scene: "hands-on",
+    uses: ["workflows", "skills"],
+    show: async (page) => {
+      await skillsAndTools(page);
+      await page.getByRole("button", { name: /^migrations/ }).click();
+      await expect(page.getByRole("article", { name: "migrations" }).getByText("Steps")).toBeVisible();
+      await page.mouse.move(0, 0);
+    },
+  },
   nearest("49-width-1280", "01-chat-busy", ["chat", "layout"], 737),
   nearest("50-width-1920", "01-chat-busy", ["chat", "layout"], 737),
   nearest("51-first-run-guide", "01-chat-busy", ["chat", "welcome"], 738),
