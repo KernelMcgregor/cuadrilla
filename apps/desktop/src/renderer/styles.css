@@ -7584,12 +7584,7 @@ button.member-name::after {
 }
 
 button.member-name:focus-visible {
-  outline: none;
-}
-
-.member:has(> .member-top button.member-name:focus-visible) {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
+  outline-offset: 2px;
 }
 
 .member-model {
