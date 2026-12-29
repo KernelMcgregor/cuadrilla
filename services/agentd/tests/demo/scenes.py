@@ -15,6 +15,7 @@ chat is in review (screen 9).
 
 from __future__ import annotations
 
+import json
 import shutil
 from datetime import timedelta
 from pathlib import Path
@@ -970,3 +971,212 @@ def hands_on(seed: Seed, folder: Path) -> None:
         seed.record(lead, lead, run, minutes + 10, "message", "user", f"{name}.")
         if done:
             seed.done(lead, minutes)
+
+
+TRIAL_PLAN = "Show the trial banner above the page on a phone, and keep it to one line."
+
+
+def easy(seed: Seed, folder: Path) -> None:
+    """Ethera's chats (screens 41 to 47): Invoice export to CSV, split by its lead into a route in
+    backend and a button in frontend, each committed by its worker, then reviewed; and the rest of
+    its list."""
+    home = Path(seed.store.path).parent
+    places = home / "worktrees" / seed.project.name
+    root, branch = places / "invoice-export", "orch/invoice-export"
+    copy = copies.Copy(root, home / "snapshots" / seed.project.name / "invoice-export")
+    copies.make(copy, folder, ("backend", "frontend"))
+    starts = repo.workspace(folder, root, branch)
+    back, front = root / "backend", root / "frontend"
+
+    def ago(clock: str) -> float:
+        """The minutes since that time of the scene's day."""
+        hour, minute = map(int, clock.split(":"))
+        return (seed.now.hour - hour) * 60 + seed.now.minute - minute
+
+    chat = seed.agent(
+        "invoice-export", "lead", "lead", "claude", OPUS, root, ago("13:02"), branch="",
+        title="Invoice export to CSV", purpose="Plans the task, splits it and checks the result",
+    )  # fmt: skip
+    route = seed.agent(
+        "csv-export-route", "CSV export route", "worker", "claude", SONNET, root, ago("13:05"),
+        parent=chat, purpose="Adds GET /invoices/export.csv in backend",
+    )  # fmt: skip
+    button = seed.agent(
+        "export-button", "Export button", "worker", "codex", GPT, root, ago("13:05"),
+        parent=chat, purpose="Adds the Export CSV button in frontend",
+    )  # fmt: skip
+    review = seed.agent(
+        "review-the-export", "Review the export", "reviewer", "claude", SONNET, root, ago("13:29"),
+        parent=chat, purpose="Reads both changes against the plan",
+    )  # fmt: skip
+
+    ask = "Add a CSV export to the invoice list. It should export what the list shows."
+    split = (
+        "Split it in two: **CSV export route** in backend and **Export button** in frontend. "
+        "backend first, so the button can call the route."
+    )
+    first = seed.run(
+        chat, ask, ago("13:02"), ago("13:05"), result=split, cost=0.2, model=OPUS, tokens=9000
+    )
+    seed.record(chat, chat, first, ago("13:02"), "message", "user", ask)
+    seed.record(chat, chat, first, ago("13:02"), "reply", chat, split)
+
+    def commit(agent: str, run: int, tree: Path, subject: str, changed: dict, clock: str) -> str:
+        """The agent's edits and its commit of them; the commit's id."""
+        repo.write(tree, changed)
+        within = f"{tree.name}/"
+        program = "codex" if agent == button else "claude"
+        for path in changed:
+            seed.edit(
+                chat, agent, run, ago(clock), tree, path, program, since="HEAD", within=within
+            )
+        when = seed.now - timedelta(minutes=ago(clock))
+        sha = repo.commit(tree, subject, {}, when, author="you")
+        said = f"[{branch} {sha[:7]}] {subject}"
+        seed.commands(
+            chat, agent, run, ago(clock), [("command", f"git commit -am '{subject}'", said)]
+        )
+        return sha
+
+    def done(agent: str, run: int, clock: str, answer: dict[str, Any]) -> None:
+        seed.record(chat, agent, run, ago(clock), "reply", agent, json.dumps(answer))
+
+    def answer(summary: str, commits: dict[str, str], tests: str, still: list[str]) -> dict:
+        listed = [{"hash": sha, "subject": subject} for sha, subject in commits.items()]
+        rest = {"tests": tests, "open": still, "memory": []}
+        return {"status": "done", "summary": summary, "branch": branch, "commits": listed, **rest}
+
+    brief = lines_of(
+        "Add GET /invoices/export.csv in backend.",
+        "It takes the same query as GET /invoices.",
+        "Stream the rows: a large export must not load into memory.",
+        "Amounts keep two decimals.",
+        "Dates are ISO.",
+        "Name the file invoices.csv.",
+        "Test the filters.",
+        "Test an empty list.",
+        "Test the amounts.",
+        "Commit the route and its tests apart.",
+        "Tell Export button the route's path.",
+        "Leave frontend alone.",
+    )
+    route_run = seed.run(
+        route, brief, ago("13:05"), ago("13:19"), cost=0.62, model=SONNET, tokens=30000, sender=chat
+    )
+    seed.record(chat, route, route_run, ago("13:05"), "team", chat, brief, recipient=route)
+    start = "Start with the route; Export button waits for its path."
+    seed.message(chat, chat, route, route_run, ago("13:05"), start)
+    for read in ("app/routers/invoices.py", "app/models.py", "app/settings.py"):
+        seed.record(
+            chat, route, route_run, ago("13:06"), "tool", route,
+            json.dumps({"file_path": f"backend/{read}"}), tool="Read", call_id=seed.call_id(), ok=1,
+        )  # fmt: skip
+    subject, test_subject = (
+        "Add GET /invoices/export.csv with the list's filters",
+        "Test the export route",
+    )
+    added = commit(route, route_run, back, subject, files.EASY_ROUTE, "13:12")
+    tested = commit(route, route_run, back, test_subject, files.EASY_ROUTE_TEST, "13:17")
+    tests = "pytest tests/test_export.py"
+    seed.commands(
+        chat, route, route_run, ago("13:18"),
+        [
+            ("test", tests, "6 passed"),
+            ("command", "ruff check", "All checks passed!"),
+            ("command", "ruff format --check", "5 files already formatted"),
+            ("test", tests, "6 passed"),
+            ("command", "git status --short", ""),
+            ("test", "pytest", "54 passed"),
+        ],
+    )  # fmt: skip
+    path = "The route is GET /invoices/export.csv and takes the same query as the list."
+    seed.message(chat, route, button, route_run, ago("13:19"), path)
+    said = answer(
+        "The route streams the invoices the list shows, with the same filters, as CSV. Amounts "
+        "keep two decimals and dates are ISO.",
+        {added: subject, tested: test_subject},
+        "6 new, 48 pass · backend/tests/test_export.py",
+        ["Exports over 10,000 rows aren't paged yet."],
+    )
+    seed.answered(route_run, said)
+    done(route, route_run, "13:19", said)
+
+    brief = "Add an Export CSV button to the invoice list in frontend. Wait for the route's path."
+    button_run = seed.run(
+        button, brief, ago("13:18"), ago("13:29"), cost=0.38, model=GPT, tokens=20000, sender=chat
+    )
+    seed.record(chat, button, button_run, ago("13:18"), "team", chat, brief, recipient=button)
+    seed.message(chat, button, route, button_run, ago("13:21"), "Thanks, using it as is.")
+    subject, second = "Add the Export CSV button", "Pass the list filters to the export"
+    made = commit(button, button_run, front, subject, files.EASY_BUTTON, "13:24")
+    passed = commit(button, button_run, front, second, files.EASY_FILTERS, "13:28")
+    said = answer(
+        "The invoice list has an Export CSV button. It passes the list's filters.",
+        {made: subject, passed: second},
+        "vitest: 31 pass",
+        [],
+    )
+    seed.answered(button_run, said)
+    done(button, button_run, "13:29", said)
+
+    brief = "Read both changes against the plan."
+    review_run = seed.run(
+        review, brief, ago("13:29"), ago("13:34"), cost=0.12, model=SONNET, tokens=9000, sender=chat
+    )
+    seed.record(chat, review, review_run, ago("13:29"), "team", chat, brief, recipient=review)
+    said = {
+        "verdict": "approve",
+        "summary": "Both changes follow the plan. No blockers.",
+        "findings": [],
+    }
+    seed.answered(review_run, said)
+    done(review, review_run, "13:34", said)
+
+    outcome = (
+        "Invoices can be exported to CSV. **backend** has a new export route that uses the list's "
+        "filters, and **frontend** has an Export CSV button on the invoice list. The reviewer "
+        "found no blockers."
+    )
+    last = seed.run(
+        chat, "Check the result.", ago("13:34"), ago("13:40"), result=outcome, cost=0.21,
+        model=OPUS, tokens=9000, sender=chat,
+    )  # fmt: skip
+    seed.record(chat, chat, last, ago("13:40"), "reply", chat, outcome)
+    seed.repos(
+        chat,
+        branch,
+        backend={
+            "start": starts["backend"],
+            "added": 103,
+            "removed": 2,
+            "edited_by": route,
+            "tests": 1,
+        },
+        frontend={"start": starts["frontend"], "added": 22, "removed": 5, "edited_by": button},
+    )
+
+    day = 60 * 24
+    for id_, title, minutes, state in [
+        ("billing-seats", "Team seats on the billing page", 0, "working"),
+        ("trial-banner", "Fix the trial banner on mobile", 180, "waiting"),
+        ("stripe-retries", "Stripe webhook retries", day, "review"),
+        ("audit-log", "Audit log for admins", day * 2, "review"),
+        ("rename-team", "Rename workspace to team", day * 3, "done"),
+        ("slow-signup", "Why is signup slow?", day * 4, "done"),
+    ]:
+        lead = seed.agent(
+            id_, "lead", "lead", "claude", SONNET, places / id_, minutes + 10, branch="",
+            title=title,
+        )  # fmt: skip
+        seed.repos(id_, f"orch/{id_}")
+        ended = None if state == "working" else minutes
+        run = seed.run(lead, f"{title}.", minutes + 10, ended, cost=0.2, model=SONNET, tokens=6000)
+        seed.record(lead, lead, run, minutes + 10, "message", "user", f"{title}.")
+        if state == "waiting":
+            seed.asks(lead, run, minutes, TRIAL_PLAN, ["Go ahead", "Change it"])
+        if state == "done":
+            seed.done(lead, minutes)
+
+
+def lines_of(*text: str) -> str:
+    return "\n".join(text)

@@ -623,3 +623,76 @@ ETHERA_FRONTEND_CHANGED = {
     "src/InvoiceList.tsx": _list(True),
     "src/debug/mockInvoices.ts": lines(*(f"export const mock{n} = {n};" for n in range(1, 61))),
 }
+
+
+# Ethera as the screens that are easy to follow show it (41 to 47), with Python in backend. What
+# Invoice export to CSV commits: +34 -2 and +41, then +28, in backend; +13 -1, then +9 -4, in
+# frontend. The new route is at line 44 of its file, as on screen 44.
+_LIST_ROUTE = [
+    *(f"# {n}" for n in range(3, 40)),
+    '@router.get("/invoices")',
+    "def list_invoices(q: InvoiceQuery = Depends()):",
+    "    return invoices.search(q)",
+    "",
+]
+_EXPORT_ROUTE = [
+    '@router.get("/invoices/export.csv")',
+    "def export_invoices(q: InvoiceQuery = Depends()):",
+    "    rows = invoices.search(q, limit=None)",
+    "    return StreamingResponse(csv.rows(rows),",
+    '        media_type="text/csv",',
+    '        headers={"Content-Disposition": "attachment; filename=invoices.csv"})',
+]
+_SHOWN = [f"      <Column name={{{n}}} />" for n in range(1, 5)]
+_TOOLBAR = '      <Toolbar title="Invoices" />'
+
+
+def _invoice_list(toolbar: list[str], columns: list[str]) -> str:
+    return lines(
+        'import { Table } from "./Table";',
+        *(f"// {n}" for n in range(2, 20)),
+        "export function InvoiceList({ filters }: Props) {",
+        "  return (",
+        "    <main>",
+        *toolbar,
+        *(f"      {{/* {n} */}}" for n in range(1, 10)),
+        *columns,
+        "    </main>",
+        "  );",
+        "}",
+    )
+
+
+EASY_BACKEND = {
+    "app/routers/invoices.py": lines(
+        "from fastapi import APIRouter, Depends",
+        "from app.models import InvoiceQuery",
+        *_LIST_ROUTE,
+    ),
+    "app/settings.py": lines('EXPORT_LIMIT = "10_000"'),
+}
+EASY_FRONTEND = {"src/InvoiceList.tsx": _invoice_list([_TOOLBAR], _SHOWN)}
+EASY_ROUTE = {
+    "app/routers/invoices.py": lines(
+        "from fastapi import APIRouter, Depends, StreamingResponse",
+        "from app import csv, InvoiceQuery",
+        *_LIST_ROUTE,
+        *_EXPORT_ROUTE,
+        *(f"# Streams part {n}." for n in range(1, 27)),
+    ),
+    "app/csv.py": lines(*(f"COLUMN_{n} = {n}" for n in range(1, 42))),
+}
+EASY_ROUTE_TEST = {
+    "tests/test_export.py": lines(*(f"# Row {n} has its amount." for n in range(1, 29)))
+}
+_BUTTON = [
+    '      <Toolbar title="Invoices">',
+    *(f"        {{/* Export CSV, part {n} */}}" for n in range(1, 12)),
+    "      </Toolbar>",
+]
+EASY_BUTTON = {"src/InvoiceList.tsx": _invoice_list(_BUTTON, _SHOWN)}
+EASY_FILTERS = {
+    "src/InvoiceList.tsx": _invoice_list(
+        _BUTTON, [f'      <Column key="{n}" filters={{filters}} />' for n in range(1, 10)]
+    )
+}
