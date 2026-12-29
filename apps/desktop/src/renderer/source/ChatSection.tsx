@@ -189,7 +189,11 @@ function Unlanded({ work: { repo, base, changes, commits, ahead }, made }: { wor
     <section className="source-commits" aria-label={title}>
       {changes.length > 0 && <h4>{title}</h4>}
       <Rows>
-        {commits.map(({ hash, message }) => {
+        {ahead > commits.length && (
+          <li className="source-line placeholder">{ahead - commits.length} earlier</li>
+        )}
+        {/* In the order they were made. */}
+        {commits.toReversed().map(({ hash, message }) => {
           const by = made.commit(hash);
           return (
             <li key={hash}>
@@ -207,9 +211,6 @@ function Unlanded({ work: { repo, base, changes, commits, ahead }, made }: { wor
             </li>
           );
         })}
-        {ahead > commits.length && (
-          <li className="source-line placeholder">and {ahead - commits.length} more</li>
-        )}
       </Rows>
     </section>
   );

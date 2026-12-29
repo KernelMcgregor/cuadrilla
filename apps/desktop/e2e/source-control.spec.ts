@@ -51,7 +51,8 @@ test("shows a file's diff, stages it and commits it", async () => {
     await expect(diff.locator(".editor.modified")).toContainText("and a half");
     await expect(diff.locator(".editor.original")).toContainText("line 40");
     await expect(diff.locator(".editor.modified")).not.toContainText("line 38");
-    await diff.getByRole("button", { name: "Inline" }).click();
+    await diff.getByRole("button", { name: "Split" }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Inline" }).click();
     await expect(diff.locator(".monaco-diff-editor")).not.toHaveClass(/side-by-side/);
 
     await diff.getByRole("button", { name: "Stage", exact: true }).click();
@@ -123,7 +124,8 @@ test("stages one hunk of a file and commits it without the other", async () => {
     await second.focus();
     await expect(second).toBeInViewport();
     await expect(diff.locator(".editor.modified")).toContainText("eighty");
-    await diff.getByRole("button", { name: "Inline" }).click();
+    await diff.getByRole("button", { name: "Split" }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Inline" }).click();
     await second.focus();
     await second.click();
     await expect(staged).toContainText("notes.txt");
@@ -180,7 +182,7 @@ test("stashes the changes, applies them and drops the stash", async () => {
     await expect(stashes).toBeHidden();
     await changes.hover();
     await changes.getByRole("button", { name: "Stash all changes" }).click();
-    await expect(changes).toContainText("No uncommitted changes");
+    await expect(page.getByText("No uncommitted changes")).toBeVisible();
     expect(git("status", "--porcelain")).toBe("");
 
     const row = stashes.getByRole("listitem");

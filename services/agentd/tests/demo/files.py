@@ -696,3 +696,29 @@ EASY_FILTERS = {
         _BUTTON, [f'      <Column key="{n}" filters={{filters}} />' for n in range(1, 10)]
     )
 }
+
+# What screen 44 has besides: not committed in your checkout, and in the chats' worktrees.
+BY_TASK_YOURS = {
+    "app/settings.py": lines('EXPORT_LIMIT = "50_000"'),
+    ".knowledge/invoices.md": lines("# Invoices", "", "- An export has what the list shows."),
+}
+BY_TASK_EXPORT = {
+    "app/routers/invoices.py": EASY_ROUTE["app/routers/invoices.py"].replace(
+        "    rows = invoices.search(q, limit=None)",
+        "    rows = invoices.search(q, limit=settings.EXPORT_LIMIT)",
+    ),
+    "app/paging.py": lines("PAGE = 1_000"),
+}
+BY_TASK_SEATS = {"app/billing/seats.py": lines("def seats(team): return len(team.members)")}
+BY_TASK_SEATS_MORE = {
+    "app/billing/seats.py": lines("def seats(team): return len(team.active)"),
+    "app/billing/prices.py": lines("SEAT = 12"),
+    "tests/test_seats.py": lines("# A team of none has no seats."),
+}
+BY_TASK_AUDIT = (
+    "Add the audit table",
+    "Record who changed a role",
+    "Record sign-ins",
+    "List the log for admins",
+    "Test the audit log",
+)

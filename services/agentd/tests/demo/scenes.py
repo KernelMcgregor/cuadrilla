@@ -21,7 +21,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
-from agentd import automation, copies, run_commands
+from agentd import applied, automation, copies, run_commands
 
 from . import files, repo
 from .state import Seed
@@ -1176,3 +1176,43 @@ def easy(seed: Seed, folder: Path) -> None:
             seed.asks(lead, run, minutes, TRIAL_PLAN, ["Go ahead", "Change it"])
         if state == "done":
             seed.done(lead, minutes)
+
+
+def by_task(seed: Seed, folder: Path) -> None:
+    """What screen 44 has besides `easy`: files not committed in your checkout, one of them applied
+    from Invoice export to CSV, and in that chat's worktree; and the worktrees of Team seats on the
+    billing page, where an agent is at work, and of Audit log for admins."""
+    places = Path(seed.store.path).parent / "worktrees" / seed.project.name
+    back = folder / "backend"
+    repo.write(back, files.BY_TASK_YOURS)
+    knowledge = ".knowledge/invoices.md"
+    with seed.store.transaction() as conn:
+        written = {f"backend/{knowledge}": copies.held(back / knowledge)}
+        applied.note(conn, seed.project.name, "invoice-export", written)
+    repo.write(places / "invoice-export" / "backend", files.BY_TASK_EXPORT)
+
+    def worktree(chat: str, commits: list[tuple[str, dict[str, str], float]]) -> Path:
+        tree, branch = places / chat / "backend", f"orch/{chat}"
+        start = repo.git(back, "rev-parse", "HEAD")
+        repo.git(back, "worktree", "add", "-q", "-b", branch, str(tree), "HEAD")
+        for subject, changed, minutes in commits:
+            when = seed.now - timedelta(minutes=minutes)
+            repo.commit(tree, subject, changed, when, author="you")
+        seed.repos(chat, branch, backend={"start": start, "added": 40, "removed": 3})
+        return tree
+
+    # 13:22, as on screen 45.
+    seats = [("Seat count on the billing page", files.BY_TASK_SEATS, 83.0)]
+    repo.write(worktree("billing-seats", seats), files.BY_TASK_SEATS_MORE)
+    button = seed.agent(
+        "seats-button", "Export button", "worker", "claude", SONNET, places / "billing-seats", 90,
+        parent="billing-seats", purpose="Shows the seats on the billing page",
+    )  # fmt: skip
+    seed.run(button, "Show the seats.", 90, None, cost=0.2, model=SONNET, tokens=6000)
+    worktree(
+        "audit-log",
+        [
+            (subject, {f"app/audit/step{n}.py": f"STEP = {n}\n"}, 60 * 24 * 2 + 60 - n)
+            for n, subject in enumerate(files.BY_TASK_AUDIT)
+        ],
+    )

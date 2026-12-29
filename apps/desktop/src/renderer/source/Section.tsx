@@ -57,7 +57,7 @@ export function Section({
               {about}
             </span>
           </span>
-          <span className="counts">{counts}</span>
+          <span className="tally">{counts}</span>
         </button>
         {menu !== undefined && (
           <span className="more">

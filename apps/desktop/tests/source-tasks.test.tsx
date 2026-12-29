@@ -206,7 +206,7 @@ describe("Source control by task", () => {
     });
     const audit = await open("Audit log for admins");
     expect((await head("Audit log for admins")).textContent).toContain("5 commits");
-    expect(within(audit).getByText("and 4 more")).toBeTruthy();
+    expect(within(audit).getByText("4 earlier")).toBeTruthy();
   });
 
   it("says which chat a file you applied came from", async () => {

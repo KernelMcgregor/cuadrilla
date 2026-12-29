@@ -8,8 +8,8 @@ import { expect, type ElectronApplication, type Locator, type Page } from "@play
  *  the same with nothing learned, spent or tracked (`empty`), the folder without Git
  *  (`no-git`), the folder of two repos (`two-repos`), one worked hands-on, with skills, hooks
  *  and MCP servers (`hands-on`), the same folder with a chat four agents worked on and committed
- *  (`easy`), or no folder at all (`welcome`). */
-export type Scene = "main" | "later" | "empty" | "no-git" | "two-repos" | "hands-on" | "easy" | "welcome";
+ *  (`easy`), that with files not committed in every place (`by-task`), or no folder at all (`welcome`). */
+export type Scene = "main" | "later" | "empty" | "no-git" | "two-repos" | "hands-on" | "easy" | "by-task" | "welcome";
 
 export interface Screen {
   /** The design image's name without `.png`, as in docs/design/. */
@@ -446,11 +446,11 @@ SCREENS.push(
     show: async (page) => {
       await view(page, "Source control");
       const staged = page.getByRole("region", { name: "Staged" });
-      await staged.getByRole("button", { name: "client.ts src/api", exact: true }).click();
+      await staged.getByRole("button", { name: "client.ts frontend/src/api", exact: true }).click();
       await expect(page.locator(".diff-editor")).toContainText("credentials");
       // Off the diff: its scrollbars show under the pointer.
       await page.mouse.move(700, 20);
-      await staged.getByRole("button", { name: "client.ts src/api", exact: true }).blur();
+      await staged.getByRole("button", { name: "client.ts frontend/src/api", exact: true }).blur();
     },
   },
   {
@@ -639,7 +639,25 @@ SCREENS.push(
   nearest("41-chat-what-happened", "15-chat-in-review", ["chat", "chats"], 731),
   nearest("42-chat-working-groups", "01-chat-busy", ["chat", "chats"], 731),
   nearest("43-team-agent-detail", "04-tab-team", ["team"], 732),
-  nearest("44-source-by-task", "16-view-source-control", ["source"], 742),
+  {
+    name: "44-source-by-task",
+    scene: "by-task",
+    uses: ["source"],
+    show: async (page) => {
+      await view(page, "Source control");
+      const chat = page.getByRole("region", { name: "Invoice export to CSV", exact: true });
+      await chat.getByRole("button", { name: /^Invoice export to CSV/ }).click();
+      await expect(chat.getByRole("img", { name: "Export button" }).first()).toBeVisible();
+      await chat.getByRole("button", { name: /^invoices\.py/ }).click();
+      const diff = page.getByRole("region", { name: "Diff of app/routers/invoices.py" });
+      await diff.getByRole("button", { name: "Split" }).click();
+      await page.getByRole("menuitemcheckbox", { name: "Inline" }).click();
+      await expect(diff.locator(".diff-editor")).toContainText("EXPORT_LIMIT");
+      await expect(diff.getByText("Changed by")).toBeVisible();
+      await chat.getByRole("button", { name: /^invoices\.py/ }).blur();
+      await page.mouse.move(700, 20);
+    },
+  },
   nearest("45-history-commit-detail", "16-view-source-control", ["source", "graph"], 733),
   nearest("46-land-menu", "15-chat-in-review", ["chat", "pr"], 735),
   nearest("47-conflicts", "05-tab-changes", ["changes", "source"], 736),
