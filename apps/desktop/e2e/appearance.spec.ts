@@ -9,7 +9,7 @@ import { expect, test } from "@playwright/test";
 
 import { freePort, launch, openFolder, repo } from "./helpers";
 
-test("keeps the theme, the accent and the text size", async () => {
+test("keeps the theme, the accent, the text size and the motion", async () => {
   const dir = mkdtempSync(join(tmpdir(), "desktop-e2e-"));
   const app = await launch(join(dir, "home"), await freePort());
   try {
@@ -24,9 +24,13 @@ test("keeps the theme, the accent and the text size", async () => {
     await dialog.getByRole("button", { name: "Dark" }).click();
     await dialog.getByRole("button", { name: "Violet" }).click();
     await dialog.getByRole("button", { name: "15" }).click();
+    await dialog.getByRole("switch", { name: "Reduce motion" }).click();
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
 
+    const movement = () =>
+      page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--motion-shift"));
+    expect(await movement()).toBe("0px");
     const look = () =>
       page.evaluate(() => {
         const { backgroundColor, fontSize } = getComputedStyle(document.body);
@@ -45,6 +49,7 @@ test("keeps the theme, the accent and the text size", async () => {
     await page.reload();
     await expect(page.getByTestId("shell")).toBeVisible({ timeout: 60_000 });
     expect(await look()).toEqual(dark);
+    expect(await movement()).toBe("0px");
   } finally {
     await app.close();
     rmSync(dir, { recursive: true, force: true });

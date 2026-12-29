@@ -326,8 +326,11 @@
 
 .ui-switch[aria-checked="true"],
 .ui-switch[aria-checked="true"]:hover:enabled {
-  justify-content: flex-end;
   background: var(--accent);
+}
+
+.ui-switch[aria-checked="true"]::before {
+  translate: 14px;
 }
 
 /* Badge */
@@ -552,6 +555,7 @@
 }
 
 .ui-tab {
+  position: relative;
   flex: none;
   padding: var(--space-3) var(--space-5);
   border: 0;
@@ -563,9 +567,19 @@
 }
 
 .ui-tab[aria-selected="true"] {
-  border-bottom-color: var(--accent);
   color: var(--text);
   font-weight: var(--weight-strong);
+}
+
+/* Drawn over the border's room, so that it can slide from one tab to the next (motion.ts). */
+.ui-tab[aria-selected="true"]::after {
+  position: absolute;
+  bottom: -2px;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  background: var(--accent);
+  content: "";
 }
 
 /* Menu */

@@ -17,6 +17,7 @@ import { Badge } from "../design/Badge";
 import { Button } from "../design/Button";
 import { Icon } from "../design/Icon";
 import { Menu } from "../design/Menu";
+import { lessMotion, slideFrom } from "../design/motion";
 import type { AgentView } from "../tasks/state";
 import { statusOf } from "../tasks/tree";
 import { useLiveState } from "../tasks/useLiveState";
@@ -25,7 +26,6 @@ import {
   columnsOf,
   type Grouping,
   GROUPINGS,
-  highlightOf,
   lanesOf,
   isUnmapped,
   movedCards,
@@ -37,7 +37,6 @@ import { issueId, type IssueRow, SOURCE_NAMES } from "./issues";
 
 /** How long a card is one that just moved. */
 export const HIGHLIGHT_MS = 60_000;
-const SLIDE_MS = 280;
 const DRAGGED = "application/x-cuadrilla-issue";
 
 export function Board({
@@ -80,19 +79,12 @@ export function Board({
     const now = placesOf(all);
     const changed = places.current === null ? [] : movedCards(places.current, now, columns);
     places.current = now;
-    const highlight = highlightOf(window.matchMedia?.bind(window));
     for (const id of changed) {
       const card = cards.current.get(id);
       const was = rects.current.get(id);
-      if (highlight !== "slide" || !card || !was || typeof card.animate !== "function") continue;
+      if (!card || !was) continue;
       const is = card.getBoundingClientRect();
-      card.animate(
-        [
-          { transform: `translate(${was.left - is.left}px, ${was.top - is.top}px)` },
-          { transform: "none" },
-        ],
-        { duration: SLIDE_MS, easing: "ease-out" },
-      );
+      slideFrom(card, was.left - is.left, was.top - is.top, "slow");
     }
     rects.current = new Map(
       [...cards.current].map(([id, card]) => [id, card.getBoundingClientRect()]),
@@ -115,7 +107,7 @@ export function Board({
     [],
   );
 
-  const highlight = highlightOf(window.matchMedia?.bind(window));
+  const highlight = lessMotion() ? "fade" : "slide";
 
   async function drop(event: DragEvent, column: string) {
     event.preventDefault();

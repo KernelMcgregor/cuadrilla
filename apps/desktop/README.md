@@ -333,6 +333,25 @@ Every screen works by keyboard and with VoiceOver, in both themes and with any a
 - **The commit graph's lanes** are hidden from a screen reader; the rows beside them hold the same
   commits in words.
 
+### Motion
+
+One set of transitions, in `design/motion.css` and `design/motion.ts`, with the durations (120, 200
+and 320 ms) and the two easings of `design/tokens.css`; a test refuses a duration or an easing set
+anywhere else. Views and tabs fade and slide in, and the selected tab's underline slides. Menus and
+popovers grow from what opened them, panels come from their edge, and dialogs rise. The Inbox's
+count pops when it changes, a state's colour fades to the next, and a fold opens to its height. A
+list whose rows come and go is a `Rows` (`design/List.tsx`): a new row fades in, and the others
+slide to their places, which closes the gap of one that is gone.
+
+Nothing waits on any of it. The page changes first and the motion plays over it, and what closes is
+gone at once. For the same reason there are no view transitions: while one runs, the browser holds
+the page's drawing and takes its clicks. The Preview's panel only fades, as its native page is
+placed where the panel is when it opens.
+
+With **Reduce motion**, or when the system asks for less motion, things only fade: movement is made
+of four tokens (`--motion-shift`, `--motion-scale`, `--motion-pop`, `--motion-move`), which are then
+none. What moves in code asks `lessMotion()`.
+
 ### Text that is Markdown
 
 Text whose source is Markdown is drawn by `design/Markdown.tsx`, whichever view shows it: the
@@ -420,7 +439,8 @@ row with **Profile wins in this project**, the project's own switch (`ChatConfli
 ### Appearance
 
 **Appearance**, in Settings, has the theme (light, dark or the system's),
-accent, density (compact, comfortable, roomy), text size (12 to 15) and code font. The accent is graphite, or
+accent, density (compact, comfortable, roomy), text size (12 to 15), code font and **Reduce motion**
+([Motion](#motion)). The accent is graphite, or
 any colour: nine swatches, a hue slider or a hex value. A colour that would not read on the theme
 is shown darker or lighter, with the same hue (`design/accent.ts`). So is one that looks like a
 meaning colour, such as the green of Working: the meaning colours never move.
@@ -1634,8 +1654,8 @@ running to done in the tree. Then it renames the chat, marks it done, archives i
 word of its record, opens it and sends a follow-up. The fake CLI has lost the session
 (`FAKE_LOST_SESSION=1`), so the turn goes on from a summary, and the chat is back in the list.
 
-`e2e/appearance.spec.ts` picks a theme, an accent and a text size, and checks that they are
-still there after a reload.
+`e2e/appearance.spec.ts` picks a theme, an accent, a text size and Reduce motion, and checks that
+they are still there after a reload.
 
 `e2e/accessibility.spec.ts` opens every screen, tab and Settings section, and some dialogs, and
 runs [axe-core](https://github.com/dequelabs/axe-core) on each in light and dark, with the graphite

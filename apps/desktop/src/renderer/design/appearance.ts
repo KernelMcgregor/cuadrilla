@@ -1,5 +1,5 @@
-// How the app looks for this user: theme, accent, density, text size and code font. The main process
-// keeps it in the service's home, as it does the layouts; here it is put on the root element for
+// How the app looks for this user: theme, accent, density, text size, code font and motion. The main
+// process keeps it in the service's home, as it does the layouts; here it is put on the root element for
 // the tokens (tokens.css) to use.
 
 import { useSyncExternalStore } from "react";
@@ -12,6 +12,9 @@ export const TEXT_SIZES = [12, 13, 14, 15] as const;
 /** The first comes with the app; tokens.css names the fonts of the others. */
 export const CODE_FONTS = ["jetbrains", "system", "menlo", "courier"] as const;
 
+/** `reduced`: nothing moves, things only fade. The system may ask for it too (motion.ts). */
+export const MOTIONS = ["full", "reduced"] as const;
+
 export interface Appearance {
   theme: (typeof THEMES)[number];
   /** `#rrggbb`, as picked; the tokens get it adjusted for contrast. */
@@ -19,6 +22,7 @@ export interface Appearance {
   density: (typeof DENSITIES)[number];
   textSize: (typeof TEXT_SIZES)[number];
   codeFont: (typeof CODE_FONTS)[number];
+  motion: (typeof MOTIONS)[number];
 }
 
 export const DEFAULT_APPEARANCE: Appearance = {
@@ -27,6 +31,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   density: "comfortable",
   textSize: 13,
   codeFont: "jetbrains",
+  motion: "full",
 };
 
 const DARK = "(prefers-color-scheme: dark)";
@@ -46,14 +51,16 @@ export function parseAppearance(stored: unknown): Appearance {
     density: oneOf(DENSITIES, raw.density, DEFAULT_APPEARANCE.density),
     textSize: oneOf(TEXT_SIZES, raw.textSize, DEFAULT_APPEARANCE.textSize),
     codeFont: oneOf(CODE_FONTS, raw.codeFont, DEFAULT_APPEARANCE.codeFont),
+    motion: oneOf(MOTIONS, raw.motion, DEFAULT_APPEARANCE.motion),
   };
 }
 
-function apply({ theme, accent, density, textSize, codeFont }: Appearance) {
+function apply({ theme, accent, density, textSize, codeFont, motion }: Appearance) {
   const root = document.documentElement;
   root.dataset.theme = theme;
   root.dataset.density = density;
   root.dataset.codeFont = codeFont;
+  root.dataset.motion = motion;
   root.style.setProperty("--text-size", `${textSize}px`);
   for (const side of ["light", "dark"] as const) {
     const shown = accentFor(accent, side);
@@ -98,7 +105,9 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-export const useAppearance = (): Appearance => useSyncExternalStore(subscribe, () => current);
+export const appearance = (): Appearance => current;
+
+export const useAppearance = (): Appearance => useSyncExternalStore(subscribe, appearance);
 
 const systemDark = () => typeof window.matchMedia === "function" && window.matchMedia(DARK).matches;
 

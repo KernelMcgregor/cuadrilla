@@ -1,5 +1,5 @@
-// The Appearance settings: theme, accent, density, text size and code font. Each change shows at once, in
-// every window, and is kept.
+// The Appearance settings: theme, accent, density, text size, code font and motion. Each change
+// shows at once, in every window, and is kept.
 
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 
@@ -16,6 +16,7 @@ import {
 } from "./appearance";
 import { Segmented } from "./Segmented";
 import { Select } from "./Select";
+import { Switch } from "./Switch";
 
 const FONT_NAMES: Record<Appearance["codeFont"], string> = {
   jetbrains: "JetBrains Mono",
@@ -28,7 +29,7 @@ const named = <T extends string>(choices: readonly T[]) =>
   choices.map((choice) => [choice, choice[0].toUpperCase() + choice.slice(1)] as const);
 
 export function AppearanceSettings() {
-  const { theme, accent, density, textSize, codeFont } = useAppearance();
+  const { theme, accent, density, textSize, codeFont, motion } = useAppearance();
   return (
     <div>
       <Setting title="Theme" about={`Follows ${mac() ? "macOS" : "the computer"} when set to System`}>
@@ -80,6 +81,13 @@ export function AppearanceSettings() {
             </option>
           ))}
         </Select>
+      </Setting>
+      <Setting title="Reduce motion" about={`Things fade and don't move, as when ${mac() ? "macOS" : "the computer"} asks for it`}>
+        <Switch
+          label="Reduce motion"
+          on={motion === "reduced"}
+          onChange={(less) => changeAppearance({ motion: less ? "reduced" : "full" })}
+        />
       </Setting>
     </div>
   );

@@ -3,6 +3,7 @@
 
 import { issueLabel } from "../../main/issueRules";
 import { Badge } from "../design/Badge";
+import { Rows } from "../design/List";
 import { issueId, type IssueRow, SOURCE_NAMES } from "./issues";
 
 export function IssueList({
@@ -18,7 +19,7 @@ export function IssueList({
   onPick(row: IssueRow): void;
 }) {
   return (
-    <ul className="issue-list" aria-label="Issues">
+    <Rows className="issue-list" aria-label="Issues">
       {rows.map((row) => {
         const { issue, chats } = row;
         const chat = chats.at(-1);
@@ -51,6 +52,6 @@ export function IssueList({
           </li>
         );
       })}
-    </ul>
+    </Rows>
   );
 }

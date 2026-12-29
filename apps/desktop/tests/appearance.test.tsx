@@ -42,7 +42,7 @@ describe("the saved appearance", () => {
     expect(parseAppearance(null)).toEqual(DEFAULT_APPEARANCE);
     expect(parseAppearance("dark")).toEqual(DEFAULT_APPEARANCE);
     expect(
-      parseAppearance({ theme: "dark", accent: "url(x)", density: "huge", textSize: 40, codeFont: "x" }),
+      parseAppearance({ theme: "dark", accent: "url(x)", density: "huge", textSize: 40, codeFont: "x", motion: "none" }),
     ).toEqual({ ...DEFAULT_APPEARANCE, theme: "dark" });
   });
 
@@ -84,9 +84,23 @@ describe("the Appearance settings", () => {
       density: "compact",
       textSize: 14,
       codeFont: "menlo",
+      motion: "full",
     });
     const dark = screen.getByRole("button", { name: "Dark" });
     expect(dark.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("turns movement off, and on again", async () => {
+    render(<AppearanceSettings />);
+    const less = screen.getByRole("switch", { name: "Reduce motion" });
+    expect(less.getAttribute("aria-checked")).toBe("false");
+    expect(root.dataset.motion).toBe("full");
+    await userEvent.click(less);
+    expect(less.getAttribute("aria-checked")).toBe("true");
+    expect(root.dataset.motion).toBe("reduced");
+    expect(saved()?.motion).toBe("reduced");
+    await userEvent.click(less);
+    expect(saved()?.motion).toBe("full");
   });
 
   it("offers nine accents, and marks the one chosen", async () => {

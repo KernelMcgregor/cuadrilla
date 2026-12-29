@@ -12,6 +12,7 @@ import type { Change, ChangeKind } from "../../main/source";
 import { Button, IconButton } from "../design/Button";
 import { Dialog } from "../design/Dialog";
 import { Icon } from "../design/Icon";
+import { Rows } from "../design/List";
 import { useDraft } from "../layout/drafts";
 import { mac } from "../palette/keys";
 import type { Doing, Run, RunIn } from "./runs";
@@ -105,7 +106,7 @@ export function Changes({
             onClick={() => act(action, files.map((change) => change.path))}
           />
         </header>
-        <ul>
+        <Rows>
           {files.slice(0, SHOWN).map((change) => {
             const { path, from } = change;
             const kind = change[side]!;
@@ -149,7 +150,7 @@ export function Changes({
           {files.length > SHOWN && (
             <li className="placeholder">and {files.length - SHOWN} more</li>
           )}
-        </ul>
+        </Rows>
       </section>
     );
   };
