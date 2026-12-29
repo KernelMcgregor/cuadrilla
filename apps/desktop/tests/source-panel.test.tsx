@@ -17,7 +17,6 @@ import { RevealContext } from "../src/renderer/layout/reveal";
 import { TopBar } from "../src/renderer/layout/TopBar";
 import { useHead } from "../src/renderer/layout/useHead";
 import { askCommit } from "../src/renderer/graph/asked";
-import { onSelectAgent } from "../src/renderer/session/selection";
 import { SourcePanel } from "../src/renderer/source/SourcePanel";
 import type { LiveState } from "../src/renderer/tasks/state";
 import { fakeDictation } from "./fixtures/dictation";
@@ -171,6 +170,9 @@ const initialize = () =>
 const button = (name: string) =>
   within(side()).getByRole("button", { name }) as HTMLButtonElement;
 
+/** The buttons wait for the first read. */
+const ready = () => waitFor(() => expect(button("Fetch").disabled).toBe(false));
+
 const OUTSIDE = {
   branch: "someone-else",
   number: 9,
@@ -220,7 +222,7 @@ describe("SourcePanel", () => {
     expect(texts("Changes")).toEqual(["app.tssrcD", "notes.mdU"]);
     expect(screen.getByRole("img", { name: "Untracked" })).toBeTruthy();
     expect(screen.getByText("2 commits to push, 1 to pull")).toBeTruthy();
-    expect(button("Push 2")).toBeTruthy();
+    expect(await within(side()).findByRole("button", { name: "Push 2" })).toBeTruthy();
     expect(button("Pull 1")).toBeTruthy();
 
     const toPush = screen.getByRole("region", { name: "To push" });
@@ -264,8 +266,9 @@ describe("SourcePanel", () => {
     let finish!: (result: SyncResult) => void;
     sync.mockImplementation(() => new Promise((resolve) => (finish = resolve)));
     show();
-    const fetch = await within(side()).findByRole("button", { name: "Fetch" });
-    await userEvent.click(fetch);
+    await screen.findByTestId("source-branch");
+    await ready();
+    await userEvent.click(button("Fetch"));
     // The button that runs says so.
     for (const name of ["Fetching…", "Pull", "Push"]) {
       expect(button(name).disabled).toBe(true);
@@ -279,7 +282,9 @@ describe("SourcePanel", () => {
   it("shows git's reason when a pull fails", async () => {
     sync.mockResolvedValue({ ok: false, error: "fatal: Not possible to fast-forward, aborting." });
     show();
-    await userEvent.click(await within(side()).findByRole("button", { name: "Pull" }));
+    await screen.findByTestId("source-branch");
+    await ready();
+    await userEvent.click(button("Pull"));
     expect((await screen.findByRole("alert")).textContent).toBe(
       "fatal: Not possible to fast-forward, aborting.",
     );
@@ -303,6 +308,7 @@ describe("SourcePanel", () => {
     readSource.mockResolvedValue({ ...CLEAN, ...lonely });
     show();
     expect(await screen.findByText("No remote")).toBeTruthy();
+    await waitFor(() => expect(button("Fetch").title).not.toBe(""));
     for (const name of ["Fetch", "Pull", "Push"]) {
       expect(button(name).disabled).toBe(true);
       expect(button(name).title).toBe("This folder has no remote.");
@@ -358,22 +364,6 @@ describe("SourcePanel", () => {
     expect(initialize().disabled).toBe(false);
   });
 
-  it("lists each chat's branch, and opens the chat", async () => {
-    const worker = agent("worker-9c8d", { parent_id: "lead-1a2b", branch: "orch/worker-9c8d" });
-    show(live([LEAD, worker]));
-    const chats = await screen.findByRole("region", { name: "Chats' branches" });
-    const rows = within(chats).getAllByRole("listitem");
-    expect(rows).toHaveLength(1);
-    expect(within(rows[0]).getByText("fix-login-3f2a")).toBeTruthy();
-
-    const selected: (string | null)[] = [];
-    const stop = onSelectAgent((id) => selected.push(id));
-    await userEvent.click(within(rows[0]).getByRole("button", { name: /^fix-login-3f2a/ }));
-    stop();
-    expect(selected).toEqual(["lead-1a2b"]);
-    expect(reveal).toHaveBeenCalledWith("chat");
-  });
-
   it("lists the open pull requests, their checks and the comments waiting for you", async () => {
     readPulls.mockResolvedValue({
       ok: true,
@@ -413,10 +403,6 @@ describe("SourcePanel", () => {
     expect(within(theirs).getByRole("button").title).toBe("Open #9 as a chat");
     await userEvent.click(within(mine).getByRole("button"));
     expect(reveal).toHaveBeenCalledWith("pr");
-
-    // The chat's row shows its pull request too.
-    const chats = screen.getByRole("region", { name: "Chats' branches" });
-    expect(within(chats).getByText("PR #7")).toBeTruthy();
   });
 
   it.each([
@@ -782,19 +768,6 @@ describe("The stashes", () => {
   });
 });
 
-describe("The chats' worktrees", () => {
-  it("shows one from its branch's menu, or says why it can't", async () => {
-    const showWorktree = vi.fn(async (): Promise<SyncResult> => ({ ok: false, error: "It has no worktree now." }));
-    Object.assign(window.openfleet.git, { showWorktree });
-    show();
-    const chats = await screen.findByRole("region", { name: "Chats' branches" });
-    await userEvent.click(within(chats).getByRole("button", { name: "Actions for fix-login-3f2a" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: /^Show worktree/ }));
-    expect(showWorktree).toHaveBeenCalledWith("fix-login-3f2a", undefined);
-    expect((await within(chats).findByRole("alert")).textContent).toBe("It has no worktree now.");
-  });
-});
-
 describe("The diff of a file", () => {
   const A = { path: "src/a.ts", from: null, staged: "modified", unstaged: null } as const;
   const B = { path: "src/b.ts", from: null, staged: null, unstaged: "modified" } as const;
@@ -820,7 +793,8 @@ describe("The diff of a file", () => {
     expect(within(diff).getByText("Staged")).toBeTruthy();
     expect(drawn.show).toHaveBeenLastCalledWith({ before: "1", after: "2", hunks: [] });
     expect(screen.queryByText("c6 work")).toBeNull();
-    await userEvent.click(within(diff).getByRole("button", { name: "Inline" }));
+    await userEvent.click(within(diff).getByRole("button", { name: "Split" }));
+    await userEvent.click(screen.getByRole("menuitemcheckbox", { name: "Inline" }));
     expect(drawn.split).toHaveBeenLastCalledWith(false);
     expect(within(diff).queryByText("HEAD")).toBeNull();
   });
@@ -922,7 +896,12 @@ describe("SourcePanel with several repositories", () => {
     });
     return state;
   };
-  const list = () => screen.findByRole("region", { name: "Repositories" });
+  /** What your checkout has in one of them. */
+  const group = (name: string) => screen.findByRole("group", { name });
+  const switchTo = async (from: string, to: string) => {
+    await userEvent.click(await screen.findByRole("button", { name: from }));
+    await userEvent.click(screen.getByRole("menuitemcheckbox", { name: new RegExp(`^${to}`) }));
+  };
 
   beforeEach(() => {
     listed = [BACK, FRONT];
@@ -944,120 +923,69 @@ describe("SourcePanel with several repositories", () => {
     });
   });
 
-  it("lists them with their branch and state, those with something to do first", async () => {
-    show(folder());
-    const rows = within(await list()).getAllByRole("button");
-    expect(rows.map((row) => row.textContent)).toEqual([
-      "frontendmain↑1 to push · 3 changes",
-      "backendfeat/authup to date",
-    ]);
-    expect(rows[0].getAttribute("aria-current")).toBe("true");
-  });
-
-  it("shows the picked one alone: its branch, changes, graph and pull requests", async () => {
+  it("shows each one's branch and changes, those with something to do first", async () => {
     show(folder());
     await screen.findByText("frontend.ts");
-    expect(screen.getByRole("textbox", { name: "Commit message" })).toBeTruthy();
-    await userEvent.click(within(await list()).getByRole("button", { name: /backend/ }));
-    expect(await screen.findByText("backend.ts")).toBeTruthy();
-    expect(screen.queryByText("frontend.ts")).toBeNull();
-    expect(screen.getByTestId("source-branch").textContent).toBe("feat/auth");
-    expect(await screen.findByText("#9 Of backend")).toBeTruthy();
-    expect(graphs).toHaveBeenLastCalledWith("my-app", "backend");
-    await userEvent.click(button("Fetch"));
-    expect(sync).toHaveBeenCalledWith("fetch", "backend");
-    expect(screen.queryByRole("region", { name: "Chats' branches" })).toBeNull();
-    // Its pull request opens as a chat that starts from it there.
-    const pull = screen.getByRole("listitem", { name: "#9 Of backend" });
+    const groups = screen.getAllByRole("group").map((each) => each.getAttribute("aria-label"));
+    expect(groups).toEqual(["frontend", "backend"]);
+    expect(within(await group("backend")).getByText("backend.ts")).toBeTruthy();
+    expect(within(await group("backend")).getByTestId("source-branch").textContent).toBe("feat/auth");
+    expect(within(await group("frontend")).getByTestId("source-branch").textContent).toBe("main");
+  });
+
+  it("lists the pull requests of each, which open as a chat that starts from them there", async () => {
+    show(folder());
+    const pulls = await screen.findByRole("region", { name: "Pull requests of backend" });
+    expect(await screen.findByText("#9 Of frontend")).toBeTruthy();
+    const pull = await within(pulls).findByRole("listitem", { name: "#9 Of backend" });
     await userEvent.click(within(pull).getByRole("button"));
     expect(openPull).toHaveBeenCalledWith("my-app", 9, "backend");
     expect(startChat).toHaveBeenCalledWith("pr-9", "backend");
-  });
-
-  it("lists the branches of the chats that changed the picked one", async () => {
-    const state = folder();
-    const place = (name: string, changed: boolean) => ({
-      name,
-      branch: "orch/login-1a2b",
-      base: "main",
-      changed,
-      added: 1,
-      removed: 0,
-    });
-    state.projects[0].agents = [
-      agent("login-1a2b", {
-        role: "lead",
-        branch: "",
-        repos: [place("backend", false), place("frontend", true)],
-      }),
-    ];
-    show(state);
-    const chats = await screen.findByRole("region", { name: "Chats' branches" });
-    const row = within(chats).getByText("login-1a2b").closest("button");
-    expect(row?.title).toContain("(orch/login-1a2b)");
-    await userEvent.click(within(await list()).getByRole("button", { name: /backend/ }));
-    await waitFor(() =>
-      expect(screen.queryByRole("region", { name: "Chats' branches" })).toBeNull(),
-    );
   });
 
   it("shows the graph of the repository a commit is asked for in, with the commit open", async () => {
     show(folder());
     await screen.findByText("frontend.ts");
     act(() => askCommit({ hash: "c4", repo: "backend" }));
-    expect(await screen.findByText("backend.ts")).toBeTruthy();
     const commit = await screen.findByRole("button", { name: "c4 work" });
     await waitFor(() => expect(commit.getAttribute("aria-expanded")).toBe("true"));
     expect(graphs).toHaveBeenLastCalledWith("my-app", "backend");
   });
 
-  it("switches between them and to all of them", async () => {
+  it("switches the graph between them, and opens a file in its own", async () => {
     show(folder());
-    await userEvent.click(await screen.findByRole("button", { name: "frontend" }));
-    const items = within(screen.getByRole("menu", { name: "Repository" })).getAllByRole(
-      "menuitemcheckbox",
-    );
-    expect(items.map((item) => [item.textContent, item.getAttribute("aria-checked")])).toEqual([
-      ["frontend3 changes", "true"],
-      ["backend", "false"],
-      ["All repositories", "false"],
-    ]);
-    await userEvent.click(items[2]);
-    for (const name of ["frontend", "backend"]) {
-      const section = screen.getByRole("region", { name });
-      expect(await within(section).findByText(`${name}.ts`)).toBeTruthy();
-      expect(await within(section).findByText(`#9 Of ${name}`)).toBeTruthy();
-    }
-    expect(screen.queryByRole("button", { name: "Fetch" })).toBeNull();
-    // A file there opens in its own repository.
+    await screen.findByText("backend.ts");
+    expect(graphs).toHaveBeenLastCalledWith("my-app", "frontend");
+    await switchTo("frontend", "backend");
+    await waitFor(() => expect(graphs).toHaveBeenLastCalledWith("my-app", "backend"));
+
     const hunk = { header: "@@ -1 +1 @@", id: "one" };
     const diff = vi.fn(
       async (): Promise<FileDiff> => ({ kind: "text", before: "1", after: "2", hunks: [hunk] }),
     );
     const stageHunk = vi.fn(async (): Promise<SyncResult> => ({ ok: true }));
     Object.assign(window.openfleet.git, { diff, stageHunk });
-    await userEvent.click(screen.getByRole("button", { name: "backend.ts" }));
-    await screen.findByRole("region", { name: "Diff of backend.ts" });
-    expect(diff).toHaveBeenCalledWith("backend.ts", "unstaged", "backend");
+    await userEvent.click(within(await group("frontend")).getByRole("button", { name: /^frontend\.ts/ }));
+    await screen.findByRole("region", { name: "Diff of frontend.ts" });
+    expect(diff).toHaveBeenCalledWith("frontend.ts", "unstaged", "frontend");
     await userEvent.click(await screen.findByRole("button", { name: "Stage hunk 1" }));
-    expect(stageHunk).toHaveBeenCalledWith("backend.ts", hunk, "backend");
-    expect(screen.getByTestId("source-branch").textContent).toBe("feat/auth");
+    expect(stageHunk).toHaveBeenCalledWith("frontend.ts", hunk, "frontend");
+    // Closed, the graph is of the repository the file was in.
+    await userEvent.click(within(await group("frontend")).getByRole("button", { name: /^frontend\.ts/ }));
+    await waitFor(() => expect(graphs).toHaveBeenLastCalledWith("my-app", "frontend"));
   });
 
   it("keeps their order while you work, and drops one that is gone", async () => {
     show(folder());
-    await list();
+    await group("backend");
+    const groups = () => screen.getAllByRole("group").map((each) => each.getAttribute("aria-label"));
     listed = [repo("backend", { changes: 1 }), repo("frontend"), repo("app")];
     act(() => void window.dispatchEvent(new Event("focus")));
-    await screen.findByRole("button", { name: /^app/ });
-    const names = async () =>
-      within(await list())
-        .getAllByRole("button")
-        .map((row) => row.querySelector(".name")?.textContent);
-    expect(await names()).toEqual(["frontend", "backend", "app"]);
+    await group("app");
+    expect(groups()).toEqual(["frontend", "backend", "app"]);
     listed = [repo("app"), repo("backend")];
     act(() => void window.dispatchEvent(new Event("focus")));
-    await waitFor(async () => expect(await names()).toEqual(["backend", "app"]));
+    await waitFor(() => expect(groups()).toEqual(["backend", "app"]));
     expect(await screen.findByText("backend.ts")).toBeTruthy();
   });
 
@@ -1070,33 +998,15 @@ describe("SourcePanel with several repositories", () => {
     expect(sources).not.toHaveBeenCalled();
     expect(graphs).not.toHaveBeenCalled();
     await act(async () => answer(listed));
-    expect(await list()).toBeTruthy();
+    expect(await group("backend")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("keeps what runs in one, and why it failed, while another shows", async () => {
-    let finish!: (result: SyncResult) => void;
-    sync.mockImplementation(() => new Promise((resolve) => (finish = resolve)));
-    show(folder());
-    const pick = async (name: string) =>
-      userEvent.click(within(await list()).getByRole("button", { name: new RegExp(`^${name}`) }));
-    await userEvent.click(await within(side()).findByRole("button", { name: "Push" }));
-    await pick("backend");
-    expect((await within(side()).findByRole("button", { name: "Push" }) as HTMLButtonElement).disabled).toBe(false);
-    await pick("frontend");
-    expect((await within(side()).findByRole("button", { name: "Pushing…" }) as HTMLButtonElement).disabled).toBe(true);
-    await pick("backend");
-    await act(async () => finish({ ok: false, error: "rejected" }));
-    expect(screen.queryByText("rejected")).toBeNull();
-    await pick("frontend");
-    expect((await screen.findByRole("alert")).textContent).toBe("rejected");
-  });
-
-  it("shows no list for a folder that holds one, and no Initialize Git", async () => {
+  it("shows no name for the one a folder holds, and no Initialize Git", async () => {
     listed = [FRONT];
     show(folder());
     expect((await screen.findByTestId("source-branch")).textContent).toBe("main");
-    expect(screen.queryByRole("region", { name: "Repositories" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "frontend" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Initialize Git" })).toBeNull();
   });
 

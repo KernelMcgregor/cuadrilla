@@ -12,7 +12,7 @@ import { Icon } from "../design/Icon";
 import { Markdown } from "../design/Markdown";
 import { BranchFacts } from "../source/BranchFacts";
 import { KIND, LETTER, SHOWN, split } from "../source/Changes";
-import { usePulls } from "../source/ChatsAndPulls";
+import { usePulls } from "../source/Pulls";
 import { useBranchChecks } from "../source/polled";
 import type { LiveState } from "../tasks/state";
 

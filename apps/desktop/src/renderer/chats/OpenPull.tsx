@@ -132,6 +132,60 @@ export function OpenPull({ chat, project }: { chat: ListedChat; project: string 
   );
 }
 
+/** Lands the chat's commits, from outside the chat: today with a pull request for each repository,
+ *  or by the tab of the ones there are. It asks the host only once it is pressed. */
+export function Land({
+  project,
+  chatId,
+  onShowPull,
+}: {
+  project: string;
+  chatId: string;
+  onShowPull(): void;
+}) {
+  const [drafts, setDrafts] = useState<Drafts | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const path = pathOf(project, chatId);
+  async function start() {
+    setBusy(true);
+    setError(null);
+    try {
+      const found = (await window.openfleet.agentd.call("GET", path)) as Drafts | null;
+      const repos = Array.isArray(found?.repos) ? found.repos : [];
+      if (repos.some(hasWork)) setDrafts(found);
+      else if (repos.some((repo) => pullOf(repo) !== null)) onShowPull();
+      else setError("There is nothing to open a pull request from.");
+    } catch (failure) {
+      setError(problem(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <Button disabled={busy} onClick={() => void start()}>
+        Land
+      </Button>
+      {error !== null && (
+        <p className="source-error" role="alert">
+          {error}
+        </p>
+      )}
+      {drafts !== null &&
+        createPortal(
+          <OpenPullDialog
+            path={path}
+            project={project}
+            drafts={drafts}
+            onClose={() => setDrafts(null)}
+          />,
+          document.body,
+        )}
+    </>
+  );
+}
+
 /** What a repository's row is known by: its name, or "" for the only one. */
 const keyOf = (repo: RepoDraft) => repo.name ?? "";
 

@@ -1,6 +1,5 @@
-// The repositories of a folder that holds several (ADR 0019, docs/design/29-source-two-repos.png):
-// the list at the top of Source control's sidebar, and the switcher above its main area, which
-// also offers all of them at once.
+// The repositories of a folder that holds several (ADR 0019): their order in Source control, and the
+// switcher above the commit graph and a chat's pull requests, which can also offer all of them.
 
 import { useRef } from "react";
 
@@ -13,18 +12,6 @@ import { usePolled } from "./polled";
 export const UNREADABLE = "Git can't read it";
 
 const changesOf = (count: number) => (count === 1 ? "1 change" : `${count} changes`);
-
-/** What a repository has to push, pull and commit, in one line. */
-export function summaryOf({ ahead, behind, changes, unreadable }: RepoSummary): string {
-  if (unreadable) return UNREADABLE;
-  const parts = [
-    ...(ahead ? [`↑${ahead} to push`] : []),
-    ...(behind ? [`↓${behind} to pull`] : []),
-    ...(changes > 0 ? [changesOf(changes)] : []),
-  ];
-  if (parts.length > 0) return parts.join(" · ");
-  return ahead === null ? "not on a remote yet" : "up to date";
-}
 
 const hasWork = ({ ahead, behind, changes }: RepoSummary) =>
   Boolean(ahead) || Boolean(behind) || changes > 0;
@@ -41,41 +28,6 @@ export function useRepos(state: LiveState | null): RepoSummary[] | undefined {
     order.current = [...order.current, ...sorted.map((repo) => repo.name)];
   }
   return repos.toSorted((a, b) => order.current.indexOf(a.name) - order.current.indexOf(b.name));
-}
-
-export function RepoList({
-  repos,
-  current,
-  onPick,
-}: {
-  repos: RepoSummary[];
-  /** Null while all of them show. */
-  current: string | null;
-  onPick(name: string): void;
-}) {
-  return (
-    <section className="repos" aria-label="Repositories">
-      <h3>Repositories</h3>
-      <ul>
-        {repos.map((repo) => (
-          <li key={repo.name}>
-            <button
-              type="button"
-              aria-current={repo.name === current || undefined}
-              onClick={() => onPick(repo.name)}
-            >
-              <Icon name="folder" size="sm" />
-              <span className="name">{repo.name}</span>
-              <span className="branch">
-                {repo.unreadable ? "" : (repo.branch ?? repo.head ?? "no commit")}
-              </span>
-              <span className="summary">{summaryOf(repo)}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
 }
 
 export function RepoSwitcher({
