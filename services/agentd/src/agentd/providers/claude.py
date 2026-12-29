@@ -281,6 +281,16 @@ def _guard(module: Any, *args: str) -> dict:
     return {"matcher": module.MATCHER, "hooks": [{"type": "command", "command": command}]}
 
 
+def subject_hook() -> dict:
+    """The PreToolUse entry that warns of a commit's long subject (commit_guard.py). It refuses
+    nothing, so it needs no canary, and the call goes ahead when it cannot start."""
+    command = shlex.join([sys.executable, "-I", commit_guard.__file__, commit_guard.SUBJECTS])
+    return {
+        "matcher": commit_guard.MATCHER,
+        "hooks": [{"type": "command", "command": command}],
+    }
+
+
 def _plans_args(planning: Planning | None) -> list[str]:
     """A file guard's `--plans`: on a planning turn, plan mode writes its plan file to the
     plans directory before ExitPlanMode, and the guard must let that write through."""
@@ -407,6 +417,7 @@ def loadout_flags(
     task_list: bool = False,
     denied: Sequence[str] = (),
     on_stop: Sequence[str] = (),
+    warn_subjects: bool = False,
 ) -> list[str]:
     """CLI flags for a loadout. Needed on every turn: `--resume` does not remember them.
 
@@ -423,6 +434,7 @@ def loadout_flags(
     `denied`: permission rules that refuse, in the same settings (deny_rules).
     `on_stop`: the command of a Stop hook (stop_hook), which needs no canary: without it the work
     is checked after the turn alone.
+    `warn_subjects`: warn an agent that has Bash and may commit of a long subject (subject_hook).
     """
     if owned is not None and canary is None:
         raise ValueError("owned paths are enforced by hooks: a canary must prove they run")
@@ -446,6 +458,9 @@ def loadout_flags(
     if canary is not None and guards:
         plans_directory = planning.setting if planning else None
         settings = agent_settings(canary, guards, plans_directory)
+    if warn_subjects and not no_commit and (tools is None or commit_guard.MATCHER in tools):
+        hooks = settings.setdefault("hooks", {})
+        hooks["PreToolUse"] = [*hooks.get("PreToolUse", []), subject_hook()]
     if on_stop:
         settings["hooks"] = {**settings.get("hooks", {}), "Stop": [stop_hook(on_stop)]}
     if hidden_skills:
@@ -546,6 +561,7 @@ class ClaudeProvider:
             task_list=True,
             denied=deny_rules(bool(ctx.planning)) if ctx.may else (),
             on_stop=() if ctx.planning else ctx.stop_hook,
+            warn_subjects=not ctx.planning,
         )
         if ctx.model:
             argv += ["--model", ctx.model]

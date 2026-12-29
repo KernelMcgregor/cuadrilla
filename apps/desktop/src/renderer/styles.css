@@ -9881,20 +9881,16 @@ button.member-name:focus-visible {
   width: 100%;
 }
 
-/* The commit's message: one line, taller as you write. */
-.source-message {
-  width: 100%;
-  min-height: 36px;
-  max-height: 200px;
-  padding: 8px 10px;
+/* The commit's message: the card of the Changes tab, at the sidebar's size. */
+.source-message .commit-message {
   border-radius: var(--radius-row);
-  field-sizing: content;
-  font-size: var(--text-small);
-  line-height: 18px;
-  resize: none;
 }
 
-.source-message::placeholder {
+.source-message .commit-message > input {
+  font-size: var(--text-small);
+}
+
+.source-message ::placeholder {
   color: var(--text-faint);
 }
 
@@ -10453,10 +10449,14 @@ button.member-name:focus-visible {
 }
 
 .details .whole {
+  overflow-wrap: anywhere;
+}
+
+.details .commit-body {
   max-height: 240px;
+  margin-top: 8px;
   overflow: auto;
   overflow-wrap: anywhere;
-  white-space: pre-wrap;
 }
 
 .details > .about {

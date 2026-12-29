@@ -3,12 +3,14 @@
 // happened to it. A file staged and changed again since is in both. Stage, Unstage and Discard
 // show on a row with the pointer or the focus on it; Discard asks first. A click on a file opens
 // its diff (DiffView.tsx). Stash, in the heading, puts them all away (Stashes.tsx lists the stashes).
-// Above them, the message of the commit: ⌘Enter commits what is staged.
+// Above them, the message of the commit, a subject and a body: ⌘Enter in either commits what is
+// staged.
 
 import { type KeyboardEvent, useState } from "react";
 
 import type { Side } from "../../main/fileDiff";
 import type { Change, ChangeKind } from "../../main/source";
+import { joinMessage, MessageBox, NO_MESSAGE } from "../changes/message";
 import { Button, IconButton } from "../design/Button";
 import { Dialog } from "../design/Dialog";
 import { Icon } from "../design/Icon";
@@ -185,26 +187,24 @@ export function Changes({
 }
 
 function Message({ repo, busy, onRun }: { repo?: string; busy: boolean; onRun: RunIn }) {
-  const [message, setMessage] = useDraft(`commit:${repo ?? ""}`, "");
+  const [message, setMessage] = useDraft(`commit:${repo ?? ""}`, NO_MESSAGE);
   const commit = async (event: KeyboardEvent) => {
     if (event.key !== "Enter" || !(mac() ? event.metaKey : event.ctrlKey)) return;
     event.preventDefault();
     if (busy) return;
     const sent = message;
-    const done = await onRun(repo ?? "", "commit", () => window.openfleet.git.commit(sent, repo));
+    const done = await onRun(repo ?? "", "commit", () => window.openfleet.git.commit(joinMessage(sent), repo));
     // What you wrote meanwhile is the next one's.
-    if (done) setMessage((now) => (now === sent ? "" : now));
+    if (done) setMessage((now) => (now === sent ? NO_MESSAGE : now));
   };
   return (
-    <textarea
-      className="source-message"
-      aria-label="Commit message"
-      placeholder={`Message (${mac() ? "⌘↵" : "Ctrl+Enter"} to commit)`}
-      rows={1}
-      value={message}
-      onChange={(event) => setMessage(event.target.value)}
-      onKeyDown={(event) => void commit(event)}
-    />
+    <div className="source-message" onKeyDown={(event) => void commit(event)}>
+      <MessageBox
+        message={message}
+        onChange={setMessage}
+        placeholder={`Message (${mac() ? "⌘↵" : "Ctrl+Enter"} to commit)`}
+      />
+    </div>
   );
 }
 

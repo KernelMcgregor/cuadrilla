@@ -88,7 +88,7 @@ image.
 
 Source control keeps the list of screens 16 and 29, with no ticks. Its diff has, above each hunk, a
 header as screen 34's, with **Stage hunk** or **Unstage hunk** in place of the tick (#703). Screen 29
-doesn't draw it.
+doesn't draw it. Under the message of both is a **Description**, in one card as on screen 34 (#728).
 
 Since #723, a chat's lead has an icon in its square where these screens draw an **L**, is *Lead* also
 as the one a message goes to, and the chat's header ends with how the chat stands (*working*,

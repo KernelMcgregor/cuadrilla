@@ -852,9 +852,10 @@ sidebar, with the [commit graph](#the-commit-graph) beside it, or the diff of th
   Discard asks first: it puts a file back to what is staged of it, else to the last commit, and
   moves a new file to the Trash. Staging a file in conflict marks it resolved. A repository inside
   this one, such as a worktree, is listed and left alone.
-- **Message:** ⌘Enter (Ctrl+Enter elsewhere than on a Mac) commits what is staged, with the
-  repository's hooks. With nothing staged it says so, and commits nothing. A message not sent stays
-  while you look elsewhere.
+- **Message:** a line for the subject and, under it, a **Description** for the body, which may stay
+  empty. ⌘Enter (Ctrl+Enter elsewhere than on a Mac) in either commits what is staged, with the
+  repository's hooks. A whole message pasted into the subject is split between the two. With
+  nothing staged it says so, and commits nothing. A message not sent stays while you look elsewhere.
 - **Stash**, in the heading of the changes, puts them all away: staged, unstaged and new files. A
   repository inside this one, such as a worktree, stays as it is. **Stashes** shows while there are
   any, each with the branch it was made on; with the pointer or the focus on one, **Apply** puts its
@@ -930,7 +931,7 @@ local branch, of the remote branches they track and of what is checked out, as V
 Control Graph does.
 
 - **Rows:** the base branch's own commits come first, then the newest first; a commit always comes
-  after its children. Each row has the commit's message, its branch, its author and its age.
+  after its children. Each row has the commit's subject, its branch, its author and its age.
 - **Lanes** (`lanes.ts`): the base's is on the left, in the text's colour; each other branch has a
   colour, which its name in the row has too. A remote branch has the colour of the local one that
   tracks it, and a branch that was merged and is gone has one of its own.
@@ -940,9 +941,9 @@ Control Graph does.
 - **Author:** "you", for a commit with the repository's `user.email`. Agents mostly commit with
   that email too, so on a chat's branch it is the chat's agent.
 - **A commit** opens under its row with a click or Enter; the up and down arrows go from one to the
-  next, and Escape or a second click closes it (`Details.tsx`). It shows the whole message, the
-  hash, whether it is to push or to pull, and each file it changed with its lines added and
-  removed. A merge is compared with its first parent. The last commit of a branch has the branch's
+  next, and Escape or a second click closes it (`Details.tsx`). It shows the subject,
+  the body as Markdown, the hash, whether it is to push or to pull, and each file it changed with
+  its lines added and removed. A merge is compared with its first parent. The last commit of a branch has the branch's
   pull request, review and checks too, as the [branch menu](#source-control) shows them.
 - **A file of a commit** opens before and after in the same editor as
   [the sidebar's](#source-control), in place of the graph. Escape, or the arrow in its bar, goes
