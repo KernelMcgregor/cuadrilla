@@ -1,5 +1,6 @@
 """Where a chat's work lands, and what of it landed without a pull request (#735; tables
-`chat_bases`, `chat_landings`). What lands it is core/land.py.
+`chat_bases`, `chat_landings`). What lands it is core/land.py. And the agent that resolves the
+conflicts of the two (`chat_resolutions`, core/conflicts.py).
 
 A chat's work goes into the branch its own started from, unless the owner chose another: any
 branch of the repository, also another chat's, to stack work on it.
@@ -30,6 +31,16 @@ class Landing:
     made: str
     way: str
     landed_at: str
+
+
+@dataclass(frozen=True)
+class Resolution:
+    """The agent asked to resolve a merge's conflicts, in its run `run_id`; `files` as JSON."""
+
+    agent_id: str
+    run_id: int
+    files: str
+    told: bool
 
 
 _COLUMNS = ", ".join(each.name for each in fields(Landing))
@@ -104,3 +115,33 @@ def keep(
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (chat_id, *values),
         )
+
+
+def resolution(store: Store, chat_id: str) -> Resolution | None:
+    with store.connection() as conn:
+        row = conn.execute(
+            "SELECT agent_id, run_id, files, told FROM chat_resolutions WHERE chat_id = ?",
+            (chat_id,),
+        ).fetchone()
+    return (
+        Resolution(row["agent_id"], row["run_id"], row["files"], bool(row["told"])) if row else None
+    )
+
+
+def keep_resolution(store: Store, chat_id: str, agent_id: str, run_id: int, files: str) -> None:
+    with store.connection() as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO chat_resolutions (chat_id, agent_id, run_id, files)"
+            " VALUES (?, ?, ?, ?)",
+            (chat_id, agent_id, run_id, files),
+        )
+
+
+def told_resolution(store: Store, chat_id: str) -> None:
+    with store.connection() as conn:
+        conn.execute("UPDATE chat_resolutions SET told = 1 WHERE chat_id = ?", (chat_id,))
+
+
+def forget_resolution(store: Store, chat_id: str) -> None:
+    with store.connection() as conn:
+        conn.execute("DELETE FROM chat_resolutions WHERE chat_id = ?", (chat_id,))

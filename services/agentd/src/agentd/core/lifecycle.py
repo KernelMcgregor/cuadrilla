@@ -30,7 +30,8 @@ others after it:
   8. in a chat that runs a workflow with steps, the next move of its run (steps.run_ended):
      after the notifications, so that a sub-agent's result has reached the lead first;
   9. in a chat at rest that runs no workflow (any more), the checks of what *done* means in its
-     automation profile (done_means.rested), then its Git steps (git_steps.turn_done);
+     automation profile (done_means.rested), then its Git steps (git_steps.turn_done); neither
+     while a merge is unfinished in its worktree (unfinished.holds);
   10. the desktop notification (desktop.turn_ended).
   A step that fails is printed and the next still runs: run_ended never raises.
 
@@ -46,7 +47,17 @@ import sys
 from .. import desktop, done_rounds, notify, record
 from ..models import Run
 from ..store import Store, pid_alive
-from . import auto_pick, compaction, corrections, done_means, git_steps, launcher, memories, steps
+from . import (
+    auto_pick,
+    compaction,
+    corrections,
+    done_means,
+    git_steps,
+    launcher,
+    memories,
+    steps,
+    unfinished,
+)
 from .compaction import Launch
 
 
@@ -111,6 +122,8 @@ def came_to_rest(store: Store, agent_id: str, launch: Launch) -> None:
     lead = None
     try:
         lead = steps.at_rest(store, agent_id)
+        if lead and unfinished.holds(store, lead):
+            return
         if lead and done_means.rested(store, lead, launch):
             git_steps.turn_done(store, lead)
     except Exception as exc:

@@ -14,7 +14,8 @@ How it lands, in each repository:
 
 1. The base is this machine's when that has all of the remote's, so commits the owner has not
    pushed go along (`unpushed`); else the remote's. The two having parted is refused.
-2. The merge is made without a checkout, so none is touched when files conflict.
+2. The merge is made without a checkout, so none is touched when files conflict: those are
+   resolved in the chat's worktree first (core/conflicts.py).
 3. The remote's base moves as a fast-forward: never forced, refused when it moved meanwhile.
 4. Then this machine's base follows, in the checkout that has it. With no remote, or a base only
    here, this is the only step.
@@ -50,8 +51,19 @@ from .step_end import Delivery
 FILES_NAMED = 5  # of those that conflict
 
 
+UNFINISHED = "a merge into `{}` is not finished: finish or abort it in Conflicts"
+
+
 class Refused(RuntimeError):
     """The work can't land that way; the message says why."""
+
+
+class Conflicts(Refused):
+    """Both branches changed the same lines, of `files`."""
+
+    def __init__(self, why: str, files: list[str]) -> None:
+        super().__init__(why)
+        self.files = files
 
 
 @dataclass(frozen=True)
@@ -227,20 +239,12 @@ def _merge_tree(each: Delivery, base: Base, head: str) -> str:
     if files:
         more = f" and {len(files) - FILES_NAMED} more" if len(files) > FILES_NAMED else ""
         names = ", ".join(f"`{path}`" for path in files[:FILES_NAMED])
-        raise Refused(
-            f"`{each.branch}` conflicts with `{base.name}`{each.where} in {names}{more}: ask for"
-            f" `{base.name}` to be merged into it first"
+        raise Conflicts(
+            f"`{each.branch}` conflicts with `{base.name}`{each.where} in {names}{more}: resolve"
+            " that first",
+            files,
         )
     return tree
-
-
-def _said(check: Callable[[], Any]) -> str | None:
-    """Why the check refuses; None: it does not."""
-    try:
-        check()
-    except (Refused, git.GitError, OSError) as exc:
-        return str(exc)
-    return None
 
 
 def _moved(each: Delivery, base: Base, head: str) -> bool:
@@ -273,6 +277,8 @@ def _view(each: Delivery, draft: dict[str, Any], busy: Callable[[str], str | Non
         "pushes": False,
         "unpushed": 0,
         "moved": False,
+        "conflicts": [],
+        "merging": False,
     }
 
     def both(why: str) -> dict[str, Any]:
@@ -280,6 +286,9 @@ def _view(each: Delivery, draft: dict[str, Any], busy: Callable[[str], str | Non
 
     if draft["landed"]:
         return both(draft["blocked"])
+    if git.merging(each.tree):
+        view["merging"] = True
+        return both(UNFINISHED.format(each.branch) + each.where)
     if name is None:
         return both(f"no base is known{each.where}: pick one")
     try:
@@ -288,9 +297,15 @@ def _view(each: Delivery, draft: dict[str, Any], busy: Callable[[str], str | Non
         if git.is_ancestor(each.repo, head, base.tip):
             return both(f"`{name}`{each.where} has all of `{each.branch}` already")
         view["moved"] = _moved(each, base, head)
+        merge = None
+        try:
+            _merge_tree(each, base, head)
+        except Conflicts as exc:
+            merge, view["conflicts"] = str(exc), exc.files
+        except (git.GitError, OSError) as exc:  # a push may still do
+            merge = str(exc)
         if why := busy(name) or _protected(each, base):
             return both(why)
-        merge = _said(lambda: _merge_tree(each, base, head))
     except (Refused, git.GitError, OSError) as exc:
         return both(str(exc))
     return {**view, "merge": merge, "push": _MOVED.format(name) if view["moved"] else None}
@@ -307,8 +322,10 @@ def land_options(orch: Facade, project_name: str, chat_id: str) -> dict[str, Any
     branch}], which `branches` leaves out. Each of `repos` also has `head`, the commit that would
     land; `tip`, the one its base is at (null: not known); `remote`, its remote's name, and
     `host`, GitHub, GitLab or null; `pushes`: whether the base is on the remote; `unpushed`: how many
-    commits of the base here go along; `moved`: the base has commits the branch lacks; `merge` and
-    `push`: null, or why not. Asks the remotes and the host."""
+    commits of the base here go along; `moved`: the base has commits the branch lacks;
+    `conflicts`: the files both changed in ways git can't join, for conflicts.start_merge;
+    `merging`: such a merge is not finished; `merge` and `push`: null, or why not.
+    Asks the remotes and the host."""
     lead = chats.chat_lead(orch, project_name, chat_id)
     project = orch.project(lead.project or "")
     others = _others(orch, project, lead)
@@ -369,9 +386,9 @@ def land(
     try:
         with git_deliver.alone(lead.id, wait=False):
             work = {each.name: each for each in open_pr.deliveries(orch, lead)}
-            asked = _asked(work, repos)
+            chosen = asked(work, repos)
             others = _others(orch, project, lead)
-            pending = [_prepared(orch.store, lead, others, *each, way) for each in asked]
+            pending = [_prepared(orch.store, lead, others, *each, way) for each in chosen]
             for ready_ in pending:
                 done.append(_land(orch.store, lead, ready_, way))
     except git_deliver.Busy:
@@ -420,7 +437,7 @@ def _restack(store: Store, project: Project, branch: str, into: str, others: lis
                 git_steps.tell(store, chat, text)
 
 
-def _asked(work: dict[str | None, Delivery], repos: Any) -> list[tuple[Delivery, str, str, str]]:
+def asked(work: dict[str | None, Delivery], repos: Any) -> list[tuple[Delivery, str, str, str]]:
     """What the owner saw, checked: each repository with its base, that one's commit and its own."""
     if not isinstance(repos, list) or not repos:
         raise OrchestratorError("name at least one repository to land")
@@ -441,17 +458,9 @@ def _asked(work: dict[str | None, Delivery], repos: Any) -> list[tuple[Delivery,
     return list(found.values())
 
 
-def _prepared(
-    store: Store,
-    lead: Agent,
-    others: list[Other],
-    each: Delivery,
-    name: str,
-    tip: str,
-    head: str,
-    way: str,
-) -> _Ready:
-    """Raises Refused, with nothing changed."""
+def seen_base(each: Delivery, name: str, tip: str, head: str) -> Base:
+    """The base `name`, while it and the chat's branch are at the commits the owner saw. Raises
+    Refused or GitError."""
     if name == each.branch:
         raise Refused(f"`{name}` can't land in itself: pick another base")
     if git_deliver.head_of(each) != head:
@@ -463,6 +472,23 @@ def _prepared(
         raise Refused(f"`{name}`{each.where} has all of `{each.branch}` already")
     if base.tip != tip:  # commits here, not pushed, would go along unseen
         raise Refused(f"`{name}`{each.where} has moved since you looked: look again, then land")
+    return base
+
+
+def _prepared(
+    store: Store,
+    lead: Agent,
+    others: list[Other],
+    each: Delivery,
+    name: str,
+    tip: str,
+    head: str,
+    way: str,
+) -> _Ready:
+    """Raises Refused, with nothing changed."""
+    if git.merging(each.tree):
+        raise Refused(UNFINISHED.format(each.branch) + each.where)
+    base = seen_base(each, name, tip, head)
     if why := _busy(store, lead, others, name) or _protected(each, base):
         raise Refused(why)
     if way == PUSH:

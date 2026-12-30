@@ -34,7 +34,9 @@ links. Paths are under `services/agentd/src/agentd/`; search for the symbol.
   result with the Git tree it was made on. `core/ready.py` says which chats are ready to test, whose
   Preview the desktop app starts (`main/readyPreviews.ts`). `core/open_pr.py` opens one when the owner asks, and
   `core/land.py` lands the work without one: a merge or a push into the base (`landing.py`: the base
-  chosen and what landed, `chat_bases` and `chat_landings`).
+  chosen and what landed, `chat_bases` and `chat_landings`). `core/conflicts.py` starts the merge of a
+  base that conflicts in the chat's worktree and has an agent resolve it (`chat_resolutions`);
+  `core/unfinished.py` holds back what follows a turn meanwhile.
   `core/outcome.py` sums a chat up: how it ended, its repositories, checks and next step.
 - `skill_overrules` (`automation.py`): where the profile wins over a skill (`skill_lines.py`)
 - `approvals.py`: what an agent may do without asking (`level`, pinned per step in

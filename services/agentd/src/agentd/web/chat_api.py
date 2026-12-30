@@ -279,6 +279,38 @@ def land_base(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dic
     return orch.set_land_base(path["name"], path["chat_id"], _text(body, "branch"), proof)
 
 
+@route("/api/projects/{name}/chats/{chat_id}/merge", post=True)
+def start_merge(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """`repos`, [{name, base, tip, head}] as land_options gave them: merges the base into the chat's
+    branch where the two conflict, and leaves it unfinished: {merging: [{name, base, files}]}
+    (core/conflicts.py). The owner's (owner.py)."""
+    path, proof = request.path_params, request.headers.get(owner.HEADER)
+    return orch.start_merge(path["name"], path["chat_id"], body.get("repos") or [], proof)
+
+
+@route("/api/projects/{name}/chats/{chat_id}/conflicts")
+def resolution(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """{resolution}: the agent asked to resolve the merge's conflicts, {agent, run, files, working,
+    failed}, or null."""
+    path = request.path_params
+    return {"resolution": orch.resolution(path["name"], path["chat_id"])}
+
+
+@route("/api/projects/{name}/chats/{chat_id}/conflicts", post=True)
+def resolve(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """Has an agent resolve the conflicts left: {resolution}. The owner's (owner.py)."""
+    path, proof = request.path_params, request.headers.get(owner.HEADER)
+    return {"resolution": orch.resolve_conflicts(path["name"], path["chat_id"], proof)}
+
+
+@route("/api/projects/{name}/chats/{chat_id}/merge-over", post=True)
+def merge_over(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """The owner finished or aborted the merge: {merging}, whether another repository's is left.
+    The owner's (owner.py)."""
+    path, proof = request.path_params, request.headers.get(owner.HEADER)
+    return orch.merge_over(path["name"], path["chat_id"], proof)
+
+
 @route("/api/projects/{name}/chats/{chat_id}/snapshots")
 def snapshots(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
     """{snapshots: [{id, at, label, agent, run, files}]}, the newest first."""

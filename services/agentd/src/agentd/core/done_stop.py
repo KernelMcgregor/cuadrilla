@@ -19,7 +19,7 @@ import sys
 
 from .. import done_rounds, task_workflow
 from ..store import Store
-from . import commands, done_check, done_means, git_steps, steps
+from . import commands, done_check, done_means, git_steps, steps, unfinished
 
 
 def stop(store: Store, agent_id: str, run_id: int) -> str | None:
@@ -31,6 +31,8 @@ def stop(store: Store, agent_id: str, run_id: int) -> str | None:
         return None
     if done_means.busy(store, lead, run_id) or steps.unfinished(store, lead):
         return None  # the turn is not the end of the work
+    if unfinished.merging(store, lead):
+        return None  # its files are half merged
     work = done_means.work_of(store, lead, owner)
     wants = [name for name in what.names if name in done_means.COMMANDS]
     if work is None or not wants:
