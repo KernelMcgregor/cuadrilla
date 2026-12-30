@@ -872,7 +872,7 @@ names as hints. For the Mac's own that is a small helper, `cuadrilla-speech`
 (`native/speech/main.swift`, `src/main/speech.ts`), one process per dictation. `pnpm package` builds
 it into the app. For a development run, build it once with `node scripts/build-speech.mjs` (it needs
 the Xcode command line tools); macOS then asks on behalf of the program that started the run, such
-as your terminal.
+as your terminal, and ends the helper if that program gives no reason to use speech recognition.
 
 To check it by hand, in the packaged app or a development run with a temporary home:
 

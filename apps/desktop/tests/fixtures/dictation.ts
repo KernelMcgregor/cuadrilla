@@ -24,8 +24,8 @@ export interface FakeDictation {
   audio: { id: string; bytes: number }[];
   /** Why `start` can't start the next one, once. */
   failStart: { error: string; fix: Fix } | null;
-  /** The transcript so far of the last dictation, as the main process sends it. */
-  hear(text: string): void;
+  /** The transcript so far of the last dictation, or of `id`, as the main process sends it. */
+  hear(text: string, id?: string): void;
   /** Ends the last dictation: stopped (null), or why it failed. */
   end(error?: string | null): void;
   /** Tells how far the model's download has come. */
@@ -54,7 +54,7 @@ export function fakeDictation(key: string | null = "dg-secret-123"): FakeDictati
     opened: [],
     audio: [],
     failStart: null,
-    hear: (text) => texts.forEach((listener) => listener(fake.started.at(-1)!, text)),
+    hear: (text, id = fake.started.at(-1)!) => texts.forEach((listener) => listener(id, text)),
     end: (error = null) => ends.forEach((listener) => listener(fake.started.at(-1)!, error)),
     downloaded: (received) => downloads.forEach((listener) => listener(received, MODEL_BYTES)),
     finishDownload: (error = null) => finish?.(error),

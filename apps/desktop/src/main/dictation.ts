@@ -429,8 +429,12 @@ export class DictationManager {
     this.find(owner, id)?.audio(buffer);
   }
 
+  /** The dictation's last words come; it is no longer the window's, which may start another. */
   stop(owner: number, id: unknown): void {
-    this.find(owner, id)?.stop();
+    const stream = this.find(owner, id);
+    if (stream === undefined) return;
+    this.streams.delete(owner);
+    stream.stop();
   }
 
   /** Ends the window's dictation without a word more, also one that still starts: the window

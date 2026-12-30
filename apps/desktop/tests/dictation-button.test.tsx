@@ -150,10 +150,8 @@ describe("Dictation", () => {
     const opens: (() => void)[] = [];
     const start = dictation.api.start;
     dictation.api.start = () => new Promise((resolve) => opens.push(() => resolve(start())));
-    const button = mic("Dictate");
-    fireEvent.pointerDown(button, { button: 0, pointerId: 1 });
-    now += HOLD_MS;
-    fireEvent.pointerUp(button, { button: 0, pointerId: 1 }); // held, and let go too soon
+    await tap("Dictate");
+    await tap("Cancel dictation");
     expect(mic("Dictate")).toBeTruthy();
     expect(dictation.cancelled).toBe(1);
 
@@ -163,6 +161,21 @@ describe("Dictation", () => {
     expect(microphone.send).toBeNull();
     await act(async () => opens[1]());
     expect(mic("Stop dictating")).toBeTruthy();
+  });
+
+  it("held and let go while it connects, it ends once the engine is ready, without the microphone", async () => {
+    show();
+    let open!: () => void;
+    const start = dictation.api.start;
+    dictation.api.start = () => new Promise((resolve) => (open = () => resolve(start())));
+    fireEvent.pointerDown(mic("Dictate"), { button: 0, pointerId: 1 });
+    now += HOLD_MS;
+    fireEvent.pointerUp(mic("Cancel dictation"), { button: 0, pointerId: 1 });
+    expect(dictation.cancelled).toBe(0); // macOS may be asking for its permission
+    await act(async () => open());
+    expect(dictation.cancelled).toBe(1);
+    expect(microphone.send).toBeNull();
+    expect(mic("Dictate")).toBeTruthy();
   });
 
   it("draws the voice from the capture's levels, the newest on the right", async () => {
@@ -242,6 +255,12 @@ describe("Dictation", () => {
     const [first, second] = screen.getAllByRole<HTMLTextAreaElement>("textbox");
     expect([first.value, second.value]).toEqual(["", "fix it"]);
     expect([first.readOnly, second.readOnly]).toEqual([false, true]);
+
+    // Stopped, not given up: its last words still come.
+    await press(1);
+    await press(0);
+    act(() => dictation.hear("fix it now", "d-2"));
+    expect(second.value).toBe("fix it now");
   });
 
   it("works from the keyboard: Enter starts it and stops it", async () => {

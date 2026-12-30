@@ -3,6 +3,7 @@
 // with (ADR 0005), and dictation (ADR 0009, ADR 0034).
 
 import { randomBytes } from "node:crypto";
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -457,7 +458,12 @@ async function main(): Promise<void> {
     mac:
       speech === null
         ? null
-        : (hints, listener) => new MacStream(runHelper(speech, hints), listener),
+        : (hints, listener) => {
+              if (!existsSync(speech)) {
+                throw new DictationError("Build the speech helper first: node scripts/build-speech.mjs");
+              }
+              return new MacStream(runHelper(speech, hints), listener);
+            },
     open: (url, protocols) => new WebSocket(url, protocols) as unknown as Socket,
     hints: () => hintsFrom(liveState),
     microphone: () =>

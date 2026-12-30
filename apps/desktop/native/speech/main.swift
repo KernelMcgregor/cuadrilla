@@ -57,6 +57,8 @@ final class Dictation {
   private var generation = 0
   private var startedAt = Date()
   private var stopping = false
+  /// Recognitions in a row that failed as soon as they started.
+  private var failures = 0
 
   init(recognizer: SFSpeechRecognizer, hints: [String]) {
     self.recognizer = recognizer
@@ -111,9 +113,12 @@ final class Dictation {
       tell(["type": "done"])
       exit(0)
     }
-    // 1110 is "no speech detected": a pause. Any other error so soon would only come again.
+    // 1110 is "no speech detected": a pause. Another error may pass, but not when it keeps coming.
     if let error = error as NSError?, error.code != 1110, Date().timeIntervalSince(startedAt) < 1 {
-      fail("error", error.localizedDescription)
+      failures += 1
+      if failures == 3 { fail("error", error.localizedDescription) }
+    } else {
+      failures = 0
     }
     tell(["type": "next"])
     listen()

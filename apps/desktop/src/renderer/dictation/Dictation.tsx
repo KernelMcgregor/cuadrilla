@@ -55,6 +55,9 @@ function useDictation(onText: (said: string) => void) {
   const capture = useRef<Capture | null>(null);
   /** Bumped by each start and end: what an earlier one still waits for is no longer wanted. */
   const attempt = useRef(0);
+  /** Let go while it connects: it ends once its engine is ready, without the microphone. Not
+   *  before, since the system may be asking for its permission meanwhile. */
+  const unheld = useRef(false);
   const told = useRef(onText);
   told.current = onText;
 
@@ -107,7 +110,14 @@ function useDictation(onText: (said: string) => void) {
       release();
       if (id.current !== null) api.stop(id.current);
       move("stopping");
+      // Its last words come even if another box starts.
+      if (giveUp === reset) giveUp = null;
     }
+  }
+
+  function letGo() {
+    if (phaseNow.current === "connecting") unheld.current = true;
+    else stop();
   }
 
   async function start() {
@@ -116,6 +126,7 @@ function useDictation(onText: (said: string) => void) {
     giveUp?.();
     giveUp = reset;
     const mine = ++attempt.current;
+    unheld.current = false;
     setProblem(null);
     setLevels([]);
     move("connecting");
@@ -127,6 +138,7 @@ function useDictation(onText: (said: string) => void) {
         setProblem({ text: started.error, fix: started.fix });
         return;
       }
+      if (unheld.current) return stop();
       id.current = started.id;
       const captured = await startCapture(
         (pcm) => api.audio(started.id, pcm),
@@ -143,7 +155,7 @@ function useDictation(onText: (said: string) => void) {
     }
   }
 
-  return { phase, levels, problem, start, stop };
+  return { phase, levels, problem, start, stop, letGo };
 }
 
 const LABELS: Record<Phase, string> = {
@@ -192,8 +204,10 @@ export function Dictation({
     } else {
       caret.current = at <= before.length ? at : at + words.length - place.words.length;
     }
-    latest.current = textOf(spoken.current);
-    onChange(latest.current);
+    const text = textOf(spoken.current);
+    if (text === latest.current) caret.current = null; // no change to set it after
+    latest.current = text;
+    onChange(text);
   });
   const { phase, problem } = dictation;
 
@@ -252,7 +266,7 @@ export function Dictation({
   }
 
   function onPointerUp() {
-    if (pressed.current !== null && Date.now() - pressed.current >= HOLD_MS) dictation.stop();
+    if (pressed.current !== null && Date.now() - pressed.current >= HOLD_MS) dictation.letGo();
     pressed.current = null;
   }
 
