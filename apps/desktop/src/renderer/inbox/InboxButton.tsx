@@ -11,6 +11,7 @@ import { Icon } from "../design/Icon";
 import { RevealContext, useReveal } from "../layout/reveal";
 import type { LiveState } from "../tasks/state";
 import { chatMark, finishedChats, isRead, openDecisions } from "./inbox";
+import { onOpenInbox } from "./opener";
 import { InboxPanel } from "./InboxPanel";
 import { useReadMarks } from "./readMarks";
 
@@ -26,6 +27,8 @@ export function InboxButton({ state }: { state: LiveState | null }) {
     marks === null ? [] : finishedChats(chats).filter((chat) => !isRead(marks, chatMark(chat)));
   const morning = state?.overnight?.summary ? 1 : 0; // overnight mode's summary
   const waiting = openDecisions(state).length + finished.length + morning;
+
+  useEffect(() => onOpenInbox(() => setOpen(true)), []);
 
   useEffect(() => {
     if (!open) return;

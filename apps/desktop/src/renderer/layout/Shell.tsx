@@ -54,16 +54,20 @@ import { SourceRefused, SourceWithoutGit } from "../source/SourcePanel";
 import type { LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { chatsWaiting, useTeam } from "../team/team";
+import { Guide } from "../guide/Guide";
+import { guideShows } from "../guide/steps";
 import { DraftsContext } from "./drafts";
 import {
   addTab,
   DEFAULT_LAYOUT,
+  guideAt,
   resize,
   showIssues,
   showTab,
   showView,
   TAB_IDS,
   VIEW_IDS,
+  type Guided,
   type Layout,
   type TabId,
 } from "./model";
@@ -264,6 +268,7 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
                       onManageWorkflows={() => update((current) => showView(current, "workflows"))}
                       onTab={reveal}
                       onAdd={(tab) => update((current) => addTab(current, tab))}
+                      onGuide={(guide) => update((current) => guideAt(current, guide))}
                       onResize={(px) => update((current) => resize(current, px))}
                     />
                   </ChangesContext.Provider>
@@ -429,6 +434,7 @@ function Chats({
   onManageWorkflows,
   onTab,
   onAdd,
+  onGuide,
   onResize,
 }: {
   /** The folder's name. */
@@ -447,6 +453,7 @@ function Chats({
   onTab(tab: TabId): void;
   /** Adds a tab that doesn't show, by hand. */
   onAdd(tab: TabId): void;
+  onGuide(guided: Guided): void;
   onResize(px: number): void;
 }) {
   // The saved tab stays saved while it doesn't apply: it comes back with what it shows.
@@ -457,7 +464,8 @@ function Chats({
   const picked = useSelectedAgent();
   const chat = useOpenChat();
   const chatId = chat?.id ?? picked;
-  const row = useChatRows().find((each) => each.id === chatId);
+  const rows = useChatRows();
+  const row = rows.find((each) => each.id === chatId);
   const project = state?.projects[0]?.name;
   const changes = useContext(ChangesContext)?.changes ?? null;
   const changed = totals(changes);
@@ -522,6 +530,13 @@ function Chats({
           >
             {active !== "file" ? TABS[active].body : file !== null && <FileView path={file} />}
           </div>
+          {row !== undefined && active === "chat" && guideShows(layout.guide, rows.length) && (
+            <Guide
+              at={layout.guide}
+              about={{ team: tabs.includes("team"), noGit }}
+              onStep={onGuide}
+            />
+          )}
         </main>
       )}
     </>

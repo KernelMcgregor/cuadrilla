@@ -154,6 +154,10 @@ teal, with its name's letter. A commit's files are in Git's order, by path. `ori
 as on screen 16, and a commit from a week ago or more has its date. In the top bar, *Overnight* and
 "2 repositories" are the app's on every screen, whatever the images of M10 to M12 have.
 
+In 51, the small print says that the workers share the chat's own copy of the repository and that
+each has its own files to edit, as they do (spec, principle 2), where the image gives each worker a
+copy. The rest of the window is screen 42's.
+
 ## What they settle
 
 - **Chats.** A window is a folder and a chat is a task. A chat is Working, Waiting on you, In

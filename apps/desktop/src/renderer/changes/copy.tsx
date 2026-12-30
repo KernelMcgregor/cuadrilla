@@ -7,6 +7,7 @@ import { useRef, useState } from "react";
 import { chatPath, problem } from "../chats/api";
 import type { OpenChat } from "../chats/open";
 import { Button } from "../design/Button";
+import { useTerm } from "../design/Term";
 import { folderLine } from "./changes";
 
 export interface Copy {
@@ -95,12 +96,21 @@ export function Apply({
   none: boolean;
   text?: string;
 }) {
+  const term = useTerm("apply to folder");
   return (
     <div className="changes-apply">
       {copy.asking === null ? (
-        <Button variant="primary" disabled={copy.busy || none} onClick={() => copy.apply(false)}>
-          {text}
-        </Button>
+        <>
+          <Button
+            {...term.props}
+            variant="primary"
+            disabled={copy.busy || none}
+            onClick={() => copy.apply(false)}
+          >
+            {text}
+          </Button>
+          {term.tip}
+        </>
       ) : (
         <div role="alert">
           <p>{copy.asking}</p>

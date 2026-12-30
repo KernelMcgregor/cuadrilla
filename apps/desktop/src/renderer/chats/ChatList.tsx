@@ -12,6 +12,7 @@ import { Dot } from "../design/Badge";
 import { Button } from "../design/Button";
 import { List, ListRow } from "../design/List";
 import { Menu, type MenuItem } from "../design/Menu";
+import { Term } from "../design/Term";
 import { useReveal } from "../layout/reveal";
 import { readyOf } from "../preview/ReadyBar";
 import { mac, shortcut } from "../palette/keys";
@@ -240,7 +241,15 @@ function ProjectChats({
             ? unread === null && <p className="placeholder">Reading the chats…</p>
             : groupChats(chats).map((group) => (
                 <section key={group.state.id} className="chat-group">
-                  <h2>{group.state.label}</h2>
+                  <h2>
+                    <Term
+                      word={group.state.id === "in_review" ? "review" : null}
+                      marked={false}
+                      stop={false}
+                    >
+                      {group.state.label}
+                    </Term>
+                  </h2>
                   <List label={group.state.label}>{group.chats.map(row)}</List>
                 </section>
               )))}

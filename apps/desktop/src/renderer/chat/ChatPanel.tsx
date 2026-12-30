@@ -2,7 +2,7 @@
 // is in, from the chat's record. While its agents work, the Progress panel is beside it; picking an
 // agent there, in the Team tab or in the bar this opens (Showing) shows that agent's conversation
 // alone. Once the chat rests, it starts with what happened (OutcomeCard) and has its team beside it;
-// one that waits for you to test it has a bar that says so. The composer sends follow-ups to the lead. The chat's
+// one that waits for you, to test it or to answer, has a bar that says so. The composer sends follow-ups to the lead. The chat's
 // header is over the tabs (chats/ChatHeader.tsx); an agent outside any chat shows as its card,
 // with its actions.
 //
@@ -26,6 +26,7 @@ import { Announce, PAUSE_MS } from "../design/Announce";
 import { LEAD } from "../design/Avatar";
 import { Button } from "../design/Button";
 import { repoOfCommit } from "../graph/asked";
+import { openDecisions } from "../inbox/inbox";
 import type { TabId } from "../layout/model";
 import { useOpenCommit, useReveal } from "../layout/reveal";
 import { ReadyBar, readyOf } from "../preview/ReadyBar";
@@ -74,6 +75,7 @@ import { Showing } from "./Showing";
 import { TeamAside } from "./TeamAside";
 import { LEADS, TurnItem } from "./TurnItem";
 import { turns, type Turn } from "./turns";
+import { WaitsBar } from "./WaitsBar";
 
 /** The chat of the agent picked in the sidebar, or of `agent` when one is given (a chat opened
  *  beside). */
@@ -378,6 +380,11 @@ function Conversation({
       : null;
   const reviewing = chat.state === "in_review" && !chat.archived;
   const ready = chat.archived ? null : readyOf(state, chat.id);
+  const family = new Set(teamOf(chat.id, agents).map((each) => each.id));
+  const asked =
+    chat.state === "waiting" && !chat.archived
+      ? openDecisions(state).find((each) => family.has(each.agent_id))
+      : undefined;
   const inRepos = chat.repos ?? [];
   // A file may be in a repository the chat did not change when its list was read.
   const places = lead?.repos ?? inRepos;
@@ -566,10 +573,12 @@ function Conversation({
           state={state}
           row={chat}
           project={project}
+          inChat
           onAsk={ask}
           onShow={show}
         />
       )}
+      {ready === null && asked !== undefined && <WaitsBar decision={asked} onShow={show} />}
       {strip !== null && one === undefined && (
         <RunStrip
           run={strip}

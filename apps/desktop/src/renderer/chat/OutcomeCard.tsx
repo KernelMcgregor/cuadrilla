@@ -11,6 +11,7 @@ import { Button } from "../design/Button";
 import { Counts } from "../design/Counts";
 import { Icon } from "../design/Icon";
 import { Markdown } from "../design/Markdown";
+import { Term } from "../design/Term";
 import type { TabId } from "../layout/model";
 import { took } from "../workflows/runs";
 import type { Who } from "./Lines";
@@ -25,6 +26,13 @@ function ending(ended: string | undefined, agents: number): string {
   if (ended === "failed") return "The lead's last turn failed.";
   if (ended === "stopped") return "The lead was stopped.";
   return agents > 1 ? "The agents finished." : "The agent finished.";
+}
+
+/** The service's next step, or where it has none for a chat in review, what is left to you. */
+function nextOf({ next, ended, repos }: Outcome, reviewing: boolean): string | null {
+  if (next !== null || !reviewing) return next;
+  if (ended === "failed" || ended === "stopped") return "ask";
+  return repos.some((repo) => repo.uncommitted > 0) ? "commit" : null;
 }
 
 const files = (n: number) => `${n} ${n === 1 ? "file" : "files"}`;
@@ -71,7 +79,7 @@ export function OutcomeCard({
   const left = repos.reduce((sum, repo) => sum + repo.uncommitted, 0);
   const open = stillOpen(page.entries);
   // Of the chat as it is now: once you mark it done, the last read says what was next before.
-  const next = outcome?.state === chat.state ? outcome.next : null;
+  const next = outcome?.state === chat.state ? nextOf(outcome, reviewing) : null;
   const done = () => void act(chat, "done");
   return (
     <section className="happened-card" aria-label="What happened" data-state={chat.state}>
@@ -79,7 +87,13 @@ export function OutcomeCard({
         <Icon name="happened" size="sm" />
         <h3>What happened</h3>
         <span className="meta">{meta.join(" · ")}</span>
-        {reviewing ? <Badge tone="review">In review</Badge> : <Badge>Done</Badge>}
+        {reviewing ? (
+          <Term word="review" marked={false}>
+            <Badge tone="review">In review</Badge>
+          </Term>
+        ) : (
+          <Badge>Done</Badge>
+        )}
       </header>
       {outcome !== undefined && (
         <Markdown
@@ -169,9 +183,20 @@ export function OutcomeCard({
             Mark done
           </Button>
         )}
-        <Button variant="ghost" onClick={onAsk}>
-          Ask for changes
-        </Button>
+        {next === "commit" && (
+          <Button variant="primary" onClick={() => onShow("changes")}>
+            Commit the changes
+          </Button>
+        )}
+        {next === "ask" ? (
+          <Button variant="primary" onClick={onAsk}>
+            Tell the lead how to go on
+          </Button>
+        ) : (
+          <Button variant="ghost" onClick={onAsk}>
+            Ask for changes
+          </Button>
+        )}
         {next !== "mark_done" && reviewing && (
           <span className="last">
             <Button variant="ghost" onClick={done}>

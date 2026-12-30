@@ -4,8 +4,10 @@
 import { useContext, useState, type ReactNode } from "react";
 
 import { Badge, Dot } from "../design/Badge";
+import { wordOf } from "../design/glossary";
 import { Icon } from "../design/Icon";
 import { Markdown } from "../design/Markdown";
+import { Term } from "../design/Term";
 import { took } from "../workflows/runs";
 import type { Job } from "../team/team";
 import { Face, type Who } from "./Lines";
@@ -67,7 +69,11 @@ export function TurnItem({
       <div className="turn-head">
         <Face who={who} id={turn.agentId} size="lg" />
         <strong className="name">{name}</strong>
-        {job !== null && <Badge>{job.role}</Badge>}
+        {job !== null && (
+          <Term word={wordOf(job.role)} marked={false} stop={false}>
+            <Badge>{job.role}</Badge>
+          </Term>
+        )}
         {job !== null && (
           <span className="purpose" title={shorten(job.purpose)}>
             {shorten(job.purpose)}
