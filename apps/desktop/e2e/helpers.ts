@@ -39,7 +39,21 @@ export async function launch(home: string, port: number, env: Record<string, str
     },
   });
   keepOutput(app);
+  await designSize(app);
   return app;
+}
+
+/** Gives each of the app's windows the size the app is designed at, whatever screen the tests run
+ *  on: on a smaller one the chats fold (renderer/layout/width.ts). */
+function designSize(app: ElectronApplication): Promise<void> {
+  return app.evaluate(({ app, BrowserWindow }) => {
+    const fit = (window: Electron.BrowserWindow) => {
+      // Not the one that holds the previews no window shows, which has no least size.
+      if (!window.isDestroyed() && window.getMinimumSize()[0] > 0) window.setContentSize(1440, 900);
+    };
+    BrowserWindow.getAllWindows().forEach(fit);
+    app.on("browser-window-created", (_event, window) => setImmediate(() => fit(window)));
+  });
 }
 
 /** The logs named so far: a file is created only once its stream opens. */

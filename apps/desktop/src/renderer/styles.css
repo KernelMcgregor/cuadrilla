@@ -7629,6 +7629,7 @@ div.chat-settings-row {
 /* What is beside the conversation: over it on a small window. */
 .chat .columns {
   position: relative;
+  overflow: clip; /* a pane that slides in starts past the edge */
 }
 
 .chat .conversation-aside {
