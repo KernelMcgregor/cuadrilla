@@ -171,6 +171,24 @@ In 51, the small print says that the workers share the chat's own copy of the re
 each has its own files to edit, as they do (spec, principle 2), where the image gives each worker a
 copy. The rest of the window is screen 42's.
 
+## Added for your codebase's agent (M13)
+
+Approved by the owner on 2026-12-30 for M13 (#779). The same made-up project of two repos. The app
+names no other project, licence or source for a capability: credit, where one is owed, goes in the
+repository's notices, not on screen.
+
+| # | Screen | Image |
+| --- | --- | --- |
+| 52 | Commit and push to any branch, in the repos you tick (#781) | [52-commit-and-push.png](52-commit-and-push.png) |
+| 53 | A pull request between any two branches, in each repo you pick (#782) | [53-new-pull-request.png](53-new-pull-request.png) |
+| 54 | Move work: merge, rebase or cherry-pick onto any branch, or drag a commit (#783) | [54-move-work.png](54-move-work.png) |
+| 55 | Branch flow: chats start and land in develop, Release goes to main (#784) | [55-branch-flow.png](55-branch-flow.png) |
+| 56 | A quick action, with its confirmation card (#785) | [56-quick-action.png](56-quick-action.png) |
+| 57 | A chat's Diagram tab: the plan, before any file changes (#789, #790) | [57-diagram-plan.png](57-diagram-plan.png) |
+| 58 | A chat's Diagram tab: what changed, across both repos (#789, #790) | [58-diagram-what-changed.png](58-diagram-what-changed.png) |
+| 59 | The project map: both repos, how they connect, the picked part (#791) | [59-project-map.png](59-project-map.png) |
+| 60 | Settings › Capabilities: Diagrams and Code graph (#788, #792) | [60-capabilities.png](60-capabilities.png) |
+
 ## What they settle
 
 - **Chats.** A window is a folder and a chat is a task. A chat is Working, Waiting on you, In
