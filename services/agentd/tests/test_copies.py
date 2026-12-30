@@ -420,7 +420,11 @@ def test_a_chat_is_not_called_finished_before_its_changes_are_applied(
         time.sleep(0.05)
     assert (before["state"], before["repos"], before["next"]) == ("in_review", [], None)
     post(client, f"/chats/{lead}/apply")
-    assert orch.chat_outcome("sales", lead)["next"] == "mark_done"
+    # It reads as working again for a moment, as what follows the workflow's end begins.
+    while (after := orch.chat_outcome("sales", lead))["state"] == "working":
+        assert time.monotonic() < deadline
+        time.sleep(0.05)
+    assert after["next"] == "mark_done"
 
 
 def test_a_chat_works_on_a_copy_and_its_changes_are_reviewed_undone_and_applied(
