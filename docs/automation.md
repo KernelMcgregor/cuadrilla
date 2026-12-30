@@ -208,20 +208,29 @@ action, and if one can't, none does. A push that fails half-way says what landed
 - **Nothing is ever forced.** A base that moved on the remote meanwhile refuses.
 - **Your own commits go along.** When your local `main` has commits you haven't pushed, they are pushed
   with the merge, and you are told how many. When it has parted from the remote's, pull first.
+- **Only what you saw lands.** If the chat's branch or its base has a commit since you looked, you are
+  asked to look again.
 - **Your checkout follows** when it has the base open. If a file you haven't committed is in the way,
   `main` lands on the remote and stays behind here, and the chat says so.
 - **A protected base refuses.** Protected means on GitHub or GitLab, or by `protected_branches` in the
   project's `.agents/config.yaml`. If the host can't be asked, the base counts as protected.
 - **It waits for the agents.** Nothing lands while an agent of the chat is at work.
-- The repository's `pre-push` hook runs; its merge and commit hooks don't.
+- The merge is made outside any checkout, so the hooks that run before a merge or a commit don't run.
+  `pre-push` does.
 
 **Another base.** A chat's work goes into the branch it started from, or, with a remote that has one,
 into `next`. You can pick any other branch, also another chat's, to stack one chat's work on another's.
 When the chat below lands, the one stacked on it goes where that went. The base you pick is also the one
 your profile uses, but it adds nothing to the branches Autopilot may merge into.
 
-This is in the service (`GET` and `POST /api/projects/<project>/chats/<chat>/land`); only the desktop
-app can call the second, as an agent must not land work by itself.
+A pull request onto a chat's branch that isn't on the remote pushes that branch first, only when you
+open it yourself.
+
+Files not committed in the chat's worktree stay there. Landing needs git 2.38 or later.
+
+Over HTTP it is `GET` and `POST /api/projects/<project>/chats/<chat>/land`. A service that the desktop
+app started takes the second only from the app, so that no agent lands work by itself. A service
+started without the app can't tell the two apart.
 
 ## Letting it merge
 

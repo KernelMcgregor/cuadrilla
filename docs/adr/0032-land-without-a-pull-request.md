@@ -25,25 +25,29 @@ Who may ask for it: the window alone, as in ADR 0020, or a service route.
 ## Decision
 
 - **Without a checkout.** Files that conflict are known before anything changes. The merge is always a
-  commit (`--no-ff`), signed where you sign commits. The repository's merge and commit hooks don't
-  run; `pre-push` does.
+  commit (`--no-ff`), signed where you sign commits. The hooks that run before a merge
+  or a commit don't run; `pre-push` does, and `post-merge` in a checkout that follows. It needs git 2.38.
 - **The remote first, then here.** The base moves on the remote as a fast-forward, never forced. Only
   then does the local branch follow, in the checkout that has it. A refused push changes nothing.
 - **The local base counts.** When it is ahead of the remote's, the merge is made on it, and the app says
   how many commits of yours go along. When the two have parted, it is refused.
 - **All that can refuse is asked first, in every repository.** Git can't land several at once, so a push
   that fails after another went through says what landed, and the rest can be landed after.
-- **You land what you saw:** each repository's base and commit are named, and newer commits are
-  refused, as in ADR 0020.
+- **You land what you saw:** each repository's commit and its base's are named, and a newer one on either
+  is refused, as in ADR 0020. So no commit of yours is pushed that you weren't told of.
 - **A protected base refuses**, by the project's `protected_branches` or its host. A host that can't be
   asked counts as protected, as for Autopilot. `allow_merge` is not asked for: it is about merging
   without you.
 - **A service route that only the owner's app can use.** The work is Git's, in worktrees the service
   owns. The route asks for the owner's secret, as an approval does
-  ([ADR 0028](0028-permissions-per-harness.md)), so spec item 23 is unchanged: no agent lands work.
+  ([ADR 0028](0028-permissions-per-harness.md)), so spec item 23 is unchanged. As there, a service
+  started without the app holds no secret and can't tell an agent's call. Marking a chat's draft pull
+  requests ready (`pull-request-ready`) asks for it too.
 - **The base is the chat's**, kept in `chat_bases` when you pick one. Another chat's branch makes a
   stack; a loop is refused. When the lower chat lands, those on it go where it went. The profile's
-  own delivery uses the base too, and still merges only into the branches on your list.
+  own delivery uses the base too, and still merges only into the branches on your list. A pull
+  request needs its base on the remote: yours pushes the lower chat's branch first, the profile's is
+  refused and says so.
 - **`land`, a dial of the profile:** `pull_request` (every preset) or `merge`. With `merge` cuadrilla
   opens no pull request by itself; whether it merges is still the *Merge* dial's, with all its
   conditions. No skill sets it.

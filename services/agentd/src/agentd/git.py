@@ -286,7 +286,8 @@ def remote_tip(repo: str | Path, remote: str, branch: str, seconds: float) -> st
     found = git(repo, "ls-remote", remote, ref, timeout=seconds, env=own_env()).split()
     if not found:
         return None
-    git(repo, "fetch", "--quiet", remote, ref, timeout=seconds, env=own_env())
+    quiet = ("--quiet", "--no-write-fetch-head")  # the owner's own FETCH_HEAD stays
+    git(repo, "fetch", *quiet, remote, ref, timeout=seconds, env=own_env())
     return found[0]
 
 

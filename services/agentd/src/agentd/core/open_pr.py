@@ -15,10 +15,11 @@ see where they clicked; only a pull request that opened is a line in the chat.
 
 from __future__ import annotations
 
+import os
 from dataclasses import replace
 from typing import Any
 
-from .. import git, hosts, landing, repo_trees, step_runs
+from .. import devserver, git, hosts, landing, owner, repo_trees, step_runs
 from ..errors import OrchestratorError
 from ..landing import Landing
 from ..models import Agent
@@ -93,10 +94,20 @@ def open_pull_request(
     return opened
 
 
-def mark_drafts_ready(orch: Facade, project_name: str, chat_id: str) -> dict[str, Any]:
+def owner_only(proof: str | None) -> None:
+    """Refuse a call that isn't the owner's, by their secret (owner.py). ORCH_TURN tells a turn
+    that calls this code itself, not one that calls the service."""
+    if os.environ.get(devserver.TURN_ENV) or not owner.confirmed(proof):
+        raise OrchestratorError("only the owner lands a chat's work: do it in the app")
+
+
+def mark_drafts_ready(
+    orch: Facade, project_name: str, chat_id: str, proof: str | None = None
+) -> dict[str, Any]:
     """Push the chat's branch and take its pull request out of draft, in each repository that has
     a draft: {marked: [{number, url, state, draft}]}. Raises OrchestratorError, also when there is
-    none."""
+    none. `proof`: the owner's secret (owner.py)."""
+    owner_only(proof)
     lead = chat_lead(orch, project_name, chat_id)
     marked: list[dict[str, Any]] = []
     try:
@@ -155,7 +166,8 @@ def _open(
     found = hosts.last_pull_request(each.tree, each.branch)
     if found and found.state == "OPEN":
         return {**_view(found), "opened": False}
-    step_end.offer(each, remote, base)
+    if git.branch_exists(each.repo, base) and step_end.base_missing(each, remote, base):
+        hosts.push(each.repo, remote, base)  # another chat's, which this work is stacked on
     url = hosts.new_pull_request(each.tree, each.branch, base, title, body, draft)
     kind = "draft pull request" if draft else "pull request"
     text = f"Opened the {kind} {url} of `{each.branch}` into `{base}`{each.where}."

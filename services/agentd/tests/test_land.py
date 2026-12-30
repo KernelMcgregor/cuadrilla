@@ -38,7 +38,7 @@ def chat(orch: Orchestrator, project: str, tree: Path) -> str:
 def seen(orch: Orchestrator, project: str, chat: str) -> list[dict[str, Any]]:
     """The repositories as the owner sees them, for `land`."""
     repos = orch.land_options(project, chat)["repos"]
-    return [{key: each[key] for key in ("name", "base", "head")} for each in repos]
+    return [{key: each[key] for key in ("name", "base", "tip", "head")} for each in repos]
 
 
 def only(orch: Orchestrator, project: str, chat: str) -> dict[str, Any]:
@@ -166,12 +166,11 @@ def test_a_base_that_parted_from_the_remotes_is_refused(
 def test_files_that_conflict_are_named_and_no_checkout_is_touched(
     orch: Orchestrator, project: str, chat: str, tree: Path, repo: Path
 ) -> None:
-    asked = seen(orch, project, chat)
     committed(repo, "login.py", "other\n")
     before = head(repo), head(tree)
     assert "conflicts with `main` in `login.py`" in only(orch, project, chat)["merge"]
     with pytest.raises(OrchestratorError, match=r"conflicts with `main` in `login\.py`"):
-        orch.land(project, chat, "merge", asked)
+        land(orch, project, chat)
     assert (head(repo), head(tree)) == before
     assert git(repo, "status", "--porcelain") == git(tree, "status", "--porcelain") == ""
 
@@ -331,6 +330,18 @@ def test_only_the_commits_you_saw_land(
         orch.land(project, chat, "merge", asked)
 
 
+def test_a_commit_of_yours_you_were_not_shown_is_never_pushed(
+    orch: Orchestrator, project: str, chat: str, repo: Path, remote: Path, gh: dict[str, Any]
+) -> None:
+    asked = seen(orch, project, chat)
+    committed(repo, "draft.py", "x\n")
+    before = head(remote, "main")
+    for way in landing.WAYS:
+        with pytest.raises(OrchestratorError, match="has moved since you looked"):
+            orch.land(project, chat, way, asked)
+    assert head(remote, "main") == before
+
+
 def test_nothing_lands_while_the_chat_works(
     orch: Orchestrator, project: str, chat: str, repo: Path
 ) -> None:
@@ -358,6 +369,8 @@ def test_only_the_owner_lands(
             orch.land(project, chat, "merge", asked, proof)
         with pytest.raises(OrchestratorError, match="only the owner"):
             orch.set_land_base(project, chat, "main", proof)
+        with pytest.raises(OrchestratorError, match="only the owner"):
+            orch.mark_drafts_ready(project, chat, proof)
     monkeypatch.setenv(devserver.TURN_ENV, "1")
     with pytest.raises(OrchestratorError, match="only the owner"):
         orch.land(project, chat, "merge", asked, "placeholder")
@@ -472,6 +485,25 @@ def test_a_pull_request_onto_a_chats_branch_pushes_that_first(
     assert head(remote, "orch/other") == head(repo, "orch/other")
 
 
+def test_the_profile_pushes_no_other_chats_branch(
+    orch: Orchestrator,
+    project: str,
+    tree: Path,
+    repo: Path,
+    remote: Path,
+    gh: dict[str, Any],
+    delivering: list,
+) -> None:
+    lead = ended(orch, project)
+    git(repo, "branch", "orch/other")
+    committed(tree, "login.py", "x\n")
+    orch.set_land_base(project, lead, "orch/other")
+    turn(orch, lead)
+    deliver(orch, delivering)
+    assert "`orch/other` is not on origin yet" in said(orch, lead, "error")[-1]
+    assert "orch/other" not in git(remote, "branch")
+
+
 # -- a folder of several repositories --------------------------------------------------------
 
 
@@ -491,11 +523,10 @@ def test_none_lands_when_one_is_refused(
 ) -> None:
     first, _, below, _ = second
     commit(below.parent / "frontend", "page.txt", "p\n")
-    asked = seen(orch, "my-app", first)
     commit(folder / "frontend", "page.txt", "other\n")
     before = head(folder / "backend")
     with pytest.raises(OrchestratorError, match=r"in frontend in `page\.txt`"):
-        orch.land("my-app", first, "merge", asked)
+        land(orch, "my-app", first)
     assert head(folder / "backend") == before
 
 
@@ -510,6 +541,15 @@ def test_what_stops_half_way_says_what_landed(
     (folder / "frontend/page.txt").unlink()
     left = [each for each in orch.land_options("my-app", first)["repos"] if not each["landed"]]
     assert [each["name"] for each in left] == ["frontend"]
+    assert merged_chats(orch) == []
+    asked = [{key: left[0][key] for key in ("name", "base", "tip", "head")}]
+    orch.land("my-app", first, "merge", asked)  # the rest: now all of it has landed
+    assert merged_chats(orch) == [first]
+
+
+def merged_chats(orch: Orchestrator) -> list[str]:
+    with orch.store.connection() as conn:
+        return [row["chat_id"] for row in conn.execute("SELECT chat_id FROM chat_merges")]
 
 
 # -- the profile -----------------------------------------------------------------------------
@@ -581,6 +621,6 @@ def test_the_routes(orch: Orchestrator, project: str, chat: str, repo: Path) -> 
     assert client.post(path, json={"way": "force"}, headers=ORIGIN).status_code == 400
     based = client.post(f"{path}-base", json={"branch": None}, headers=ORIGIN).json()
     assert based["chosen"] is None
-    given = {"way": "push", "repos": [{key: shown[key] for key in ("name", "base", "head")}]}
+    given = {"way": "push", "repos": [{key: shown[key] for key in ("name", "base", "tip", "head")}]}
     [landed] = client.post(path, json=given, headers=ORIGIN).json()["landed"]
     assert landed["commit"] == head(repo, "main")

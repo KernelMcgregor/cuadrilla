@@ -250,9 +250,9 @@ def open_pull_request(orch: Orchestrator, request: Request, body: dict[str, Any]
 @route("/api/projects/{name}/chats/{chat_id}/pull-request-ready", post=True)
 def drafts_ready(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
     """Pushes, and takes the chat's draft pull requests out of draft: {marked: [{number, url,
-    state, draft}]}."""
-    path = request.path_params
-    return orch.mark_drafts_ready(path["name"], path["chat_id"])
+    state, draft}]}. The owner's (owner.py)."""
+    path, proof = request.path_params, request.headers.get(owner.HEADER)
+    return orch.mark_drafts_ready(path["name"], path["chat_id"], proof)
 
 
 @route("/api/projects/{name}/chats/{chat_id}/land")
@@ -264,7 +264,7 @@ def land_options(orch: Orchestrator, request: Request, body: dict[str, Any]) -> 
 
 @route("/api/projects/{name}/chats/{chat_id}/land", post=True)
 def land(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
-    """`way` (merge or push) and `repos`, [{name, base, head}] as land_options gave them:
+    """`way` (merge or push) and `repos`, [{name, base, tip, head}] as land_options gave them:
     {landed: [{name, base, commit, note}]}. The owner's (owner.py)."""
     path, proof = request.path_params, request.headers.get(owner.HEADER)
     way = _text(body, "way") or ""

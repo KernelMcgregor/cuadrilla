@@ -6,8 +6,8 @@ A pull request is core/open_pr.py's. The two other ways need none:
 - **push**: the base moves on to the chat's branch, only while it hasn't moved itself.
 
 `land_options` is what the owner sees first: for each repository the chat changed, what each way
-would do or why it can't. `land` takes what they saw, each repository's base and commit, and refuses
-anything newer. `set_land_base` chooses the base: any branch, also another chat's, to stack work on
+would do or why it can't. `land` takes what they saw, each repository's commit and its base's, and
+refuses anything newer on either. `set_land_base` chooses the base: any branch, also another chat's, to stack work on
 it.
 
 How it lands, in each repository:
@@ -32,14 +32,13 @@ from __future__ import annotations
 
 import contextlib
 import fnmatch
-import os
 import sqlite3
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any
 
-from .. import automation, devserver, git, hosts, landing, owner, repo_trees, rules
+from .. import automation, git, hosts, landing, repo_trees, rules
 from ..errors import OrchestratorError
 from ..landing import MERGE, PUSH
 from ..models import Agent, Project
@@ -129,7 +128,7 @@ def set_land_base(
 ) -> dict[str, Any]:
     """Have the chat's work go into `branch` from now on (None: where it goes by itself), also
     when its profile lands it; returns land_options."""
-    _owner_only(proof)
+    open_pr.owner_only(proof)
     lead = chats.chat_lead(orch, project_name, chat_id)
     project = orch.project(lead.project or "")
     if branch is not None:
@@ -265,6 +264,7 @@ def _view(each: Delivery, draft: dict[str, Any], busy: Callable[[str], str | Non
         "base": name,
         "branches": _branches(each, draft["branches"]),
         "head": head,
+        "tip": None,
         "remote": remote,
         "pushes": False,
         "unpushed": 0,
@@ -280,7 +280,7 @@ def _view(each: Delivery, draft: dict[str, Any], busy: Callable[[str], str | Non
         return both(f"no base is known{each.where}: pick one")
     try:
         base = _base(each, name)
-        view |= {"pushes": base.there is not None, "unpushed": base.unpushed}
+        view |= {"tip": base.tip, "pushes": base.there is not None, "unpushed": base.unpushed}
         if git.is_ancestor(each.repo, head, base.tip):
             return both(f"`{name}`{each.where} has all of `{each.branch}` already")
         view["moved"] = _moved(each, base, head)
@@ -300,7 +300,8 @@ def land_options(orch: Facade, project_name: str, chat_id: str) -> dict[str, Any
     work can land. `how`: the profile's way, `pull_request` or `merge`; `chosen`: the base the owner
     chose, else null; `stack`: the branches under the chat's own, [{branch, chat}], `chat` the title
     of the one it is of, else null; `chats`: the others work can be stacked on, [{id, title,
-    branch}], which `branches` leaves out. Each of `repos` also has `head`, the commit that would land; `remote`, its remote's
+    branch}], which `branches` leaves out. Each of `repos` also has `head`, the commit that would land; `tip`,
+    the one its base is at (null: not known); `remote`, its remote's
     name; `pushes`: whether the base is on the remote; `unpushed`: how many commits of the base
     here go along; `moved`: the base has commits the branch lacks; `merge` and `push`: null, or why
     not. Asks the remotes and the host."""
@@ -344,11 +345,6 @@ class _Ready:
     made: str
 
 
-def _owner_only(proof: str | None) -> None:
-    if os.environ.get(devserver.TURN_ENV) or not owner.confirmed(proof):
-        raise OrchestratorError("only the owner lands a chat's work: do it in the app")
-
-
 def land(
     orch: Facade,
     project_name: str,
@@ -357,10 +353,10 @@ def land(
     repos: list[dict[str, Any]],
     proof: str | None = None,
 ) -> dict[str, Any]:
-    """Land the chat's work in each of `repos`, [{name, base, head}] as land_options gave them, by
+    """Land the chat's work in each of `repos`, [{name, base, tip, head}] as land_options gave them, by
     `way`, merge or push: {landed: [{name, base, commit, note}]}. `note`: what is left to do, such
     as a checkout that could not follow, else null. `proof`: the owner's secret (owner.py)."""
-    _owner_only(proof)
+    open_pr.owner_only(proof)
     if way not in landing.WAYS:
         raise OrchestratorError(f"a way to land is one of: {', '.join(landing.WAYS)}")
     lead = chats.chat_lead(orch, project_name, chat_id)
@@ -371,16 +367,15 @@ def land(
             work = {each.name: each for each in open_pr.deliveries(orch, lead)}
             asked = _asked(work, repos)
             others = _others(orch, project, lead)
-            pending = [
-                _prepared(orch.store, lead, others, each, base, head, way)
-                for each, base, head in asked
-            ]
+            pending = [_prepared(orch.store, lead, others, *each, way) for each in asked]
             for ready_ in pending:
                 done.append(_land(orch.store, lead, ready_, way))
     except git_deliver.Busy:
         raise OrchestratorError(open_pr.BUSY) from None
     except (Refused, step_end.EndError, hosts.HostError, git.GitError, OSError) as exc:
-        names = " and ".join(f"`{each['base']}` in {each['name']}" for each in done)
+        names = " and ".join(
+            f"`{each['base']}`" + (f" in {each['name']}" if each["name"] else "") for each in done
+        )
         raise OrchestratorError(
             f"{exc}. Landed before that: {names}" if done else str(exc)
         ) from None
@@ -388,14 +383,26 @@ def land(
         if done:
             repo_trees.measure(orch.store, repo_trees.read(orch.store, lead))
     ready.delivered(orch, lead)
-    if len(asked) == len(work):
-        bases = {name for _, name, _ in asked}
-        with contextlib.suppress(sqlite3.Error):  # what fails here can't undo it
-            if not bases & {other.branch for other in others}:  # on a stack it is merged later
-                usage.note_merged(orch.store, lead)
-            if len(bases) == 1:
-                _restack(orch.store, project, asked[0][0].branch, bases.pop(), others)
+    with contextlib.suppress(sqlite3.Error, git.GitError):  # what fails here can't undo it
+        _finished(orch.store, lead, project, list(work.values()), others)
     return {"landed": done}
+
+
+def _finished(
+    store: Store, lead: Agent, project: Project, work: list[Delivery], others: list[Other]
+) -> None:
+    """Once all the chat changed has landed, now or before: it is merged, and what was stacked on it
+    goes where it went."""
+    last = landing.landed(store, lead.id)
+    now = [last.get(each.name or "") for each in work]
+    heads = [git_deliver.head_of(each) for each in work]
+    if any(each is None or each.head != head for each, head in zip(now, heads, strict=True)):
+        return
+    bases = {each.base for each in now if each}
+    if not bases & {other.branch for other in others}:  # on a stack it is merged later
+        usage.note_merged(store, lead)
+    if len(bases) == 1:
+        _restack(store, project, work[0].branch, bases.pop(), others)
 
 
 def _restack(store: Store, project: Project, branch: str, into: str, others: list[Other]) -> None:
@@ -409,29 +416,36 @@ def _restack(store: Store, project: Project, branch: str, into: str, others: lis
                 git_steps.tell(store, chat, text)
 
 
-def _asked(work: dict[str | None, Delivery], repos: Any) -> list[tuple[Delivery, str, str]]:
-    """What the owner saw, checked: each repository with its base and commit."""
+def _asked(work: dict[str | None, Delivery], repos: Any) -> list[tuple[Delivery, str, str, str]]:
+    """What the owner saw, checked: each repository with its base, that one's commit and its own."""
     if not isinstance(repos, list) or not repos:
         raise OrchestratorError("name at least one repository to land")
-    found: dict[str | None, tuple[Delivery, str, str]] = {}
+    found: dict[str | None, tuple[Delivery, str, str, str]] = {}
     for each in repos:
-        name, base, head = (
-            (each.get("name"), each.get("base"), each.get("head"))
-            if isinstance(each, dict)
-            else (None, None, None)
-        )
-        if not git.valid_branch(base) or not isinstance(head, str) or not git.is_commit(head):
-            raise OrchestratorError("each repository needs its `base` and the `head` you saw")
+        given = each if isinstance(each, dict) else {}
+        name, base, tip, head = (given.get(key) for key in ("name", "base", "tip", "head"))
+        commits = [each for each in (tip, head) if isinstance(each, str) and git.is_commit(each)]
+        if not git.valid_branch(base) or len(commits) != 2:
+            raise OrchestratorError(
+                "each repository needs its `base`, and the `tip` and `head` seen"
+            )
         if name not in work:
             raise OrchestratorError(
                 f"the chat changed nothing in `{name}`" if name else "the chat changed nothing"
             )
-        found[name] = (work[name], base, head)
+        found[name] = (work[name], base, *commits)
     return list(found.values())
 
 
 def _prepared(
-    store: Store, lead: Agent, others: list[Other], each: Delivery, name: str, head: str, way: str
+    store: Store,
+    lead: Agent,
+    others: list[Other],
+    each: Delivery,
+    name: str,
+    tip: str,
+    head: str,
+    way: str,
 ) -> _Ready:
     """Raises Refused, with nothing changed."""
     if name == each.branch:
@@ -443,6 +457,8 @@ def _prepared(
     base = _base(each, name)
     if git.is_ancestor(each.repo, head, base.tip):
         raise Refused(f"`{name}`{each.where} has all of `{each.branch}` already")
+    if base.tip != tip:  # commits here, not pushed, would go along unseen
+        raise Refused(f"`{name}`{each.where} has moved since you looked: look again, then land")
     if why := _busy(store, lead, others, name) or _protected(each, base):
         raise Refused(why)
     if way == PUSH:

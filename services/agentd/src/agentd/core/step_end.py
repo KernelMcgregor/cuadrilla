@@ -159,12 +159,21 @@ def _into_chosen(store: Store, lead: Agent, each: Delivery) -> Delivery:
     return replace(each, base=ref) if ref else each
 
 
-def offer(each: Delivery, remote: str, into: str) -> None:
-    """Have the remote know the branch a pull request goes into: another chat's, which work is
-    stacked on, may be only here. Raises HostError or GitError."""
-    known = git.resolve_commit(each.repo, f"refs/remotes/{remote}/{into}", git.own_env())
-    if known is None and git.branch_exists(each.repo, into, git.CHECK_TIMEOUT):
-        hosts.push(each.repo, remote, into)
+def base_missing(each: Delivery, remote: str, into: str) -> bool:
+    """Whether the remote lacks the branch a pull request goes into: another chat's, which work is
+    stacked on, may be only here. Raises GitError."""
+    if git.resolve_commit(each.repo, f"refs/remotes/{remote}/{into}", git.own_env()):
+        return False
+    return git.remote_tip(each.repo, remote, into, hosts.PUSH_SECONDS) is None
+
+
+def must_have_base(each: Delivery, remote: str, into: str) -> None:
+    """Raise EndError when it does: cuadrilla by itself pushes no other chat's branch."""
+    if base_missing(each, remote, into):
+        raise EndError(
+            f"`{into}`{each.where} is not on {remote} yet, so no pull request into it: open it"
+            " yourself, which pushes that branch first"
+        )
 
 
 def _measure(store: Store, run: WorkflowRun) -> None:
@@ -313,9 +322,9 @@ def _pull_request(store: Store, run: WorkflowRun, lead: Agent, project: Project)
                 continue
             title = title_of(lead, run.task)
             body = report_text(store, run)
-            offer(each, remote, into)
+            must_have_base(each, remote, into)
             url = hosts.new_pull_request(each.tree, each.branch, into, title, body, draft=True)
-        except (hosts.HostError, git.GitError) as exc:
+        except (hosts.HostError, git.GitError, EndError) as exc:
             raise EndError(
                 _so_far(f"{exc}{f' ({each.name})' if each.name else ''}", opened)
             ) from None

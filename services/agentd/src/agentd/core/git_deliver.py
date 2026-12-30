@@ -229,7 +229,7 @@ class _Chat:
                 continue
             into = each.base.removeprefix(f"{remote}/")
             title = step_end.title_of(self.lead, "")
-            step_end.offer(each, remote, into)
+            step_end.must_have_base(each, remote, into)
             url = hosts.new_pull_request(
                 each.tree, each.branch, into, title, self._body(), draft=True
             )
