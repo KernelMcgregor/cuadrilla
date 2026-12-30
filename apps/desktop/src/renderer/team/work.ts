@@ -83,7 +83,7 @@ const VERDICTS = new Map([
 ]);
 
 /** What a reviewer or a tester decided. */
-function verdict(work: AgentWork): string | null {
+export function verdict(work: AgentWork): string | null {
   const data = work.result?.answer?.data;
   if (!isObject(data) || typeof data.verdict !== "string") return null;
   const said = data.verdict.toLowerCase();

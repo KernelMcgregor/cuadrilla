@@ -1,6 +1,5 @@
-// The open chat's header, over its tabs: its title, its branch (in a folder of several repositories,
-// a chip for each with what the chat changed there), what its lead runs on, how many workers it has
-// and how it stands, or the workflow it runs, with the way to its editor; then Open PR, Stop while
+// The open chat's header, over its tabs: its title, how it stands, its branch (in a folder of several
+// repositories, a chip for each with what the chat changed there), and the workflow it runs, with the way to its editor; then Open PR, Stop while
 // its agents work, or Mark done once it is in review. A chat with one agent has that agent's actions
 // here; with more, each has them on its card in the Team tab.
 
@@ -8,6 +7,7 @@ import { useState } from "react";
 
 import { agentsOf, PICKING } from "../chat/record";
 import { LEAD } from "../design/Avatar";
+import { Dot } from "../design/Badge";
 import { Button } from "../design/Button";
 import { useOpenWorkflow } from "../layout/reveal";
 import { readyOf } from "../preview/ReadyBar";
@@ -18,19 +18,10 @@ import { workflowTitle } from "../workflows/library";
 import { showsRun } from "../workflows/runs";
 import { useChatActions } from "./actions";
 import { problem } from "./api";
-import { teamOf, type ListedChat } from "./list";
-import { runsOn } from "./models";
+import { stateOf, teamOf, type ListedChat } from "./list";
 import { OpenPull } from "./OpenPull";
 import { RepoChips } from "./RepoChips";
 import { shortBranch } from "../source/shortBranch";
-
-/** How the chat stands, in words. */
-const STATES: Record<string, string> = {
-  working: "working",
-  waiting: "waiting on you",
-  in_review: "finished",
-  done: "finished",
-};
 
 export function ChatHeader({
   chat,
@@ -55,21 +46,26 @@ export function ChatHeader({
   const running = showsRun(chat) && active;
   const about = [
     running && `Workflow: ${workflowTitle(chat.workflow as string)}`,
-    !running && lead && LEAD,
-    !running && lead && runsOn(state, lead),
     chat.workflow === null && PICKING,
-    active && !running && workers > 0 && `${workers} ${workers === 1 ? "worker" : "workers"}`,
-    readyOf(state, chat.id) !== null && chat.state === "waiting" ? "ready to test" : STATES[chat.state],
   ].filter(Boolean);
+  // In several repositories it is mostly the same in each; the chips say it where it isn't.
+  const branches = new Set((chat.repos ?? []).map((repo) => repo.branch));
+  const branch = chat.branch ?? (branches.size === 1 ? [...branches][0] : null);
+  const { label, dot } = stateOf(chat);
+  const toTest = chat.state === "waiting" && readyOf(state, chat.id) !== null;
   const error = stop.error ?? failed?.text ?? null;
 
   return (
     <header className="chat-header">
       <div className="chat-header-line">
         {titled && <h2 title={chat.title}>{chat.title}</h2>}
-        {chat.branch && <code title={chat.branch}>{shortBranch(chat.branch)}</code>}
+        <span className="chat-stands">
+          <Dot tone={dot} />
+          {toTest ? "Ready to test" : label}
+        </span>
         <RepoChips chat={chat} team={team} />
-        <span className="about">{about.join(" · ")}</span>
+        {branch && <code title={branch}>{shortBranch(branch)}</code>}
+        {about.length > 0 && <span className="about">{about.join(" · ")}</span>}
         <span className="chat-header-end">
           {team.length === 1 && workers === 0 && lead && <Alone agent={lead} state={state} />}
           {/* The open tab's own actions, which it draws here (the Plan tab's: #584). */}

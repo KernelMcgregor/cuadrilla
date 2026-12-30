@@ -22,8 +22,9 @@ learned, spent or tracked (screens 26 to 28); `no-git`, the sales-forecast folde
 `two-repos`, AlphaLox, a folder of two repos (screens 29 and 30); `hands-on`, Ethera, a folder of
 two repos that you run and commit yourself (screens 33 and 34), with skills, hooks and MCP servers (screens
 36 to 38, ethera.py); `easy`, Ethera again, where the same chat was worked by four agents who
-committed it (screens 41 to 47); `by-task`, the same with files not committed, in your checkout and
-in the chats' worktrees (screen 44); `welcome`, no folder open (screen 21).
+committed it (screens 41 to 47); `easy-working`, that chat while one of them still works (screen
+42); `by-task`, `easy` with files not committed, in your checkout and in the chats' worktrees
+(screen 44); `welcome`, no folder open (screen 21).
 """
 
 from __future__ import annotations
@@ -47,7 +48,18 @@ def moment(real: datetime | None = None) -> datetime:
     return day if day <= real else day - timedelta(days=7)
 
 
-SCENES = ("main", "later", "empty", "no-git", "two-repos", "hands-on", "easy", "by-task", "welcome")
+SCENES = (
+    "main",
+    "later",
+    "empty",
+    "no-git",
+    "two-repos",
+    "hands-on",
+    "easy",
+    "easy-working",
+    "by-task",
+    "welcome",
+)
 
 
 def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> dict[str, Any]:
@@ -57,9 +69,11 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
     now = now or moment()
     if scene == "two-repos":  # that design's own moment: a Friday morning
         now = now.replace(hour=9, minute=33) - timedelta(days=3)
-    is_easy = scene in ("easy", "by-task")
+    is_easy = scene in ("easy", "easy-working", "by-task")
     if is_easy:  # a Friday, an hour after the chat's work ended at 13:40
         now = now.replace(hour=14, minute=45) - timedelta(days=3)
+    if scene == "easy-working":  # the same day, before it ended
+        now = now.replace(hour=13, minute=28)
     user, home, bin_ = dir_ / "user", dir_ / "home", dir_ / "bin"
     src = user / "src"
     openticker = repo.openticker(
@@ -110,7 +124,7 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
         project = Project("Ethera", str(hands_on), "", "claude", ts_ago(now, 60 * 24 * 12))
         store.add_project(project)
         seed = Seed(store, project, now)
-        scenes.easy(seed, hands_on)
+        scenes.easy(seed, hands_on, working=scene == "easy-working")
         if scene == "by-task":
             scenes.by_task(seed, hands_on)
         folder = hands_on

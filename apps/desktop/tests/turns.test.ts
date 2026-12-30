@@ -114,6 +114,16 @@ describe("turns", () => {
   });
 });
 
+describe("a command that runs", () => {
+  it("shows as what the agent does now, not as a batch of one too", () => {
+    const open = ran(2, "pytest", { ok: null, duration_ms: null });
+    const batch = (...commands: RecordEntry[]) => [entry(2, "commands", { ...CORE, commands })];
+    expect(shape(batch(open), [doing("core-3f2a")])).toEqual([["core-3f2a", "live"]]);
+    const both = batch(ran(1, "ls"), open);
+    expect(shape(both, [doing("core-3f2a")])).toEqual([["core-3f2a", "commands", "live"]]);
+  });
+});
+
 describe("a folded turn", () => {
   const answer = { data: { status: "done", commits: [{ hash: "1a2b3c4", subject: "x" }] }, said: "" };
 

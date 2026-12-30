@@ -976,10 +976,10 @@ def hands_on(seed: Seed, folder: Path) -> None:
 TRIAL_PLAN = "Show the trial banner above the page on a phone, and keep it to one line."
 
 
-def easy(seed: Seed, folder: Path) -> None:
+def easy(seed: Seed, folder: Path, *, working: bool = False) -> None:
     """Ethera's chats (screens 41 to 47): Invoice export to CSV, split by its lead into a route in
     backend and a button in frontend, each committed by its worker, then reviewed; and the rest of
-    its list."""
+    its list. `working`: the same chat before the button is done (screen 42)."""
     home = Path(seed.store.path).parent
     places = home / "worktrees" / seed.project.name
     root, branch = places / "invoice-export", "orch/invoice-export"
@@ -1019,7 +1019,7 @@ def easy(seed: Seed, folder: Path) -> None:
         chat, ask, ago("13:02"), ago("13:05"), result=split, cost=0.2, model=OPUS, tokens=9000
     )
     seed.record(chat, chat, first, ago("13:02"), "message", "user", ask)
-    seed.record(chat, chat, first, ago("13:02"), "reply", chat, split)
+    seed.record(chat, chat, first, ago("13:05"), "reply", chat, split)
 
     def commit(
         agent: str, run: int, tree: Path, subject: str, changed: dict, clock: str, why: str = ""
@@ -1103,6 +1103,20 @@ def easy(seed: Seed, folder: Path) -> None:
     seed.answered(route_run, said)
     done(route, route_run, "13:19", said)
 
+    if working:
+        seed.checklist(
+            route, ago("13:19"), [("Add the route", "done"), ("Test the filters", "done")]
+        )
+        easy_button(seed, chat, button, front)
+        seed.repos(
+            chat,
+            branch,
+            backend={"start": starts["backend"], "added": 103, "removed": 2, "edited_by": route},
+            frontend={"start": starts["frontend"], "added": 5, "removed": 1, "edited_by": button},
+        )
+        easy_list(seed, folder, places, ago("13:15"))
+        return
+
     brief = "Add an Export CSV button to the invoice list in frontend. Wait for the route's path."
     button_run = seed.run(
         button, brief, ago("13:18"), ago("13:29"), cost=0.38, model=GPT, tokens=20000, sender=chat
@@ -1157,6 +1171,61 @@ def easy(seed: Seed, folder: Path) -> None:
         frontend={"start": starts["frontend"], "added": 22, "removed": 5, "edited_by": button},
     )
 
+    seed.passed(chat, last, ago("13:40"), ["pnpm lint"])
+    ports = {"backend": 3001, "frontend": 5173}
+    run_commands.confirm(
+        seed.store,
+        seed.project,
+        [{"repo": n, "name": n, "command": "pnpm dev", "port": port} for n, port in ports.items()],
+    )
+    easy_list(seed, folder, places, ago("13:15"))
+
+
+def easy_button(seed: Seed, chat: str, button: str, front: Path) -> None:
+    """Export button at work, eight minutes in: one edit, its tests running, and who does what."""
+    brief = "Add an Export CSV button to the invoice list in frontend."
+    run = seed.run(button, brief, 8, None, cost=0.2, model=GPT, tokens=12000, sender=chat)
+    seed.record(chat, button, run, 8, "team", chat, brief, recipient=button)
+    start = "Adding the button next to the list's filters, so it exports what the list shows."
+    seed.record(chat, button, run, 7, "reply", button, start, provider="codex")
+    repo.write(front, files.EASY_BUTTON_FIRST)
+    path = "src/InvoiceList.tsx"
+    seed.edit(chat, button, run, 0, front, path, "codex", since="HEAD", within="frontend/")
+    row = seed.record(
+        chat, button, run, 0, "test", button, "cd frontend && pnpm test",
+        provider="codex", tool="shell", call_id=seed.call_id(),
+    )  # fmt: skip
+    with seed.store.transaction() as conn:
+        conn.execute("UPDATE chat_record SET batch = id WHERE id = ?", (row,))
+    # Its lead waits for it in a turn of its own, or the workflow would start one.
+    seed.run(chat, "Go on.", 23, None, cost=0.1, model=OPUS, tokens=4000)
+    seed.checklist(
+        chat,
+        0,
+        [
+            ("Split the work in two", "done"),
+            ("Wait for both workers", "in_progress"),
+            ("Review both changes", "pending"),
+            ("Open the pull requests", "pending"),
+        ],
+    )
+    seed.checklist(
+        button,
+        0,
+        [
+            ("Read the route", "done"),
+            ("Button on the list", "done"),
+            ("Link the filters", "in_progress"),
+            ("Tests", "pending"),
+            ("Commit", "pending"),
+        ],
+    )
+    steps = [("plan", "done", 26.0), ("build", "running", 23.0)]
+    seed.workflow_run(chat, "default", "Invoice export", 26, steps, running=True)
+
+
+def easy_list(seed: Seed, folder: Path, places: Path, seats: float) -> None:
+    """The other chats of Ethera's list; `seats`: how long ago the first of them made its commit."""
     day = 60 * 24
     for id_, title, minutes, state in [
         ("billing-seats", "Team seats on the billing page", 0, "working"),
@@ -1171,7 +1240,7 @@ def easy(seed: Seed, folder: Path) -> None:
             title=title,
         )  # fmt: skip
         if state == "working":
-            _seats(seed, folder, lead, places / id_, f"orch/{id_}", ago("13:15"))
+            _seats(seed, folder, lead, places / id_, f"orch/{id_}", seats)
         else:
             seed.repos(id_, f"orch/{id_}")
         ended = None if state == "working" else minutes

@@ -266,6 +266,27 @@ def test_ethera_has_a_change_ready_to_test(tmp_path: Path, monkeypatch: pytest.M
     assert chats("Ethera")["Invoice export to CSV"]["state"] == "waiting"
 
 
+def test_the_easy_scene_says_what_happened_and_while_it_works(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, nothing_starts: list[int]
+) -> None:
+    """Screens 41 and 42: the outcome of the work, and the same chat before it is over."""
+    demo(tmp_path / "done", monkeypatch, "easy")
+    outcome = get("/api/projects/Ethera/chats/invoice-export/outcome")
+    assert outcome["said"].endswith("The reviewer found no blockers.")
+    changed = [(each["name"], each["added"], each["removed"]) for each in outcome["repos"]]
+    assert changed == [("backend", 103, 2), ("frontend", 22, 5)]
+    assert outcome["tests"] == {"command": "pytest", "ok": True}
+    assert (outcome["checks"]["state"], outcome["next"]) == ("passed", "test")
+
+    demo(tmp_path / "working", monkeypatch, "easy-working")
+    assert chats("Ethera")["Invoice export to CSV"]["state"] == "working"
+    # By id: another chat has an Export button too.
+    agents = {each["id"]: each["status"] for each in get("/api/state")["projects"][0]["agents"]}
+    assert agents["csv-export-route"] == "done" and agents["export-button"] == "running"
+    assert agents["review-the-export"] == "new"
+    assert nothing_starts == []
+
+
 def test_the_easy_scene_has_what_each_agent_did(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, nothing_starts: list[int]
 ) -> None:

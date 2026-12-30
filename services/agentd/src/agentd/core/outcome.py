@@ -1,4 +1,4 @@
-"""What happened in a chat, at a glance (#731): how its work ended in a sentence or two, the
+"""What happened in a chat, at a glance (#731): how its work ended in a few sentences, the
 repositories it changed with their pull requests, the checks that ran and the one next step.
 
 Everything is read from what is there: the sentences are the lead's own last words, never a
@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from .. import copies, record
+from .. import copies, done_rounds, record, run_commands
 from ..models import Agent
 from ..store import Store
 from ..textfmt import fit_line
@@ -20,7 +20,7 @@ from .chats import Facade
 
 # `next`: try the change, open a pull request, merge the open ones, or mark the chat done.
 TEST, OPEN_PR, MERGE, MARK_DONE = "test", "open_pr", "merge", "mark_done"
-SENTENCES, SAID_CHARS = 2, 400
+SENTENCES, SAID_CHARS = 3, 400
 REPO_KEYS = (
     "name", "branch", "base", "files", "added", "removed", "commits", "uncommitted",
     "pull_request", "blocked",
@@ -37,8 +37,9 @@ def chat_outcome(orch: Facade, project_name: str, chat_id: str) -> dict[str, Any
     turn that failed, why. `repos`: those the chat changed, as in pull_request_drafts, without
     their `branches`. `checks`: what *done* means (done_means.view), null when none ran; `tests`:
     {command, ok}, the agents' last test run since their last edit, null when there is none.
-    `next`: test, open_pr, merge or mark_done; null while the chat works or asks, once it is done
-    with nothing left, and when what is left is none of these, such as files to commit."""
+    `next`: test (also of a change nobody has tried, where the project has run commands), open_pr,
+    merge or mark_done; null while the chat works or asks, once it is done with nothing left, and
+    when what is left is none of these, such as files to commit."""
     chat = chats._view(orch, project_name, chat_id)
     lead = chats.chat_lead(orch, project_name, chat_id)
     drafts = open_pr.pull_request_drafts(orch, project_name, chat_id)["repos"]
@@ -50,7 +51,7 @@ def chat_outcome(orch: Facade, project_name: str, chat_id: str) -> dict[str, Any
         "said": _said(last) if last else "",
         "repos": repos,
         "checks": done_means.view(orch.store, lead.id),
-        "tests": _tests(orch.store, lead),
+        "tests": _tests(orch.store, lead, [repo["name"] for repo in repos if repo["name"]]),
         "next": _next(orch, chat, lead, repos),
     }
 
@@ -59,8 +60,8 @@ def _changed(repo: dict[str, Any]) -> bool:
     return bool(repo["commits"] or repo["uncommitted"] or repo["pull_request"])
 
 
-def _tests(store: Store, lead: Agent) -> dict[str, Any] | None:
-    run = record.last_test(store, lead.id)
+def _tests(store: Store, lead: Agent, repos: list[str]) -> dict[str, Any] | None:
+    run = record.last_test(store, lead.id, repos)
     return {"command": run.text, "ok": run.ok} if run else None
 
 
@@ -101,6 +102,13 @@ def _next(orch: Facade, chat: dict[str, Any], lead: Agent, repos: list[dict[str,
     if chat["lead"]["status"] in ("failed", "stopped"):
         return None  # to go on or not is the owner's to write
     states = [(repo["pull_request"] or {}).get("state") for repo in repos]
+    if (
+        chat["state"] == chats.IN_REVIEW
+        and repos
+        and not any(states)
+        and _untried(orch.store, lead)
+    ):
+        return TEST
     if any(
         repo["commits"] and not repo["blocked"] and state in (None, "closed")
         for repo, state in zip(repos, states, strict=True)
@@ -115,6 +123,19 @@ def _next(orch: Facade, chat: dict[str, Any], lead: Agent, repos: list[dict[str,
     if left or _unapplied(lead) or chat["state"] == chats.DONE:
         return None
     return MARK_DONE
+
+
+def _untried(store: Store, lead: Agent) -> bool:
+    """Whether the project has something to run, by the commands its owner confirmed, and they
+    have not said of the chat's work that it is good."""
+    if not run_commands.confirmed(store, lead.project or ""):
+        return False
+    rounds = [each for each in done_rounds.of_chat(store, lead.id) if each.by == done_rounds.TURN]
+    if not rounds:
+        return True
+    last = rounds[-1]
+    said = any(c["name"] == "owner" and c["state"] == done_rounds.PASSED for c in last.checks)
+    return not (last.tried_at or said or last.outcome == done_rounds.LET)
 
 
 def _unapplied(lead: Agent) -> bool:

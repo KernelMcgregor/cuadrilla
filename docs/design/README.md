@@ -93,7 +93,8 @@ doesn't draw it. Under the message of both is a **Description**, in one card as 
 
 Since #723, a chat's lead has an icon in its square where these screens draw an **L**, is *Lead* also
 as the one a message goes to, and the chat's header ends with how the chat stands (*working*,
-*waiting on you*, *ready to test*, *finished*).
+*waiting on you*, *ready to test*, *finished*). Since #731 that is a dot and a word after the title, as
+on screens 41 and 42, and what the lead runs on is in the composer alone.
 
 Since #734, Skills and tools is laid out as screen 48 in place of 36 to 38: the kinds in a row under
 the tabs, and a skill, or its editor, beside the list. What 37 and 38 draw inside a skill's page still
@@ -109,7 +110,11 @@ two repos as M11, with one chat worked by four agents named for their jobs. Moti
 Where screens 1, 3, 11, 15 and 30 show a chat otherwise than 41 and 42, these win: each agent's turn
 is a group with its name, purpose, time and duration, folded once it is over; cuadrilla's own lines
 are small and grey; and at rest a chat of several agents has the Showing bar, with *Lead only* and
-*Fold all*. A worker's own conversation (3) has no groups, as it is all one agent's.
+*Fold all*. The card *What happened* takes the place of screen 15's bar and of the buttons under the last
+reply, the composer is under both columns, and Progress has no card per repository (30). Until #735,
+**Open PR** or **Merge** stands where 41 has **Land**, and **Mark done** where its header has the ⋯ menu.
+The Changes tab counts the repositories as on screen 30, the Plan tab shows for any workflow with a plan
+(8), and a reviewer that approved is *approved*, as in the Team tab. A worker's own conversation (3) has no groups, as it is all one agent's.
 
 | # | Screen | Image |
 | --- | --- | --- |

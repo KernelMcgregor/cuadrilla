@@ -1,7 +1,8 @@
 // The Chat tab (ADR 0013, ADR 0015): the conversation of the chat the agent picked in the sidebar
 // is in, from the chat's record. While its agents work, the Progress panel is beside it; picking an
 // agent there, in the Team tab or in the bar this opens (Showing) shows that agent's conversation
-// alone. In review, or ready to test, a bar over it says so. The composer sends follow-ups to the lead. The chat's
+// alone. Once the chat rests, it starts with what happened (OutcomeCard) and has its team beside it;
+// one that waits for you to test it has a bar that says so. The composer sends follow-ups to the lead. The chat's
 // header is over the tabs (chats/ChatHeader.tsx); an agent outside any chat shows as its card,
 // with its actions.
 //
@@ -17,10 +18,10 @@ import { ChatFolderFiles } from "../changes/copy";
 import { openChange } from "../changes/selection";
 import { chatPath, problem as message, readChats, useChatChanges } from "../chats/api";
 import { ChatHeader } from "../chats/ChatHeader";
-import { tested, type ChatRepo, type ListedChat } from "../chats/list";
+import { chipsOf } from "../chats/RepoChips";
+import { teamOf, type ListedChat } from "../chats/list";
 import { runsOn } from "../chats/models";
 import { NoChat } from "../chats/NoChat";
-import { pullsOf, useBranchPulls } from "../chats/pulls";
 import { Announce, PAUSE_MS } from "../design/Announce";
 import { LEAD } from "../design/Avatar";
 import { Button } from "../design/Button";
@@ -34,6 +35,7 @@ import { onSelectAgent, selectAgent, selectedAgent, takeWriting } from "../sessi
 import { childRepos, type AgentView, type LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { MemberCard } from "../team/MemberCard";
+import { asWork } from "../team/work";
 import { chatIdOf, chatName, jobOf, looks, members, shownName } from "../team/team";
 import { asChatRun, showsRun, type RunRow, type WorkflowRun } from "../workflows/runs";
 import { FileChip, LineItem, LiveLine, PlanCard, type Who } from "./Lines";
@@ -42,7 +44,6 @@ import {
   Progress,
   StepsDone,
   type Changed,
-  type RepoCard,
   type Worker,
 } from "./Progress";
 import {
@@ -61,15 +62,16 @@ import {
   testsPass,
   waitsFor,
   type Checklist,
-  type Doing,
   type Line,
   type Page,
 } from "./record";
 import { asChecks, type Checks } from "./checks";
 import { ShortenContext, useShortener } from "./paths";
-import { Finished, LookAt, ReviewBar } from "./Review";
+import { asOutcome, useRead } from "./outcome";
+import { OutcomeCard } from "./OutcomeCard";
 import { RunStrip } from "./RunStrip";
 import { Showing } from "./Showing";
+import { TeamAside } from "./TeamAside";
 import { LEADS, TurnItem } from "./TurnItem";
 import { turns, type Turn } from "./turns";
 
@@ -377,21 +379,15 @@ function Conversation({
   const reviewing = chat.state === "in_review" && !chat.archived;
   const ready = chat.archived ? null : readyOf(state, chat.id);
   const inRepos = chat.repos ?? [];
-  const named = inRepos.map((repo) => repo.name);
-  const pulls = pullsOf(
-    chat,
-    useBranchPulls(reviewing && (chat.branch || named.length > 0) ? project : null, chat.id, named),
-  );
   // A file may be in a repository the chat did not change when its list was read.
   const places = lead?.repos ?? inRepos;
-  const read_ = opened?.owner === chat.id ? (opened.changes?.repos ?? []) : [];
-  const cards = inRepos.map((repo): RepoCard => {
-    const now = read_.find((each) => each.name === repo.name) ?? repo;
-    const { name, branch } = repo;
-    return { name, branch, added: now.added, removed: now.removed, standing: standingOf(repo, live, who) };
-  });
   // What the chat changed in no repository, once it rests: yours to apply to the folder.
   const resting = (chat.state === "in_review" || chat.state === "done") && !chat.archived;
+  // Read again once something of the chat changed: each read asks the Git host.
+  const now = `${starts} ${chat.state} ${chat.last_activity} ${entries.at(-1)?.id} ${ready?.round} ${total?.added} ${total?.removed}`;
+  const several = team.length > 1;
+  const outcome = useRead(resting ? `${base}/outcome` : null, now, asOutcome);
+  const did = useRead(resting && several ? `${base}/team` : null, now, asWork);
   const outside =
     resting && places.length > 0 && opened?.owner === chat.id
       ? (opened.changes?.files ?? [])
@@ -400,14 +396,15 @@ function Conversation({
       : [];
   // Asked for, and not started while others are at work.
   const queued = team.filter(
-    (id) => byId.get(id)?.status === "waiting" && !entries.some((entry) => entry.agent_id === id),
+    (id) =>
+      ["new", "waiting"].includes(byId.get(id)?.status ?? "") &&
+      !entries.some((entry) => entry.agent_id === id),
   );
   const busy = working.filter((id) => id !== chat.id);
   const planned = approvedPlan(run);
   const replies = shown.filter(
     (line) => line.type === "reply" && line.entry.agent_id === chat.id,
   );
-  const lastReply = replies.at(-1);
   // Under the reply that brought the plan; a lead that wrote none before it: under its first.
   const planAfter =
     replies.findLast(
@@ -433,6 +430,11 @@ function Conversation({
   useEffect(() => {
     if (takeWriting(chat.id)) box.current?.focus();
   }, [chat.id]);
+  // A chat that rests starts with what happened; one at work, with its latest line.
+  useLayoutEffect(() => {
+    if (resting && log.current && pinned.current) log.current.scrollTop = 0;
+    pinned.current = !resting;
+  }, [resting]);
   const size = `${showing}:${shown.length}:${entries.at(-1)?.id ?? 0}`;
   useLayoutEffect(() => {
     if (log.current && pinned.current) log.current.scrollTop = log.current.scrollHeight;
@@ -450,6 +452,14 @@ function Conversation({
     show("changes");
   }
 
+  function showRepo(name: string | null) {
+    const chips = chipsOf(chat, teamOf(chat.id, agents));
+    if (name !== null) {
+      openChange(chat.id, null, chips.find((chip) => chip.name === name)?.agent ?? chat.id, name);
+    }
+    show("changes");
+  }
+
   function showCommit(hash: string, agentId: string) {
     const trees = (byId.get(agentId) ?? lead)?.repos ?? inRepos;
     const changed = trees.filter((repo) => !("changed" in repo) || repo.changed);
@@ -458,7 +468,8 @@ function Conversation({
   }
 
   function showOnly(id: string | null) {
-    pinned.current = true;
+    pinned.current = !resting || id !== null;
+    if (!pinned.current && log.current) log.current.scrollTop = 0;
     setShowing(id);
   }
 
@@ -488,7 +499,6 @@ function Conversation({
   // A workflow of the chat's own shows its run over the conversation, in place of the panel.
   const strip = following && showsRun(chat) && run !== null && run.steps.length > 0 ? run : null;
 
-  const several = team.length > 1;
   const folded = !groups.some(isOpen);
 
   /** What stands under a reply: the plan it brought, a file it handed over. */
@@ -507,36 +517,24 @@ function Conversation({
         .map(({ step, name }) => (
           <FileChip key={step} name={name} read={() => readPlan(base, step)} />
         ))}
-      {reviewing && line === lastReply && (
-        <LookAt
-          tabs={[
-            ...(pulls.length > 0 ? (["pr"] as const) : []),
-            ...(changed !== null ? (["changes"] as const) : []),
-            ...(state?.servers.some((server) => server.chat === chat.id)
-              ? (["preview"] as const)
-              : []),
-          ]}
-          onShow={show}
-        />
-      )}
     </Fragment>
   );
 
-  const draw = (line: Line, turn?: Turn) => (
+  /** `inTurn`: in its agent's turn; `whole`: with what stands under it. */
+  const draw = (line: Line, inTurn = false, whole = true) => (
     <LineItem
       key={line.key}
       line={line}
       who={who}
       live={live}
       unfolded={one !== undefined}
-      inTurn={turn !== undefined}
+      inTurn={inTurn}
       repos={places}
       onTeam={several ? () => show("team") : undefined}
       onChanges={byId.has(chat.id) ? showChange : undefined}
       onCommit={hasGit ? showCommit : undefined}
     >
-      {/* A folded turn has them all under it. */}
-      {(turn === undefined || isOpen(turn)) && under(line)}
+      {whole && under(line)}
     </LineItem>
   );
 
@@ -562,7 +560,7 @@ function Conversation({
           onShow={showOnly}
         />
       )}
-      {ready !== null && (
+      {ready !== null && !resting && (
         <ReadyBar
           ready={ready}
           state={state}
@@ -571,9 +569,6 @@ function Conversation({
           onAsk={ask}
           onShow={show}
         />
-      )}
-      {reviewing && ready === null && (
-        <ReviewBar chat={chat} project={project} pulls={pulls} onAsk={ask} />
       )}
       {strip !== null && one === undefined && (
         <RunStrip
@@ -609,6 +604,22 @@ function Conversation({
                 pinned.current = list.scrollHeight - list.scrollTop - list.clientHeight < 140;
               }}
             >
+              {resting && showing === null && (
+                <li className="happened">
+                  <OutcomeCard
+                    chat={chat}
+                    project={project}
+                    outcome={outcome}
+                    page={record}
+                    agents={Math.max(team.length, chat.agents ?? 1)}
+                    who={who}
+                    changed={changed}
+                    onShow={show}
+                    onRepo={showRepo}
+                    onAsk={ask}
+                  />
+                </li>
+              )}
               {record.more && (
                 <li className="earlier">
                   <Button variant="link" onClick={() => void earlier()}>
@@ -630,7 +641,7 @@ function Conversation({
                     kept={row.lines.map(under)}
                     onFold={(open) => setFolds((was) => new Map(was).set(row.key, open))}
                   >
-                    {(line) => draw(line, row)}
+                    {(line, open) => draw(line, true, open)}
                   </TurnItem>
                 ) : (
                   draw(row)
@@ -650,9 +661,6 @@ function Conversation({
                     </span>
                   </li>
                 ))}
-              {reviewing && showing === null && shown.length > 0 && (
-                <Finished chat={chat} who={who} changed={changed} />
-              )}
               {opened !== null && outside.length > 0 && showing === null && (
                 <ChatFolderFiles
                   chat={{ id: chat.id, project }}
@@ -661,22 +669,6 @@ function Conversation({
                 />
               )}
             </ol>
-          )}
-          {(one === undefined || one.id === chat.id) && (
-            <Composer
-              agentId={chat.id}
-              agentName={who.name(chat.id)}
-              placeholder={
-                reviewing ? "Ask for a change, or say what you checked…" : "Reply to the lead…"
-              }
-              takesFor={team}
-              box={box}
-              runsOn={lead && <LeadModel agent={lead} state={state} starts={starts} />}
-              onSent={() => {
-                pinned.current = true;
-                void read();
-              }}
-            />
           )}
         </div>
         {one ? (
@@ -689,6 +681,8 @@ function Conversation({
             talks={talksOf(entries, one.id)}
             more={record?.more ?? false}
           />
+        ) : resting && several ? (
+          <TeamAside workers={workers} lead={chat.id} who={who} team={did} onShow={showOnly} />
         ) : (
           following &&
           strip === null && (
@@ -698,27 +692,31 @@ function Conversation({
               who={who}
               run={run}
               checks={checks}
-              repos={cards}
+              repos={inRepos.length}
               changed={changed}
               onShow={showOnly}
             />
           )
         )}
       </div>
+      {(one === undefined || one.id === chat.id) && (
+        <Composer
+          agentId={chat.id}
+          agentName={who.name(chat.id)}
+          placeholder={
+            reviewing ? "Ask for a change, or say what you checked…" : "Reply to the lead…"
+          }
+          takesFor={team}
+          box={box}
+          runsOn={lead && <LeadModel agent={lead} state={state} starts={starts} />}
+          onSent={() => {
+            pinned.current = true;
+            void read();
+          }}
+        />
+      )}
     </div>
   );
-}
-
-/** How a repository the chat changed stands: who edits it now, else what its tests say. */
-function standingOf(repo: ChatRepo, live: readonly Doing[], who: Who): RepoCard["standing"] {
-  const editing = live.filter(({ where }) => where !== null && repoOf(where, [repo]) !== null);
-  if (editing.length > 0) {
-    const names = editing.map((each) => who.name(each.agentId)).join(" and ");
-    return { text: `${names} ${editing.length === 1 ? "is" : "are"} editing`, tone: "busy" };
-  }
-  if (repo.merged) return { text: "merged", tone: "good" };
-  const text = tested([repo]);
-  return text === null ? null : { text, tone: text === "tests pass" ? "good" : "bad" };
 }
 
 /** The plan gate of the run that was passed: the first gate about a plan. */

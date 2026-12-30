@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 
-import { Button, IconButton } from "../design/Button";
+import { Button, IconButton, type ButtonVariant } from "../design/Button";
 import { Dialog } from "../design/Dialog";
 import { Field } from "../design/Field";
 import { Icon } from "../design/Icon";
@@ -102,7 +102,15 @@ function said(pulls: readonly Pull[]): string {
   return `PR ${each.map((words) => words.filter(Boolean).join(" ")).join(", ")}`;
 }
 
-export function OpenPull({ chat, project }: { chat: ListedChat; project: string }) {
+export function OpenPull({
+  chat,
+  project,
+  variant,
+}: {
+  chat: ListedChat;
+  project: string;
+  variant?: ButtonVariant;
+}) {
   const drafts = useDrafts(project, chat);
   const reveal = useReveal();
   const [asking, setAsking] = useState(false);
@@ -113,7 +121,7 @@ export function OpenPull({ chat, project }: { chat: ListedChat; project: string 
     <>
       {/* One button for both: the focus the dialog gives back stays when it becomes the number. */}
       {(work || pulls.length > 0) && (
-        <Button onClick={() => (work ? setAsking(true) : reveal("pr"))}>
+        <Button variant={variant} onClick={() => (work ? setAsking(true) : reveal("pr"))}>
           {work ? "Open PR" : said(pulls)}
         </Button>
       )}

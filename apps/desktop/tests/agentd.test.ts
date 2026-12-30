@@ -68,6 +68,8 @@ describe("allowed", () => {
     expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/team")).toBe(true);
     expect(allowed("POST", "/api/projects/my-app/chats/fix-login-3f2a/team")).toBe(false);
     expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/steps")).toBe(true);
+    expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/outcome")).toBe(true);
+    expect(allowed("POST", "/api/projects/my-app/chats/fix-login-3f2a/outcome")).toBe(false);
     // Source control's sections by task: who made what, and the files applied from a chat.
     expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/team")).toBe(true);
     expect(allowed("GET", "/api/projects/my%20app/applied")).toBe(true);

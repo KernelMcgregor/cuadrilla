@@ -10,8 +10,19 @@ import { size } from "./capture";
  *  the same with nothing learned, spent or tracked (`empty`), the folder without Git
  *  (`no-git`), the folder of two repos (`two-repos`), one worked hands-on, with skills, hooks
  *  and MCP servers (`hands-on`), the same folder with a chat four agents worked on and committed
- *  (`easy`), that with files not committed in every place (`by-task`), or no folder at all (`welcome`). */
-export type Scene = "main" | "later" | "empty" | "no-git" | "two-repos" | "hands-on" | "easy" | "by-task" | "welcome";
+ *  (`easy`), that chat while one of them still works (`easy-working`), `easy` with files not
+ *  committed in every place (`by-task`), or no folder at all (`welcome`). */
+export type Scene =
+  | "main"
+  | "later"
+  | "empty"
+  | "no-git"
+  | "two-repos"
+  | "hands-on"
+  | "easy"
+  | "easy-working"
+  | "by-task"
+  | "welcome";
 
 export interface Screen {
   /** The design image's name without `.png`, as in docs/design/. */
@@ -658,22 +669,55 @@ function nearest(name: string, near: string, uses: string[], issue: number): Scr
   };
 }
 
+const INVOICES = "Invoice export to CSV";
+
+/** Nothing in it scrolls sideways, on a small window or a wide one. */
+async function fitsEveryWidth(page: Page, app: ElectronApplication, view: string): Promise<void> {
+  for (const width of [1280, 1600, 2560]) {
+    await size(app, width, 900);
+    await expect.poll(() => wider(page, view), `scrolls sideways at ${width}`).toEqual([]);
+  }
+  await size(app, 1440, 900);
+}
+
 // Easy to follow (M12), approved 2026-12-29.
 SCREENS.push(
-  nearest("41-chat-what-happened", "15-chat-in-review", ["chat", "chats"], 731),
-  nearest("42-chat-working-groups", "01-chat-busy", ["chat", "chats"], 731),
+  {
+    name: "41-chat-what-happened",
+    scene: "easy",
+    uses: ["chat", "chats"],
+    show: async (page, { app }) => {
+      await tab(page, INVOICES, /^Preview$/);
+      await tab(page, INVOICES, /^Pull request$/);
+      await tab(page, INVOICES, /^Chat$/);
+      const card = page.getByRole("region", { name: "What happened" });
+      await expect(card).toContainText("The reviewer found no blockers.");
+      await expect(page.getByRole("complementary", { name: "Team" })).toContainText("14 min");
+      await openTurn(page, "CSV export route");
+      await fitsEveryWidth(page, app, ".conversation-view");
+      await fromTheTop(page);
+    },
+  },
+  {
+    name: "42-chat-working-groups",
+    scene: "easy-working",
+    uses: ["chat", "chats"],
+    show: async (page, { app }) => {
+      await tab(page, INVOICES, /^Pull request$/);
+      await tab(page, INVOICES, /^Chat$/);
+      await page.getByRole("button", { name: "Changed lines of InvoiceList.tsx" }).click();
+      await fitsEveryWidth(page, app, ".conversation-view");
+      await fromTheTop(page);
+    },
+  },
   {
     name: "43-team-agent-detail",
     scene: "easy",
     uses: ["team", "chats", "chat"],
     show: async (page, { app }) => {
-      await tab(page, "Invoice export to CSV", /^Team/);
+      await tab(page, INVOICES, /^Team/);
       await expect(page.getByRole("region", { name: "Files it changed" })).toBeVisible();
-      for (const width of [1280, 1600, 2560]) {
-        await size(app, width, 900);
-        await expect.poll(() => wider(page, ".team-view"), `scrolls sideways at ${width}`).toEqual([]);
-      }
-      await size(app, 1440, 900);
+      await fitsEveryWidth(page, app, ".team-view");
       await page.mouse.move(0, 0);
     },
   },

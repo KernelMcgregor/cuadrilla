@@ -225,9 +225,9 @@ as you left them.
 
 ### The chat's header
 
-Over the tabs (`src/renderer/chats/ChatHeader.tsx`): the chat's title and branch
-(without its `orch/`, here and wherever a chat's branch is shown; hover it for the full name), what its lead runs
-on, and how many workers it has, that it waits on you, or that it finished. **Auto (picking)** shows there and in
+Over the tabs (`src/renderer/chats/ChatHeader.tsx`): the chat's title, how it stands (Working,
+Waiting on you, Ready to test, In review or Done) and its branch (without its `orch/`, here and
+wherever a chat's branch is shown; hover it for the full name). **Auto (picking)** shows there and in
 Progress while the lead of a chat on Auto has yet to pick its workflow
 ([workflows.md](../../docs/workflows.md#auto)).
 
@@ -567,7 +567,8 @@ and its agents' checklists to it as they change (`GET /api/live?chat=<id>`,
   is one group, also when others work at the same time. Its head has the agent's name, its role,
   what it is for, how long it took and when it began. It is open while the agent works; once the
   turn is over it folds to its last message, a plan or file it brought, and what came of it ("3
-  files · 2 commits · result"). Click its head to open it. An agent that waits for those at work
+  files · 2 commits · result"). Click its head to open it. One
+  that ends under your pointer or focus folds as you leave it. An agent that waits for those at work
   has a line under them.
 - **A worker's result**, when its role has an output schema, is a card (`chat/ResultCard.tsx`): how
   it went, the summary, the commits, the tests, what is still open, and everything else under its
@@ -600,22 +601,27 @@ and its agents' checklists to it as they change (`GET /api/live?chat=<id>`,
   current one marked, how long the run took so far and what it changed, then a card per agent with
   its model, a progress bar, what it does and its checklist. A finished agent's card has no
   checklist. A chat of one agent with no steps to follow has no panel. In a folder with several
-  repositories, a card for each one the chat changed is above the agents': its branch, the lines
-  changed, and who is editing it or how its last tests ended. The lead's card shows there only while
-  it does something itself.
+  repositories it says how many the chat changed; the chips in the header have each one's lines.
 - **One agent's conversation:** click its name in Progress or in the Team tab. It holds the agent's
   turns, its brief from the lead and the messages it sent and got, with its edits unfolded. The
   **Showing** bar over it goes to another agent, to the **Lead only**, or back to **Everyone**; once
-  the chat rests, a chat of several agents always has it, with **Fold all** for the turns. Beside it are its card, the
-  files it changed, the paths it owns and whom it talked with. The composer is the lead's, so a
+  the chat rests, a chat of several agents always has it, with **Fold all** for the turns. Beside it
+  are its card, the files it changed, the paths it owns and whom it talked with. The composer is the lead's, so a
   worker's conversation has none: message a worker in the Team tab.
-- **In review:** a bar says how the agents ended and the pull request that is open, with **Ask for
-  changes** (to the composer) and **Mark done**. Under the lead's last reply, **Open pull request**,
-  **Show changes** and **Open preview** go to the tabs that have something of it.
+- **What happened** (`chat/OutcomeCard.tsx`), first in a chat in review or done: how the work ended,
+  in the lead's own last sentences; what changed, by repository, which opens it in the
+  [Changes tab](#the-changes-tab); its pull requests; the checks that passed, failed or did not run;
+  what the agents left open; and the one next step as a button: **Test it in the Preview**, **Open
+  PR**, **Merge** (in the Pull request tab) or **Mark done**. **Ask for changes** goes to the
+  composer. When what is left is none of these, such as files to commit, it names no next step. The
+  service says all of it (`GET /api/projects/<name>/chats/<id>/outcome`); it is read again when
+  something of the chat changes, not on a timer.
+- **Team**, on the right once a chat of several agents rests: what each was for, how long it worked
+  and what it changed (`chat/TeamAside.tsx`). Click a name for its own conversation.
 
 The latest 200 entries show; **Show earlier** reads the ones before. The record is read again
 with each live state, and pushed while an agent of the chat works. It stays at the bottom while you
-have not scrolled up.
+have not scrolled up; a chat that rests opens at its top, with what happened.
 
 The composer under the conversation sends the chat's lead a message. **Send now**, or Enter
 (Shift+Enter starts a new line), is a turn of its own (`POST /api/agents/<id>/messages`), after the

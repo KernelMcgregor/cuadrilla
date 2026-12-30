@@ -4,7 +4,7 @@
 
 import { resultOf } from "./result";
 import { started } from "./tools";
-import type { Doing, Line, RecordEntry } from "./record";
+import { isOpen, type Doing, type Line, type RecordEntry } from "./record";
 
 export interface Turn {
   type: "turn";
@@ -111,6 +111,10 @@ export function turns(
     const turn = byKey.get(key) ?? open(key, agentId, latest?.ts ?? "");
     turn.running = true;
     turn.ended = null;
+    // A command that runs is what it does now: its batch of one shows once it has ended.
+    turn.lines = turn.lines.filter(
+      (line) => line.type !== "commands" || !(line.entry.commands ?? []).every(isOpen),
+    );
     if (!turn.lines.some((line) => line.type === "live")) {
       turn.lines.push({ type: "live", key: `live-${agentId}`, agentId });
     }

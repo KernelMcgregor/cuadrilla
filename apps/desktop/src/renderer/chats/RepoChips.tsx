@@ -3,6 +3,7 @@
 
 import { openChange } from "../changes/selection";
 import { Counts } from "../design/Counts";
+import { Icon } from "../design/Icon";
 import { Menu } from "../design/Menu";
 import { useReveal } from "../layout/reveal";
 import { selectAgent, selectedAgent } from "../session/selection";
@@ -73,6 +74,7 @@ export function RepoChips({ chat, team }: { chat: ListedChat; team: readonly Age
           disabled={team.length === 0}
           onClick={() => show(chip)}
         >
+          <Icon name="folder" size="sm" />
           <span className="chat-repo-name">{chip.name}</span>{" "}
           {chip.changed && chip.added + chip.removed > 0 ? (
             <Counts added={chip.added} removed={chip.removed} />
