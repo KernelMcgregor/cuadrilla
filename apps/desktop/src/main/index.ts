@@ -134,6 +134,7 @@ if (process.env.OPENFLEET_E2E === "1") app.disableHardwareAcceleration();
 
 function createWindow(): BrowserWindow {
   // As wide as the app is designed at, where the screen has it; under 800 its top bar has no room.
+  // The end-to-end tests have a hidden window, of the same size on any screen.
   const screenArea = screen.getPrimaryDisplay().workAreaSize;
   const fits = (px: number, room: number) =>
     process.env.OPENFLEET_E2E === "1" ? px : Math.min(px, room);

@@ -19,7 +19,7 @@ export type Detail = { agent: string } | { file: string; by: string };
 export function DetailPane({
   detail,
   who,
-  work,
+  team,
   doing,
   entries,
   repos,
@@ -29,8 +29,8 @@ export function DetailPane({
 }: {
   detail: Detail;
   who: Who;
-  /** What the agent did; undefined until it is read. */
-  work: AgentWork | undefined;
+  /** What each agent did; undefined until it is read, null when it can't be. */
+  team: ReadonlyMap<string, AgentWork> | null | undefined;
   /** What the agent does right now. */
   doing: Doing | null;
   /** The chat's record, as far as it is read. */
@@ -92,6 +92,7 @@ export function DetailPane({
   const { agent } = detail;
   const name = who.name(agent);
   const job = who.job(agent);
+  const work = team?.get(agent) ?? null;
   const bare = !work?.result && doing === null && edits.length === 0;
   return (
     <Pane
@@ -110,9 +111,17 @@ export function DetailPane({
           <LiveLine doing={doing} who={who} repos={repos} />
         </ol>
       )}
-      <Outcome work={work ?? null} onCommit={onCommit && ((hash) => onCommit(hash, agent))} />
+      <Outcome work={work} onCommit={onCommit && ((hash) => onCommit(hash, agent))} />
       {lines}
-      {bare && <p className="placeholder">It has no result and no edits yet.</p>}
+      {bare && (
+        <p className="placeholder">
+          {team === undefined
+            ? "Reading what it did…"
+            : team === null
+              ? "What it did could not be read."
+              : "It has no result and no edits yet."}
+        </p>
+      )}
     </Pane>
   );
 }

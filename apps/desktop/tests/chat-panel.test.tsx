@@ -779,8 +779,9 @@ describe("ChatPanel", () => {
             { agent_id: "core-3f2a", worked_seconds: 840, repos: [], files: [], commits: [], result },
           ],
         };
-        await show();
+        const card = await show();
         await waitFor(() => expect(pane("core")!.textContent).toContain("The route is there."));
+        expect(within(card).getByRole("button", { name: "Mark done" })).toBeTruthy();
         expect(within(pane("core")!).getByLabelText("Changes to src/api/events.ts")).toBeTruthy();
         const team = screen.getByRole("complementary", { name: "Team" });
         const core = within(team).getByRole("button", { name: "core" });
@@ -790,6 +791,22 @@ describe("ChatPanel", () => {
         expect(pane("Lead")!.textContent).toContain("no result and no edits yet");
         // The conversation stays everyone's.
         expect(screen.getByRole("region", { name: "What happened" })).toBeTruthy();
+      });
+
+      it("says that it reads what an agent did, and when it can't", async () => {
+        const plain = call.getMockImplementation() as (method: string, path: string) => unknown;
+        let refuse = () => {};
+        call.mockImplementation((method: string, path: string) =>
+          path === `${CHAT}/team`
+            ? new Promise((_, fail) => (refuse = () => fail(new Error("no"))))
+            : plain(method, path),
+        );
+        await show();
+        const team = screen.getByRole("complementary", { name: "Team" });
+        await userEvent.click(within(team).getByRole("button", { name: "Lead" }));
+        expect(pane("Lead")!.textContent).toContain("Reading what it did…");
+        await act(async () => refuse());
+        expect(pane("Lead")!.textContent).toContain("What it did could not be read.");
       });
 
       it("stays closed once you close it", async () => {

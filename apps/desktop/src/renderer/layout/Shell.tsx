@@ -475,6 +475,7 @@ function Chats({
   const [listed, setListed] = useState(false);
   const list = useRef<HTMLElement>(null);
   const over = narrow && listed;
+  // It does not open by itself when the window gets small again.
   if (listed && !narrow) setListed(false);
   useOver("chats", list, over, () => setListed(false));
   useEffect(() => {

@@ -8275,13 +8275,11 @@ button.member-name:focus-visible {
   overflow: hidden auto;
 }
 
-.agent-did > * {
+/* On a wide screen its lines stay ones that read well. */
+:is(.agent-did, .chat .agent-did) > * {
   flex: none;
   min-width: 0;
-}
-
-.chat .agent-did .result-card {
-  max-width: none;
+  max-width: 860px;
 }
 
 .chat .agent-doing {

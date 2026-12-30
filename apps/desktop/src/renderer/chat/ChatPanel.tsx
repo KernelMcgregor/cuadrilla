@@ -253,6 +253,7 @@ function Conversation({
   const [asked, setAsked] = useState(false);
   const [detail, setDetail] = useState<Detail | null | undefined>(undefined);
   const over = narrow && !beside && asked;
+  // It does not open by itself when the window gets small again.
   if (asked && !narrow) setAsked(false);
   useOver("aside", aside, over, () => setAsked(false));
   const latest = useRef(0);
@@ -778,7 +779,7 @@ function Conversation({
           <DetailPane
             detail={pane}
             who={who}
-            work={paneAgent === null ? undefined : did?.get(paneAgent)}
+            team={did}
             doing={doing.find((each) => each.agentId === paneAgent) ?? null}
             entries={entries}
             repos={places}
