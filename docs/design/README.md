@@ -159,7 +159,8 @@ don't draw: on a small window the arrow at the strip's foot opens the chat list 
 **Team** opens the team the same way (it is **Progress** while the agents work). *Mark done* is in What
 happened there. On a wide one the pane starts with a worker, as in Team, and a file picked in the
 conversation opens there too. The board's columns (18) are narrower than its image has them, and go
-under each other, so that the board never scrolls sideways.
+under each other, so that the board never scrolls sideways. As in 41, **Open PR** and **Mark done**
+stand where 50 has **Land** and ⋯ until #735, and the Plan tab shows, as the chat's workflow plans.
 
 In 51, the small print says that the workers share the chat's own copy of the repository and that
 each has its own files to edit, as they do (spec, principle 2), where the image gives each worker a
