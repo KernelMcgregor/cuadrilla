@@ -15,6 +15,8 @@ import { Button } from "../design/Button";
 import { Counts } from "../design/Counts";
 import { Icon } from "../design/Icon";
 import { Markdown } from "../design/Markdown";
+import { wordOf } from "../design/glossary";
+import { Term } from "../design/Term";
 import { repoOfCommit } from "../graph/asked";
 import { useOpenCommit, useReveal } from "../layout/reveal";
 import { childRepos, type AgentView, type LiveState } from "../tasks/state";
@@ -115,7 +117,9 @@ function Detail({
         <div className="agent-about">
           <div className="agent-title">
             <h3>{name}</h3>
-            <Badge>{roleWord(member.role)}</Badge>
+            <Term word={wordOf(roleWord(member.role))} marked={false}>
+              <Badge>{roleWord(member.role)}</Badge>
+            </Term>
             <Badge tone={now.tone === "done" ? "passed" : now.tone}>{now.word}</Badge>
           </div>
           <p title={contextLabel(agent?.context ?? null) ?? undefined}>

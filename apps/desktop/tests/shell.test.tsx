@@ -10,6 +10,7 @@ import type { ServiceStatus } from "../src/main/service";
 import type { ListedIssue } from "../src/main/trackers";
 import { App } from "../src/renderer/App";
 import { askCommit, useAskedCommit } from "../src/renderer/graph/asked";
+import { noteChats } from "../src/renderer/chats/open";
 import { closeNewChat } from "../src/renderer/chats/newChatStore";
 import { DEFAULT_LAYOUT, type Layout } from "../src/renderer/layout/model";
 import { selectAgent } from "../src/renderer/session/selection";
@@ -86,7 +87,10 @@ beforeEach(() => {
   };
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  noteChats("my-app", []); // one chat left of a test would show the first chat's guide
+});
 
 /** The window once the saved layout has loaded, past the New chat it opens on. */
 async function renderApp() {
@@ -847,6 +851,52 @@ describe("the tabs that apply", () => {
     await renderApp();
     await act(() => new Promise((done) => setTimeout(done, 50)));
     expect(tabs()).not.toContain("Plan");
+  });
+
+  it("opens the Preview to test a chat that has none yet", async () => {
+    stored = { ...DEFAULT_LAYOUT, guide: "done" };
+    current = live([agent("lead-1a2b", { role: "lead" })]);
+    const chats = [{ id: "lead-1a2b", title: "Fix login", state: "in_review", workflow: "solo" }];
+    const outcome = { state: "in_review", ended: "done", said: "Done.", repos: [], checks: null, tests: null, next: "test" };
+    vi.mocked(window.openfleet.agentd.call).mockImplementation(async (_method, path) =>
+      path === "/api/projects/my-app/chats" ? { chats }
+      : path.endsWith("/outcome") ? outcome
+      : path.endsWith("/record") ? { entries: [], more: false }
+      : { checklists: [] },
+    );
+    selectAgent("lead-1a2b");
+    await renderApp();
+    expect(tabs()).not.toContain("Preview");
+    await userEvent.click(await screen.findByRole("button", { name: "Test it in the Preview" }));
+    expect(shownTab()).toBe("Preview");
+  });
+
+  it("guides you over the folder's first chat, once", async () => {
+    current = live([agent("lead-1a2b", { role: "lead" })]);
+    const chats = [{ id: "lead-1a2b", title: "Fix login", state: "working", workflow: "solo" }];
+    vi.mocked(window.openfleet.agentd.call).mockImplementation(async (_method, path) =>
+      path === "/api/projects/my-app/chats" ? { chats } : {},
+    );
+    selectAgent("lead-1a2b");
+    await renderApp();
+    const guide = await screen.findByRole("dialog", { name: "This is a chat" });
+    await userEvent.click(within(guide).getByRole("button", { name: /^Next/ }));
+    await waitFor(() => expect(saved.at(-1)?.layout.guide).toBe(1));
+
+    // Opened again, with another chat by now, it goes on where it was.
+    cleanup();
+    stored = saved.at(-1)?.layout;
+    chats.push({ ...chats[0], id: "lead-5e6f", title: "Search" });
+    await renderApp();
+    await userEvent.click(await screen.findByRole("button", { name: "Skip the guide" }));
+    await waitFor(() => expect(saved.at(-1)?.layout.guide).toBe("done"));
+
+    cleanup();
+    stored = saved.at(-1)?.layout;
+    chats.pop();
+    await renderApp();
+    await screen.findByRole("heading", { name: "Fix login" });
+    expect(screen.queryByRole("button", { name: "Skip the guide" })).toBeNull();
   });
 
   it("adds a tab that doesn't show with +, and keeps it", async () => {

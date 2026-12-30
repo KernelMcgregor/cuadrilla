@@ -114,7 +114,7 @@ describe("the motion tokens", () => {
   });
 
   it("take movement away, and only that, when the switch or the system asks", () => {
-    const still = { "--motion-shift": "0px", "--motion-scale": "1", "--motion-pop": "1", "--motion-move": "0ms", "--motion-slide": "0px" };
+    const still = { "--motion-shift": "0px", "--motion-scale": "1", "--motion-pop": "1", "--motion-move": "0ms", "--motion-guide": "0ms", "--motion-slide": "0px" };
     expect(inRule(':root[data-motion="reduced"] {')).toEqual(still);
     expect(inRule("@media (prefers-reduced-motion: reduce) {\n  :root {")).toEqual(still);
   });

@@ -6036,7 +6036,7 @@ div.chat-settings-row {
   white-space: nowrap;
 }
 
-.chat .turn-head > .ui-badge {
+.chat .turn-head .ui-badge {
   flex: none;
   border-color: transparent;
   background: var(--surface-said);
@@ -6721,7 +6721,7 @@ div.chat-settings-row {
   font-weight: var(--weight-strong);
 }
 
-.chat .happened-card > header > .ui-badge[data-tone="review"] {
+.chat .happened-card > header .ui-badge[data-tone="review"] {
   border-color: transparent;
   background: var(--line-review);
   color: var(--on-review);
@@ -12429,4 +12429,115 @@ button.member-name:focus-visible {
   font-size: var(--text-md);
   letter-spacing: 0.08em;
   user-select: all;
+}
+
+/* The first chat's guide: the light on what the step is about, which dims all around it, and its
+   card. */
+.guide {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  overflow: hidden;
+}
+
+.guide-light {
+  position: absolute;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-guide);
+}
+
+.guide-light,
+.guide-card {
+  transition: var(--motion-guide) var(--ease-in-out);
+  transition-property: left, top, width, height;
+}
+
+.guide-card {
+  position: absolute;
+  box-sizing: border-box;
+  max-width: calc(100vw - 32px);
+  padding: 16px 18px;
+  border-radius: var(--radius-window);
+  background: var(--surface-guide);
+  box-shadow: var(--shadow-dialog);
+}
+
+.guide-card:focus-visible {
+  outline: none;
+}
+
+.guide-card > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+  font-size: var(--text-small);
+}
+
+.guide-card > header .ui-button {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: var(--text-small);
+  text-decoration: none;
+}
+
+.guide-card > header .ui-button:hover {
+  color: var(--text);
+}
+
+.guide-dots {
+  display: flex;
+  gap: 4px;
+}
+
+.guide-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--mark);
+}
+
+.guide-dots i[data-past="true"],
+.guide-dots i[data-at="true"] {
+  background: var(--accent);
+}
+
+.guide-dots i[data-at="true"] {
+  width: 18px;
+}
+
+.guide-card h2 {
+  margin: 12px 0 10px;
+  font-size: var(--text-lg);
+}
+
+.guide-card p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.guide-card .guide-aside {
+  margin-top: 10px;
+  padding-left: 10px;
+  border-left: 2px solid var(--line);
+  color: var(--text-muted);
+  font-size: var(--text-small);
+}
+
+.guide-card > footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.guide-card > footer .ui-button {
+  box-sizing: border-box;
+  height: 28px;
+  padding: 0 11px;
+  font-size: var(--text-small);
+}
+
+.ready-bar[data-waits] {
+  background: var(--surface-waiting);
 }
