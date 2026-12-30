@@ -15,7 +15,7 @@ import type { RecordEntry } from "../src/renderer/chat/record";
 import { onOpenInbox } from "../src/renderer/inbox/opener";
 import { selectedPlan } from "../src/renderer/plan/selection";
 import { offerAttachment } from "../src/renderer/session/offered";
-import { OpenCommitContext, RevealContext } from "../src/renderer/layout/reveal";
+import { OpenCommitContext, RevealContext, TryContext } from "../src/renderer/layout/reveal";
 import { selectAgent, selectedAgent, writeIn } from "../src/renderer/session/selection";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
@@ -657,7 +657,9 @@ describe("ChatPanel", () => {
       selectAgent("lead-1a2b");
       render(
         <RevealContext.Provider value={reveal}>
-          <ChatPanel />
+          <TryContext.Provider value={() => reveal("preview")}>
+            <ChatPanel />
+          </TryContext.Provider>
         </RevealContext.Provider>,
       );
       return happened();

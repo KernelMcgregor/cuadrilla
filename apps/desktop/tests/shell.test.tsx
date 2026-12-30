@@ -853,6 +853,24 @@ describe("the tabs that apply", () => {
     expect(tabs()).not.toContain("Plan");
   });
 
+  it("opens the Preview to test a chat that has none yet", async () => {
+    stored = { ...DEFAULT_LAYOUT, guide: "done" };
+    current = live([agent("lead-1a2b", { role: "lead" })]);
+    const chats = [{ id: "lead-1a2b", title: "Fix login", state: "in_review", workflow: "solo" }];
+    const outcome = { state: "in_review", ended: "done", said: "Done.", repos: [], checks: null, tests: null, next: "test" };
+    vi.mocked(window.openfleet.agentd.call).mockImplementation(async (_method, path) =>
+      path === "/api/projects/my-app/chats" ? { chats }
+      : path.endsWith("/outcome") ? outcome
+      : path.endsWith("/record") ? { entries: [], more: false }
+      : { checklists: [] },
+    );
+    selectAgent("lead-1a2b");
+    await renderApp();
+    expect(tabs()).not.toContain("Preview");
+    await userEvent.click(await screen.findByRole("button", { name: "Test it in the Preview" }));
+    expect(shownTab()).toBe("Preview");
+  });
+
   it("guides you over the folder's first chat, once", async () => {
     current = live([agent("lead-1a2b", { role: "lead" })]);
     const chats = [{ id: "lead-1a2b", title: "Fix login", state: "working", workflow: "solo" }];

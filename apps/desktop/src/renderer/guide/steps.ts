@@ -56,7 +56,7 @@ export function stepsFor({ team, noGit }: About): GuideStep[] {
     {
       title: "Test it",
       next: "how to test",
-      text: "**Preview** opens the app with the chat's changes in it, so you can try them yourself. It shows once the app runs: start it in **Terminal**.",
+      text: "If the project is an app, **Preview** opens it with the chat's changes, so you can try them yourself. Nothing there yet? Start the app in **Terminal**.",
       aside: "Something is off? Write it in the chat, and the lead sees to it.",
       at: ["#tab-preview", "#tab-terminal"],
     },

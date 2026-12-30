@@ -76,6 +76,7 @@ import {
   OpenSettingsContext,
   OpenWorkflowContext,
   RevealContext,
+  TryContext,
 } from "./reveal";
 import { Splitter } from "./Splitter";
 import { TopBar } from "./TopBar";
@@ -114,6 +115,11 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
   const tabs = TAB_IDS.filter(
     (id) => applies.includes(id) || (id !== "file" && layout?.added.includes(id)),
   );
+  const tryIt = () => {
+    if (applies.includes("preview")) return reveal("preview");
+    closeNewChat();
+    update((current) => addTab(current, "preview"));
+  };
   const waiting = state === null ? 0 : chatsWaiting(state).size;
   const newChat = (branch: string | null = null, repo: string | null = null) => {
     openNewChat(null, null, branch, repo);
@@ -219,6 +225,7 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
     <DraftsContext.Provider value={drafts}>
       <RevealContext.Provider value={reveal}>
         <OpenWorkflowContext.Provider value={openWorkflow}>
+        <TryContext.Provider value={tryIt}>
         <OpenCommitContext.Provider value={openCommit}>
         <OpenSettingsContext.Provider value={setSettings}>
         <OpenChatContext.Provider value={chat}>
@@ -332,6 +339,7 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
         </OpenChatContext.Provider>
         </OpenSettingsContext.Provider>
         </OpenCommitContext.Provider>
+        </TryContext.Provider>
         </OpenWorkflowContext.Provider>
       </RevealContext.Provider>
     </DraftsContext.Provider>

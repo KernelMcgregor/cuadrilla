@@ -28,7 +28,7 @@ import { Button } from "../design/Button";
 import { repoOfCommit } from "../graph/asked";
 import { openDecisions } from "../inbox/inbox";
 import type { TabId } from "../layout/model";
-import { useOpenCommit, useReveal } from "../layout/reveal";
+import { useOpenCommit, useReveal, useTry } from "../layout/reveal";
 import { ReadyBar, readyOf } from "../preview/ReadyBar";
 import { Composer } from "../session/Composer";
 import { LeadModel } from "../session/LeadModel";
@@ -243,6 +243,7 @@ function Conversation({
   // What agentd pushes, which a read must not replace: its answer may be older.
   const pushed = useRef({ record: false, checklists: false });
   const reveal = useReveal();
+  const tryIt = useTry();
   const openCommit = useOpenCommit();
   const base = chatPath(project, chat.id);
 
@@ -451,7 +452,8 @@ function Conversation({
    *  have. */
   function show(tab: TabId) {
     if (!team.includes(selectedAgent() ?? "")) selectAgent(chat.id);
-    reveal(tab);
+    if (tab === "preview") tryIt();
+    else reveal(tab);
   }
 
   function showChange(path: string, agentId: string) {

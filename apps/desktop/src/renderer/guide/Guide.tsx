@@ -73,7 +73,13 @@ export function Guide({
     Math.min((place?.left ?? 0) - CARD_LEFT, window.innerWidth - CARD_WIDTH - EDGE),
   );
   return (
-    <div className="guide">
+    <div
+      className="guide"
+      onMouseDown={(event) => {
+        // A click on the dimmed window would take the focus, and Escape with it, from the card.
+        if (!card.current?.contains(event.target as Node)) event.preventDefault();
+      }}
+    >
       {place !== null && <div className="guide-light" style={place} />}
       <div
         {...modal}
