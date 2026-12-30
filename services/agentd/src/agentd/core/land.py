@@ -302,6 +302,8 @@ def _view(each: Delivery, draft: dict[str, Any], busy: Callable[[str], str | Non
             _merge_tree(each, base, head)
         except Conflicts as exc:
             merge, view["conflicts"] = str(exc), exc.files
+        except (git.GitError, OSError) as exc:  # a push may still do
+            merge = str(exc)
         if why := busy(name) or _protected(each, base):
             return both(why)
     except (Refused, git.GitError, OSError) as exc:
@@ -322,7 +324,8 @@ def land_options(orch: Facade, project_name: str, chat_id: str) -> dict[str, Any
     `host`, GitHub, GitLab or null; `pushes`: whether the base is on the remote; `unpushed`: how many
     commits of the base here go along; `moved`: the base has commits the branch lacks;
     `conflicts`: the files both changed in ways git can't join, for conflicts.start_merge;
-    `merging`: such a merge is not finished; `merge` and `push`: null, or why not. Asks the remotes and the host."""
+    `merging`: such a merge is not finished; `merge` and `push`: null, or why not.
+    Asks the remotes and the host."""
     lead = chats.chat_lead(orch, project_name, chat_id)
     project = orch.project(lead.project or "")
     others = _others(orch, project, lead)

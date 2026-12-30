@@ -88,6 +88,7 @@ def start_merge(
             ]
             if not ready:
                 raise OrchestratorError("nothing conflicts now: land the work")
+            _rests(orch.store, lead)  # again: the remote took its time to answer
             try:
                 for each, name, tip in ready:
                     message = f"Merge branch '{name}' into {each.branch}"
@@ -180,6 +181,8 @@ def resolution(orch: Facade, project_name: str, chat_id: str) -> dict[str, Any] 
     run = orch.store.get_run(found.run_id) if found else None
     if found is None or run is None:
         return None
+    if not run.status.active and not unfinished.merging(orch.store, lead):
+        return None  # ended elsewhere, such as in a terminal
     ended_well = run.status.active or run.status == "done"
     return {
         "agent": found.agent_id,
@@ -233,7 +236,8 @@ def merge_over(
     orch: Facade, project_name: str, chat_id: str, proof: str | None = None
 ) -> dict[str, Any]:
     """The owner finished or aborted the merge: {merging}, whether one is left in another
-    repository. Once none is, the chat moves on: what follows a turn, held back until now."""
+    repository. Once none is, the chat moves on: what follows a turn, held back until now. With
+    the agent still at work on it, that waits for the agent's end (unfinished.holds)."""
     open_pr.owner_only(proof)
     lead = chat_lead(orch, project_name, chat_id)
     try:
@@ -241,6 +245,10 @@ def merge_over(
             return {"merging": True}
     except (git.GitError, OSError) as exc:
         raise OrchestratorError(str(exc)) from None
+    found = landing.resolution(orch.store, lead.id)
+    run = orch.store.get_run(found.run_id) if found else None
+    if run is not None and run.status.active:
+        return {"merging": False}
     landing.forget_resolution(orch.store, lead.id)
     lifecycle.came_to_rest(orch.store, lead.id, orch._launch)
     return {"merging": False}

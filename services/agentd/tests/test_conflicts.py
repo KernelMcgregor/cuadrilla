@@ -17,6 +17,7 @@ from test_step_blocks import checks, committed, git, identity, tree  # noqa: F40
 from test_step_runner import end_turn, launched, queued  # noqa: F401  (fixtures)
 
 from agentd import devserver, owner, record
+from agentd import git as plumbing
 from agentd.core import git_steps, lifecycle
 from agentd.errors import OrchestratorError
 from agentd.models import RunStatus
@@ -139,6 +140,43 @@ def test_a_chat_at_work_refuses_it(orch: Orchestrator, project: str, chat: str) 
         orch.start_merge(project, chat, before)
 
 
+def test_a_merge_that_fails_in_one_repository_is_undone_in_the_others(
+    orch: Orchestrator, folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lead = ended(orch, "my-app", "none")
+    _, root = workspace(orch, lead)
+    for name in ("backend", "frontend"):
+        commit(root / name, "api.txt", "ours\n")
+        commit(folder / name, "api.txt", "theirs\n")
+    before, begin, begun = seen(orch, "my-app", lead), plumbing.begin_merge, []
+
+    def once(*given: Any) -> list[str]:
+        if begun:
+            raise plumbing.GitError("no answer")
+        begun.append(given)
+        return begin(*given)
+
+    monkeypatch.setattr(plumbing, "begin_merge", once)
+    with pytest.raises(OrchestratorError, match="no answer"):
+        orch.start_merge("my-app", lead, before)
+    for name in ("backend", "frontend"):
+        assert git(root / name, "status", "--porcelain") == ""
+
+
+def test_a_push_does_not_need_the_merge_to_be_tried(
+    orch: Orchestrator, project: str, tree: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lead = ended(orch, project, "none")
+    committed(tree, "login.py", "ours\n")
+
+    def fails(*given: Any) -> Any:
+        raise plumbing.GitError("an old git")
+
+    monkeypatch.setattr(plumbing, "merged_tree", fails)
+    [shown] = orch.land_options(project, lead)["repos"]
+    assert (shown["merge"], shown["push"]) == ("an old git", None)
+
+
 def test_only_the_repositories_that_conflict_are_merged(orch: Orchestrator, folder: Path) -> None:
     lead = ended(orch, "my-app", "none")
     _, root = workspace(orch, lead)
@@ -248,6 +286,21 @@ def test_what_the_agent_left_or_failed_at_is_said(
     assert "did not finish resolving" in said(orch, chat, record.ERROR)[-1]
     found = orch.resolution(project, chat)
     assert found is not None and found["failed"] == "no credit"
+
+
+def test_a_merge_that_ends_while_the_agent_works_commits_nothing_of_it(
+    orch: Orchestrator, project: str, chat: str, tree: Path
+) -> None:
+    start(orch, project, chat)
+    orch.resolve_conflicts(project, chat)
+    git(tree, "merge", "--abort")
+    assert orch.merge_over(project, chat) == {"merging": False}
+    head = git(tree, "rev-parse", "HEAD")
+    (tree / "login.py").write_text("<<<<<<< half\n")
+    end_turn(orch)
+    assert git(tree, "rev-parse", "HEAD") == head
+    assert "ended while an agent was resolving it" in said(orch, chat, record.ERROR)[-1]
+    assert orch.resolution(project, chat) is None
 
 
 def test_without_a_merge_there_is_nothing_for_an_agent(

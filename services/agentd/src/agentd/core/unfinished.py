@@ -50,9 +50,17 @@ def holds(store: Store, lead: Agent) -> bool:
         left = [path for tree, _ in merges for path in git.unmerged(tree) if _marked(tree, path)]
     except git.GitError, OSError:
         return False  # what follows says why it can't be read
-    if not merges:
-        return False
     found = landing.resolution(store, lead.id)
+    if not merges:
+        if found is None:
+            return False
+        landing.forget_resolution(store, lead.id)
+        if found.told:
+            return False
+        # Its last files may be of a merge that is no more: they are not committed unseen.
+        text = "The merge ended while an agent was resolving it: look at what it left in Changes."
+        git_steps.tell(store, lead, text, failed=True)
+        return True
     if found is None:
         text = (
             "A merge is not finished in the chat's worktree: until you finish or abort it in"
@@ -84,6 +92,7 @@ def _marked(tree: str, path: str) -> bool:
     try:
         if file.is_symlink() or not file.is_file():
             return False
-        return any(line.startswith(b"<<<<<<< ") for line in file.read_bytes().splitlines())
+        with file.open("rb") as lines:
+            return any(line.startswith(b"<<<<<<< ") for line in lines)
     except OSError:
         return False

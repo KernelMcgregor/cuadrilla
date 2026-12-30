@@ -289,7 +289,12 @@ def begin_merge(worktree: str | Path, commit: str, message: str) -> list[str]:
     """Merge `commit` into the branch checked out in `worktree` and leave it unfinished: the files
     in conflict. Raises GitError, with nothing left there, also when none is."""
     args = ("merge", "--no-commit", "--no-ff", "-m", message, commit)
-    _, out, err = _run(worktree, args, MERGE_TIMEOUT, own_env())
+    try:
+        _, out, err = _run(worktree, args, MERGE_TIMEOUT, own_env())
+    except GitError:  # it took too long, perhaps half-way
+        if merging(worktree):
+            abort_merge(worktree)
+        raise
     began = merging(worktree) is not None
     if began and (files := unmerged(worktree)):
         return files
