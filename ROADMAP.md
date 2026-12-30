@@ -7,6 +7,7 @@ repository's issues ([CONTRIBUTING.md](CONTRIBUTING.md)).
 
 | theme | near term | next | later |
 |---|---|---|---|
+| your codebase's agent | [quick actions](#quick-actions), [Git in any direction](#git-in-any-direction) | [diagrams and the project map](#diagrams-and-the-project-map), [code graph](#code-graph) | |
 | reach | [authentication](#dashboard-authentication-and-safe-exposure), [remote control](#remote-control) | [phone](#phone-friendly-dashboard-and-push-notifications) | |
 | isolation | | [devcontainers](#devcontainers), [permissions](#permission-profiles-and-approvals) | |
 | integrations | | [harnesses](#more-harness-integrations), [ACP](#acp-as-a-generic-provider), [GitHub](#github-automations), [trackers](#issue-tracker-links-for-the-board) | |
@@ -15,11 +16,42 @@ repository's issues ([CONTRIBUTING.md](CONTRIBUTING.md)).
 | platforms | [Linux](#linux-tested-end-to-end) | | [Windows](#windows-support) |
 | team | | | [team projects](#team-level-project-management) |
 
-The near term makes the dashboard reachable safely and the agents' work visible. The next
-phase isolates agents, connects them to more tools, and makes long-running use dependable.
-The later phase is for what needs shared state or a new platform layer.
+The direction is **your codebase's agent**: one that knows every repository in your folder, shows it
+as diagrams, and does what you ask in a sentence, coding or not
+([ADR 0034](docs/adr/0034-codebase-agent.md)).
+
+The near term builds its first part, makes the dashboard reachable safely and the agents' work
+visible. The next phase draws your project, isolates agents, connects them to more tools, and
+makes long-running use dependable. The later phase is for what needs shared state or a new platform layer.
 
 ## Near term
+
+### Your codebase's agent
+
+#### Quick actions
+
+**What it means.** You could ask for something that is not a coding task, such as "open a PR from
+develop into main" or "what changed in backend this week?", and the chat's lead would do it or answer
+in seconds, with no workers and no worktree. What changes something shows you a card first, unless
+your automation profile allows it.
+
+**Today.** The lead answers read-only questions itself. Everything else goes to a worker in a worktree,
+and a pull request starts only from a chat's own branch.
+
+**Open questions.** Which dial of the profile covers each action, and how a chat that began as a
+question gets its worktree when it turns into a coding task.
+
+#### Git in any direction
+
+**What it means.** Git as free as in VS Code: commit to any branch in the repositories you pick, open a
+pull request between any two branches, and merge, rebase or cherry-pick work between branches and
+worktrees. A project could name the branch its chats start from and land in, and its release branch.
+
+**Today.** You commit to what is checked out, one repository at a time, and a chat's branch lands in its
+base, with a pull request or without
+([ADR 0032](docs/adr/0032-land-without-a-pull-request.md)).
+
+**Open questions.** None on the design, which is approved ([docs/design](docs/design/README.md)).
 
 ### Reach
 
@@ -103,6 +135,34 @@ machine ([limitations](docs/architecture.md#platform-support-and-limitations)).
 **Open questions.** Which distributions and desktops to cover.
 
 ## Next
+
+### Your codebase's agent
+
+#### Diagrams and the project map
+
+**What it means.** The lead could draw its plan before work starts and what changed after it, and one
+map would show every repository in the folder and how they connect. The lead reads the map too, so it
+plans with the whole project in mind. Drawing is an optional capability, off by default.
+
+**Today.** Plans and results are text. What agents know of a project is its memory and `.knowledge/`.
+
+**Open questions.** Whether [Archify](https://github.com/tt-a1i/archify) draws well enough with each
+harness, in what time and for how many tokens
+([#786](https://github.com/KernelMcgregor/cuadrilla/issues/786)).
+
+#### Code graph
+
+**What it means.** Agents could ask an index of the code who calls a function, or which route a page
+uses, across repositories, instead of reading files to find out. An optional capability too, off by
+default, with its index outside your repositories.
+
+**Today.** Agents search and read files. MCP servers reach only Claude Code's agents
+([limits](docs/mcp.md#limits-of-phase-1)).
+
+**Open questions.** Whether
+[codebase-memory-mcp](https://github.com/DeusData/codebase-memory-mcp) saves time and gives better
+answers on real tasks, and links repositories correctly
+([#787](https://github.com/KernelMcgregor/cuadrilla/issues/787)).
 
 ### Reach
 

@@ -3,7 +3,8 @@
 cuadrilla (a working name) is an agent-first IDE: you direct teams of coding agents that talk to
 each other, and you can see and step into everything they do. It works like VS Code crossed with a
 chat app: you open a folder, and each message you send starts a chat that a team of agents works
-on. Any coding agent and model can do the work: Claude Code, Codex, Cursor and its successor Grok
+on. It is also your codebase's agent: it knows every repository in the folder, and does what you ask
+in a sentence, coding or not (item 28). Any coding agent and model can do the work: Claude Code, Codex, Cursor and its successor Grok
 Build, Gemini, Factory Droid, and the models OpenCode reaches, such as DeepSeek and Grok. The goal
 is better ways of working with agents: handing more of the work to teams of agents that coordinate on their own,
 using practices research shows work, which no single tool combines yet. Saving tokens is not the
@@ -19,7 +20,8 @@ version of the product. The detailed plan is the
 2. **One lead per task, one worktree per task.** A lead agent plans the task, decides which
    sub-agents it needs, and spawns them. Sub-agents share the task's worktree and own set paths.
    In a workflow with steps, each agent step has its own lead, one at a time; only parallel
-   steps that write get worktrees of their own (item 24).
+   steps that write get worktrees of their own (item 24). A request that needs no file written
+   needs neither sub-agents nor a worktree (item 28).
 3. **Plans you review.** The lead writes a Markdown plan; you comment on it inline, then approve,
    edit or send it back, as in Claude Code's plan mode.
 4. **Workflows.** A default workflow (Opus lead, Sonnet workers with an Opus advisor) plus
@@ -162,6 +164,18 @@ version of the product. The detailed plan is the
     terminal output, logs, and what you typed in a chat. HTML in a text shows as written, a link
     opens in your browser, and images load only from https. A view that shows Markdown's source
     where it should be drawn is a bug that blocks its pull request.
+28. **Your codebase's agent** ([ADR 0034](adr/0034-codebase-agent.md)). A chat is not only a coding
+    task: it can be any request about the project, such as a question, a Git or GitHub action, or a
+    diagram. The lead answers or acts itself, and starts workers only when the request needs them. It
+    knows the whole folder: every repository, the project map, memory and, if it is on, the code
+    graph. A **quick action** ("open a PR from develop into main") runs on your checkouts, in one
+    repository or in each, with no workers and no worktree; cuadrilla runs it, not the agent. One that
+    changes something shows a card first, with what will run and where, unless your automation profile
+    allows it; the deny list and protected branches always hold. The **project map** is one diagram of
+    every repository and how they connect, kept in `.knowledge/map/` and marked stale when the code has
+    moved on. **Diagrams** and the **code graph** are optional capabilities, off by default: turning
+    one on installs it, turning it off removes it, and the app names no other project or licence for
+    it.
 
 ## Principles
 
