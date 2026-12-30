@@ -12,6 +12,7 @@ import { type KeyboardEvent, useState } from "react";
 import type { Side } from "../../main/fileDiff";
 import type { Change, ChangeKind } from "../../main/source";
 import { joinMessage, MessageBox, NO_MESSAGE } from "../changes/message";
+import { Merging } from "../conflicts/Merging";
 import { Button, IconButton } from "../design/Button";
 import { Dialog } from "../design/Dialog";
 import { Icon } from "../design/Icon";
@@ -64,6 +65,7 @@ export function Changes({
   onRun,
   picked,
   onPick,
+  onConflicts,
   from,
   working = false,
 }: {
@@ -74,6 +76,8 @@ export function Changes({
   picked: Picked | null;
   /** Opens a file's diff. */
   onPick(file: Picked): void;
+  /** Opens the conflicts there: all of them, or those of one file. */
+  onConflicts(path?: string): void;
   /** The title of the chat whose file it is, by its path; undefined for one of your own. */
   from?(path: string): string | undefined;
   /** An agent of the chat works there now. */
@@ -112,8 +116,10 @@ export function Changes({
           <IconButton
             icon={icon}
             label={`${label} all`}
-            disabled={busy !== null}
-            onClick={() => act(action, files.map((change) => change.path))}
+            disabled={busy !== null || files.every((change) => change[side] === "conflicted")}
+            onClick={() =>
+              act(action, files.filter((change) => change[side] !== "conflicted").map((change) => change.path))
+            }
           />
         </header>
         <Rows>
@@ -131,7 +137,7 @@ export function Changes({
                   className="change-open"
                   title={whole}
                   aria-current={(picked?.path === path && picked.side === side) || undefined}
-                  onClick={() => onPick({ path, side })}
+                  onClick={() => (kind === "conflicted" ? onConflicts(path) : onPick({ path, side }))}
                 >
                   <Icon name="document" size="sm" />
                   <span className="name">{name}</span>
@@ -149,12 +155,15 @@ export function Changes({
                       onClick={() => setDiscarding(change)}
                     />
                   )}
-                  <IconButton
-                    icon={icon}
-                    label={`${label} ${path}`}
-                    disabled={busy !== null}
-                    onClick={() => act(action, [path])}
-                  />
+                  {/* One in conflict is staged once it is resolved, which its view knows. */}
+                  {kind !== "conflicted" && (
+                    <IconButton
+                      icon={icon}
+                      label={`${label} ${path}`}
+                      disabled={busy !== null}
+                      onClick={() => act(action, [path])}
+                    />
+                  )}
                 </span>
                 <span className="kind" role="img" title={KIND[kind]} aria-label={KIND[kind]}>
                   {LETTER[kind]}
@@ -172,6 +181,7 @@ export function Changes({
 
   return (
     <>
+      <Merging place={place} working={working} onOpen={() => onConflicts()} />
       {isStaged && <Message place={place} busy={busy !== null} onRun={onRun} />}
       {failed !== null && CHANGING.includes(failed.doing) && (
         <p className="source-error" role="alert">

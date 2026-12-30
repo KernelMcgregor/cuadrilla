@@ -12,9 +12,12 @@ import { Icon, type IconName } from "../design/Icon";
 import { Markdown } from "../design/Markdown";
 import { Select } from "../design/Select";
 import { useModal } from "../design/useModal";
+import { useReveal } from "../layout/reveal";
+import { selectAgent } from "../session/selection";
+import { gitChanged } from "../source/changed";
 import { shortBranch } from "../source/shortBranch";
 import { chatPath, chatsChanged, problem } from "./api";
-import { asOptions, oneBase, pullStep, toLand, waysOf, type LandOptions, type Way } from "./land";
+import { asOptions, oneBase, pullStep, toLand, waysOf, type LandOptions, type LandRepo, type Way } from "./land";
 import { OpenPullDialog } from "./OpenPull";
 
 const ICONS: Record<Way, IconName> = { pull: "source", merge: "land", push: "collapsed" };
@@ -42,6 +45,7 @@ export function LandButton({
 }) {
   const [open, setOpen] = useState(false);
   const [drafting, setDrafting] = useState<LandOptions | null>(null);
+  const reveal = useReveal();
   const button = useRef<HTMLButtonElement>(null);
   // Once all has landed the button may go: the keyboard's place is then the chat's menu.
   useLayoutEffect(() => {
@@ -76,6 +80,11 @@ export function LandButton({
             path={chatPath(project, chatId)}
             at={button.current}
             onClose={close}
+            onConflicts={() => {
+              close();
+              selectAgent(chatId);
+              reveal("conflicts");
+            }}
             onShowPull={
               onShowPull &&
               (() => {
@@ -108,6 +117,7 @@ function LandPanel({
   path,
   at,
   onClose,
+  onConflicts,
   onShowPull,
   onDraft,
 }: {
@@ -115,19 +125,21 @@ function LandPanel({
   /** Its button, which it opens under. */
   at: HTMLElement | null;
   onClose(): void;
+  /** Shows the chat's Conflicts. */
+  onConflicts(): void;
   onShowPull?(): void;
   onDraft(options: LandOptions): void;
 }) {
   const [options, setOptions] = useState<LandOptions | null>(null);
   const [picked, setPicked] = useState<Way | null>(null);
-  const [busy, setBusy] = useState<"base" | "land" | null>(null);
+  const [busy, setBusy] = useState<"base" | "land" | "conflicts" | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** What landed left to do, such as a checkout to pull. */
   const [notes, setNotes] = useState<string[] | null>(null);
 
   // While it lands, the panel stays: closing it would lose the answer.
   const close = () => {
-    if (busy !== "land") onClose();
+    if (busy !== "land" && busy !== "conflicts") onClose();
   };
   const modal = useModal(close);
   const panel = modal.ref;
@@ -199,6 +211,26 @@ function LandPanel({
       setError(problem(failure));
     }
     setBusy(null);
+  }
+
+  const conflicting = repos.filter((repo) => (repo.conflicts ?? []).length > 0);
+  const merging = repos.some((repo) => repo.merging);
+
+  /** Merges the base into the chat's branch, where the two conflict, and shows what does. */
+  async function resolve() {
+    if (merging) return onConflicts();
+    setBusy("conflicts");
+    setError(null);
+    try {
+      const asked = conflicting.map(({ name, base, tip, head }) => ({ name, base, tip, head }));
+      await window.openfleet.agentd.call("POST", `${path}/merge`, { repos: asked });
+      gitChanged();
+      chatsChanged();
+      onConflicts();
+    } catch (failure) {
+      setError(problem(failure));
+      setBusy(null);
+    }
   }
 
   async function run() {
@@ -321,6 +353,15 @@ function LandPanel({
                 </label>
               ))}
             </div>
+            {(merging || conflicting.length > 0) && (
+              <div className="land-conflicts">
+                <Icon name="warning" size="sm" />
+                <p>{merging ? "A merge is not finished in the chat’s worktree." : conflictsIn(conflicting)}</p>
+                <Button disabled={busy !== null} onClick={() => void resolve()}>
+                  {busy === "conflicts" ? "Merging…" : merging ? "Show the conflicts" : "Resolve the conflicts"}
+                </Button>
+              </div>
+            )}
             {error !== null && (
               <p className="land-said" role="alert" data-error>
                 <Markdown text={error} inline />
@@ -349,6 +390,12 @@ function LandPanel({
       </div>
     </div>
   );
+}
+
+function conflictsIn(repos: readonly LandRepo[]): string {
+  const files = repos.reduce((sum, repo) => sum + (repo.conflicts ?? []).length, 0);
+  const where = repos.length > 1 ? ` in ${repos.length} repos` : "";
+  return `${oneBase(repos) ?? "Each base"} changed the same lines: ${files} ${files === 1 ? "file conflicts" : "files conflict"}${where}.`;
 }
 
 /** This branch, its base, which you can change, and what that one is on. */

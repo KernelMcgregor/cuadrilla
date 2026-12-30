@@ -83,6 +83,7 @@ export function ChatSection({
   onRun,
   picked,
   onPick,
+  onConflicts,
 }: {
   task: Task;
   state: LiveState;
@@ -94,6 +95,7 @@ export function ChatSection({
   /** The file of it that is open beside the sidebar. */
   picked: (Picked & { repo?: string }) | null;
   onPick(file: Picked, repo?: string): void;
+  onConflicts(repo?: string, path?: string): void;
 }) {
   const [error, setError] = useState<string | null>(null);
   const reveal = useReveal();
@@ -131,7 +133,7 @@ export function ChatSection({
           {error}
         </p>
       )}
-      <Work task={task} state={state} project={project} runs={runs} onRun={onRun} picked={picked} onPick={onPick} />
+      <Work task={task} state={state} project={project} runs={runs} onRun={onRun} picked={picked} onPick={onPick} onConflicts={onConflicts} />
     </Section>
   );
 }
@@ -145,6 +147,7 @@ function Work({
   onRun,
   picked,
   onPick,
+  onConflicts,
 }: Omit<Parameters<typeof ChatSection>[0], "open" | "onFold">) {
   const made = useMade(state, project, work.chat);
   const working = lead !== undefined && (lead.status === "running" || lead.children_running > 0);
@@ -165,6 +168,7 @@ function Work({
           onRun={onRun}
           picked={picked !== null && picked.repo === repo ? picked : null}
           onPick={(file) => onPick(file, repo)}
+          onConflicts={(path) => onConflicts(repo, path)}
           working={working}
         />
         {!each.unreadable && <Unlanded work={each} made={made} />}

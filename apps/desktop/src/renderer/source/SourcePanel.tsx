@@ -20,6 +20,8 @@ import { Menu, type MenuItem } from "../design/Menu";
 import { Term } from "../design/Term";
 import { useAskedCommit } from "../graph/asked";
 import { GraphPanel } from "../graph/GraphPanel";
+import { readResolution, usePlaceConflicts } from "../conflicts/conflicts";
+import { ConflictsView } from "../conflicts/ConflictsView";
 import { useDraft } from "../layout/drafts";
 import { useReveal } from "../layout/reveal";
 import { selectAgent } from "../session/selection";
@@ -32,6 +34,7 @@ import { ChangedBy, ChatSection, showWorktree, type Task } from "./ChatSection";
 import { Checkout, type Seen, YOURS } from "./Checkout";
 import { DiffView, type Look } from "./DiffView";
 import { NoGit, Refused, withoutGit } from "./NoGit";
+import { usePolled } from "./polled";
 import { Pulls, useAllPulls } from "./Pulls";
 import { useRepos } from "./Repos";
 import { IDLE, type Place, placeKey, type Run, type RunIn, useRuns } from "./runs";
@@ -197,6 +200,8 @@ function ChangesPage({
       (source?.changes ?? []).map(({ path }) => (repo === "" ? path : `${repo}/${path}`)),
     ),
   );
+  /** The place whose conflicts show in place of a diff. */
+  const [resolving, setResolving] = useState<{ place: Place; path?: string; key: number } | null>(null);
   const [shown, setShown] = useDraft("source:shown", ALL);
   const [open, setOpen] = useDraft<Readonly<Record<string, boolean>>>("source:open", {});
 
@@ -253,15 +258,38 @@ function ChangesPage({
     chats.find((chat) => chat.id === id)?.title ??
     agents.filter((agent) => agent.id === id).map(chatName)[0];
 
+  const openConflicts = (place: Place, path?: string) => {
+    setPicked(null);
+    setResolving({ place, path, key: (resolving?.key ?? 0) + 1 });
+  };
+
   // A chat whose worktree is gone gives way to all of them.
   const only = shown === MINE || tasks.some(({ work }) => work.chat === shown) ? shown : ALL;
   const pick = (next: OpenFile) => {
+    setResolving(null);
     // The same file again closes it.
     setPicked(picked !== null && isSame(picked, next) ? null : next);
   };
   const mine = file !== null && file.chat === undefined ? file : null;
 
   const main = () => {
+    if (file === null && resolving !== null) {
+      const { place, path, key } = resolving;
+      const task = tasks.find(({ work }) => work.chat === place.chat);
+      return (
+        <Resolving
+          key={key}
+          place={place}
+          path={path}
+          state={state}
+          project={project}
+          lead={<Where repo={place.repo} task={task} />}
+          working={agents.some(
+            (agent) => agent.id === place.chat && (agent.status === "running" || agent.children_running > 0),
+          )}
+        />
+      );
+    }
     const change = file && changes?.find((each) => each.path === file.path);
     if (file !== null && !change) {
       return (
@@ -305,6 +333,7 @@ function ChangesPage({
         if (event.key !== "Escape" || event.defaultPrevented) return;
         if ((event.target as Element).closest(".ui-dialog, .ui-menu, .find-widget")) return;
         setPicked(null);
+        setResolving(null);
       }}
     >
       <Side
@@ -345,6 +374,7 @@ function ChangesPage({
             onRun={run}
             picked={mine}
             onPick={(next, repo) => pick({ ...next, repo })}
+            onConflicts={(repo, path) => openConflicts({ repo }, path)}
             from={(path) => {
               const chat = applied.get(path);
               return chat === undefined ? undefined : titleOf(chat);
@@ -371,6 +401,7 @@ function ChangesPage({
                     onRun={run}
                     picked={file?.chat === id ? file : null}
                     onPick={(next, repo) => pick({ ...next, repo, chat: id })}
+                    onConflicts={(repo, path) => openConflicts({ repo, chat: id }, path)}
                   />
                 );
               })}
@@ -380,6 +411,57 @@ function ChangesPage({
       </Side>
       {main()}
     </div>
+  );
+}
+
+/** The conflicts of one place, beside the sidebar. */
+function Resolving({
+  place,
+  path,
+  state,
+  project,
+  lead,
+  working,
+}: {
+  place: Place;
+  path?: string;
+  state: LiveState | null;
+  project: string | null;
+  lead: ReactNode;
+  working: boolean;
+}) {
+  const reveal = useReveal();
+  const { chat } = place;
+  const found = usePlaceConflicts(place, state);
+  const resolution = usePolled(state, async () =>
+    chat === undefined || project === null ? null : readResolution(project, chat),
+  );
+  return (
+    <section className="source-main" aria-label="Conflicts">
+      <header className="source-bar">
+        {lead}
+        <h2>Conflicts</h2>
+      </header>
+      {found === undefined ? (
+        <p className="pane-state">Reading the conflicts…</p>
+      ) : found === null ? (
+        <Empty icon="merge">Nothing is in conflict now.</Empty>
+      ) : (
+        <ConflictsView
+          all={[found]}
+          state={state}
+          project={project}
+          chat={chat}
+          resolution={resolution}
+          working={working}
+          start={path}
+          onAgent={(agent) => {
+            selectAgent(agent);
+            reveal("chat");
+          }}
+        />
+      )}
+    </section>
   );
 }
 

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -1305,3 +1306,20 @@ def by_task(seed: Seed, folder: Path) -> None:
         when = seed.now - timedelta(days=2, minutes=60 - n)
         repo.commit(audit, subject, {f"app/audit/step{n}.py": f"STEP = {n}\n"}, when, author="you")
     seed.repos("audit-log", branch, backend={"start": start, "added": 5, "removed": 0})
+
+
+def conflicts(seed: Seed, folder: Path) -> None:
+    """What screen 47 has besides `easy`: main changed the same lines in both repositories, and is
+    being merged into the branch of Invoice export to CSV; one file is resolved."""
+    tree = Path(seed.store.path).parent / "worktrees" / seed.project.name / "invoice-export"
+    changed = {"backend": files.CONFLICTS_BACKEND, "frontend": files.CONFLICTS_FRONTEND}
+    for name, theirs in changed.items():
+        when = seed.now - timedelta(minutes=30)
+        repo.commit(folder / name, "Rename workspace to team", theirs, when, author="you")
+        try:
+            repo.git(tree / name, "merge", "--no-commit", "--no-ff", "main")
+        except subprocess.CalledProcessError:
+            continue  # it stopped at the conflicts
+        raise AssertionError(f"nothing conflicts in {name}")
+    repo.write(tree / "backend", {"app/csv.py": files.EASY_ROUTE["app/csv.py"]})
+    repo.git(tree / "backend", "add", "app/csv.py")

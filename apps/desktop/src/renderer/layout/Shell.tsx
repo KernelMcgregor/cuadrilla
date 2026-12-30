@@ -57,6 +57,7 @@ import { useLiveState } from "../tasks/useLiveState";
 import { chatsWaiting, useTeam } from "../team/team";
 import { Guide } from "../guide/Guide";
 import { guideShows } from "../guide/steps";
+import { ConflictsContext, leftIn, useConflicts, useReadConflicts } from "../conflicts/conflicts";
 import { DraftsContext } from "./drafts";
 import {
   addTab,
@@ -113,9 +114,10 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
     layout?.view === "chats" && layout.tab === "changes",
   );
   const agents = useTeam(useSelectedAgent(), state, starts)?.team.length ?? 0;
-  const applies = tabsThatApply(chat, state, head, previews, file, agents);
+  const conflicts = useReadConflicts(chat, state);
+  const applies = tabsThatApply(chat, state, head, previews, file, agents, conflicts.unfinished.length > 0);
   const tabs = TAB_IDS.filter(
-    (id) => applies.includes(id) || (id !== "file" && layout?.added.includes(id)),
+    (id) => applies.includes(id) || (!PASSING.includes(id) && layout?.added.includes(id)),
   );
   const tryIt = () => {
     if (applies.includes("preview")) return reveal("preview");
@@ -231,6 +233,7 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
         <OpenCommitContext.Provider value={openCommit}>
         <OpenSettingsContext.Provider value={setSettings}>
         <OpenChatContext.Provider value={chat}>
+        <ConflictsContext.Provider value={conflicts}>
           <div className="app">
             <TopBar
               folder={folder}
@@ -339,6 +342,7 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
               />
             )}
           </div>
+        </ConflictsContext.Provider>
         </OpenChatContext.Provider>
         </OpenSettingsContext.Provider>
         </OpenCommitContext.Provider>
@@ -408,10 +412,13 @@ function useTerminalKey(toggle: () => void) {
 const tabTitle = (id: TabId, file: string | null) =>
   id === "file" ? (file?.split("/").at(-1) ?? "File") : TABS[id].title;
 
+/** Tabs that are there only while they have something: `+` doesn't add them. */
+const PASSING: readonly TabId[] = ["conflicts", "file"];
+
 /** The open chat's tabs that have something to show (ADR 0015): Chat, Changes and Terminal always,
  *  Team with more than one agent, Preview while it has a server or a page, Plan when its workflow
  *  plans or a plan of it waits or was answered, Pull request in a repository with a remote: in a
- *  folder that only holds some, once the chat changed one. */
+ *  folder that only holds some, once the chat changed one; Conflicts while a merge is unfinished. */
 export function tabsThatApply(
   chat: OpenChat | null,
   state: LiveState | null,
@@ -419,9 +426,11 @@ export function tabsThatApply(
   previews: readonly PreviewTab[],
   file: string | null,
   agents: number,
+  conflicts = false,
 ): TabId[] {
   const applies: Partial<Record<TabId, boolean>> = {
     team: agents > 1,
+    conflicts,
     preview: previewShown(chat, previews),
     plan: chat !== null && (chat.plans || chatPlan(chat, state?.decisions ?? []) !== null),
     pr:
@@ -472,7 +481,7 @@ function Chats({
 }) {
   // The saved tab stays saved while it doesn't apply: it comes back with what it shows.
   const active = tabs.includes(layout.tab) ? layout.tab : tabs[0];
-  const hidden = (Object.keys(TABS) as (keyof typeof TABS)[]).filter((id) => !tabs.includes(id));
+  const hidden = (Object.keys(TABS) as (keyof typeof TABS)[]).filter((id) => !tabs.includes(id) && !PASSING.includes(id));
   const newChat = useNewChat() !== null;
   // An archived chat has left the live state: its row is found by the agent picked.
   const picked = useSelectedAgent();
@@ -484,6 +493,7 @@ function Chats({
   const changes = useContext(ChangesContext)?.changes ?? null;
   const changed = totals(changes);
   const inRepos = changes?.repos.length ?? 0;
+  const left = leftIn(useConflicts().unfinished);
 
   // On a small window the list is folded to a strip, and opens over the content until you pick.
   const narrow = useNarrow();
@@ -551,6 +561,7 @@ function Chats({
               >
                 {tabTitle(id, file)}
                 {id === "team" && <span className="count"> {agents}</span>}
+                {id === "conflicts" && left > 0 && <span className="count left"> {left} left</span>}
                 {id === "changes" && changed !== null && (
                   <>
                     {" "}

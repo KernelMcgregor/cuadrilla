@@ -31,6 +31,7 @@ export function Checkout({
   onRun,
   picked,
   onPick,
+  onConflicts,
   from,
   unreadable,
 }: {
@@ -45,6 +46,7 @@ export function Checkout({
   /** The file of it that is open beside the sidebar. */
   picked: (Picked & { repo?: string }) | null;
   onPick(file: Picked, repo?: string): void;
+  onConflicts(repo?: string, path?: string): void;
   /** The chat a file of the folder came from, by its path from the folder. */
   from(path: string): string | undefined;
   /** Git can't read the folder's own repository, though there is one. */
@@ -79,6 +81,7 @@ export function Checkout({
           onRun={onRun}
           picked={picked !== null && picked.repo === repo ? picked : null}
           onPick={(file) => onPick(file, repo)}
+          onConflicts={(path) => onConflicts(repo, path)}
           from={(path) => from(repo === undefined ? path : `${repo}/${path}`)}
           unreadable={repo !== undefined || unreadable}
         />
@@ -95,6 +98,7 @@ function Repo({
   onRun,
   picked,
   onPick,
+  onConflicts,
   from,
   unreadable,
 }: {
@@ -105,6 +109,7 @@ function Repo({
   onRun: RunIn;
   picked: Picked | null;
   onPick(file: Picked): void;
+  onConflicts(path?: string): void;
   from(path: string): string | undefined;
   unreadable: boolean;
 }) {
@@ -141,6 +146,7 @@ function Repo({
         onRun={onRun}
         picked={picked}
         onPick={onPick}
+        onConflicts={onConflicts}
         from={from}
       />
       {source.changes.length === 0 && !several && (

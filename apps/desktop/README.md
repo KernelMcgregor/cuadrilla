@@ -265,7 +265,8 @@ Progress while the lead of a chat on Auto has yet to pick its workflow
 
   The last two land every changed repository in one go
   ([what they check](../../docs/automation.md#landing-work-yourself)). Files that aren't committed stay out,
-  and the panel says how many. Once every pull request is merged, the button is their numbers instead.
+  and the panel says how many. Where the base changed the same lines, **Resolve the conflicts** opens
+  [Conflicts](#conflicts). Once every pull request is merged, the button is their numbers instead.
 - **Stop**, while an agent of the chat works, stops them, the workers before the lead.
 - **⋯** has what you can do to the chat: **Mark done**, **Back to working**, **Snooze for a week**,
   **Rename**, **Archive** and **Delete chat…**, as its row in the list.
@@ -284,6 +285,7 @@ A tab shows only when it has something to show (`tabsThatApply` in `src/renderer
 | --- | --- |
 | Chat, Changes, Terminal | Always |
 | Team | The open chat has more than one agent |
+| Conflicts | A merge, a rebase, a cherry-pick or a revert is unfinished in one of the chat's worktrees |
 | Preview | A server runs on the chat's ports, one of its worktrees has a `.claude/launch.json`, or a page of its worktrees is open |
 | Plan | The chat's lead is in plan review or its workflow has a plan gate, or a plan of its agents waits for you or was just answered |
 | Pull request | The folder is a Git repository with a remote (`readHead` in `src/main/git.ts`) |
@@ -806,6 +808,27 @@ every repository, and "pushed" means that each branch is. A repository's chip in
 **Show all changes** brings back the others. The folder's other files are undone and applied: a line
 says what they are ("2 notes in the folder, outside any repo: PLAN.md, docs/api.md"), with
 **Apply**. The Chat tab ends with the same line once the chat is in review or done.
+
+### Conflicts
+
+When a merge stops because both sides changed the same lines, the **Conflicts** tab
+(`src/renderer/conflicts/`, [design 47](../../docs/design/47-conflicts.png)) lists the files. *Yours* is the
+chat's branch and *theirs* is its base ([ADR 0033](../../docs/adr/0033-resolve-conflicts-in-the-worktree.md)).
+
+- For each conflict: **Keep yours**, **Keep theirs**, **Keep both**, or **Edit the result**. A choice is
+  written into the file at once, and you can change it until the file is marked resolved.
+- A file that one side deleted, or that is no text, is kept whole from one side.
+- **Mark this file resolved** stages it. Once all are, **Finish the merge** commits, in every repository.
+  This lands nothing: **Land** does, after it.
+- **Abort the merge**, in the chat's header, puts everything back as it was before.
+- **Let an agent resolve them** has a worker of the chat write the files. You review each as a diff,
+  then mark it resolved, or press **Undo what it did**.
+
+Source control has the same view for each chat, and for your own checkout, where a pull or a rebase you
+ran in a terminal shows too. Agents don't work in your checkout, so none is offered there.
+
+Git holds the state (`src/main/conflicts.ts`): what is in conflict, and what was resolved, is read from the
+index. A file that something else changed since you looked refuses the choice.
 
 ## Dictation
 

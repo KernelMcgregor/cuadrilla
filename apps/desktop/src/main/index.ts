@@ -105,6 +105,7 @@ import {
   type SyncAction,
   type SyncResult,
 } from "./source";
+import { type ConflictedFileResult, Conflicts, type ConflictState } from "./conflicts";
 import { Stashes } from "./stashes";
 import { chatTree, TaskReader, type TaskWork, unwatched } from "./tasks";
 import { serviceSettings } from "./settings";
@@ -553,16 +554,20 @@ async function main(): Promise<void> {
   const chatSource = new SourceControl(unwatched(runGit), unwatched(runGitRemote), (path) =>
     shell.trashItem(path),
   );
+  const conflicts = new Conflicts(source, runGit, runGitRemote);
+  const chatConflicts = new Conflicts(chatSource, unwatched(runGit), unwatched(runGitRemote));
   /** Where the page's action is: a repository of the window's folder or, with a chat's id, that
    *  chat's worktree of it; null when there is none: never the checkout in its place. */
   const placeOf = async (sender: WebContents, repo: unknown, chat: unknown) => {
     if (chat === undefined) {
       const path = await windowRepo(sender, repo);
-      return path === null ? null : { path, run: runGit, source };
+      return path === null ? null : { path, run: runGit, source, conflicts };
     }
     const folder = folderOf(sender);
     const path = folder && (await chatTree(runGit, liveState, folder.path, chat, repo));
-    return path ? { path, run: unwatched(runGit), source: chatSource } : null;
+    return path
+      ? { path, run: unwatched(runGit), source: chatSource, conflicts: chatConflicts }
+      : null;
   };
   const noPlace = (chat: unknown) =>
     chat === undefined
@@ -670,6 +675,66 @@ async function main(): Promise<void> {
       return at.source.commit(at.path, message);
     },
   );
+  // What a merge or a rebase left in conflict there, and each way out of it.
+  ipcMain.handle("git:conflicts", async (event, repo: unknown, chat: unknown): Promise<ConflictState | null> => {
+    const at = await placeOf(event.sender, repo, chat);
+    return at === null ? null : at.conflicts.read(at.path);
+  });
+  ipcMain.handle(
+    "git:conflictedFile",
+    async (event, file: unknown, repo: unknown, chat: unknown): Promise<ConflictedFileResult> => {
+      const at = await placeOf(event.sender, repo, chat);
+      if (at === null) return { kind: "failed", error: noPlace(chat) };
+      if (!isText(file)) return { kind: "failed", error: "git:conflictedFile needs a file" };
+      return at.conflicts.file(at.path, file);
+    },
+  );
+  ipcMain.handle(
+    "git:chooseConflict",
+    async (
+      event,
+      file: unknown,
+      index: unknown,
+      result: unknown,
+      version: unknown,
+      repo: unknown,
+      chat: unknown,
+    ): Promise<SyncResult> => {
+      const at = await placeOf(event.sender, repo, chat);
+      if (at === null) return { ok: false, error: noPlace(chat) };
+      if (!isText(file) || !Number.isInteger(index) || !isText(version) || !(result === null || typeof result === "string"))
+        return { ok: false, error: "git:chooseConflict needs a file, a conflict and its result" };
+      return at.conflicts.choose(at.path, file, index as number, result, version);
+    },
+  );
+  ipcMain.handle(
+    "git:keepSide",
+    async (event, file: unknown, side: unknown, repo: unknown, chat: unknown): Promise<SyncResult> => {
+      const at = await placeOf(event.sender, repo, chat);
+      if (at === null) return { ok: false, error: noPlace(chat) };
+      if (!isText(file) || (side !== "yours" && side !== "theirs"))
+        return { ok: false, error: "git:keepSide needs a file and a side" };
+      return at.conflicts.keep(at.path, file, side);
+    },
+  );
+  ipcMain.handle("git:resolveFile", async (event, file: unknown, repo: unknown, chat: unknown): Promise<SyncResult> => {
+    const at = await placeOf(event.sender, repo, chat);
+    if (at === null) return { ok: false, error: noPlace(chat) };
+    if (!isText(file)) return { ok: false, error: "git:resolveFile needs a file" };
+    return at.conflicts.resolve(at.path, file);
+  });
+  ipcMain.handle("git:reopenConflicts", async (event, files: unknown, repo: unknown, chat: unknown): Promise<SyncResult> => {
+    const at = await placeOf(event.sender, repo, chat);
+    if (at === null) return { ok: false, error: noPlace(chat) };
+    if (!isPaths(files)) return { ok: false, error: "git:reopenConflicts needs the files" };
+    return at.conflicts.reopen(at.path, files);
+  });
+  for (const [channel, action] of [["git:finishMerge", "finish"], ["git:abortMerge", "abort"]] as const) {
+    ipcMain.handle(channel, async (event, repo: unknown, chat: unknown): Promise<SyncResult> => {
+      const at = await placeOf(event.sender, repo, chat);
+      return at === null ? { ok: false, error: noPlace(chat) } : at.conflicts[action](at.path);
+    });
+  }
   // Its branches, to switch, create, rename and delete; a chat's is its agents' alone.
   const branches = new Branches(source, runGit, runGitRemote);
   const owned = (sender: WebContents) => chatBranches(liveState, folderOf(sender)?.path ?? "");

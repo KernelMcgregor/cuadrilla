@@ -12,7 +12,8 @@ import { wider } from "./sideways";
  *  (`no-git`), the folder of two repos (`two-repos`), one worked hands-on, with skills, hooks
  *  and MCP servers (`hands-on`), the same folder with a chat four agents worked on and committed
  *  (`easy`), that chat while one of them still works (`easy-working`), `easy` with files not
- *  committed in every place (`by-task`), or no folder at all (`welcome`). */
+ *  committed in every place (`by-task`), `easy` while main is merged into the chat's branch
+ *  (`conflicts`), or no folder at all (`welcome`). */
 export type Scene =
   | "main"
   | "later"
@@ -23,6 +24,7 @@ export type Scene =
   | "easy"
   | "easy-working"
   | "by-task"
+  | "conflicts"
   | "welcome";
 
 export interface Screen {
@@ -648,22 +650,6 @@ SCREENS.push(
   },
 );
 
-/** A screen the app has nowhere to show yet, shot as the nearest screen it has: `near`'s
- *  scene and steps, marked missing with the issue that builds it. */
-function nearest(name: string, near: string, uses: string[], issue: number): Screen {
-  const like = SCREENS.find((screen) => screen.name === near);
-  if (!like) throw new Error(`no screen ${near}`);
-  return {
-    name,
-    scene: like.scene,
-    uses,
-    show: like.show,
-    like: near,
-    missing: `shot as ${near} until #${issue} builds it`,
-    ...(like.changes ? { changes: true as const } : {}),
-  };
-}
-
 /** How far the folder's guide got, as its layout has it once the window opens again. */
 async function setGuide(page: Page, guide: number | "done"): Promise<void> {
   // The layout is saved 300 ms after a change.
@@ -790,7 +776,36 @@ SCREENS.push(
       await page.mouse.move(0, 0);
     },
   },
-  nearest("47-conflicts", "05-tab-changes", ["changes", "source"], 736),
+  {
+    name: "47-conflicts",
+    scene: "conflicts",
+    uses: ["conflicts", "chats", "source"],
+    widths: true,
+    show: async (page, { app }) => {
+      await tab(page, INVOICES, /^Pull request$/);
+      await tab(page, INVOICES, /^Conflicts/);
+      const file = page.getByRole("region", { name: "Conflicts of app/routers/invoices.py" });
+      const files = page.getByRole("region", { name: "Conflicted files" });
+      await files.getByRole("button", { name: /^invoices\.py/ }).click();
+      // The light and the dark shot are of the same project: chosen once, it stays so.
+      const next = file.getByRole("button", { name: "Next ›" });
+      if (await next.isEnabled()) await next.click();
+      const both = file.getByRole("button", { name: "Keep both" });
+      if (!(await file.getByRole("textbox", { name: "Result" }).isVisible())) await both.click();
+      const result = file.getByRole("textbox", { name: "Result" });
+      await result.fill(
+        [
+          "def export_invoices(q: InvoiceQuery = Depends(),",
+          "                    team: Team = Depends(current_team)):",
+          "    rows = invoices.search(q, team=team, limit=None)",
+        ].join("\n"),
+      );
+      await result.blur();
+      await expect(files.getByText("1 of 2 left")).toBeVisible();
+      await fitsEveryWidth(page, app, ".conflicts");
+      await page.mouse.move(0, 0);
+    },
+  },
   {
     name: "48-skills-list-detail",
     scene: "hands-on",
