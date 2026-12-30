@@ -11,6 +11,24 @@ const FIELDS = "input, select, textarea, button, summary, a[href], [tabindex]";
 /** Not in a closed fold or otherwise hidden. jsdom has no `checkVisibility`. */
 const isShown = (field: HTMLElement) => field.checkVisibility?.() ?? true;
 
+/** Tab and Shift+Tab go round the fields of `box`. */
+export function keepTab(event: KeyboardEvent, box: HTMLElement): void {
+  const fields = [...box.querySelectorAll<HTMLElement>(FIELDS)].filter(
+    (field) => !(field as HTMLButtonElement).disabled && field.tabIndex >= 0 && isShown(field),
+  );
+  if (fields.length === 0) return;
+  const first = fields[0];
+  const last = fields[fields.length - 1];
+  const at = document.activeElement;
+  if (event.shiftKey && (at === first || at === box)) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && at === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
 export function Dialog({
   title,
   size,
@@ -38,21 +56,7 @@ export function Dialog({
 
   function onKeyDown(event: KeyboardEvent) {
     if (event.key === "Escape") return onClose();
-    if (event.key !== "Tab") return;
-    const fields = [...(dialog.current?.querySelectorAll<HTMLElement>(FIELDS) ?? [])].filter(
-      (field) => !(field as HTMLButtonElement).disabled && field.tabIndex >= 0 && isShown(field),
-    );
-    if (fields.length === 0) return;
-    const first = fields[0];
-    const last = fields[fields.length - 1];
-    const at = document.activeElement;
-    if (event.shiftKey && (at === first || at === dialog.current)) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && at === last) {
-      event.preventDefault();
-      first.focus();
-    }
+    if (event.key === "Tab" && dialog.current) keepTab(event, dialog.current);
   }
 
   return (

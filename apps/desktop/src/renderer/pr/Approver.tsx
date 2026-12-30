@@ -65,7 +65,7 @@ export function Approver({ run, merge }: { run: WorkflowRun; merge: Merge }) {
       </p>
       {why !== null && merge.can && !merge.asking && (
         <div className="pr-actions">
-          <Button disabled={merge.draft || merge.busy} onClick={merge.ask}>
+          <Button disabled={merge.busy} onClick={merge.ask}>
             Merge anyway
           </Button>
         </div>

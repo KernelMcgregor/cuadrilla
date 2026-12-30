@@ -20,7 +20,7 @@ import { childRepos, type AgentView, type LiveState } from "../tasks/state";
 import { statusOf, statusTone, waitingOnYou } from "../tasks/tree";
 import { useLiveState } from "../tasks/useLiveState";
 import { chatIdOf } from "../team/team";
-import { useChatActions } from "./actions";
+import { chatItems, useChatActions } from "./actions";
 import { chatPath, problem, readChats, useChatChanges } from "./api";
 import type { Action } from "./ChatDialog";
 import { noteChats } from "./open";
@@ -431,21 +431,7 @@ function ChatRow({
         readyOf(state, chat.id) !== null,
       );
 
-  const items: MenuItem[] = [];
-  if (chat.archived) items.push(["Restore", () => onAct("restore")]);
-  else {
-    if (canMarkDone(chat)) {
-      items.push(["Mark done", () => onAct("done"), undefined, { keys: "⌘D" }]);
-    }
-    if (chat.marked_done || id === "in_review") {
-      items.push(["Back to working", () => onAct("working")]);
-    }
-    if (chat.snoozed_until) items.push(["End snooze", () => onAct("snooze", { until: null })]);
-    else items.push(["Snooze for a week", () => onAct("snooze")]);
-  }
-  items.push(["Rename", onRename]);
-  if (!chat.archived) items.push(["Archive", () => onAct("archive")]);
-  items.push(["Delete chat…", () => onAct("delete"), undefined, { danger: true }]);
+  const items = chatItems(chat, onAct, onRename);
 
   return (
     <ListRow

@@ -181,6 +181,7 @@ def _view(found: hosts.PullRequest) -> dict[str, Any]:
         "url": found.url,
         "state": found.state.lower(),
         "draft": found.draft,
+        "base": found.base,
     }
 
 

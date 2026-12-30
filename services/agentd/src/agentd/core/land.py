@@ -191,7 +191,7 @@ def _protected(each: Delivery, base: Base) -> str | None:
         if hosts.protected(each.tree, base.name):
             return f"{said} on its host: open a pull request"
     except hosts.HostError as exc:
-        if hosts.known(each.tree):
+        if hosts.name_of(each.tree):
             return (
                 f"the host can't say whether `{base.name}`{each.where} is protected ({exc}), so it"
                 " counts as protected"
@@ -266,6 +266,7 @@ def _view(each: Delivery, draft: dict[str, Any], busy: Callable[[str], str | Non
         "head": head,
         "tip": None,
         "remote": remote,
+        "host": hosts.name_of(each.tree),
         "pushes": False,
         "unpushed": 0,
         "moved": False,
@@ -302,7 +303,7 @@ def land_options(orch: Facade, project_name: str, chat_id: str) -> dict[str, Any
     of the one it is of, else null; `chats`: the others work can be stacked on, [{id, title,
     branch}], which `branches` leaves out. Each of `repos` also has `head`, the commit that would land; `tip`,
     the one its base is at (null: not known); `remote`, its remote's
-    name; `pushes`: whether the base is on the remote; `unpushed`: how many commits of the base
+    name, and `host`, GitHub, GitLab or null; `pushes`: whether the base is on the remote; `unpushed`: how many commits of the base
     here go along; `moved`: the base has commits the branch lacks; `merge` and `push`: null, or why
     not. Asks the remotes and the host."""
     lead = chats.chat_lead(orch, project_name, chat_id)

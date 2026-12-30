@@ -187,7 +187,7 @@ export function MergeButton({ view, merge }: { view: PullView; merge: Merge }) {
       {merge.asking ? (
         <div className="pr-confirm" role="alert">
           <p>
-            Merge <code>{sourceBranch}</code> into <code>{targetBranch}</code> on {view.host}?
+            {merge.draft ? "Mark it ready and merge" : "Merge"} <code>{sourceBranch}</code> into <code>{targetBranch}</code> on {view.host}?
           </p>
           <div className="pr-actions">
             <Button variant="primary" disabled={merge.busy} onClick={merge.run}>
@@ -203,12 +203,10 @@ export function MergeButton({ view, merge }: { view: PullView; merge: Merge }) {
           variant="primary"
           className="pr-merge"
           autoFocus={back.current}
-          disabled={merge.draft}
-          title={merge.draft ? "It is a draft" : undefined}
           onClick={merge.ask}
         >
           <Icon name="source" size="sm" />
-          Merge into {targetBranch}
+          {merge.draft ? "Mark ready and merge" : `Merge into ${targetBranch}`}
         </Button>
       )}
       {merge.error !== null && (

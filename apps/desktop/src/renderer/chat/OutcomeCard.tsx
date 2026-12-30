@@ -4,7 +4,7 @@
 import { useContext, type ReactNode } from "react";
 
 import { useChatActions } from "../chats/actions";
-import { OpenPull } from "../chats/OpenPull";
+import { LandButton } from "../chats/LandMenu";
 import type { ListedChat } from "../chats/list";
 import { Badge } from "../design/Badge";
 import { Button } from "../design/Button";
@@ -67,7 +67,9 @@ export function OutcomeCard({
     ago && `finished ${ago}`,
   ].filter(Boolean);
   const repos = outcome?.repos ?? [];
-  const pulls = repos.filter((repo) => repo.pull_request !== null);
+  // A draft is no news: Land says what there is to do with it.
+  const pulls = repos.filter((repo) => repo.pull_request !== null && !repo.pull_request.draft);
+  const landed = repos.filter((repo) => repo.landed);
   const left = repos.reduce((sum, repo) => sum + repo.uncommitted, 0);
   const open = stillOpen(page.entries);
   // Of the chat as it is now: once you mark it done, the last read says what was next before.
@@ -114,6 +116,13 @@ export function OutcomeCard({
                 .join(" · ")}
             </Row>
           )}
+          {landed.length > 0 && (
+            <Row name="Landed">
+              {landed
+                .map(({ name, landed }) => `in ${landed?.base}${name === null ? "" : ` of ${name}`}`)
+                .join(" · ")}
+            </Row>
+          )}
           <Row name="Checks">
             <span>
               {checksSaid(outcome, page.entries).map(({ text, tone }, n) => (
@@ -155,14 +164,13 @@ export function OutcomeCard({
             Test it in the Preview
           </Button>
         )}
-        {next === "test" && repos.some((repo) => repo.commits > 0 && repo.pull_request === null) && (
-          <OpenPull chat={chat} project={project} />
-        )}
-        {next === "open_pr" && <OpenPull chat={chat} project={project} variant="primary" />}
-        {next === "merge" && (
-          <Button variant="primary" onClick={() => onShow("pr")}>
-            Merge
-          </Button>
+        {(next === "land" || (next === "test" && repos.some((repo) => repo.commits > 0))) && (
+          <LandButton
+            project={project}
+            chatId={chat.id}
+            variant={next === "land" ? "primary" : undefined}
+            onShowPull={() => onShow("pr")}
+          />
         )}
         {next === "mark_done" && reviewing && (
           <Button variant="primary" onClick={done}>
