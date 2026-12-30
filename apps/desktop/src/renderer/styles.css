@@ -8915,7 +8915,6 @@ button.member-name:focus-visible {
 .waveform > span {
   width: 2px;
   min-height: 2px;
-  border-radius: 1px;
   background: currentColor;
 }
 
