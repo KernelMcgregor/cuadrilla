@@ -853,6 +853,19 @@ SCREENS.push(
   },
 );
 
+// Your codebase's agent (M13), approved 2026-12-30.
+SCREENS.push(
+  nearest("52-commit-and-push", "16-view-source-control", ["source"], 781),
+  nearest("53-new-pull-request", "16-view-source-control", ["source", "pr"], 782),
+  nearest("54-move-work", "16-view-source-control", ["source", "graph"], 783),
+  nearest("55-branch-flow", "31-automation", ["settings", "automation"], 784),
+  nearest("56-quick-action", "15-chat-in-review", ["chat", "chats"], 785),
+  nearest("57-diagram-plan", "15-chat-in-review", ["chat"], 790),
+  nearest("58-diagram-what-changed", "15-chat-in-review", ["chat"], 790),
+  nearest("59-project-map", "16-view-source-control", ["layout"], 791),
+  nearest("60-capabilities", "22-app-settings", ["settings"], 788),
+);
+
 /** The screens a change to these files (paths from the repo's root) can alter: every screen
  *  for a shared renderer file, none for a change outside the renderer. */
 export function changedScreens(files: string[]): Screen[] {
