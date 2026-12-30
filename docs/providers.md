@@ -55,7 +55,7 @@ Anthropic's coding agent CLI, run as `claude -p --output-format stream-json`.
 | role prompt | every turn |
 | compaction | Claude Code's own `/compact`, with optional instructions |
 | loadout | every key but `codex_user_config` and `opencode_user_config` ([configuration.md](configuration.md#loadout)) |
-| attribution | the Claude Code line ([concepts.md](concepts.md#agents-and-roles)) |
+| attribution (when on) | the Claude Code line ([concepts.md](concepts.md#agents-and-roles)) |
 | permissions | by the project's [automation profile](#permissions): `--permission-mode acceptEdits`, `--permission-mode auto` or `--dangerously-skip-permissions`; its own modes with `--permission` |
 
 Limits: none listed. `cuadrilla chat` runs only Claude Code.
@@ -71,7 +71,7 @@ OpenAI's coding agent CLI, run as `codex exec --json`.
 | role prompt | first turn of a conversation |
 | compaction | a turn with a lowered auto-compaction limit, without instructions |
 | loadout | `codex_user_config` only |
-| attribution | the Codex line, in the first turn |
+| attribution (when on) | the Codex line, in the first turn |
 | permissions | the `workspace-write` sandbox at every level of the [profile](#permissions), and `approval_policy="never"`; its other sandbox modes with `--permission` |
 
 Limits:
@@ -100,7 +100,7 @@ private server of its own (`--standalone`). cuadrilla supports opencode 2.2.3 or
 | role prompt | every turn |
 | compaction | none: the Compact button and `cuadrilla compact` refuse an opencode agent |
 | loadout | `tools`, `mcp`, `setting_sources`, `slash_commands` and `opencode_user_config` ([configuration.md](configuration.md#loadout)) |
-| attribution | the OpenCode line, every turn |
+| attribution (when on) | the OpenCode line, every turn |
 | permissions | by the [profile](#permissions), else `default`: no `--auto`, so every request that would ask is rejected and the turn goes on; `auto`: `--auto` |
 
 Limits:
@@ -213,7 +213,7 @@ a signed-in CLI yet.
 | role prompt | first turn of a conversation |
 | compaction | none: the Compact button and `cuadrilla compact` refuse a Cursor agent |
 | loadout | none |
-| attribution | the Cursor line, in the first turn |
+| attribution (when on) | the Cursor line, in the first turn |
 | permissions | at every level of the [profile](#permissions) `default`: Cursor's sandbox (`--sandbox enabled`), and a request that would ask for approval is rejected; `force`: `--force`, no sandbox |
 
 Limits:
@@ -269,7 +269,7 @@ standard input. The turn, its flags and its events were read from the published 
 | role prompt | first turn of a conversation |
 | compaction | none: the Compact button and `cuadrilla compact` refuse a Gemini CLI agent |
 | loadout | none |
-| attribution | the Gemini CLI line, in the first turn |
+| attribution (when on) | the Gemini CLI line, in the first turn |
 | permissions | by the [profile](#permissions), else `default`: edits in the worktree and shell commands are allowed, any other request that would ask for approval is rejected; `yolo`: every request is approved. Neither has a sandbox |
 
 Limits:
@@ -329,7 +329,7 @@ they have not been tried with a signed-in CLI yet.
 | role prompt | first turn of a conversation |
 | compaction | none: the Compact button and `cuadrilla compact` refuse an Antigravity CLI agent |
 | loadout | none |
-| attribution | the Antigravity CLI line, in the first turn |
+| attribution (when on) | the Antigravity CLI line, in the first turn |
 | permissions | by the [profile](#permissions), else `default`: edits in the worktree, shell commands, web requests and MCP tools run without asking, and any other action that would ask is skipped; `yolo`: every action is approved. Neither has a sandbox |
 
 Limits:
@@ -405,7 +405,7 @@ published binary 2.0.25 carries; they have not been tried with a signed-in CLI y
 | role prompt | first turn of a conversation |
 | compaction | none: the Compact button and `cuadrilla compact` refuse a Grok Build agent |
 | loadout | none |
-| attribution | the Grok Build line, in the first turn |
+| attribution (when on) | the Grok Build line, in the first turn |
 | permissions | by the [profile](#permissions), else `default`: reads, shell commands, edits in the worktree and the `orch` tools are allowed, any other request is refused without asking (`--permission-mode dontAsk`); `always-approve`: every request is approved (`--always-approve`). Neither has a sandbox |
 
 Limits:
@@ -467,7 +467,7 @@ None of it has been tried with a signed-in CLI yet.
 | role prompt | every turn |
 | compaction | none: the Compact button and `cuadrilla compact` refuse a Factory Droid agent |
 | loadout | none |
-| attribution | the Factory Droid line |
+| attribution (when on) | the Factory Droid line |
 | permissions | by the [profile](#permissions), else `--auto medium`; its own levels with `--permission low`, `medium` or `high` |
 
 Limits:

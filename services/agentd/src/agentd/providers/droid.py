@@ -258,11 +258,14 @@ class DroidProvider:
         if ctx.system_prompt:
             argv += ["--append-system-prompt-file", str(role_file)]
             files[role_file] = ctx.system_prompt
+        settings: dict[str, Any] = {}
         if ctx.may:
-            settings = own / SETTINGS_FILE
-            argv += ["--settings", str(settings)]
-            rules = {"permissionRules": {"version": 1, "rules": turn_rules(ctx)}}
-            files[settings] = json.dumps(rules, indent=2)
+            settings["permissionRules"] = {"version": 1, "rules": turn_rules(ctx)}
+        if not ctx.attribution:
+            settings["includeCoAuthoredByDroid"] = False
+        if settings:
+            argv += ["--settings", str(own / SETTINGS_FILE)]
+            files[own / SETTINGS_FILE] = json.dumps(settings, indent=2)
         if ctx.model:
             argv += ["-m", ctx.model]
         if ctx.effort:

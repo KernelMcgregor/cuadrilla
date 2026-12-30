@@ -108,8 +108,11 @@ roles available; custom roles are Markdown files, described in
 
 An agent's system prompt is its role prompt plus two sections that cuadrilla adds, even when
 the role file is your own: `Attribution` and `Context`. The `Context` section gives the agent's
-id, project, working directory and branch. The `Attribution` section tells the agent how to
-end each pull request description it writes: with
+id, project, working directory and branch. By default the `Attribution` section tells
+the agent to add no attribution lines to commits and pull requests: you are the only author.
+With `cuadrilla config attribution on`
+([configuration.md](configuration.md#attribution-attribution)) it tells the agent how to end
+each pull request description it writes: with
 `🤖 Generated with [cuadrilla](https://github.com/KernelMcgregor/cuadrilla) + [Claude Code](https://claude.com/claude-code)`,
 `+ [Codex](https://github.com/openai/codex)` for a Codex agent, or `+ [OpenCode](https://opencode.ai)`
 for an OpenCode agent. It also tells the agent to add
@@ -121,8 +124,8 @@ cuadrilla has no GitHub App bot yet, so agents add no bot trailer; once it has o
 commit message ([configuration.md](configuration.md#bot-co-author-bot_coauthor)). These rules override the
 attribution guidance of the agent's CLI, except where an organization's managed settings
 prescribe the attribution lines: then the agent uses exactly those lines, without the cuadrilla
-line, ` via cuadrilla` or the bot's trailer. The interactive `cuadrilla chat` session gets the
-Claude Code rules too.
+line, ` via cuadrilla` or the bot's trailer. That exception holds with the setting off too. The
+interactive `cuadrilla chat` session gets the Claude Code rules too.
 
 ### Commit messages
 

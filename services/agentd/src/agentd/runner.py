@@ -273,6 +273,7 @@ def system_prompt(
     project: Project | None,
     role: roles.Role,
     *,
+    attribution: bool = False,
     bot_coauthor: bool,
     trees: list[repo_trees.Tree] | None = None,
     workflow: str = "",
@@ -302,7 +303,9 @@ def system_prompt(
     if runs:
         context.append(runs)
     credit = roles.attribution(
-        getattr(providers.PROVIDERS.get(agent.provider), "credit", None), bot_coauthor=bot_coauthor
+        getattr(providers.PROVIDERS.get(agent.provider), "credit", None),
+        on=attribution,
+        bot_coauthor=bot_coauthor,
     )
     prompt = f"{role.prompt}\n\n{credit}" if credit else role.prompt
     sections = ["## Context\n" + "\n".join(context), workflow, team, memory, identity]
@@ -512,6 +515,7 @@ def execute(
         prompt = record.with_summary(record.summary(store, agent, run.id), prompt)
     identity = identity_section(agent)
     allowed = approvals.allowed(store, agent)
+    attribution = settings.attribution(store)
     ctx = RunContext(
         agent=agent,
         prompt=prompt,
@@ -520,6 +524,7 @@ def execute(
             project,
             role,
             trees=trees,
+            attribution=attribution,
             bot_coauthor=settings.bot_coauthor(store),
             workflow=workflow_brief(store, agent, role),
             team=bus.team_prompt(store, agent),
@@ -530,6 +535,7 @@ def execute(
         + preloaded,
         scratch=scratch,
         identity=identity,
+        attribution=attribution,
         mcp=mcp_server(agent),  # every agent; one that is not a lead gets the messaging tools
         lead=role.lead or task_workflow.step_starts_agents(store, agent),
         output_schema=None if compact else run.output_schema,

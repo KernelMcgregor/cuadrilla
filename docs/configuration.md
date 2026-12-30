@@ -136,6 +136,7 @@ starting with `-`.
 | `done_after_days` | `cuadrilla config done-after <days>` | global, project | `14` |
 | `keep_awake` | `cuadrilla config keep-awake on\|off` | global | `on` |
 | `desktop_notifications` | `cuadrilla config desktop-notifications on\|off` | global | `on` |
+| `attribution` | `cuadrilla config attribution on\|off` | global | `off` |
 | `bot_coauthor` | `cuadrilla config bot-coauthor on\|off` | global | `off` |
 | `fable_usage_credits` | `cuadrilla config fable-usage-credits on\|off` | global | `off` |
 | `capabilities` | `cuadrilla capabilities on\|off\|inherit <name> [-p <project>]` | global, project | none: each capability's default (off) |
@@ -230,13 +231,43 @@ the first of these that is there:
 Off, nothing is recorded and nothing is shown. Details, including hidden tabs, the launcher and
 Linux: [desktop.md](desktop.md#notifications-with-click-through).
 
+### Attribution: `attribution`
+
+```sh
+cuadrilla config attribution on             # off: the default again
+```
+
+Whether agents sign their work: attribution lines in commits and pull requests. Off by default,
+so you are the only author. It is also in the desktop app, **Settings › Git and GitHub**, and in
+the dashboard's Settings window.
+
+Off, the `Attribution` section of every agent's system prompt, and of the orchestrator's session,
+says to add no such lines, and the attribution of the agent's own CLI is turned off for the turn
+where it has a setting for it:
+
+| CLI | what is turned off |
+|---|---|
+| Claude Code | `attribution`: `commit` and `pr` empty, `sessionUrl` false |
+| Cursor | `attribution`: `attributeCommitsToAgent` and `attributePRsToAgent` false (some versions are reported to ignore it) |
+| Factory Droid | `includeCoAuthoredByDroid` false |
+| Codex | nothing: its attribution is a setting of your OpenAI account or workspace, to turn off there |
+| OpenCode, Gemini CLI, Antigravity CLI, Grok Build | nothing: no such setting is documented |
+
+For the last two rows the system prompt alone asks for it. On, agents add the lines described in
+[concepts.md](concepts.md#agents-and-roles), and each CLI's own setting is left as you have it.
+Attribution lines set by an organization's managed settings take precedence either way.
+
+The setting is read when a turn starts. An agent whose CLI gets its system prompt only in the
+first turn of a session, such as Codex, keeps the section it started with.
+
 ### Bot co-author: `bot_coauthor`
 
 ```sh
 cuadrilla config bot-coauthor on            # off: the default again
 ```
 
-Off by default. cuadrilla has no GitHub App of its own yet, so there is no bot to credit:
+Off by default, and it counts only while [`attribution`](#attribution-attribution) is on.
+cuadrilla has no GitHub App of its own yet, so there is no bot to credit:
 for now no trailer is added even when the setting is on, and `cuadrilla config show` says so.
 
 Once cuadrilla has a GitHub App (`BOT_NAME`, `BOT_USER_ID` in `config.py`), the setting on

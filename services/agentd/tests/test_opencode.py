@@ -820,11 +820,11 @@ def test_a_worker_turn_and_its_resumed_turn(orch, opencode_turns: str) -> None:
     assert orch.store.get_agent(agent.id).session_id == session
     cwd = orch.store.get_agent(agent.id).cwd
     assert seen["env"] == {"ORCH_HOME": os.environ["ORCH_HOME"], "PWD": cwd}
-    # The role prompt and the credit are in the instructions file, every turn.
+    # The role prompt and the attribution rule are in the instructions file, every turn.
     assert seen["prompt"] == "hello TOKENS 1000"
     (instructions,) = seen["instructions"]
     assert roles.load("worker", None).prompt.splitlines()[0] in instructions
-    assert "[OpenCode](https://opencode.ai)" in instructions
+    assert roles.NO_ATTRIBUTION in instructions
     assert (seen["mode"], seen["dir_mode"]) == ("0o600", "0o700")
     assert not Path(seen["config_path"]).exists()  # removed with the turn
     rules = seen["config_content"]["permissions"]
@@ -1197,7 +1197,7 @@ def test_an_opencode_agent_gets_no_automatic_compaction_nor_its_threshold(
 
 
 def test_its_agents_credit_opencode() -> None:
-    credit = roles.attribution(OpencodeProvider.credit, bot_coauthor=False)
+    credit = roles.attribution(OpencodeProvider.credit, on=True, bot_coauthor=False)
 
     assert "[OpenCode](https://opencode.ai)" in credit
     assert "when you add a Co-Authored-By trailer" in credit

@@ -31,8 +31,10 @@ Likewise `done_after_days`: after how many idle days a chat in review counts as 
 
 And `keep_awake`, global only: whether a turn keeps the machine from sleeping on idle
 (keep_awake.py); on unless set to false. Likewise `desktop_notifications`, global only:
-whether this machine shows desktop notifications (desktop.py). And `bot_coauthor`, global
-only: whether the attribution section of the agents' system prompts asks for the project
+whether this machine shows desktop notifications (desktop.py). And `attribution`, global
+only: whether agents add attribution lines to their commits and pull requests
+(roles.attribution); off unless set to true, and then the CLIs' own are turned off too; read
+when a turn starts. And `bot_coauthor`, global only, for when `attribution` is on: whether the attribution section of the agents' system prompts asks for the project
 bot's Co-Authored-By trailer in every commit message (roles.attribution); off unless set to
 true, and without a bot (config.BOT_NAME) on adds nothing; read when a turn starts.
 
@@ -73,13 +75,14 @@ KEEP_AWAKE = "keep_awake"
 COMPACT_AT = "compact_at_tokens"
 COMPACT_AT_DEFAULT = 256_000
 DESKTOP_NOTIFICATIONS = "desktop_notifications"
+ATTRIBUTION = "attribution"
 BOT_COAUTHOR = "bot_coauthor"
 # The owner's consent to spend usage credits on Fable (a workflow with a Fable role needs it).
 FABLE_CREDITS = "fable_usage_credits"
 # Global on/off keys: on unless set to false, except those of OFF_SWITCHES, off unless set to
 # true.
-SWITCHES = (KEEP_AWAKE, DESKTOP_NOTIFICATIONS, BOT_COAUTHOR, FABLE_CREDITS)
-OFF_SWITCHES = (BOT_COAUTHOR, FABLE_CREDITS)
+SWITCHES = (KEEP_AWAKE, DESKTOP_NOTIFICATIONS, ATTRIBUTION, BOT_COAUTHOR, FABLE_CREDITS)
+OFF_SWITCHES = (ATTRIBUTION, BOT_COAUTHOR, FABLE_CREDITS)
 WEEKLY_LIMIT = "weekly_limit_usd"
 CAPABILITIES = capabilities.SETTING
 ROLE_CAPABILITIES = capabilities.ROLE_SETTING
@@ -185,6 +188,12 @@ def keep_awake(store: Store) -> bool:
 def desktop_notifications(store: Store) -> bool:
     """Whether desktop notifications are shown; an unreadable value counts as the default."""
     return switch(store, DESKTOP_NOTIFICATIONS)
+
+
+def attribution(store: Store) -> bool:
+    """Whether agents add attribution lines to commits and pull requests; off unless set to on,
+    and an unreadable value counts as off."""
+    return switch(store, ATTRIBUTION)
 
 
 def bot_coauthor(store: Store) -> bool:

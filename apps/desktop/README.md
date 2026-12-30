@@ -453,7 +453,8 @@ projects; everything but the run commands is saved as you go, as `docs/design/22
   without one of its own follows.
 - **Workflows:** **Open Workflows**, which closes Settings and shows the Workflows view.
 - **Chats:** when a chat in review moves to Done and when idle agents are archived, for this folder.
-- **Git and GitHub:** whether agents may change the status of the folder's GitHub issues.
+- **Git and GitHub:** whether agents may change the status of the folder's GitHub issues, and
+  **Attribution**, whether they sign commits and pull requests (off by default).
 - **Notifications:** the desktop notifications.
 - **Keyboard:** the shortcuts.
 - **Usage and limits:** the weekly limit in USD, with this week's spend against it

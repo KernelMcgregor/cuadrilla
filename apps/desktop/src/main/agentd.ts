@@ -91,7 +91,7 @@ export function allowed(method: string, path: string): boolean {
 
 /** The switches of yours that Settings shows. The others stay out of the page's reach: one of
  *  them agrees to spend usage credits. */
-const SWITCHES: readonly unknown[] = ["keep_awake", "desktop_notifications"];
+const SWITCHES: readonly unknown[] = ["keep_awake", "desktop_notifications", "attribution"];
 
 /** A route whose body names what it changes: the settings and the budget only of a folder, and of
  *  yours only the switches Settings shows. */
