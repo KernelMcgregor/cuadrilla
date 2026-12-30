@@ -100,6 +100,9 @@ Owners working alone may still run `pnpm lint` and `pnpm test` from the root.
   `ORCH_*`, `~/.orchestrator`, `orch.db` and the `orch/` branches.
 - Docs are in English, and every command and option they show must exist.
   `tests/test_docs_links.py` checks the links of `README.md` and `docs/*.md`.
+- The owner is the only author of every commit and pull request. Add no AI attribution: no
+  `Co-Authored-By` or `Claude-Session` trailers, and no "Generated with" line in a pull request.
+  `.claude/settings.json` turns Claude Code's own off (`attribution`).
 - This is a public repository. Code, tests, fixtures, docs and commit messages hold no real
   names, company names, email addresses, local user paths, hostnames, credentials or recorded
   session data. Use the placeholders of the docs (`my-app`, `~/src/my-app`, `fix-login-3f2a`).
