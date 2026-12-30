@@ -128,6 +128,7 @@ test("saves the layout, and opens on New chat with the sidebar as it was", async
       added: [],
       sidebar: before + 32,
       issues: "list",
+      guide: "done",
     };
     await expect
       .poll(() =>

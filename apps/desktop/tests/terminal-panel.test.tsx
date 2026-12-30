@@ -137,7 +137,9 @@ describe("TerminalPanel", () => {
     render(inChat(<TerminalPanel />));
     expect(
       await screen.findByText(
-        "Opens in the worktree: /work/my-app/.orch/worktrees/fix-login-3f2a",
+        (_, each) =>
+          each?.tagName === "SPAN" &&
+          each.textContent === "Opens in the worktree: /work/my-app/.orch/worktrees/fix-login-3f2a",
       ),
     ).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Open a terminal" }));

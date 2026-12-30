@@ -64,6 +64,9 @@
   /* The mark of a step to come. */
   --mark: light-dark(#c4c4cc, #4a4a53);
   --scrim: rgb(0 0 0 / 0.32);
+  /* Around what the guide points at, and its card: in the dark it stands out of what is dimmed. */
+  --surface-guide: light-dark(#ffffff, #232328);
+  --shadow-guide: 0 0 0 100vmax rgb(0 0 0 / 0.4);
   /* Under the palette, which is gone in a moment. */
   --scrim-light: rgb(0 0 0 / 0.165);
 
@@ -239,6 +242,7 @@
   --motion-scale: 0.96;
   --motion-pop: 1.3;
   --motion-move: var(--motion-base);
+  --motion-guide: var(--motion-slow);
   /* A pane of details beside its list: how far it comes in, how long that takes, and to leave. */
   --motion-slide: 24px;
   --motion-open: 240ms;
@@ -289,6 +293,7 @@
   --motion-scale: 1;
   --motion-pop: 1;
   --motion-move: 0ms;
+  --motion-guide: 0ms;
   --motion-slide: 0px;
 }
 
@@ -298,6 +303,7 @@
     --motion-scale: 1;
     --motion-pop: 1;
     --motion-move: 0ms;
+    --motion-guide: 0ms;
     --motion-slide: 0px;
   }
 }

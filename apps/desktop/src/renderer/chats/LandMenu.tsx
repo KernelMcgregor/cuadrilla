@@ -3,15 +3,15 @@
 // whose base you can change, and the ways to land, each with what it will do: open pull requests,
 // merge into the base, or push onto it. The service lands (core/land.py in services/agentd).
 
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { Badge } from "../design/Badge";
 import { Button, type ButtonVariant } from "../design/Button";
-import { keepTab } from "../design/Dialog";
 import { Icon, type IconName } from "../design/Icon";
 import { Markdown } from "../design/Markdown";
 import { Select } from "../design/Select";
+import { useModal } from "../design/useModal";
 import { shortBranch } from "../source/shortBranch";
 import { chatPath, chatsChanged, problem } from "./api";
 import { asOptions, oneBase, pullStep, toLand, waysOf, type LandOptions, type Way } from "./land";
@@ -124,7 +124,13 @@ function LandPanel({
   const [error, setError] = useState<string | null>(null);
   /** What landed left to do, such as a checkout to pull. */
   const [notes, setNotes] = useState<string[] | null>(null);
-  const panel = useRef<HTMLDivElement>(null);
+
+  // While it lands, the panel stays: closing it would lose the answer.
+  const close = () => {
+    if (busy !== "land") onClose();
+  };
+  const modal = useModal(close);
+  const panel = modal.ref;
 
   async function read(call: () => Promise<unknown>) {
     const found = asOptions(await call());
@@ -183,11 +189,6 @@ function LandPanel({
   const names = repos.flatMap(({ name }) => name ?? []);
   const left = options?.repos.reduce((sum, repo) => sum + repo.uncommitted, 0) ?? 0;
 
-  // While it lands, the panel stays: closing it would lose the answer.
-  const close = () => {
-    if (busy !== "land") onClose();
-  };
-
   async function rebase(branch: string | null) {
     setBusy("base");
     setError(null);
@@ -230,23 +231,20 @@ function LandPanel({
     setBusy(null);
   }
 
-  function onKeyDown(event: KeyboardEvent) {
-    event.stopPropagation(); // the chat's own keys are not the panel's
-    if (event.key === "Escape") return close();
-    if (event.key === "Tab" && panel.current) keepTab(event, panel.current);
-  }
-
   return (
     <div className="land-over" onPointerDown={(event) => event.target === event.currentTarget && close()}>
       <div
+        {...modal}
         className="land"
         role="dialog"
         aria-modal="true"
         aria-label="Land this chat's work"
         aria-busy={options === null ? error === null : busy !== null}
-        ref={panel}
-        tabIndex={-1}
-        onKeyDown={onKeyDown}
+        // The chat's own keys are not the panel's.
+        onKeyDown={(event) => {
+          event.stopPropagation();
+          modal.onKeyDown(event);
+        }}
       >
         <header>
           <h2>Land this chat&rsquo;s work</h2>

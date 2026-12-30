@@ -24,6 +24,7 @@ export function ReadyBar({
   state,
   row,
   project,
+  inChat = false,
   onAsk,
   onShow,
 }: {
@@ -32,6 +33,8 @@ export function ReadyBar({
   /** The chat as its list has it: its branches. */
   row: ListedChat | undefined;
   project: string;
+  /** Over the conversation: the next step is to try the change, in the Preview. */
+  inChat?: boolean;
   /** Something is off: to the composer. */
   onAsk(): void;
   onShow(tab: TabId): void;
@@ -58,6 +61,9 @@ export function ReadyBar({
   ];
   const confirmed = runs?.confirmed === true;
   const unconfirmed = runs !== null && !confirmed && runs.commands.length > 0;
+
+  // Nothing runs before you confirm the commands: over the conversation, that is the next step.
+  const toConfirm = unconfirmed && servers.length === 0;
 
   // Once per change; the main process knows which it started already.
   const starting = ready.preview && confirmed;
@@ -94,8 +100,9 @@ export function ReadyBar({
       <div className="ready-line">
         <strong>Ready to test</strong>
         <span className="about" title={branches.join(", ") || undefined}>{about.join(" · ")}</span>
-        {unconfirmed && servers.length === 0 && (
+        {toConfirm && (
           <Button
+            variant={inChat ? "primary" : "secondary"}
             onClick={() => {
               selectTerminal(runsOf(ready.chat));
               onShow("terminal");
@@ -105,9 +112,18 @@ export function ReadyBar({
           </Button>
         )}
         <Button onClick={onAsk}>Something is off</Button>
-        <Button variant="primary" disabled={busy} onClick={() => void good()}>
+        <Button
+          variant={inChat ? "secondary" : "primary"}
+          disabled={busy}
+          onClick={() => void good()}
+        >
           Looks good
         </Button>
+        {inChat && !toConfirm && (
+          <Button variant="primary" onClick={() => onShow("preview")}>
+            Test it
+          </Button>
+        )}
       </div>
       {error !== null && (
         <p className="error" role="alert">

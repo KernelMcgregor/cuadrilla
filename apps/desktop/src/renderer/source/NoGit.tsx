@@ -12,6 +12,7 @@ import type { OpenChat } from "../chats/open";
 import { Button } from "../design/Button";
 import { Empty } from "../design/Empty";
 import { Icon } from "../design/Icon";
+import { useTerm } from "../design/Term";
 import { childRepos, type LiveState } from "../tasks/state";
 import { gitChanged } from "./changed";
 
@@ -91,6 +92,7 @@ export function Refused() {
 export function NoGitBanner({ chat }: { chat: OpenChat }) {
   const git = useInitialize(chat.project);
   const changes = useContext(ChangesContext);
+  const term = useTerm("apply to folder");
   const [applying, setApplying] = useState(false);
   const [asking, setAsking] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -150,12 +152,14 @@ export function NoGitBanner({ chat }: { chat: OpenChat }) {
             {git.busy ? "Initializing…" : "Initialize Git"}
           </Button>
           <Button
+            {...term.props}
             variant="primary"
             disabled={applying || (changes?.changes?.files.length ?? 0) === 0}
             onClick={() => void apply(false)}
           >
             Apply to folder
           </Button>
+          {term.tip}
         </>
       )}
     </section>

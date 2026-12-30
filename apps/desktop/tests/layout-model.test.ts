@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   addTab,
   DEFAULT_LAYOUT,
+  guideAt,
   MAX_WIDTH,
   MIN_WIDTH,
   parseLayout,
@@ -30,6 +31,18 @@ describe("the layout", () => {
     const board = showIssues(showView(DEFAULT_LAYOUT, "issues"), "board");
     expect(board).toEqual({ ...DEFAULT_LAYOUT, view: "issues", issues: "board" });
     expect(parseLayout(JSON.parse(JSON.stringify(board)))).toEqual(board);
+  });
+
+  it("keeps how far the first chat's guide got", () => {
+    expect(DEFAULT_LAYOUT.guide).toBe(0);
+    for (const guide of [3, "done"] as const) {
+      const layout = guideAt(DEFAULT_LAYOUT, guide);
+      expect(parseLayout(JSON.parse(JSON.stringify(layout)))).toEqual({ ...DEFAULT_LAYOUT, guide });
+    }
+    const { guide: _, ...before } = DEFAULT_LAYOUT;
+    for (const guide of [undefined, -1, 5, 1.5, "over"]) {
+      expect(parseLayout({ ...before, guide }).guide).toBe(0);
+    }
   });
 
   it("keeps the sidebar's width within its limits", () => {

@@ -159,6 +159,10 @@ its merge. Automation (31) has a row more, *How work lands*. In 46 the app names
 it says what Git runs, and a draft pull request is in the panel only, not in What happened. Land has its
 caret in Source control (44) too, as it opens the same panel.
 
+In 51, the small print says that the workers share the chat's own copy of the repository and that
+each has its own files to edit, as they do (spec, principle 2), where the image gives each worker a
+copy. The rest of the window is screen 42's.
+
 ## What they settle
 
 - **Chats.** A window is a folder and a chat is a task. A chat is Working, Waiting on you, In
