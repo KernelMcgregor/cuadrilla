@@ -24,6 +24,7 @@ import { FOLLOW_MS } from "../src/renderer/chats/api";
 import type { ListedChat } from "../src/renderer/chats/list";
 import { openChat, OpenChatContext, type OpenChat } from "../src/renderer/chats/open";
 import type { LiveState } from "../src/renderer/tasks/state";
+import { fakeDictation, type FakeDictation } from "./fixtures/dictation";
 import { agent, live } from "./fixtures/live";
 
 const LEAD = "lead-1a2b";
@@ -93,6 +94,11 @@ let commits: object | Error;
 let replies: Record<string, object[]>;
 let call: ReturnType<typeof vi.fn>;
 
+let dictation: FakeDictation;
+vi.mock("../src/renderer/dictation/capture", () => ({
+  startCapture: async () => ({ stop: () => {} }),
+}));
+
 beforeEach(() => {
   files = [file("README.md", { added: 1, removed: 0 }), file("src/login.ts")];
   list = { base: "main", requested_base: "main", base_fallback: false, truncated: false };
@@ -115,6 +121,7 @@ beforeEach(() => {
   window.openfleet = {
     // What the live state reads: none comes.
     agentd: { call, current: async () => null, onState: () => () => {} },
+    dictation: (dictation = fakeDictation()).api,
     service: { status: async () => null, onStatus: () => () => {} },
   } as unknown as typeof window.openfleet;
   openChange(LEAD, null, null);
@@ -501,6 +508,22 @@ describe("asking the agent", () => {
     // The box closes, and nothing says it was sent.
     await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
     expect(screen.queryByText(/Sent/)).toBeNull();
+  });
+
+  it("takes dictation, and sends it only once its last words are in", async () => {
+    replies.messages = [{}];
+    openChange(LEAD, "src/login.ts", CORE);
+    open(inGit());
+    await userEvent.click(await within(diff()).findByRole("button", { name: "Ask for a change" }));
+    const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "What to change in src/login.ts" });
+    const send = screen.getByRole<HTMLButtonElement>("button", { name: "Send to core" });
+    await userEvent.click(screen.getByRole("button", { name: "Dictate" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Stop dictating" }));
+    act(() => dictation.hear("Keep b at 1."));
+    expect([box.value, box.readOnly, send.disabled]).toEqual(["Keep b at 1.", false, true]);
+    act(() => dictation.end());
+    await userEvent.click(send);
+    expect(messages()).toHaveLength(1);
   });
 
   it("comments on a line with the lines before it, and keeps it when sending fails", async () => {

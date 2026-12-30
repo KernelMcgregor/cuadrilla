@@ -1,8 +1,9 @@
 // Electron's main process: the windows, one per folder (ADR 0013), supervision of the Python service (ADR 0002), the
 // renderer's way to it, the browser preview's tabs, and the browser tools agents drive them
-// with (ADR 0005), and dictation (ADR 0009).
+// with (ADR 0005), and dictation (ADR 0009, ADR 0034).
 
 import { randomBytes } from "node:crypto";
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -48,7 +49,17 @@ import { type FileDiff, readFileDiff } from "./fileDiff";
 import { findProject, type GitHead, readGraph, readHead } from "./git";
 import type { Hunk } from "./hunks";
 import { startBridge } from "./browserBridge";
-import { DictationManager, EngineStore, hintsFrom, KeyStore, type Socket } from "./dictation";
+import {
+  DictationError,
+  DictationManager,
+  EngineStore,
+  hintsFrom,
+  KeyStore,
+  type Socket,
+  type Started,
+  systemPane,
+} from "./dictation";
+import { helperPath, MacStream, runHelper } from "./speech";
 import { findServer, LocalEngine, serverDeps } from "./whisper";
 import { LayoutStore } from "./layouts";
 import { isOutsideLink } from "./links";
@@ -423,8 +434,8 @@ async function main(): Promise<void> {
     folderState(liveState, folderOf(event.sender)?.path ?? null),
   );
 
-  // Dictation: the engine chosen, the Deepgram key, encrypted with the OS keychain, whisper.cpp
-  // for dictation on this machine (whisper.ts), and a stream for each window that dictates,
+  // Dictation: the engine chosen, the Mac's own speech recognition (speech.ts), the Deepgram key,
+  // encrypted with the OS keychain, whisper.cpp (whisper.ts), and a stream for each window that dictates,
   // with hints from the live state (dictation.ts). The key never leaves here.
   const engines = new EngineStore(home);
   const keys = new KeyStore(home, safeStorage);
@@ -435,10 +446,24 @@ async function main(): Promise<void> {
     () => findServer(process.env, process.platform),
     (url, init) => net.fetch(url, init),
   );
+  const speech = helperPath(process.platform, {
+    packaged: app.isPackaged,
+    resources: process.resourcesPath,
+    app: app.getAppPath(),
+  });
   const dictations = new DictationManager({
     engine: () => engines.read(),
     keys,
     local: () => local.transcriber(),
+    mac:
+      speech === null
+        ? null
+        : (hints, listener) => {
+              if (!existsSync(speech)) {
+                throw new DictationError("Build the speech helper first: node scripts/build-speech.mjs");
+              }
+              return new MacStream(runHelper(speech, hints), listener);
+            },
     open: (url, protocols) => new WebSocket(url, protocols) as unknown as Socket,
     hints: () => hintsFrom(liveState),
     microphone: () =>
@@ -454,12 +479,12 @@ async function main(): Promise<void> {
       return { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
   };
-  ipcMain.handle("dictation:hasKey", () => keys.has());
   ipcMain.handle("dictation:saveKey", (_event, key: unknown) => answer(() => keys.save(key)));
   ipcMain.handle("dictation:forgetKey", () => answer(() => keys.clear()));
   ipcMain.handle("dictation:setup", () =>
     answer(async () => ({
       engine: await engines.read(),
+      mac: speech !== null,
       hasKey: await keys.has(),
       local: await local.status(),
     })),
@@ -488,13 +513,28 @@ async function main(): Promise<void> {
         dictating.delete(sender.id);
       });
     }
-    return answer(() =>
-      dictations.start(sender.id, (id) => ({
-        text: (text) => tell("dictation:text", id, text),
-        ended: (error) => tell("dictation:ended", id, error),
-      })),
-    );
+    return answer(async (): Promise<Started> => {
+      try {
+        const id = await dictations.start(sender.id, (id) => ({
+          text: (text) => tell("dictation:text", id, text),
+          ended: (error) => tell("dictation:ended", id, error),
+        }));
+        return { id };
+      } catch (error) {
+        return {
+          error: error instanceof Error ? error.message : String(error),
+          fix: error instanceof DictationError ? error.fix : "settings",
+        };
+      }
+    });
   });
+  ipcMain.on("dictation:cancel", (event) => dictations.cancel(event.sender.id));
+  ipcMain.handle("dictation:openSystem", (_event, fix: unknown) =>
+    answer(async () => {
+      const pane = process.platform === "darwin" ? systemPane(fix) : null;
+      if (pane !== null) await shell.openExternal(pane);
+    }),
+  );
   // Audio and the stop are sent without waiting for an answer, as keystrokes are.
   ipcMain.on("dictation:audio", (event, id: unknown, pcm: unknown) =>
     dictations.audio(event.sender.id, id, pcm),

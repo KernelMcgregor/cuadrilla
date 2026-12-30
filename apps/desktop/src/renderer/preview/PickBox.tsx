@@ -7,6 +7,8 @@ import { useEffect, useRef, useState } from "react";
 import type { PickedElement } from "../../main/elementPick";
 import type { Still } from "../../main/previews";
 import { Button } from "../design/Button";
+import { Dictation } from "../dictation/Dictation";
+import { useDictated } from "../dictation/useDictated";
 import { withAttachments } from "../session/attachments";
 
 export interface Pick {
@@ -78,7 +80,8 @@ export function PickBox({
 }) {
   const { element, still, to } = pick;
   const canvas = useRef<HTMLCanvasElement>(null);
-  const field = useRef<HTMLTextAreaElement>(null);
+  const dictated = useDictated();
+  const { box: field, dictating } = dictated;
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -106,7 +109,7 @@ export function PickBox({
   const leave = () => (text.trim() === "" ? onClose() : field.current?.focus());
 
   async function send() {
-    if (busy) return;
+    if (busy || dictating) return;
     if (text.trim() === "") return field.current?.focus();
     setBusy(true);
     setError(null);
@@ -123,6 +126,7 @@ export function PickBox({
     }
   }
 
+  const mic = <Dictation value={text} onChange={setText} {...dictated.mic} />;
   const at = still?.at ?? { x: 0, y: 0, ...area };
   const box = { ...element.box, x: at.x + element.box.x, y: at.y + element.box.y };
   return (
@@ -164,21 +168,26 @@ export function PickBox({
           autoFocus
           value={text}
           disabled={busy}
+          readOnly={dictated.writing}
           onChange={(event) => setText(event.target.value)}
         />
         {trying ? (
           <div className="preview-ask-actions">
-            <Button type="submit" variant="primary" disabled={busy} title={`Send to ${to.name}`}>
+            <Button type="submit" variant="primary" disabled={busy || dictating} title={`Send to ${to.name}`}>
               Send
             </Button>
             <Button variant="ghost" onClick={onClose}>
               Cancel
             </Button>
+            {mic}
           </div>
         ) : (
-          <Button type="submit" variant="primary" disabled={busy}>
-            Send to {to.name}
-          </Button>
+          <div className="preview-ask-actions">
+            <Button type="submit" variant="primary" disabled={busy || dictating}>
+              Send to {to.name}
+            </Button>
+            {mic}
+          </div>
         )}
         {error !== null && (
           <p className="error" role="alert">

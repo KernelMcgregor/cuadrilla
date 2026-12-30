@@ -10,6 +10,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReviewEvent } from "@openfleet/forge";
 
 import { Badge } from "../design/Badge";
+import { DictatedBox } from "../dictation/DictatedBox";
+import { useBoxesDictated } from "../dictation/useDictated";
 import type { DraftComment, ReviewDraft, ReviewDraftResult } from "../../main/reviewDraft";
 
 const VERDICTS: { value: ReviewEvent; label: string }[] = [
@@ -46,6 +48,7 @@ export function ReviewDraftPanel({ agentId, readKey }: { agentId: string; readKe
   const [error, setError] = useState<string | null>(null);
   // The draft as last read, when it differs from the one being edited.
   const [newer, setNewer] = useState<ReviewDraft | null>(null);
+  const { dictating, onDictating } = useBoxesDictated();
   const latest = useRef(0);
 
   const read = useCallback(async () => {
@@ -178,12 +181,13 @@ export function ReviewDraftPanel({ agentId, readKey }: { agentId: string; readKe
           ))}
         </select>
       </label>
-      <textarea
-        aria-label="Review"
+      <DictatedBox
+        label="Review"
         rows={8}
         value={edits.body}
-        readOnly={locked}
-        onChange={(event) => setEdits({ ...edits, body: event.target.value })}
+        locked={locked}
+        onChange={(body) => setEdits((now) => now && { ...now, body })}
+        onDictating={onDictating}
       />
       <section aria-label="Line comments">
         <h4>Line comments ({edits.comments.length})</h4>
@@ -192,16 +196,17 @@ export function ReviewDraftPanel({ agentId, readKey }: { agentId: string; readKe
           return (
             <div className="review-comment" key={`${at}-${index}`}>
               <code>{at}</code>
-              <textarea
-                aria-label={`Comment on ${at}`}
+              <DictatedBox
+                label={`Comment on ${at}`}
                 rows={3}
                 value={comment.body}
-                readOnly={locked}
-                onChange={(event) => setComment(index, event.target.value)}
+                locked={locked}
+                onChange={(body) => setComment(index, body)}
+                onDictating={onDictating}
               />
               <button
                 type="button"
-                disabled={locked}
+                disabled={locked || dictating}
                 onClick={() =>
                   setEdits({ ...edits, comments: edits.comments.filter((_, i) => i !== index) })
                 }
@@ -228,7 +233,7 @@ export function ReviewDraftPanel({ agentId, readKey }: { agentId: string; readKe
             {edits.comments.length} line comment{edits.comments.length === 1 ? "" : "s"}? Everyone
             on the pull request will see it.
           </p>
-          <button type="button" onClick={() => void post()} disabled={posting}>
+          <button type="button" onClick={() => void post()} disabled={posting || dictating}>
             {posting ? "Posting…" : "Post review"}
           </button>
           <button type="button" onClick={() => setConfirming(false)} disabled={posting}>
@@ -239,7 +244,7 @@ export function ReviewDraftPanel({ agentId, readKey }: { agentId: string; readKe
         <button
           type="button"
           // The host would refuse it too: the pull request has moved on since the review.
-          disabled={draft.moved !== null || (newer?.moved ?? null) !== null}
+          disabled={dictating || draft.moved !== null || (newer?.moved ?? null) !== null}
           onClick={() => setConfirming(true)}
         >
           Submit review

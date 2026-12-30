@@ -9,6 +9,8 @@ import { Badge } from "../design/Badge";
 import { Button } from "../design/Button";
 import { Counts } from "../design/Counts";
 import { DiffTable } from "../design/DiffTable";
+import { Dictation } from "../dictation/Dictation";
+import { useDictated } from "../dictation/useDictated";
 import { lineKey, lineMessage, lineNumber } from "./ask";
 import type { ChangedFile } from "./changes";
 
@@ -136,12 +138,13 @@ export function SendForm({
   onSend(): void;
   onCancel(): void;
 }) {
+  const dictated = useDictated();
   return (
     <form
       className="changes-ask"
       onSubmit={(event) => {
         event.preventDefault();
-        onSend();
+        if (!dictated.dictating) onSend();
       }}
     >
       <span className="changes-about">You · {about}</span>
@@ -149,17 +152,20 @@ export function SendForm({
         aria-label={label}
         rows={1}
         value={draft}
+        ref={dictated.box}
         disabled={busy}
+        readOnly={dictated.writing}
         autoFocus
         onChange={(event) => onDraft(event.target.value)}
       />
       <span className="changes-send">
-        <Button type="submit" variant="primary" disabled={busy || draft.trim() === ""}>
+        <Button type="submit" variant="primary" disabled={busy || dictated.dictating || draft.trim() === ""}>
           Send to {to}
         </Button>
         <Button variant="ghost" disabled={busy} onClick={onCancel}>
           Cancel
         </Button>
+        <Dictation value={draft} onChange={onDraft} {...dictated.mic} />
       </span>
     </form>
   );

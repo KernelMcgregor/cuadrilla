@@ -15,6 +15,8 @@ import { bodyParts, suggestedLines, type BodyPart } from "../../main/suggestion"
 import { Badge } from "../design/Badge";
 import { Button } from "../design/Button";
 import { Markdown } from "../design/Markdown";
+import { Dictation } from "../dictation/Dictation";
+import { useDictated } from "../dictation/useDictated";
 import { type Outsiders, outsidersIn } from "./review";
 
 /** What a thread offers. */
@@ -95,6 +97,7 @@ export function Thread({ thread, files }: { thread: ReviewThread; files: PullVie
   const people = outsidersIn([thread]);
   const [asked, setAsked] = useState<string | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
+  const dictated = useDictated();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // The suggestions applied from here, by `suggestionKey`: an edited comment is a new one.
@@ -228,6 +231,7 @@ export function Thread({ thread, files }: { thread: ReviewThread; files: PullVie
           className="pr-reply"
           onSubmit={(event) => {
             event.preventDefault();
+            if (dictated.dictating) return;
             void post(() => actions.reply(thread.id, draft)).then((posted) => {
               if (posted) setDraft(null);
             });
@@ -237,17 +241,20 @@ export function Thread({ thread, files }: { thread: ReviewThread; files: PullVie
             aria-label="Your reply"
             rows={3}
             autoFocus
+            ref={dictated.box}
             value={draft}
             disabled={busy}
+            readOnly={dictated.writing}
             onChange={(event) => setDraft(event.target.value)}
           />
           <div className="pr-actions">
-            <Button type="submit" variant="primary" disabled={busy || draft.trim() === ""}>
+            <Button type="submit" variant="primary" disabled={busy || dictated.dictating || draft.trim() === ""}>
               Post as you
             </Button>
             <Button variant="ghost" disabled={busy} onClick={() => setDraft(null)}>
               Cancel
             </Button>
+            <Dictation value={draft} onChange={setDraft} {...dictated.mic} />
           </div>
         </form>
       )}

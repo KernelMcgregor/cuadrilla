@@ -25,6 +25,8 @@ import { LEAD } from "../design/Avatar";
 import { Dot } from "../design/Badge";
 import { Button, IconButton } from "../design/Button";
 import { Counts } from "../design/Counts";
+import { Dictation } from "../dictation/Dictation";
+import { useDictated } from "../dictation/useDictated";
 import { ForgeProblem } from "../forge/SignIn";
 import { useSelectedAgent } from "../session/selection";
 import { RepoSwitcher } from "../source/Repos";
@@ -456,6 +458,7 @@ function AskForChanges({
   const [along, setAlong] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [asked, setAsked] = useState<string | null>(null);
+  const dictated = useDictated();
   const chosen = along ? unresolved : [];
   const people = outsidersIn(chosen);
   const inside = chosen.filter((thread) => outsidersIn([thread]) === null);
@@ -478,6 +481,7 @@ function AskForChanges({
       aria-label="Ask for changes"
       onSubmit={(event) => {
         event.preventDefault();
+        if (dictated.dictating) return;
         if (people === null) void send(chosen);
         else setAsked(printOf(chosen));
       }}
@@ -488,7 +492,9 @@ function AskForChanges({
         rows={3}
         autoFocus
         value={text}
+        ref={dictated.box}
         disabled={sending}
+        readOnly={dictated.writing}
         onChange={(event) => setText(event.target.value)}
       />
       {count > 0 && (
@@ -520,13 +526,16 @@ function AskForChanges({
           <Button
             type="submit"
             variant="primary"
-            disabled={sending || (chosen.length === 0 && text.trim() === "")}
+            disabled={
+              sending || dictated.dictating || (chosen.length === 0 && text.trim() === "")
+            }
           >
             Send to {LEAD}
           </Button>
           <Button variant="ghost" onClick={() => setOpen(false)}>
             Cancel
           </Button>
+          <Dictation value={text} onChange={setText} {...dictated.mic} />
         </div>
       )}
       {error !== null && (

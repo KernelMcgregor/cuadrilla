@@ -15,7 +15,8 @@ import { Dot } from "../design/Badge";
 import { Button } from "../design/Button";
 import { Rows } from "../design/List";
 import { Markdown } from "../design/Markdown";
-import { Dictation } from "../dictation/Dictation";
+import { DictatedBox } from "../dictation/DictatedBox";
+import { useBoxesDictated } from "../dictation/useDictated";
 import { useDraft } from "../layout/drafts";
 import { useReveal } from "../layout/reveal";
 import { SummaryCard } from "../overnight/SummaryCard";
@@ -308,7 +309,7 @@ function Questions({ decision, busy, send, onRead, see }: Answering) {
     `answers:${decision.id}`,
     questions.map(() => ""),
   );
-  const [dictating, setDictating] = useState(false);
+  const { dictating, onDictating } = useBoxesDictated();
   const [error, setError] = useState<string | null>(null);
   const many = questions.length > 1;
   const [answering, setAnswering] = useState(answers.some((answer) => answer !== ""));
@@ -390,21 +391,14 @@ function Questions({ decision, busy, send, onRead, see }: Answering) {
                 Recommended: <Markdown text={asked.recommendation} inline />
               </p>
             )}
-            <span className="answer">
-              <textarea
-                aria-label={label}
-                rows={2}
-                value={answers[n]}
-                readOnly={dictating}
-                placeholder="Pick an option or write your answer"
-                onChange={(event) => set(n, event.target.value)}
-              />
-              <Dictation
-                value={answers[n]}
-                onChange={(text) => set(n, text)}
-                onActive={setDictating}
-              />
-            </span>
+            <DictatedBox
+              label={label}
+              rows={2}
+              value={answers[n]}
+              placeholder="Pick an option or write your answer"
+              onChange={(text) => set(n, text)}
+              onDictating={onDictating}
+            />
           </fieldset>
         );
       })}
