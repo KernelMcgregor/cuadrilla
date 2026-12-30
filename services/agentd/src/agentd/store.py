@@ -665,6 +665,17 @@ CREATE TABLE IF NOT EXISTS chat_landings (
     landed_at TEXT NOT NULL,
     PRIMARY KEY (chat_id, repo)
 );
+-- The agent that was asked to resolve the conflicts of a merge unfinished in the chat's worktree
+-- (core/conflicts.py), until that is finished or aborted. files: JSON, [{repo, path}] it was given;
+-- told: whether the chat has the line about how its turn ended. A table of its own, unknown to
+-- older code.
+CREATE TABLE IF NOT EXISTS chat_resolutions (
+    chat_id TEXT PRIMARY KEY,
+    agent_id TEXT NOT NULL,
+    run_id INTEGER NOT NULL,
+    files TEXT NOT NULL,
+    told INTEGER NOT NULL DEFAULT 0
+);
 -- The checks of what a chat's profile says *done* means (done_rounds.py): a row per time they ran.
 -- run_id: the lead's turn whose work they judged. step_run: the workflow step's, NULL outside
 -- one. by: turn, hook (Claude Code's Stop hook) or delivery (core/git_deliver.py). attempt, tries:
@@ -1530,6 +1541,10 @@ class Store:
             conn.execute("DELETE FROM chat_deliveries WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM chat_bases WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM chat_landings WHERE chat_id = ?", (agent_id,))
+            conn.execute(
+                "DELETE FROM chat_resolutions WHERE chat_id = ? OR agent_id = ?",
+                (agent_id, agent_id),
+            )
             conn.execute("DELETE FROM done_rounds WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM chat_ports WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM chat_servers WHERE chat_id = ?", (agent_id,))

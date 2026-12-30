@@ -36,6 +36,7 @@ from .core import (
     bus,
     chats,
     compaction,
+    conflicts,
     costs,
     delivery,
     dispatch,
@@ -993,6 +994,11 @@ class Orchestrator:
     land_options = land_ops.land_options
     set_land_base = land_ops.set_land_base
     land = land_ops.land
+    # the conflicts of the two, resolved in its worktree (core/conflicts.py)
+    start_merge = conflicts.start_merge
+    resolve_conflicts = conflicts.resolve_conflicts
+    resolution = conflicts.resolution
+    merge_over = conflicts.merge_over
     # in a folder without Git (core/folders.py)
     chat_snapshots = folders.chat_snapshots
     undo_file = folders.undo_file

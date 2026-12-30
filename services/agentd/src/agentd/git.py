@@ -270,6 +270,39 @@ def merge_commit(worktree: str | Path, commit: str, message: str) -> list[str]:
     return files.splitlines()
 
 
+def merging(worktree: str | Path) -> str | None:
+    """The commit that an unfinished merge there merges in; None: no merge is unfinished. Raises
+    GitError only when git gives no answer in time."""
+    args = ("rev-parse", "--quiet", "--verify", "MERGE_HEAD")
+    code, out, _ = _run(worktree, args, CHECK_TIMEOUT, own_env())
+    return out.strip() if code == 0 else None
+
+
+def unmerged(worktree: str | Path) -> list[str]:
+    """The files in conflict that are not marked resolved (staged) yet. Raises GitError."""
+    args = ("diff", "--name-only", "--diff-filter=U", "-z")
+    found = git(worktree, *args, timeout=CHECK_TIMEOUT, env=own_env())
+    return [path for path in found.split("\0") if path]
+
+
+def begin_merge(worktree: str | Path, commit: str, message: str) -> list[str]:
+    """Merge `commit` into the branch checked out in `worktree` and leave it unfinished: the files
+    in conflict. Raises GitError, with nothing left there, also when none is."""
+    args = ("merge", "--no-commit", "--no-ff", "-m", message, commit)
+    _, out, err = _run(worktree, args, MERGE_TIMEOUT, own_env())
+    began = merging(worktree) is not None
+    if began and (files := unmerged(worktree)):
+        return files
+    if began:
+        abort_merge(worktree)
+        raise GitError("nothing conflicts any more")
+    raise GitError(f"git merge {commit}: {err.strip() or out.strip()}")
+
+
+def abort_merge(worktree: str | Path) -> None:
+    git(worktree, "merge", "--abort", timeout=CHECK_TIMEOUT, env=own_env())
+
+
 def merged_tree(repo: str | Path, base: str, head: str) -> tuple[str, list[str]]:
     """The files of the merge of the commit `head` into the commit `base`, as a tree, without a
     checkout; and those both changed in ways git cannot join ([]: none). Raises GitError."""
