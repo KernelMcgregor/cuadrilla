@@ -5,11 +5,13 @@
 
 ## Context
 
-A chat was a coding task: a lead, its team and a worktree. Much of what the owner asks is not one:
-"open a PR from develop into main", "what changed in backend this week?", "draw how the two repos
-connect". Each took a team's set-up, or a terminal. The owner wants an agent that knows every
-repository of the project, shows it as diagrams, and does what is asked in a sentence, coding or not
-(M13, #794). The screens are approved: `docs/design/`, 52 to 60.
+A chat is a task for a lead and its team (ADR 0013). The lead can answer a question by itself, but
+it only reads files: whatever changes something goes to a worker. Much of what the owner asks is
+neither a question about the code nor a coding task: "open a PR from develop into main", "make a
+branch off develop in both repos", "draw how the two repos connect". For those they went to a
+terminal. The owner wants an agent that knows every repository of the project, shows it as diagrams,
+and does what is asked in a sentence, coding or not (M13, #794). The screens are approved:
+`docs/design/`, 52 to 60.
 
 Two open-source projects do parts of this well: [Archify](https://github.com/tt-a1i/archify)
 (Apache-2.0) draws validated diagrams from a description that an agent writes, and
@@ -42,9 +44,9 @@ How the two projects come in:
 
 - **A chat is any request about the project.** You ask in the same message bar. The lead answers or acts
   itself, and plans, starts workers and works in the chat's worktree only when files have to be
-  written.
-- **Quick actions are tools on the `orch` MCP server** (#785), so they are the same with every program a
-  lead runs on: read status, log and diff; make or switch a branch; commit chosen files; merge,
+  written. This is ADR 0013's rule for questions, extended to actions.
+- **Quick actions are tools on the `orch` MCP server** (#785), so they are the same with every program
+  that can run a lead: read status, log and diff; make or switch a branch; commit chosen files; merge,
   rebase, cherry-pick and push; open, merge or close a pull request. Each works in one repository or in
   every one.
 - **cuadrilla runs Git, not the agent.** A quick action works on your checkouts, with no worktree. The
@@ -54,7 +56,8 @@ How the two projects come in:
 - **A confirmation card comes first** for whatever changes something: what will run, in which
   repositories, and what is skipped and why. The project's automation profile can allow an action
   without it. Reading never asks. Only the owner confirms, as for an approval
-  ([ADR 0028](0028-permissions-per-harness.md)), and overnight mode doesn't confirm for them.
+  ([ADR 0028](0028-permissions-per-harness.md)). Overnight mode doesn't confirm for them: the card
+  waits until they are back, as a merge that isn't allowed does.
 - **The deny list and protected branches always hold,** with a card or without: no profile, skill or
   confirmation lets a quick action push to or merge into a protected branch. Opening a pull request
   into one is allowed.
@@ -65,6 +68,8 @@ How the two projects come in:
   opened, drawn when you ask and again when a chat lands. It keeps the commits it was drawn at, and is
   marked stale once a repository has moved past them. With the code graph on, its parts and links come
   from the graph; without it, from what the lead read.
+- **A chat's own diagrams,** its plan and what changed (#790), are kept with its task, in
+  `.agents/tasks/<chat>/`, so they are versioned with the work.
 - **Diagrams and Code graph are optional capabilities** ([capabilities.md](../capabilities.md)), off by
   default. Everything else works without them, except that nothing is drawn without Diagrams.
 - **They are installed, not vendored.** Turning one on installs a pinned version, with its checksum
@@ -78,14 +83,18 @@ How the two projects come in:
 
 ## Consequences
 
-- The lead's prompt, and what starts with a chat, change: today a chat gets its worktree at once. #785
-  decides how one that turns into a coding task gets it later.
+- The lead's prompt changes: today it sends every change to a worker.
+- In one repository a chat already starts without a worktree, and its first worker makes it. In a folder
+  that holds several, the first turn makes a workspace with a worktree of each (ADR 0024), also for a
+  question. #785 has to put that off until files are to be written.
 - A quick action can change what is checked out in your own folder while you work in it. The card names
   the checkout.
 - The first install needs the network, and Diagrams needs Node on the `PATH`.
-- MCP servers reach only Claude Code's agents today ([mcp.md](../mcp.md#limits-of-phase-1)). A code graph
-  for every agent needs the other programs wired first (#792).
+- The `orch` server reaches every program that can run a lead, but MCP servers that are added reach
+  only Claude Code's agents today ([mcp.md](../mcp.md#limits-of-phase-1)). A code graph for every
+  agent needs the other programs wired first (#792).
 - In a folder that holds several repositories, the map is in none of them, so Git doesn't keep its
-  versions. In a single repository it is committed like the rest of `.knowledge/`.
+  versions, nor does a backup of the state hold it. That is accepted: it can be drawn again. In a
+  single repository it is committed like the rest of `.knowledge/`.
 - A map drawn without the code graph can be wrong where the lead misread the code. The app says which
   of the two it was drawn from.

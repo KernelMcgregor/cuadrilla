@@ -3,15 +3,15 @@
 cuadrilla (a working name) is an agent-first IDE: you direct teams of coding agents that talk to
 each other, and you can see and step into everything they do. It works like VS Code crossed with a
 chat app: you open a folder, and each message you send starts a chat that a team of agents works
-on. It is also your codebase's agent: it knows every repository in the folder, and does what you ask
-in a sentence, coding or not (item 28). Any coding agent and model can do the work: Claude Code, Codex, Cursor and its successor Grok
-Build, Gemini, Factory Droid, and the models OpenCode reaches, such as DeepSeek and Grok. The goal
-is better ways of working with agents: handing more of the work to teams of agents that coordinate on their own,
-using practices research shows work, which no single tool combines yet. Saving tokens is not the
-goal ([ADR 0011](adr/0011-goal-workflows.md)). This file is the short, binding
-version of the product. The detailed plan is the
-[Agent IDE build plan](https://claude.ai/artifact/CSTxAmTwUrDRJD5RuQ5HCd), and the build order is
-[build-plan.md](build-plan.md).
+on. It is also your codebase's agent: it knows every repository in the folder, and does what you
+ask in a sentence, coding or not (item 28). Any coding agent and model can do the work: Claude
+Code, Codex, Cursor and its successor Grok Build, Gemini, Factory Droid, and the models OpenCode
+reaches, such as DeepSeek and Grok. The goal is better ways of working with agents: handing more
+of the work to teams of agents that coordinate on their own, using practices research shows work,
+which no single tool combines yet. Saving tokens is not the goal ([ADR
+0011](adr/0011-goal-workflows.md)). This file is the short, binding version of the product. The
+detailed plan is the [Agent IDE build plan](https://claude.ai/artifact/CSTxAmTwUrDRJD5RuQ5HCd),
+and the build order is [build-plan.md](build-plan.md).
 
 ## What it does
 

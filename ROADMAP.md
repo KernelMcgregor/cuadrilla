@@ -20,9 +20,10 @@ The direction is **your codebase's agent**: one that knows every repository in y
 as diagrams, and does what you ask in a sentence, coding or not
 ([ADR 0034](docs/adr/0034-codebase-agent.md)).
 
-The near term builds its first part, makes the dashboard reachable safely and the agents' work
-visible. The next phase draws your project, isolates agents, connects them to more tools, and
-makes long-running use dependable. The later phase is for what needs shared state or a new platform layer.
+The near term builds the first part of that, makes the dashboard reachable safely, and makes
+the agents' work visible. The next phase draws your project, isolates agents, connects them to
+more tools, and makes long-running use dependable. The later phase is for what needs shared
+state or a new platform layer.
 
 ## Near term
 
@@ -35,11 +36,11 @@ develop into main" or "what changed in backend this week?", and the chat's lead 
 in seconds, with no workers and no worktree. What changes something shows you a card first, unless
 your automation profile allows it.
 
-**Today.** The lead answers read-only questions itself. Everything else goes to a worker in a worktree,
-and a pull request starts only from a chat's own branch.
+**Today.** The lead answers read-only questions itself. It has no tools for Git or GitHub on your
+checkouts, every change goes to a worker, and a pull request starts only from a chat's own branch.
 
-**Open questions.** Which dial of the profile covers each action, and how a chat that began as a
-question gets its worktree when it turns into a coding task.
+**Open questions.** Which dial of the profile covers each action, and how a chat in a folder with
+several repositories starts without a worktree of each.
 
 #### Git in any direction
 
@@ -51,7 +52,8 @@ worktrees. A project could name the branch its chats start from and land in, and
 base, with a pull request or without
 ([ADR 0032](docs/adr/0032-land-without-a-pull-request.md)).
 
-**Open questions.** None on the design, which is approved ([docs/design](docs/design/README.md)).
+**Open questions.** How much of it to offer by dragging in History, beyond a cherry-pick. The screens,
+52 to 55, are approved ([docs/design](docs/design/README.md)).
 
 ### Reach
 
