@@ -62,6 +62,19 @@ def on_gitlab(worktree: str | Path) -> bool:
     return host == "gitlab.com" or "gitlab" in host.split(".")
 
 
+def known(worktree: str | Path) -> bool:
+    """Whether the remote is on GitHub or GitLab, by its address: their CLI can say what it
+    protects."""
+    try:
+        remote = git.remote_of(worktree)
+        url = git.git(worktree, "remote", "get-url", remote or "", timeout=git.CHECK_TIMEOUT)
+    except git.GitError:
+        return False
+    found = _HOST.match(url.strip())
+    labels = found.group(1).lower().split(".") if found else []
+    return "github" in labels or "gitlab" in labels
+
+
 def _cli(name: str, what: str, places: tuple[str, ...]) -> str:
     found = shutil.which(name) or next((p for p in places if os.access(p, os.X_OK)), None)
     if found is None:

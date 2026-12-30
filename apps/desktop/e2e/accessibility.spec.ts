@@ -62,8 +62,9 @@ The lockfile is pnpm's, so npm would write a second one.
 `;
 
 test("every screen passes axe in both themes and shows the focus", async () => {
-  // A cold service start (up to a minute), four turns of the fake CLI and every screen four times.
-  test.setTimeout(420_000);
+  // A cold service start (up to a minute), four turns of the fake CLI and every screen four times:
+  // close to 7 minutes in CI.
+  test.setTimeout(600_000);
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "desktop-e2e-")));
   const bin = fakeClaude(dir);
   const path = repo(dir);

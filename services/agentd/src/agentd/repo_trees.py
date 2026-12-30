@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import config, copies, git, record, rules
+from . import config, copies, git, landing, record, rules
 from .models import Agent, Project, ToolCall
 from .store import Store
 
@@ -219,6 +219,7 @@ def rename(store: Store, owner: Agent, trees: list[Tree], branch: str) -> None:
                     " AND agent_id IN (SELECT id FROM agents WHERE project = ?)",
                     (branch, tree.branch, tree.name, owner.project),
                 )
+            landing.rename_base(conn, owner.project or "", trees[0].branch, branch)
     except BaseException:
         for tree in done:
             with contextlib.suppress(git.GitError):

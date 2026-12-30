@@ -15,10 +15,13 @@ see where they clicked; only a pull request that opened is a line in the chat.
 
 from __future__ import annotations
 
+import os
+from dataclasses import replace
 from typing import Any
 
-from .. import git, hosts, step_runs
+from .. import devserver, git, hosts, landing, owner, repo_trees, step_runs
 from ..errors import OrchestratorError
+from ..landing import Landing
 from ..models import Agent
 from ..redact import redact
 from ..store import Store
@@ -31,6 +34,7 @@ BASE = "next"  # the base where the remote has it, else the default branch
 TITLE_CHARS = 120  # of a drafted title
 TITLE_LIMIT = 256  # of one the owner gives: GitHub's
 COMMITS = 50  # named in a drafted description
+BUSY = "this chat's work is being pushed or checked right now: try again in a moment"
 
 
 def pull_request_drafts(orch: Facade, project_name: str, chat_id: str) -> dict[str, Any]:
@@ -39,15 +43,19 @@ def pull_request_drafts(orch: Facade, project_name: str, chat_id: str) -> dict[s
     the description are the chat's, for all of them. `name`: null for the only one; `commits`: how
     many the branch has that its own base has not, and `files`, `added` and `removed` what they
     change; `uncommitted`: files a pull request would lack; `pull_request`: {number, url,
-    state, draft} or null; `blocked`: why none can be opened now (the host can't be asked, too), or null."""
+    state, draft} or null; `landed`: {base, way, commit} once all of the branch went into `base`
+    without one (core/land.py), with what that changed, else null; `blocked`: why none can be
+    opened now (the host can't be asked, too), or null."""
     lead = chat_lead(orch, project_name, chat_id)
     try:
-        work = _work(orch, lead)
+        work = deliveries(orch, lead)
+        landed = landing.landed(orch.store, lead.id)
+        chosen = landing.base_of(orch.store, lead.id)
         return {
             # Redacted before it is cut: half a token would not be known as one.
             "title": fit_line(redact(lead.title or lead.name), TITLE_CHARS),
             "body": redact(_body(orch.store, lead, work)),
-            "repos": [_draft(each) for each in work],
+            "repos": [draft_of(each, landed.get(each.name or ""), chosen) for each in work],
         }
     except (step_end.EndError, git.GitError, OSError) as exc:
         raise OrchestratorError(str(exc)) from None
@@ -76,19 +84,59 @@ def open_pull_request(
     lead = chat_lead(orch, project_name, chat_id)
     try:
         with git_deliver.alone(lead.id, wait=False):
-            each = _chosen(_work(orch, lead), repo)
+            each = _chosen(deliveries(orch, lead), repo)
             opened = _open(orch.store, lead, each, base, title, body, draft)
     except git_deliver.Busy:
-        raise OrchestratorError(
-            "this chat's work is being pushed or checked right now: try again in a moment"
-        ) from None
+        raise OrchestratorError(BUSY) from None
     except (step_end.EndError, hosts.HostError, git.GitError, OSError) as exc:
         raise OrchestratorError(str(exc)) from None
     ready.delivered(orch, lead)
     return opened
 
 
-def _work(orch: Facade, lead: Agent) -> list[Delivery]:
+def owner_only(proof: str | None) -> None:
+    """Refuse a call that isn't the owner's, by their secret (owner.py). ORCH_TURN tells a turn
+    that calls this code itself, not one that calls the service."""
+    if os.environ.get(devserver.TURN_ENV) or not owner.confirmed(proof):
+        raise OrchestratorError("only the owner lands a chat's work: do it in the app")
+
+
+def mark_drafts_ready(
+    orch: Facade, project_name: str, chat_id: str, proof: str | None = None
+) -> dict[str, Any]:
+    """Push the chat's branch and take its pull request out of draft, in each repository that has
+    a draft: {marked: [{number, url, state, draft}]}. Raises OrchestratorError, also when there is
+    none. `proof`: the owner's secret (owner.py)."""
+    owner_only(proof)
+    lead = chat_lead(orch, project_name, chat_id)
+    marked: list[dict[str, Any]] = []
+    try:
+        with git_deliver.alone(lead.id, wait=False):
+            for each in deliveries(orch, lead):
+                remote = git.remote_of(each.repo)
+                found = hosts.last_pull_request(each.tree, each.branch) if remote else None
+                if remote is None or found is None or found.state != "OPEN" or not found.draft:
+                    continue
+                hosts.push(each.tree, remote, each.branch)
+                hosts.mark_ready(each.tree, found.url)
+                git_steps.tell(
+                    orch.store,
+                    lead,
+                    f"You marked the pull request {found.url}{each.where} ready for review.",
+                )
+                marked.append(_view(replace(found, draft=False)))
+    except git_deliver.Busy:
+        raise OrchestratorError(BUSY) from None
+    except (step_end.EndError, hosts.HostError, git.GitError, OSError) as exc:
+        raise OrchestratorError(str(exc)) from None
+    if not marked:
+        raise OrchestratorError("the chat has no draft pull request")
+    ready.delivered(orch, lead)
+    return {"marked": marked}
+
+
+def deliveries(orch: Facade, lead: Agent) -> list[Delivery]:
+    """The chat's branch in each repository it changed. Raises EndError."""
     project = orch.project(lead.project or "")
     return step_end.deliveries_of(orch.store, lead, project, git_steps.tree_of(orch.store, lead))
 
@@ -118,6 +166,8 @@ def _open(
     found = hosts.last_pull_request(each.tree, each.branch)
     if found and found.state == "OPEN":
         return {**_view(found), "opened": False}
+    if git.branch_exists(each.repo, base) and step_end.base_missing(each, remote, base):
+        hosts.push(each.repo, remote, base)  # another chat's, which this work is stacked on
     url = hosts.new_pull_request(each.tree, each.branch, base, title, body, draft)
     kind = "draft pull request" if draft else "pull request"
     text = f"Opened the {kind} {url} of `{each.branch}` into `{base}`{each.where}."
@@ -147,12 +197,18 @@ def _commits(each: Delivery) -> list[str]:
     return git.git(each.tree, *args, timeout=git.CHECK_TIMEOUT).splitlines()
 
 
-def _draft(each: Delivery) -> dict[str, Any]:
+def draft_of(each: Delivery, last: Landing | None, chosen: str | None) -> dict[str, Any]:
+    """One of `pull_request_drafts`' repos. `last`: what landed last there; `chosen`: the base the
+    owner chose for the chat's work."""
     remote = git.remote_of(each.repo)
-    commits = _commits(each)
+    if last is not None and (last.branch, last.head) != (each.branch, git_deliver.head_of(each)):
+        last = None  # it went on since
+    commits = [] if last else _commits(each)
     branches = _branches(each, remote) if remote else []
     found, blocked = None, None
-    if remote is None or not commits:
+    if last is not None:
+        blocked = f"`{each.branch}`{each.where} has landed in `{last.base}`"
+    elif remote is None or not commits:
         blocked = _cannot(each, remote)
     if remote:
         try:
@@ -161,18 +217,20 @@ def _draft(each: Delivery) -> dict[str, Any]:
             blocked = blocked or str(exc)
     changes = {"files": 0, "added": 0, "removed": 0}
     try:
-        changes = _changes(each)
+        changes = _changes(each, last.since if last else each.base)
     except git.GitError as exc:  # no commit in common with its base: only this one is blocked
         blocked = blocked or str(exc)
+    base = _base(each, remote, branches, chosen)
     return {
         "name": each.name,
         "branch": each.branch,
-        "base": _base(each, remote, branches),
-        "branches": branches,
+        "base": base,
+        "branches": sorted({*branches, base}) if base else branches,
         **changes,
         "commits": len(commits),
         "uncommitted": len(git_deliver.unsaved(each)),
         "pull_request": _view(found) if found else None,
+        "landed": {"base": last.base, "way": last.way, "commit": last.made} if last else None,
         "blocked": blocked,
     }
 
@@ -186,16 +244,22 @@ def _branches(each: Delivery, remote: str) -> list[str]:
     return sorted(names - {"HEAD", each.branch})
 
 
-def _base(each: Delivery, remote: str | None, branches: list[str]) -> str | None:
+def _base(
+    each: Delivery, remote: str | None, branches: list[str], chosen: str | None
+) -> str | None:
     """The base to start from; None: the owner picks one."""
     if remote is None:
         return None
+    own = each.base.removeprefix(f"{remote}/")
+    # What the owner chose, or the chat's branch that this one started from: work stacked on it.
+    if own == chosen or own.startswith(repo_trees.BRANCH_PREFIX):
+        return own
     if BASE in branches:
         return BASE
     try:
         default = git.default_branch(each.repo).removeprefix(f"{remote}/")
     except git.GitError:  # not known here: what the chat started from, when the remote has it
-        default = each.base.removeprefix(f"{remote}/")
+        default = own
     return default if default in branches else None
 
 
@@ -218,9 +282,9 @@ def _body(store: Store, lead: Agent, work: list[Delivery]) -> str:
     return "\n".join(lines).strip() + "\n"
 
 
-def _changes(each: Delivery) -> dict[str, int]:
-    """What the branch's commits change against its own base, as a pull request shows it."""
-    span = f"{each.base}...refs/heads/{each.branch}"
+def _changes(each: Delivery, since: str) -> dict[str, int]:
+    """What the branch's commits change against `since`, as a pull request shows it."""
+    span = f"{since}...refs/heads/{each.branch}"
     args = ("diff", "--numstat", "--no-renames", "--no-ext-diff", span, "--")
     rows = git.git(each.tree, *args, timeout=git.CHECK_TIMEOUT).splitlines()
     counts = [row.split("\t")[:2] for row in rows]  # "-" for a binary file

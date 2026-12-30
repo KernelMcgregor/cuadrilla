@@ -35,10 +35,10 @@ import contextlib
 import fnmatch
 import sqlite3
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
-from .. import automation, copies, git, hosts, repo_trees, rules, step_runs
+from .. import automation, copies, git, hosts, landing, repo_trees, rules, step_runs
 from ..models import Agent, Project
 from ..step_runs import StepRun, WorkflowRun
 from ..store import Store
@@ -130,15 +130,50 @@ def deliveries_of(
     if project.git:
         if not tree.branch:
             return []
-        return [Delivery(project.path, tree.cwd, tree.branch, lead.base_ref or project.base_branch)]
+        own = lead.base_ref or project.base_branch
+        return [_into_chosen(store, lead, Delivery(project.path, tree.cwd, tree.branch, own))]
     try:
         changed = steps.changed_trees(store, lead, tree)
     except (git.GitError, OSError) as exc:
         raise EndError(f"the chat's worktrees cannot be read: {exc}") from None
     return [
-        Delivery(str(each.repo), str(each.path), each.branch, each.base_ref, each.name)
+        _into_chosen(
+            store,
+            lead,
+            Delivery(str(each.repo), str(each.path), each.branch, each.base_ref, each.name),
+        )
         for each in changed
     ]
+
+
+def _into_chosen(store: Store, lead: Agent, each: Delivery) -> Delivery:
+    """Into the branch the owner chose for the chat's work (landing.py), where the repository has
+    it. Raises EndError."""
+    chosen = landing.base_of(store, lead.id)
+    if chosen is None or chosen == each.branch:
+        return each
+    try:
+        ref = landing.ref_in(each.repo, git.remote_of(each.repo), chosen)
+    except git.GitError as exc:
+        raise EndError(str(exc)) from None
+    return replace(each, base=ref) if ref else each
+
+
+def base_missing(each: Delivery, remote: str, into: str) -> bool:
+    """Whether the remote lacks the branch a pull request goes into: another chat's, which work is
+    stacked on, may be only here. Raises GitError."""
+    if git.resolve_commit(each.repo, f"refs/remotes/{remote}/{into}", git.own_env()):
+        return False
+    return git.remote_tip(each.repo, remote, into, hosts.PUSH_SECONDS) is None
+
+
+def must_have_base(each: Delivery, remote: str, into: str) -> None:
+    """Raise EndError when it does: cuadrilla by itself pushes no other chat's branch."""
+    if base_missing(each, remote, into):
+        raise EndError(
+            f"`{into}`{each.where} is not on {remote} yet, so no pull request into it: open it"
+            " yourself, which pushes that branch first"
+        )
 
 
 def _measure(store: Store, run: WorkflowRun) -> None:
@@ -262,7 +297,13 @@ def _pull_request(store: Store, run: WorkflowRun, lead: Agent, project: Project)
             else f"{done}. The chat changed no repository, so there is no pull request to open."
             f"{_others(store, run)}"
         )
-    dial = automation.resolve(store, project.name, lead.id).value(automation.PULL_REQUEST)
+    profile = automation.resolve(store, project.name, lead.id)
+    if profile.value(automation.LAND) == landing.MERGE:
+        names = " and ".join(f"`{each.branch}`{each.where}" for each in deliveries)
+        return f"{done}. Your profile lands work without a pull request: land {names}." + _others(
+            store, run
+        )
+    dial = profile.value(automation.PULL_REQUEST)
     ready, said = openable(deliveries)
     if dial == "you" and ready:
         names = " and ".join(f"`{each.branch}`{each.where}" for each, _ in ready)
@@ -281,8 +322,9 @@ def _pull_request(store: Store, run: WorkflowRun, lead: Agent, project: Project)
                 continue
             title = title_of(lead, run.task)
             body = report_text(store, run)
+            must_have_base(each, remote, into)
             url = hosts.new_pull_request(each.tree, each.branch, into, title, body, draft=True)
-        except hosts.HostError as exc:
+        except (hosts.HostError, git.GitError, EndError) as exc:
             raise EndError(
                 _so_far(f"{exc}{f' ({each.name})' if each.name else ''}", opened)
             ) from None

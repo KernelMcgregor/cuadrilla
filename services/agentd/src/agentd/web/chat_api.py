@@ -3,7 +3,7 @@ or working, snooze, archive, delete, and read a chat's record, its agents' check
 workflow run; and a workflow's runs in the folder (core/run_view.py). In a folder without Git
 (core/folders.py) also a chat's snapshots, undoing a file and applying its changes; the changes
 themselves are the code view's, of the chat's lead (code_api.py). And its pull requests, opened by
-the owner (core/open_pr.py). `ROUTES` is mounted by app.py,
+the owner (core/open_pr.py), and how else its work lands (core/land.py). `ROUTES` is mounted by app.py,
 behind its LocalOnly middleware like every route. Following up in a chat is a message to its lead
 (`POST /api/agents/{id}/messages`).
 
@@ -19,6 +19,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
+from .. import owner
 from ..core.chats import RECORD_PAGE
 from ..core.run_view import RUNS_PAGE
 from ..service import NeedsConfirmation, Orchestrator, OrchestratorError
@@ -244,6 +245,38 @@ def open_pull_request(orch: Orchestrator, request: Request, body: dict[str, Any]
         raise OrchestratorError("'draft' is true or false")
     opened = orch.open_pull_request(path["name"], path["chat_id"], base, title, text, repo, draft)
     return {"pull_request": opened}
+
+
+@route("/api/projects/{name}/chats/{chat_id}/pull-request-ready", post=True)
+def drafts_ready(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """Pushes, and takes the chat's draft pull requests out of draft: {marked: [{number, url,
+    state, draft}]}. The owner's (owner.py)."""
+    path, proof = request.path_params, request.headers.get(owner.HEADER)
+    return orch.mark_drafts_ready(path["name"], path["chat_id"], proof)
+
+
+@route("/api/projects/{name}/chats/{chat_id}/land")
+def land_options(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """How the chat's work can land: land_options (core/land.py). Asks the remotes and the host."""
+    path = request.path_params
+    return orch.land_options(path["name"], path["chat_id"])
+
+
+@route("/api/projects/{name}/chats/{chat_id}/land", post=True)
+def land(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """`way` (merge or push) and `repos`, [{name, base, tip, head}] as land_options gave them:
+    {landed: [{name, base, commit, note}]}. The owner's (owner.py)."""
+    path, proof = request.path_params, request.headers.get(owner.HEADER)
+    way = _text(body, "way") or ""
+    return orch.land(path["name"], path["chat_id"], way, body.get("repos"), proof)
+
+
+@route("/api/projects/{name}/chats/{chat_id}/land-base", post=True)
+def land_base(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """`branch`: the base the chat's work goes into from now on, null for its own; then as
+    land_options. The owner's (owner.py)."""
+    path, proof = request.path_params, request.headers.get(owner.HEADER)
+    return orch.set_land_base(path["name"], path["chat_id"], _text(body, "branch"), proof)
 
 
 @route("/api/projects/{name}/chats/{chat_id}/snapshots")
