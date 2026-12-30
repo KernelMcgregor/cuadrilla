@@ -7,7 +7,7 @@ import { useState } from "react";
 
 import type { TaskWork, WorkRepo } from "../../main/tasks";
 import { type ListedChat, stateOf, summary } from "../chats/list";
-import { Land } from "../chats/OpenPull";
+import { LandButton } from "../chats/LandMenu";
 import { Avatar } from "../design/Avatar";
 import { Dot } from "../design/Badge";
 import { Icon } from "../design/Icon";
@@ -122,7 +122,7 @@ export function ChatSection({
       ]}
       action={
         work.repos.some((repo) => (repo.ahead ?? 0) > 0) && (
-          <Land project={project} chatId={work.chat} title={title} onShowPull={() => show("pr")} />
+          <LandButton project={project} chatId={work.chat} title={title} onShowPull={() => show("pr")} />
         )
       }
     >

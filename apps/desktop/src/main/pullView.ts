@@ -299,14 +299,20 @@ export class PullViewReader {
   }
 
   /** Merges the branch's open pull request as the user, at the head they saw (`headSha`): a
-   *  newer push is refused, by us or by the host. */
+   *  newer push is refused, by us or by the host. A draft is marked ready first. */
   async merge(repoPath: string, branch: string, headSha: string): Promise<PostResult> {
     if (!HEAD_SHA.test(headSha)) return { ok: false, error: "Not a commit to merge." };
     return this.withForge(repoPath, "merge the pull request on", async (forge, remote) => {
       const pr = await pullOf(forge, remote, branch);
       if (pr === null || pr.state !== "open") return NOT_OPEN;
       if (pr.headSha !== headSha) throw new ForgeMergeError("moved");
-      await forge.mergePullRequest(remote.repo, pr.number, headSha);
+      if (pr.draft) await forge.markPullRequestReady(remote.repo, pr.number);
+      try {
+        await forge.mergePullRequest(remote.repo, pr.number, headSha);
+      } catch (failure) {
+        if (!pr.draft || !(failure instanceof ForgeMergeError)) throw failure;
+        return { ok: false, error: `${failure.message} It is no longer a draft.` };
+      }
       return { ok: true };
     });
   }

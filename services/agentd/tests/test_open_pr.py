@@ -36,7 +36,9 @@ def chat(orch: Orchestrator, project: str, tree: Path) -> str:
 
 
 def on_host(gh: dict[str, Any], state: str = "OPEN", draft: bool = False) -> None:
-    gh["open"].write_text(json.dumps([{"url": URL, "isDraft": draft, "state": state}]))
+    gh["open"].write_text(
+        json.dumps([{"url": URL, "isDraft": draft, "state": state, "baseRefName": "main"}])
+    )
 
 
 def created(gh: dict[str, Any]) -> list[str]:
@@ -96,6 +98,7 @@ def test_the_draft_has_the_pull_request_there_is(
         "url": URL,
         "state": "open",
         "draft": True,
+        "base": "main",
     }
 
 
@@ -143,7 +146,8 @@ def test_it_pushes_and_opens_what_you_wrote(
         "pr create --head orch/chat --base next --title Add the login --body-file -"
     ]
     assert gh["body"].read_text() == "Because.\n"
-    assert opened == {"number": 7, "url": URL, "state": "open", "draft": False, "opened": True}
+    made = {"number": 7, "url": URL, "state": "open", "draft": False, "base": "next"}
+    assert opened == {**made, "opened": True}
     assert said(orch, chat)[-1] == f"Opened the pull request {URL} of `orch/chat` into `next`."
 
 

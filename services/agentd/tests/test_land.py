@@ -87,7 +87,7 @@ def test_a_merge_makes_a_merge_commit_and_pushes_the_base(
 def test_what_landed_is_what_the_chat_shows_next(
     orch: Orchestrator, project: str, chat: str, tree: Path, remote: Path, gh: dict[str, Any]
 ) -> None:
-    assert orch.chat_outcome(project, chat)["next"] == "open_pr"
+    assert orch.chat_outcome(project, chat)["next"] == "land"
     [landed] = land(orch, project, chat)
     found = orch.chat_outcome(project, chat)
     [repo] = found["repos"]
@@ -98,7 +98,7 @@ def test_what_landed_is_what_the_chat_shows_next(
 
     committed(tree, "logout.py", "x\n")  # it goes on
     found = orch.chat_outcome(project, chat)
-    assert found["repos"][0]["landed"] is None and found["next"] == "open_pr"
+    assert found["repos"][0]["landed"] is None and found["next"] == "land"
 
 
 def test_without_a_remote_it_merges_on_this_machine(
@@ -292,6 +292,16 @@ def test_the_project_protects_a_branch_too(
         land(orch, project, chat)
 
 
+def test_a_default_branch_not_known_here_is_asked_for(
+    orch: Orchestrator, project: str, chat: str, repo: Path, remote: Path, gh: dict[str, Any]
+) -> None:
+    git(remote, "symbolic-ref", "HEAD", "refs/heads/main")
+    git(repo, "fetch", "-q")
+    git(repo, "remote", "set-head", "origin", "--delete")
+    assert only(orch, project, chat)["merge"] is None
+    assert git(repo, "symbolic-ref", "refs/remotes/origin/HEAD") == "refs/remotes/origin/main"
+
+
 def test_a_host_that_cannot_say_counts_as_protected(
     orch: Orchestrator,
     project: str,
@@ -303,22 +313,22 @@ def test_a_host_that_cannot_say_counts_as_protected(
 ) -> None:
     gh["protected"].unlink()
     assert only(orch, project, chat)["merge"] is None  # a remote that is on neither host
-    monkeypatch.setattr(hosts, "known", lambda worktree: True)
+    monkeypatch.setattr(hosts, "name_of", lambda worktree: "GitHub")
     assert "counts as protected" in only(orch, project, chat)["merge"]
 
 
 @pytest.mark.parametrize(
-    ("url", "known"),
+    ("url", "name"),
     [
-        ("git@github.com:example/my-app.git", True),
-        ("https://gitlab.example.com/example/my-app.git", True),
-        ("https://git.example.com/github/my-app.git", False),
-        ("/srv/github.com/my-app.git", False),
+        ("git@github.com:example/my-app.git", "GitHub"),
+        ("https://gitlab.example.com/example/my-app.git", "GitLab"),
+        ("https://git.example.com/github/my-app.git", None),
+        ("/srv/github.com/my-app.git", None),
     ],
 )
-def test_a_host_is_known_by_its_address(repo: Path, url: str, known: bool) -> None:
+def test_a_host_is_known_by_its_address(repo: Path, url: str, name: str | None) -> None:
     git(repo, "remote", "add", "origin", url)
-    assert hosts.known(repo) is known
+    assert hosts.name_of(repo) == name
 
 
 def test_only_the_commits_you_saw_land(
@@ -607,7 +617,7 @@ def test_a_draft_is_pushed_to_and_marked_ready(
         orch.mark_drafts_ready(project, chat)
     gh["open"].write_text(json.dumps([{"url": URL, "isDraft": True, "state": "OPEN"}]))
     [marked] = orch.mark_drafts_ready(project, chat)["marked"]
-    assert marked == {"number": 7, "url": URL, "state": "open", "draft": False}
+    assert marked == {"number": 7, "url": URL, "state": "open", "draft": False, "base": None}
     assert f"pr ready {URL}" in gh["calls"]()
     assert head(remote, "orch/chat") == head(tree)
 

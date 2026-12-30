@@ -18,6 +18,7 @@ import type { ReviewThread } from "@openfleet/forge";
 import type { SyncStatus } from "../../main/pullSync";
 import type { PostResult, PullView, PullViewResult } from "../../main/pullView";
 import { reviewOf } from "../../main/task";
+import { LandButton } from "../chats/LandMenu";
 import { NoChat } from "../chats/NoChat";
 import { useOpenChat } from "../chats/open";
 import { LEAD } from "../design/Avatar";
@@ -177,6 +178,14 @@ function TaskPull({ agentId, state }: { agentId: string; state: LiveState | null
           <p>
             No pull request from <code title={result.branch}>{shortBranch(result.branch)}</code> yet.
           </p>
+          {lead && project && (
+            <LandButton
+              project={project.name}
+              chatId={lead.id}
+              variant="primary"
+              onShowPull={() => void read()}
+            />
+          )}
           {again}
         </div>
       ) : (
@@ -372,6 +381,13 @@ function Pull({
           {pull.state === "open" && (
             <section className="pr-side-card" aria-label="Merge or ask for changes">
               <MergeButton view={view} merge={merge} />
+              {task !== null && project !== null && (
+                <LandButton
+                  project={project}
+                  chatId={task.lead.id}
+                  text="Land another way"
+                />
+              )}
               {task !== null && (
                 <AskForChanges
                   // A plain comment is never done with, so it is only sent on its own.

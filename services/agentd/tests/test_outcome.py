@@ -56,7 +56,7 @@ def test_a_chat_that_changed_nothing_is_marked_done(
 
 @pytest.mark.parametrize(
     ("state", "step"),
-    [(None, "open_pr"), ("CLOSED", "open_pr"), ("OPEN", "merge"), ("MERGED", "mark_done")],
+    [(None, "land"), ("CLOSED", "land"), ("OPEN", "land"), ("MERGED", "mark_done")],
 )
 def test_the_pull_request_decides_the_next_step(
     orch: Orchestrator,
@@ -87,7 +87,7 @@ def test_work_that_cannot_leave_the_worktree_is_not_called_finished(
     assert found["repos"][0]["uncommitted"] == 1 and found["next"] is None
     committed(tree, "login.py", "x\n")  # and there is no remote
     found = orch.chat_outcome(project, lead)
-    assert "no remote" in found["repos"][0]["blocked"] and found["next"] is None
+    assert "no remote" in found["repos"][0]["blocked"] and found["next"] == "land"
 
 
 def test_a_change_to_try_comes_first(
@@ -114,12 +114,12 @@ def test_a_change_nobody_tried_is_tested_first_where_the_project_runs(
     turn(orch, lead)
     check(checking)
     command = {"repo": "", "name": "app", "command": "make dev", "port": 3000}
-    assert orch.chat_outcome(project, lead)["next"] is None  # no remote, and nothing to run
+    assert orch.chat_outcome(project, lead)["next"] == "land"  # nothing to run
     run_commands.confirm(orch.store, orch.project(project), [command])
     assert orch.chat_outcome(project, lead)["next"] == "test"
     [*_, last] = done_rounds.of_chat(orch.store, lead)
     assert done_rounds.tried(orch.store, last)
-    assert orch.chat_outcome(project, lead)["next"] is None
+    assert orch.chat_outcome(project, lead)["next"] == "land"
 
 
 def test_a_chat_at_work_or_failed_has_no_next_step(

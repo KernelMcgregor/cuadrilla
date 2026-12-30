@@ -344,9 +344,12 @@ describe("PullPanel merges", () => {
     expect(await button()).toBeTruthy();
   });
 
-  it("merges no draft, and offers nothing once it is merged", async () => {
+  it("marks a draft ready and merges it, and offers nothing once it is merged", async () => {
     render(inChat(<PullPanel />));
-    expect(await button()).toHaveProperty("disabled", true);
+    await userEvent.click(await screen.findByRole("button", { name: "Mark ready and merge" }));
+    expect(within(card()).getByRole("alert").textContent).toContain(
+      "Mark it ready and merge feat/dark-theme into main on github.com?",
+    );
     cleanup();
     open().pull.state = "merged";
     render(inChat(<PullPanel />));

@@ -702,12 +702,18 @@ describe("ChatPanel", () => {
       expect(test.textContent).toContain("not tested in the Preview yet");
 
       cleanup();
-      const pull = { number: 66, state: "open" };
-      outcome = { ...OUTCOME, next: "merge", repos: [{ ...REPO, pull_request: pull }] };
-      const merge = await show();
-      await userEvent.click(await within(merge).findByRole("button", { name: "Merge" }));
-      expect(reveal).toHaveBeenCalledWith("pr");
-      expect(merge.textContent).toContain("Pull request#66 open in backend");
+      const pull = { number: 66, state: "open", draft: false };
+      outcome = { ...OUTCOME, next: "land", repos: [{ ...REPO, pull_request: pull }] };
+      const land = await show();
+      await userEvent.click(await within(land).findByRole("button", { name: "Land" }));
+      expect(screen.getByRole("dialog", { name: "Land this chat's work" })).toBeTruthy();
+      expect(land.textContent).toContain("Pull request#66 open in backend");
+
+      cleanup();
+      outcome = { ...OUTCOME, repos: [{ ...REPO, commits: 0, landed: { base: "main" } }] };
+      const landed = await show();
+      await waitFor(() => expect(landed.textContent).toContain("Landedin main of backend"));
+      expect(within(landed).queryByRole("button", { name: "Land" })).toBeNull();
     });
 
     it("names your next step where the service has none: to commit, or to go on", async () => {
@@ -738,7 +744,7 @@ describe("ChatPanel", () => {
     });
 
     it("names no next step that was one of another state", async () => {
-      outcome = { ...OUTCOME, state: "done", next: "merge" };
+      outcome = { ...OUTCOME, state: "done", next: "land" };
       const card = await show();
       await waitFor(() => expect(card.textContent).toContain("backend"));
       expect(card.textContent).not.toContain("Next:");

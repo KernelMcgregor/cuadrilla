@@ -5,7 +5,7 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 
 import { Badge } from "../design/Badge";
-import { Menu } from "../design/Menu";
+import { Menu, type MenuItem } from "../design/Menu";
 import { useReveal } from "../layout/reveal";
 import { selectAgent } from "../session/selection";
 import type { AgentView, LiveState, ProviderView } from "../tasks/state";
@@ -14,13 +14,13 @@ import { openTerminal, takeOverAgent } from "../terminal/selection";
 
 type Mode = { kind: "idle" } | { kind: "confirm-archive"; reason: string } | { kind: "model" };
 
-/** The agent's menu, and what it opens below: a question, the model's form or an error. */
+/** The agent's menu, its items for a menu of more, and what they open below: a question, the model's form or an error. */
 export function useAgentActions(
   agent: AgentView,
   state: LiveState | null,
   /** As the app calls it (team.ts, `shownName`). */
   name: string,
-): { menu: ReactNode; below: ReactNode } {
+): { menu: ReactNode; items: MenuItem[]; below: ReactNode } {
   const [mode, setMode] = useState<Mode>({ kind: "idle" });
   const [error, setError] = useState<string | null>(null);
   const reveal = useReveal();
@@ -54,19 +54,15 @@ export function useAgentActions(
       }
     });
 
-  const menu = (
-    <Menu
-      label={`Actions for ${name}`}
-      items={[
-        ["Stop", () => void run(() => call("stop"))],
-        ["Compact", () => void run(() => call("compact"))],
-        ["Archive", () => void archive()],
-        ["Change model", () => setMode({ kind: "model" })],
-        ["Open terminal", () => void run(() => openTerminal(agent.id, showTerminal))],
-        ["Take over", () => void run(() => takeOverAgent(agent.id, showTerminal))],
-      ]}
-    />
-  );
+  const items: MenuItem[] = [
+    ["Stop", () => void run(() => call("stop"))],
+    ["Compact", () => void run(() => call("compact"))],
+    ["Archive", () => void archive()],
+    ["Change model", () => setMode({ kind: "model" })],
+    ["Open terminal", () => void run(() => openTerminal(agent.id, showTerminal))],
+    ["Take over", () => void run(() => takeOverAgent(agent.id, showTerminal))],
+  ];
+  const menu = <Menu label={`Actions for ${name}`} items={items} />;
   const below = (
     <>
       {mode.kind === "confirm-archive" && (
@@ -112,7 +108,7 @@ export function useAgentActions(
       )}
     </>
   );
-  return { menu, below };
+  return { menu, items, below };
 }
 
 /** How full the agent's conversation is, and whether you have taken it over. */

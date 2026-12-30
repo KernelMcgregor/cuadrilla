@@ -312,15 +312,27 @@ wait
         (bin_ / name).chmod(0o755)
 
 
-def gh(bin_: Path, pulls: Iterable[str]) -> None:
-    """What the service asks GitHub itself (hosts.py): the pull request of a branch. `pulls`: the
-    chats that have one (forge.PULLS)."""
+# Ethera's draft pull requests (screen 46), by the name of the repository each is asked in.
+DRAFTS = {"backend": 214, "frontend": 87}
+
+
+def gh(bin_: Path, pulls: Iterable[str], *, drafts: bool = False) -> None:
+    """What the service asks GitHub itself (hosts.py): the pull request of a branch, and whether
+    one is protected. `pulls`: the chats that have one (forge.PULLS); `drafts`: Invoice export to
+    CSV has DRAFTS."""
     known = ""
     for number, _, branch, _ in (forge.PULLS[key] for key in pulls):
         found = [{"url": f"{forge.WEB}/pull/{number}", "isDraft": False, "state": "OPEN"}]
         known += f"  {branch}) echo '{json.dumps(found)}';;\n"
+    places = ""
+    for name, number in DRAFTS.items() if drafts else ():
+        url = f"https://github.com/ethera/{name}/pull/{number}"
+        found = [{"url": url, "isDraft": True, "state": "OPEN", "baseRefName": "main"}]
+        places += f"  {name}/orch/invoice-export) echo '{json.dumps(found)}'; exit 0;;\n"
     (bin_ / "gh").write_text(
         "#!/bin/sh\n"
+        'if [ "$1" = api ]; then echo false; exit 0; fi\n'
+        f'case "$(basename "$PWD")/$4" in\n{places}  -) ;;\nesac\n'
         'if [ "$1 $2 $3" != "pr list --head" ]; then echo "gh: only pr list here" >&2; exit 1; fi\n'
         f'case "$4" in\n{known}  *) echo "[]";;\nesac\n'
     )

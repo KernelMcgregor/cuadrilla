@@ -66,7 +66,7 @@ export function stepsFor({ team, noGit }: About): GuideStep[] {
       text: `When the agents finish, the chat is in [review] and starts with **What happened**, which has the next step as a button. ${
         noGit
           ? "If you like the result, **Apply to folder** puts it in your own files."
-          : "If you like the result, open a **pull request** and merge it."
+          : "If you like the result, **Land** at the top brings it into your main branch, with a **pull request** or without."
       }`,
       aside: "Then mark the chat done. You can still open it and write in it later.",
       at: noGit ? [".no-git"] : ["#tab-pr", "#tab-changes"],

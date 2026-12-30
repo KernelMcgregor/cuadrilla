@@ -43,7 +43,7 @@ def pull_request_drafts(orch: Facade, project_name: str, chat_id: str) -> dict[s
     the description are the chat's, for all of them. `name`: null for the only one; `commits`: how
     many the branch has that its own base has not, and `files`, `added` and `removed` what they
     change; `uncommitted`: files a pull request would lack; `pull_request`: {number, url,
-    state, draft} or null; `landed`: {base, way, commit} once all of the branch went into `base`
+    state, draft, base} or null; `landed`: {base, way, commit} once all of the branch went into `base`
     without one (core/land.py), with what that changed, else null; `blocked`: why none can be
     opened now (the host can't be asked, too), or null."""
     lead = chat_lead(orch, project_name, chat_id)
@@ -172,7 +172,7 @@ def _open(
     kind = "draft pull request" if draft else "pull request"
     text = f"Opened the {kind} {url} of `{each.branch}` into `{base}`{each.where}."
     git_steps.tell(store, lead, text)
-    return {**_view(hosts.PullRequest(url, draft, "OPEN")), "opened": True}
+    return {**_view(hosts.PullRequest(url, draft, "OPEN", base)), "opened": True}
 
 
 def _view(found: hosts.PullRequest) -> dict[str, Any]:
@@ -181,6 +181,7 @@ def _view(found: hosts.PullRequest) -> dict[str, Any]:
         "url": found.url,
         "state": found.state.lower(),
         "draft": found.draft,
+        "base": found.base,
     }
 
 
