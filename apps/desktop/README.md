@@ -152,9 +152,11 @@ glab, and opens nothing. The build is not signed
    and refuses an archive whose SHA-256 is not the pinned one.
 2. `scripts/fetch-forge-clis.mjs` does the same for the pinned GitHub CLI (`gh`) and GitLab CLI
    (`glab`), into `build/forge/bin/`, with their licences in `build/forge/licenses/`.
-3. `electron-vite build`, as for the end-to-end tests.
-4. electron-builder makes the app. Its `Resources/` holds `agentd/` (the service's
-   `pyproject.toml`, `uv.lock`, `src/`, `README.md` and `LICENSE`), `bin/uv` and `forge/`
+3. `scripts/build-speech.mjs` compiles the helper of [dictation](#dictation) into `build/speech/`,
+   with the Xcode command line tools.
+4. `electron-vite build`, as for the end-to-end tests.
+5. electron-builder makes the app. Its `Resources/` holds `agentd/` (the service's
+   `pyproject.toml`, `uv.lock`, `src/`, `README.md` and `LICENSE`), `bin/uv`, `bin/cuadrilla-speech` and `forge/`
    (`bin/gh`, `bin/glab`, `licenses/`). node-pty is unpacked from the archive, and
    `scripts/after-pack.mjs` makes its `spawn-helper` executable.
 
@@ -832,48 +834,61 @@ index. A file that something else changed since you looked refuses the choice.
 
 ## Dictation
 
-The composer and New chat have a microphone button
-([ADR 0009](../../docs/adr/0009-dictation.md)). Tap it to start and again to stop, or hold it
-while you talk. The words go after what the box holds and follow what you say; the box is
-read-only, and can't be sent, until the dictation ends.
+Every box where you write to an agent or comment has a microphone button: the composer, New chat, the
+Team tab's box, comments on a plan, a diff, a pull request or an element of the preview, a draft
+review, and the Inbox's answers ([ADR 0034](../../docs/adr/0034-dictation-on-the-mac.md)).
 
-Dictation has two engines, chosen in its settings: right-click the button, or follow
-**Dictation settings** under an error. The button opens them by itself the first time, or
-whenever the engine chosen lacks what it needs. The choice is kept in
-`<home>/desktop/dictation.json`.
+Click it and talk. It says **Connecting…** until the engine is ready, then **Listening**, with your
+voice as a waveform beside it, and the words appear at the cursor as you say them, in place of what
+was selected. Click again, or press Esc, to stop; or hold the button while you talk. The box is
+read-only while it listens and yours again as soon as it stops; what it holds can be sent once the
+last words are in, a moment later.
 
-- **Deepgram** (the default) needs a Deepgram API key, which the main process keeps encrypted
-  with the system keychain (`<home>/desktop/dictation-key.bin`) and never gives back to the page.
-  Paste another to replace it; **Forget key** removes it. What you say goes to Deepgram.
-- **On this machine** runs [whisper.cpp](https://github.com/ggml-org/whisper.cpp): nothing
-  leaves the machine and no key is needed. It needs whisper.cpp's `whisper-server` on the PATH
-  or in Homebrew's folders (`brew install whisper-cpp`), and its English speech model
-  (`ggml-base.en.bin`, 148 MB), which **Download the speech model** fetches once into
-  `<home>/desktop/whisper/` and checks against its checksum. After that it works offline.
-  The first dictation starts `whisper-server` on 127.0.0.1 and waits for it to load the model;
-  it then keeps running until the app quits.
+There is nothing to set up. The first time, macOS asks whether cuadrilla may use the microphone and
+speech recognition. If either is refused, a line beside the button says so, with a link to the right
+pane of System Settings.
 
-The page sends the microphone as 16 kHz PCM to the main process (`src/renderer/dictation/`),
-which streams it to Deepgram, or to whisper.cpp (`src/main/whisper.ts`), with the live state's
-project, agent and owned file names as hints (`src/main/dictation.ts`). whisper.cpp writes the
-words when you pause, about a second behind, rather than as you say each one. The page's content
-security policy stays closed to both.
+**Settings › Dictation** chooses the engine, kept in `<home>/desktop/dictation.json`:
 
-To check it by hand, in a development run with a temporary home:
+- **This Mac** (the default) is macOS's own speech recognition, held to this Mac: no key, no download
+  by the app, and no audio leaves it. It recognizes your Mac's first language. A Mac that has no
+  model for that language on it yet gets one when Dictation is turned on in System Settings ›
+  Keyboard, and the button says so.
+- **Deepgram** needs a Deepgram API key, which the main process keeps encrypted with the system
+  keychain (`<home>/desktop/dictation-key.bin`) and never gives back to the page. What you say goes
+  to Deepgram.
+- **whisper.cpp** runs [whisper.cpp](https://github.com/ggml-org/whisper.cpp) on this computer, in
+  English. It needs whisper.cpp's `whisper-server` on the PATH or in Homebrew's folders
+  (`brew install whisper-cpp`) and a speech model (`ggml-base.en.bin`, 148 MB), which **Download**
+  fetches once into `<home>/desktop/whisper/` and checks against its checksum. The first dictation
+  starts `whisper-server` on 127.0.0.1; it keeps running until the app quits. The words come about
+  a second behind.
 
-- [ ] The button asks for a key; a key with a space is refused; **Save and dictate** starts.
-- [ ] Tap, speak, tap: the words appear while you talk, after the text already there.
-- [ ] Hold, speak, release: the same, and it stops on release.
-- [ ] While dictating, ⌘↩ and **Send now** do nothing; after it ends they send the words.
+Only the engine chosen is used: when it can't work the button says why, and links to the settings.
+
+The page sends the microphone as 16 kHz PCM to the main process (`src/renderer/dictation/`), which
+passes it to the engine (`src/main/dictation.ts`) with the live state's project, agent and owned file
+names as hints. For the Mac's own that is a small helper, `cuadrilla-speech`
+(`native/speech/main.swift`, `src/main/speech.ts`), one process per dictation. `pnpm package` builds
+it into the app. For a development run, build it once with `node scripts/build-speech.mjs` (it needs
+the Xcode command line tools); macOS then asks on behalf of the program that started the run, such
+as your terminal, and ends the helper if that program gives no reason to use speech recognition.
+
+To check it by hand, in the packaged app or a development run with a temporary home:
+
+- [ ] The first click asks for the microphone, then for speech recognition; then it listens.
+- [ ] Click, speak, click: the words appear at the cursor while you talk, with punctuation.
+- [ ] Speak, pause for five seconds, speak again: the words before the pause stay, once.
+- [ ] Hold, speak, release: the same, and it stops on release. Esc stops it too.
+- [ ] The waveform follows your voice and is flat when you are silent.
+- [ ] With the network off, it still works.
 - [ ] A project or agent name is spelled as in the app.
-- [ ] A wrong key gives an error with **Dictation settings**; **Forget key** asks for one again.
-- [ ] On macOS, a refused microphone gives an error that says where to allow it.
-- [ ] Right-click the button, choose **On this machine**: without whisper.cpp it says to install
-  it; after `brew install whisper-cpp`, **Check again** finds it.
-- [ ] **Download the speech model** shows its progress, then **Dictate on this machine** starts.
-- [ ] With the network off: tap, speak for a minute, tap. The words come while you talk and all
-  of them are there at the end, and a silent pause adds no words.
-- [ ] Quit the app: no `whisper-server` process is left running.
+- [ ] Refuse either permission in System Settings: the button says so, and its link opens that pane.
+- [ ] **Settings › Dictation**, Deepgram: a key with a space is refused; with a wrong key the button
+  gives an error and a link back.
+- [ ] whisper.cpp: without it the section says how to install it; **Check again** finds it,
+  **Download** shows its progress, and dictation works with the network off.
+- [ ] Quit the app: no `whisper-server` or `cuadrilla-speech` process is left running.
 
 ## The Terminal panel
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { Chunker, TARGET_RATE, toPcm16 } from "../src/renderer/dictation/pcm";
+import { Chunker, loudness, Meter, TARGET_RATE, toPcm16 } from "../src/renderer/dictation/pcm";
 
 describe("toPcm16", () => {
   it("keeps 16 kHz as it is, scaled to 16 bits and clipped", () => {
@@ -49,5 +49,25 @@ describe("Chunker", () => {
     chunker.push(new Float32Array(2)); // less than one output sample
     chunker.flush();
     expect(sent).toEqual([]);
+  });
+});
+
+describe("Meter", () => {
+  it("tells how loud each 50 ms was, whatever the size of the capture's blocks", () => {
+    const levels: number[] = [];
+    const meter = new Meter(1000, (level) => levels.push(level));
+    meter.push(new Float32Array(30)); // silence
+    expect(levels).toEqual([]);
+    meter.push(new Float32Array(20));
+    meter.push(new Float32Array(120).fill(0.5));
+    expect(levels).toEqual([0, 1, 1]);
+  });
+
+  it("rises with the voice, from nothing in a quiet room", () => {
+    const at = (amplitude: number) => loudness(new Float32Array(100).fill(amplitude));
+    expect(at(0.001)).toBe(0);
+    expect(at(0.01)).toBeGreaterThan(0.3);
+    expect(at(0.05)).toBeGreaterThan(at(0.01));
+    expect(at(1)).toBe(1);
   });
 });

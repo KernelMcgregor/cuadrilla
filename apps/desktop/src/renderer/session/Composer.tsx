@@ -14,6 +14,7 @@ import {
 } from "react";
 
 import { Dictation } from "../dictation/Dictation";
+import { useDictated } from "../dictation/useDictated";
 import { Button, IconButton } from "../design/Button";
 import { Icon } from "../design/Icon";
 import { Menu, type MenuItem } from "../design/Menu";
@@ -52,8 +53,8 @@ export function Composer({
   const [picking, setPicking] = useState<Picking>({ kind: "none" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // While a dictation writes into the box, it is read-only and can't be sent.
-  const [dictating, setDictating] = useState(false);
+  const dictated = useDictated(box);
+  const { dictating } = dictated;
   const empty = text.trim() === "" && attachments.length === 0;
   const codePath = (what: string) => `/api/agents/${encodeURIComponent(agentId)}/code/${what}`;
 
@@ -140,9 +141,9 @@ export function Composer({
         aria-label={`Message to ${agentName}`}
         placeholder={placeholder}
         rows={1}
-        ref={box}
+        ref={dictated.box}
         value={text}
-        readOnly={dictating}
+        readOnly={dictated.writing}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={onKeyDown}
       />
@@ -186,7 +187,7 @@ export function Composer({
         )}
         <span className="composer-end">
           {runsOn}
-          <Dictation value={text} onChange={setText} onActive={setDictating} />
+          <Dictation key={agentId} value={text} onChange={setText} {...dictated.mic} />
           <Button
             className="send"
             variant="primary"

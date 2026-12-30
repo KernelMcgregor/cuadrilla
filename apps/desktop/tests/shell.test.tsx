@@ -356,6 +356,7 @@ describe("the window", () => {
       "Git and GitHub",
       "Notifications",
       "Keyboard",
+      "Dictation",
       "Usage and limits",
       "Advanced",
     ]);

@@ -17,7 +17,7 @@ import type {
 import type { ChatPush, Method } from "../main/agentd";
 import type { BranchList } from "../main/branches";
 import type { ConflictedFileResult, ConflictState, WhichSide } from "../main/conflicts";
-import type { DictationSetup, Engine } from "../main/dictation";
+import type { DictationSetup, Engine, Fix, Started } from "../main/dictation";
 import type { PickedElement } from "../main/elementPick";
 import type { FileList } from "../main/files";
 import type { BranchChecks, PullsResult } from "../main/forge";
@@ -470,14 +470,12 @@ const api = {
       return () => ipcRenderer.removeListener("terminal:changed", listener);
     },
   },
-  /** Dictation (src/main/dictation.ts): the main process holds the Deepgram key, whisper.cpp
+  /** Dictation (src/main/dictation.ts): the main process holds the engines, the Deepgram key
    *  and the stream; the page sends the microphone's PCM and hears the transcript back. */
   dictation: {
     /** The engine chosen and what each has: never the key itself. */
     setup: (): Promise<DictationSetup> => invoke("dictation:setup"),
     setEngine: (engine: Engine): Promise<void> => invoke("dictation:setEngine", engine),
-    /** Whether a key is kept; the key itself never comes back. */
-    hasKey: (): Promise<boolean> => ipcRenderer.invoke("dictation:hasKey"),
     saveKey: (key: string): Promise<void> => invoke("dictation:saveKey", key),
     forgetKey: (): Promise<void> => invoke("dictation:forgetKey"),
     /** Downloads whisper.cpp's speech model; `onDownload` tells how far it has come. */
@@ -488,8 +486,13 @@ const api = {
       ipcRenderer.on("dictation:download", listener);
       return () => ipcRenderer.removeListener("dictation:download", listener);
     },
-    /** A new dictation's id; this window's last one ends. A thrown error says why not. */
-    start: (): Promise<string> => invoke("dictation:start"),
+    /** A new dictation's id, once its engine hears, or why there is none; this window's last one
+     *  ends. */
+    start: (): Promise<Started> => invoke("dictation:start"),
+    /** Ends this window's dictation without its last words, also one that still starts. */
+    cancel: (): void => ipcRenderer.send("dictation:cancel"),
+    /** Opens the pane of System Settings that puts `fix` right. */
+    openSystem: (fix: Fix): Promise<void> => invoke("dictation:openSystem", fix),
     audio: (id: string, pcm: ArrayBuffer): void => ipcRenderer.send("dictation:audio", id, pcm),
     /** No more audio: the last words come, then `onEnded`. */
     stop: (id: string): void => ipcRenderer.send("dictation:stop", id),

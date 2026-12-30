@@ -24,9 +24,10 @@ const TELL = /(?:^|-)(?:hints?|notice|sent|saved|success|toast|snackbar)(?:-|$)/
 /** Progress and what a screen reader needs, never "it worked". Add a file only for those. */
 const STATUS = [
   "design/Announce.tsx", // read out, never drawn
-  "dictation/Dictation.tsx", // the model's download
+  "dictation/Dictation.tsx", // Connecting…, Listening
   "forge/SignIn.tsx", // the code to type while the sign-in waits
   "palette/Palette.tsx", // how many results
+  "settings/DictationSettings.tsx", // the model's download
   "welcome/StartDialog.tsx", // Cloning…
   "welcome/Welcome.tsx", // Opening…
 ];

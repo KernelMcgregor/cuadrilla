@@ -23,6 +23,7 @@ import { HeaderActions } from "../chats/HeaderActions";
 import { NoChat } from "../chats/NoChat";
 import { useOpenChat, type OpenChat } from "../chats/open";
 import { Dictation } from "../dictation/Dictation";
+import { useBoxesDictated, useDictated, useTellDictating } from "../dictation/useDictated";
 import { answerPath } from "../inbox/inbox";
 import { useLiveState } from "../tasks/useLiveState";
 import {
@@ -69,7 +70,7 @@ function Review({ id, chat }: { id: number; chat: OpenChat }) {
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<string | null>(null);
-  const [dictating, setDictating] = useState(false);
+  const { dictating, onDictating } = useBoxesDictated();
   const [sending, setSending] = useState(false);
   // Approving drops what you wrote: asked first.
   const [dropping, setDropping] = useState(false);
@@ -314,7 +315,7 @@ function Review({ id, chat }: { id: number; chat: OpenChat }) {
                     live={live}
                     dictating={dictating}
                     onChange={(value) => setComment(block.at, value)}
-                    onDictating={setDictating}
+                    onDictating={onDictating}
                     onWrite={(writing) => {
                       if (!writing && text.trim() === "") dropComment(block.at);
                       write(block.at, writing);
@@ -358,6 +359,8 @@ function Comment({
   onWrite(writing: boolean): void;
   onDelete(): void;
 }) {
+  const dictated = useDictated();
+  useTellDictating(dictated.dictating, onDictating);
   return (
     <div className="plan-comment">
       <p className="plan-comment-head">
@@ -373,14 +376,15 @@ function Comment({
             rows={1}
             autoFocus
             value={text}
-            readOnly={dictating}
+            ref={dictated.box}
+            readOnly={dictated.writing}
             onChange={(event) => onChange(event.target.value)}
           />
           <div className="plan-comment-actions">
             <Button onClick={() => onWrite(false)} disabled={dictating}>
               Add to my answer
             </Button>
-            <Dictation value={text} onChange={onChange} onActive={onDictating} />
+            <Dictation value={text} onChange={onChange} {...dictated.mic} />
           </div>
         </>
       ) : (

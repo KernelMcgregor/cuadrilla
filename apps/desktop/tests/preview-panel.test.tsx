@@ -467,7 +467,7 @@ describe("selecting an element", () => {
     const ask = await pick();
     call.mockRejectedValueOnce(new Error("the service is not running"));
     await user.type(within(ask).getByRole("textbox"), "Bigger");
-    await user.click(within(ask).getByRole("button"));
+    await user.click(within(ask).getByRole("button", { name: /^Send/ }));
     expect((await within(ask).findByRole("alert")).textContent).toBe("the service is not running");
     expect(within(ask).getByRole<HTMLTextAreaElement>("textbox").value).toBe("Bigger");
     // A click beside it doesn't lose them.

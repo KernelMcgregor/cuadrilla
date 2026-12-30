@@ -1,47 +1,63 @@
-// Dictation into a text box (spec item 11): a microphone button that you tap to start and tap
-// again to stop, or hold while you talk. The words go after what the box held, and follow what
-// is said until the dictation ends; the box should be read-only meanwhile (`onActive`).
-// The audio goes to the main process, which streams it to Deepgram or to whisper.cpp on this
-// machine, as the settings say (ADR 0009).
+// Dictation into a text box (spec item 11): a microphone button that you click to start and click
+// again to stop (or Escape), or hold while you talk. The words go where the cursor is and follow
+// what is said, with your voice as a waveform beside the button. The audio goes to the main
+// process, which gives it to the engine chosen in Settings > Dictation (ADR 0034); there is
+// nothing to set up here, and what goes wrong is one line with a link to where it is put right.
 
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+  type RefObject,
+} from "react";
 
-import type { DictationSetup, Engine } from "../../main/dictation";
+import type { Fix } from "../../main/dictation";
 import { Button } from "../design/Button";
 import { Icon } from "../design/Icon";
+import { useOpenSettings } from "../layout/reveal";
+import { mac } from "../palette/keys";
 import { startCapture, type Capture } from "./capture";
+import type { Phase } from "./useDictated";
+import { BARS, Waveform } from "./Waveform";
+import { placeAt, placeIn, say, type Spoken, textOf } from "./words";
 
-/** Held at least this long, the button talks while held; shorter, it is a tap. */
+/** Held at least this long, the button talks while held; shorter, it is a click. */
 export const HOLD_MS = 300;
 
-type Phase = "idle" | "starting" | "listening" | "finishing";
-
-const message = (failure: unknown) =>
-  failure instanceof Error ? failure.message : String(failure);
-
-/** What the box holds with `said` after what it held: a space between, if none ends it. */
-export function joinSpoken(before: string, said: string): string {
-  if (said === "") return before;
-  if (before === "" || /\s$/.test(before)) return before + said;
-  return `${before} ${said}`;
+interface Problem {
+  text: string;
+  fix: Fix | null;
 }
 
-/** Whether the engine chosen has what it needs: a key, or whisper.cpp and its model. */
-export function isReady(setup: DictationSetup): boolean {
-  return setup.engine === "deepgram"
-    ? setup.hasKey
-    : setup.local.server !== null && setup.local.model;
+/** What went wrong with the microphone, or with anything else. */
+function problemOf(failure: unknown): Problem {
+  const name = (failure as { name?: unknown } | null)?.name;
+  if (name === "NotAllowedError") {
+    return { text: "cuadrilla may not use the microphone.", fix: "microphone" };
+  }
+  if (name === "NotFoundError") return { text: "No microphone was found.", fix: null };
+  return { text: failure instanceof Error ? failure.message : String(failure), fix: "settings" };
 }
 
-/** One dictation at a time: its phase, and the error of the last one. */
+/** Gives up the window's dictation, wherever its box is: the main process ends it when another
+ *  box starts one. */
+let giveUp: (() => void) | null = null;
+
+/** One dictation at a time: its phase, the levels of the voice, and what stopped the last one. */
 function useDictation(onText: (said: string) => void) {
   const [phase, setPhase] = useState<Phase>("idle");
-  const [error, setError] = useState<string | null>(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [levels, setLevels] = useState<number[]>([]);
+  const [problem, setProblem] = useState<Problem | null>(null);
   const phaseNow = useRef<Phase>("idle");
   const id = useRef<string | null>(null);
   const capture = useRef<Capture | null>(null);
-  const stopWanted = useRef(false);
+  /** Bumped by each start and end: what an earlier one still waits for is no longer wanted. */
+  const attempt = useRef(0);
+  /** Let go while it connects: it ends once its engine is ready, without the microphone. Not
+   *  before, since the system may be asking for its permission meanwhile. */
+  const unheld = useRef(false);
   const told = useRef(onText);
   told.current = onText;
 
@@ -53,6 +69,14 @@ function useDictation(onText: (said: string) => void) {
     capture.current?.stop();
     capture.current = null;
   };
+  // One function for the component's life: `giveUp` is compared with it.
+  const { current: reset } = useRef(() => {
+    attempt.current++;
+    id.current = null;
+    if (giveUp === reset) giveUp = null;
+    release();
+    move("idle");
+  });
 
   useEffect(() => {
     const api = window.openfleet.dictation;
@@ -61,90 +85,171 @@ function useDictation(onText: (said: string) => void) {
     });
     const stopEnded = api.onEnded((from, failure) => {
       if (from !== id.current) return;
-      id.current = null;
-      release();
-      move("idle");
-      if (failure !== null) setError(failure);
+      reset();
+      if (failure !== null) setProblem({ text: failure, fix: "settings" });
     });
     return () => {
       stopText();
       stopEnded();
+      attempt.current++;
+      if (giveUp === reset) giveUp = null;
       release();
       if (id.current !== null) api.stop(id.current);
+      else if (phaseNow.current === "connecting") api.cancel();
       id.current = null;
     };
   }, []);
 
   function stop() {
-    if (phaseNow.current === "starting") {
-      stopWanted.current = true;
-      return;
+    const api = window.openfleet.dictation;
+    if (phaseNow.current === "connecting") {
+      // Nothing was heard yet.
+      reset();
+      api.cancel();
+    } else if (phaseNow.current === "listening") {
+      release();
+      if (id.current !== null) api.stop(id.current);
+      move("stopping");
+      // Its last words come even if another box starts.
+      if (giveUp === reset) giveUp = null;
     }
-    if (phaseNow.current !== "listening") return;
-    release();
-    if (id.current !== null) window.openfleet.dictation.stop(id.current);
-    move("finishing");
+  }
+
+  function letGo() {
+    if (phaseNow.current === "connecting") unheld.current = true;
+    else stop();
   }
 
   async function start() {
     if (phaseNow.current !== "idle") return;
     const api = window.openfleet.dictation;
-    setError(null);
-    stopWanted.current = false;
-    move("starting");
+    giveUp?.();
+    giveUp = reset;
+    const mine = ++attempt.current;
+    unheld.current = false;
+    setProblem(null);
+    setLevels([]);
+    move("connecting");
     try {
-      if (!isReady(await api.setup())) {
-        setSettingsOpen(true);
-        move("idle");
+      const started = await api.start();
+      if (attempt.current !== mine) return;
+      if ("error" in started) {
+        reset();
+        setProblem({ text: started.error, fix: started.fix });
         return;
       }
-      id.current = await api.start();
-      const started = id.current;
-      capture.current = await startCapture((pcm) => api.audio(started, pcm));
+      if (unheld.current) return stop();
+      id.current = started.id;
+      const captured = await startCapture(
+        (pcm) => api.audio(started.id, pcm),
+        (level) => setLevels((last) => [...last, level].slice(-BARS)),
+      );
+      if (attempt.current !== mine) return captured.stop();
+      capture.current = captured;
       move("listening");
-      if (stopWanted.current) stop();
     } catch (failure) {
-      release();
-      if (id.current !== null) api.stop(id.current);
-      id.current = null;
-      move("idle");
-      setError(message(failure));
+      if (attempt.current !== mine) return;
+      reset();
+      api.cancel();
+      setProblem(problemOf(failure));
     }
   }
 
-  return { phase, error, settingsOpen, setSettingsOpen, start, stop };
+  return { phase, levels, problem, start, stop, letGo };
 }
 
 const LABELS: Record<Phase, string> = {
   idle: "Dictate",
-  starting: "Starting dictation",
+  connecting: "Cancel dictation",
   listening: "Stop dictating",
-  finishing: "Finishing dictation",
+  stopping: "Finishing dictation",
 };
 
 export function Dictation({
   value,
   onChange,
-  onActive,
+  box,
+  onPhase,
 }: {
   value: string;
   onChange(text: string): void;
-  /** Whether a dictation is writing into the box, which should not be edited meanwhile. */
-  onActive?(active: boolean): void;
+  /** Its text box (useDictated.ts). */
+  box: RefObject<HTMLTextAreaElement | null>;
+  /** The box is read-only until the dictation stops, and is not sent until its last words came. */
+  onPhase(phase: Phase): void;
 }) {
-  const before = useRef(value);
   const latest = useRef(value);
   latest.current = value;
-  const dictation = useDictation((said) => onChange(joinSpoken(before.current, said)));
-  const { phase } = dictation;
+  const spoken = useRef<Spoken | null>(null);
+  /** The caret to set once the box has the words: a value set from here moves it to the end. */
+  const caret = useRef<number | null>(null);
+  // Before the first focus a box has no cursor of the user's: the words go at the end.
+  const visited = useRef(false);
   // A press that started a dictation: released after HOLD_MS, it was push-to-talk.
   const pressed = useRef<number | null>(null);
+  const openSettings = useOpenSettings();
 
-  const active = phase !== "idle";
-  useEffect(() => onActive?.(active), [active]);
+  const dictation = useDictation((said) => {
+    const last = spoken.current;
+    if (last === null) return;
+    // Once it stops the box is yours again: the last words go where the others are now.
+    const editable = dictation.phase === "stopping";
+    const place = editable ? placeIn(latest.current, last) : last;
+    spoken.current = place && say(place, said);
+    if (place === null || spoken.current === null) return;
+    const { before, words } = spoken.current;
+    const at = box.current?.selectionStart ?? 0;
+    if (!editable || at === before.length + place.words.length) {
+      caret.current = before.length + words.length;
+    } else {
+      caret.current = at <= before.length ? at : at + words.length - place.words.length;
+    }
+    const text = textOf(spoken.current);
+    if (text === latest.current) caret.current = null; // no change to set it after
+    latest.current = text;
+    onChange(text);
+  });
+  const { phase, problem } = dictation;
+
+  useLayoutEffect(() => {
+    if (caret.current !== null) box.current?.setSelectionRange(caret.current, caret.current);
+    caret.current = null;
+  }, [value]);
+
+  useEffect(() => {
+    const field = box.current;
+    if (field === null) return;
+    const visit = () => (visited.current = true);
+    if (document.activeElement === field) visit();
+    field.addEventListener("focus", visit);
+    return () => field.removeEventListener("focus", visit);
+  }, []);
+
+  useEffect(() => onPhase(phase), [phase]);
+  useEffect(() => () => onPhase("idle"), []);
+
+  const heard = phase === "connecting" || phase === "listening";
+  useEffect(() => {
+    if (!heard) return;
+    // Before anything else has it: Escape would close a dialog around the box.
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      dictation.stop();
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [heard]);
 
   function begin() {
-    before.current = latest.current;
+    const text = latest.current;
+    const field = visited.current ? box.current : null;
+    spoken.current = placeAt(
+      text,
+      field?.selectionStart ?? text.length,
+      field?.selectionEnd ?? text.length,
+    );
     void dictation.start();
   }
 
@@ -161,29 +266,31 @@ export function Dictation({
   }
 
   function onPointerUp() {
-    if (pressed.current !== null && Date.now() - pressed.current >= HOLD_MS) dictation.stop();
+    if (pressed.current !== null && Date.now() - pressed.current >= HOLD_MS) dictation.letGo();
     pressed.current = null;
   }
 
   return (
-    <span className="dictation">
+    <span className="dictation" data-phase={phase}>
+      {phase === "listening" && <Waveform levels={dictation.levels} />}
+      {heard && (
+        <span className="dictation-phase" role="status">
+          {phase === "connecting" ? "Connecting…" : "Listening"}
+        </span>
+      )}
       <button
         type="button"
         className="mic"
         aria-label={LABELS[phase]}
-        aria-pressed={phase === "listening" || phase === "starting"}
-        title="Dictate: tap to start and stop, or hold while you talk. Right-click for settings."
-        disabled={phase === "finishing"}
+        aria-pressed={heard}
+        title="Dictate: click to start and stop, or hold while you talk"
+        disabled={phase === "stopping"}
         data-phase={phase}
         onPointerDown={onPointerDown}
         onMouseDown={(event) => event.preventDefault()} // the box keeps the focus
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
-        onContextMenu={(event) => {
-          event.preventDefault();
-          if (phase === "idle") dictation.setSettingsOpen(true);
-        }}
-        // The keyboard's Enter and Space give a click without a pointer: a tap.
+        // The keyboard's Enter and Space give a click without a pointer.
         onClick={(event) => {
           if (event.detail !== 0) return;
           if (phase === "idle") begin();
@@ -192,185 +299,24 @@ export function Dictation({
       >
         <Icon name="mic" />
       </button>
-      {dictation.settingsOpen && (
-        <Settings
-          onReady={() => {
-            dictation.setSettingsOpen(false);
-            begin();
-          }}
-          onCancel={() => dictation.setSettingsOpen(false)}
-        />
-      )}
-      {dictation.error !== null && !dictation.settingsOpen && (
+      {problem !== null && (
         <span className="error" role="alert">
-          {dictation.error}{" "}
-          <Button variant="link" onClick={() => dictation.setSettingsOpen(true)}>
-            Dictation settings
-          </Button>
-        </span>
-      )}
-    </span>
-  );
-}
-
-const megabytes = (bytes: number) => `${Math.round(bytes / 1_000_000)} MB`;
-
-/** The engine that transcribes, and what it needs: a Deepgram key, which the main process keeps
- *  encrypted in the OS keychain, or whisper.cpp on this machine and its speech model. */
-function Settings({ onReady, onCancel }: { onReady(): void; onCancel(): void }) {
-  const api = window.openfleet.dictation;
-  const [setup, setSetup] = useState<DictationSetup | null>(null);
-  const [engine, setEngine] = useState<Engine>("deepgram");
-  const [key, setKey] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [download, setDownload] = useState<{ received: number; total: number } | null>(null);
-
-  async function load(first = false) {
-    try {
-      const next = await api.setup();
-      setSetup(next);
-      if (first) setEngine(next.engine);
-    } catch (failure) {
-      setError(message(failure));
-    }
-  }
-
-  useEffect(() => {
-    void load(true);
-    return api.onDownload((received, total) => setDownload({ received, total }));
-  }, []);
-
-  async function run(action: () => Promise<void>) {
-    if (busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await action();
-    } catch (failure) {
-      setError(message(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const canUseDeepgram = key.trim() !== "" || setup?.hasKey === true;
-  const useDeepgram = () =>
-    run(async () => {
-      if (!canUseDeepgram) return;
-      if (key.trim() !== "") await api.saveKey(key);
-      await api.setEngine("deepgram");
-      onReady();
-    });
-  const forget = () =>
-    run(async () => {
-      await api.forgetKey();
-      onCancel();
-    });
-  const getModel = () =>
-    run(async () => {
-      try {
-        await api.downloadModel();
-      } finally {
-        setDownload(null);
-      }
-      await load();
-    });
-  const useLocal = () =>
-    run(async () => {
-      await api.setEngine("local");
-      onReady();
-    });
-
-  // Inside a composer's form: Enter saves the key rather than sending the message, and Escape
-  // closes this rather than a dialog around it.
-  function onKeyDown(event: KeyboardEvent<HTMLElement>) {
-    if (event.key === "Enter" && event.target instanceof HTMLInputElement) {
-      event.preventDefault();
-      if (event.target.type === "password") void useDeepgram();
-    } else if (event.key === "Escape") {
-      event.stopPropagation();
-      onCancel();
-    }
-  }
-
-  const local = setup?.local;
-  return (
-    <span
-      className="dictation-settings"
-      role="group"
-      aria-label="Dictation settings"
-      onKeyDown={onKeyDown}
-    >
-      <span className="engines" role="radiogroup" aria-label="Dictation engine">
-        <label>
-          <input
-            type="radio"
-            checked={engine === "deepgram"}
-            onChange={() => setEngine("deepgram")}
-          />{" "}
-          Deepgram
-        </label>
-        <label>
-          <input type="radio" checked={engine === "local"} onChange={() => setEngine("local")} />{" "}
-          On this machine
-        </label>
-      </span>
-      {engine === "deepgram" ? (
-        <>
-          <span>Dictation sends what you say to Deepgram.</span>
-          <input
-            type="password"
-            aria-label="Deepgram API key"
-            placeholder={setup?.hasKey ? "Saved key" : "Paste an API key"}
-            autoComplete="off"
-            autoFocus
-            value={key}
-            onChange={(event) => setKey(event.target.value)}
-          />
-          <button type="button" disabled={!canUseDeepgram || busy} onClick={() => void useDeepgram()}>
-            Save and dictate
-          </button>
-          <button type="button" onClick={() => void forget()}>
-            Forget key
-          </button>
-        </>
-      ) : (
-        <>
-          {local !== undefined && local.server === null && (
-            <span>
-              Install whisper.cpp so that <code>whisper-server</code> is on the PATH, with{" "}
-              <code>brew install whisper-cpp</code>.{" "}
-              <button type="button" onClick={() => void load()}>
-                Check again
-              </button>
-            </span>
+          {problem.text}{" "}
+          {problem.fix === "settings" ? (
+            <Button variant="link" onClick={() => openSettings("Dictation")}>
+              Dictation settings
+            </Button>
+          ) : (
+            problem.fix !== null &&
+            mac() && (
+              <Button
+                variant="link"
+                onClick={() => void window.openfleet.dictation.openSystem(problem.fix!)}
+              >
+                Open System Settings
+              </Button>
+            )
           )}
-          {local !== undefined && !local.model && download === null && (
-            <button type="button" disabled={busy} onClick={() => void getModel()}>
-              Download the speech model ({megabytes(local.modelBytes)})
-            </button>
-          )}
-          {download !== null && (
-            <span role="status">
-              Downloading the speech model: {Math.floor((100 * download.received) / download.total)}%
-            </span>
-          )}
-          <button
-            type="button"
-            disabled={busy || setup === null || !isReady({ ...setup, engine: "local" })}
-            onClick={() => void useLocal()}
-          >
-            Dictate on this machine
-          </button>
-        </>
-      )}
-      <button type="button" onClick={onCancel}>
-        Cancel
-      </button>
-      {error !== null && (
-        <span className="error" role="alert">
-          {error}
         </span>
       )}
     </span>
