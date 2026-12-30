@@ -18,7 +18,7 @@ repository's issues ([CONTRIBUTING.md](CONTRIBUTING.md)).
 
 The direction is **your codebase's agent**: one that knows every repository in your folder, shows it
 as diagrams, and does what you ask in a sentence, coding or not
-([ADR 0034](docs/adr/0034-codebase-agent.md)).
+([ADR 0035](docs/adr/0035-codebase-agent.md)).
 
 The near term builds the first part of that, makes the dashboard reachable safely, and makes
 the agents' work visible. The next phase draws your project, isolates agents, connects them to

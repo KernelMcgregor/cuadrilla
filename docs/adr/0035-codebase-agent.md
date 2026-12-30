@@ -1,4 +1,4 @@
-# ADR 0034: cuadrilla is your codebase's agent
+# ADR 0035: cuadrilla is your codebase's agent
 
 **Status:** accepted, 2026-12-30; extends [ADR 0013](0013-folder-window-chat-task.md),
 [ADR 0024](0024-chats-across-repositories.md) and [ADR 0026](0026-automation-profiles.md)
