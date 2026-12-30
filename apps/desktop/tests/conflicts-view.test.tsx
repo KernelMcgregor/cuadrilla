@@ -2,7 +2,7 @@
 // The Conflicts view (docs/design/47): what it shows of each file, what it asks of Git, and the
 // agent that resolves a chat's.
 
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -29,7 +29,6 @@ const merge = (...files: ConflictState["files"]): ConflictState => ({
 const back = (...files: ConflictState["files"]): Unfinished => ({ place: { repo: "backend", chat: "lead" }, state: merge(...files) });
 const TEXT: ConflictedFileResult = {
   kind: "text",
-  version: "v1",
   about,
   conflicts: [
     { yours: "ours 1\n", theirs: "theirs 1\n", result: null },
@@ -78,7 +77,7 @@ describe("a conflict", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
     await userEvent.click(button("Next ›"));
     await userEvent.click(button("Keep both"));
-    expect(git.chooseConflict).toHaveBeenCalledWith("app/invoices.py", 1, "ours 2\ntheirs 2\n", "v1", "backend", "lead");
+    expect(git.chooseConflict).toHaveBeenCalledWith("app/invoices.py", 1, "ours 2\ntheirs 2\n", { yours: "ours 2\n", theirs: "theirs 2\n" }, "backend", "lead");
     expect(off("Mark this file resolved")).toBe(true);
     expect(off("Finish the merge")).toBe(true);
   });
@@ -151,7 +150,7 @@ describe("an agent", () => {
   });
 
   it("leaves its files to review, or to undo", async () => {
-    shown = { kind: "text", version: "v2", about, conflicts: [] };
+    shown = { kind: "text", about, conflicts: [] };
     render(view([back(file("a.py", 0, 0))], { resolution: done }));
     expect(screen.getByText("An agent resolved them.")).toBeTruthy();
     expect(screen.getByText("to review")).toBeTruthy();
@@ -175,6 +174,8 @@ it("has a line in Source control, with the way to abort", async () => {
   expect(await screen.findByText(/Merging main · 2 left/)).toBeTruthy();
   await userEvent.click(button("Resolve"));
   expect(onOpen).toHaveBeenCalled();
-  await act(async () => button("Abort the merge").click());
+  await userEvent.click(button("Abort the merge"));
+  expect(git.abortMerge).not.toHaveBeenCalled();
+  await userEvent.click(within(screen.getByRole("dialog", { name: "Abort the merge?" })).getByRole("button", { name: "Abort" }));
   expect(git.abortMerge).toHaveBeenCalled();
 });

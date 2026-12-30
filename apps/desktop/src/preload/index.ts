@@ -265,17 +265,17 @@ const api = {
     /** Both sides of each conflict of one of its files. */
     conflictedFile: (path: string, repo?: string, chat?: string): Promise<ConflictedFileResult> =>
       ipcRenderer.invoke("git:conflictedFile", path, repo, chat),
-    /** Writes `result` in the place of a conflict (null: both sides again); refused once the file is
-     *  not `version` any more. */
+    /** Writes `result` in the place of a conflict (null: both sides again); refused when its
+     *  sides are not `seen` any more. */
     chooseConflict: (
       path: string,
       index: number,
       result: string | null,
-      version: string,
+      seen: { yours: string; theirs: string },
       repo?: string,
       chat?: string,
     ): Promise<SyncResult> =>
-      ipcRenderer.invoke("git:chooseConflict", path, index, result, version, repo, chat),
+      ipcRenderer.invoke("git:chooseConflict", path, index, result, seen, repo, chat),
     /** Takes a whole file from one side, and marks it resolved. */
     keepSide: (path: string, side: WhichSide, repo?: string, chat?: string): Promise<SyncResult> =>
       ipcRenderer.invoke("git:keepSide", path, side, repo, chat),

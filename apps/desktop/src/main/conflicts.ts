@@ -11,7 +11,6 @@
 import { constants } from "node:fs";
 import { type FileHandle, open, readFile, realpath } from "node:fs/promises";
 import { dirname, join, sep } from "node:path";
-import { createHash } from "node:crypto";
 
 import { SIZE_LIMIT } from "./fileDiff";
 import type { GitRunner } from "./git";
@@ -50,8 +49,6 @@ export interface Conflict {
 export type ConflictedFile = { about: Record<WhichSide, string | null> } & (
   | {
       kind: "text";
-      /** Of the file as it was read: a choice is refused once it has changed. */
-      version: string;
       conflicts: Conflict[];
     }
   /** Taken whole from one side: `missing`, the side that deleted it, when one did. */
@@ -68,48 +65,59 @@ const BASE = /^\|{7}( |\r?\n?$)/;
 const MIDDLE = /^={7}\r?\n?$/;
 const END = /^>{7}( |\r?\n?$)/;
 
-/** The file's text between and inside its conflicts; null when its markers don't pair up. `swapped`:
- *  the first side is theirs. */
-export function parseConflicts(text: string, swapped = false): Part[] | null {
+/** The file's text between and inside its conflicts; null when its markers can't be told for sure.
+ *  `swapped`: the first side is theirs. `whole`: both sides' own files, Git's first one first: a line
+ *  of seven equals signs may be a heading's in one of them, and only one split has each side's
+ *  text in its file. */
+export function parseConflicts(text: string, swapped = false, whole?: readonly [string, string]): Part[] | null {
   const parts: Part[] = [];
   let plain = "";
-  let raw = "";
-  let sides = ["", ""];
-  let at: "plain" | "first" | "base" | "second" = "plain";
+  let inside: string[] | null = null;
+  let start = "";
   for (const line of text.match(/[^\n]*\n|[^\n]+$/g) ?? []) {
-    if (at === "plain") {
+    if (inside === null) {
       if (END.test(line)) return null;
       if (!START.test(line)) {
         plain += line;
         continue;
       }
       if (plain !== "") parts.push(plain);
-      [plain, raw, sides, at] = ["", line, ["", ""], "first"];
-      continue;
-    }
-    raw += line;
-    if (START.test(line)) return null;
-    if (at === "first" && BASE.test(line)) at = "base";
-    else if (at !== "second" && MIDDLE.test(line)) at = "second";
-    else if (END.test(line)) {
-      if (at !== "second") return null;
+      [plain, start, inside] = ["", line, []];
+    } else if (START.test(line)) return null;
+    else if (!END.test(line)) inside.push(line);
+    else {
+      const sides = split(inside, whole);
+      if (sides === null) return null;
       const [yours, theirs] = swapped ? sides.toReversed() : sides;
-      parts.push({ yours, theirs, result: null, raw });
-      at = "plain";
-    } else if (at === "first") sides[0] += line;
-    else if (at === "second") sides[1] += line;
+      parts.push({ yours, theirs, result: null, raw: start + inside.join("") + line });
+      inside = null;
+    }
   }
-  if (at !== "plain") return null;
+  if (inside !== null) return null;
   if (plain !== "") parts.push(plain);
   return parts;
+}
+
+/** The two sides of one conflict, from the lines between its outer markers. */
+function split(lines: readonly string[], whole?: readonly [string, string]): [string, string] | null {
+  const base = lines.findIndex((line) => BASE.test(line));
+  const found = lines.flatMap((line, at): [string, string][] =>
+    MIDDLE.test(line) && at > base
+      ? [[lines.slice(0, base === -1 ? at : base).join(""), lines.slice(at + 1).join("")]]
+      : [],
+  );
+  if (found.length === 1) return found[0];
+  if (whole === undefined) return null;
+  const plain = (text: string) => text.replace(/\r\n/g, "\n");
+  const files = whole.map(plain);
+  const fit = found.filter((sides) => sides.every((side, at) => files[at].includes(plain(side))));
+  return fit.length === 1 ? fit[0] : null;
 }
 
 const joined = (parts: readonly Part[]) =>
   parts.map((part) => (typeof part === "string" ? part : (part.result ?? part.raw))).join("");
 
 const regionsOf = (parts: readonly Part[]) => parts.filter((part): part is Region => typeof part !== "string");
-
-const versionOf = (text: string) => createHash("sha1").update(text).digest("hex");
 
 /** A file's stages in the index: 1 where both started, 2 Git's "ours", 3 its "theirs". */
 type Stages = Partial<Record<1 | 2 | 3, { mode: string; oid: string }>>;
@@ -186,7 +194,7 @@ export class Conflicts {
       const parts = await this.partsOf(found, path, stages);
       if (parts !== null) {
         const conflicts = regionsOf(parts).map(({ yours, theirs, result }) => ({ yours, theirs, result }));
-        return { kind: "text", about, version: versionOf(joined(parts)), conflicts };
+        return { kind: "text", about, conflicts };
       }
       const side = sidesOf(found.operation);
       const missing = (["yours", "theirs"] as const).find((each) => stages[side[each]] === undefined);
@@ -196,16 +204,22 @@ export class Conflicts {
     }
   }
 
-  /** Puts `result` in the place of the file's conflict number `index`; null puts both sides back. */
-  choose(folder: string, path: string, index: number, result: string | null, version: string): Promise<SyncResult> {
+  /** Puts `result` in the place of the file's conflict number `index`; null puts both sides back.
+   *  `seen`: both its sides as they were shown, refused when another is there now. */
+  choose(
+    folder: string,
+    path: string,
+    index: number,
+    result: string | null,
+    seen: Pick<Conflict, WhichSide>,
+  ): Promise<SyncResult> {
     return this.source.alone(folder, async () => {
       const found = await this.find(folder);
       const stages = found?.unmerged.get(path);
       if (found === null || stages === undefined) return GONE;
       const parts = await this.partsOf(found, path, stages);
-      if (parts === null || versionOf(joined(parts)) !== version) return CHANGED;
-      const region = regionsOf(parts)[index];
-      if (region === undefined) return CHANGED;
+      const region = parts === null ? undefined : regionsOf(parts)[index];
+      if (parts === null || region?.yours !== seen.yours || region.theirs !== seen.theirs) return CHANGED;
       const next = parts.map((part) =>
         part === region ? { ...region, result: result === null ? null : fitted(result, region) } : part,
       );
@@ -379,7 +393,9 @@ export class Conflicts {
     const key = this.key(found, path, stages);
     const kept = this.kept.get(key);
     if (kept !== undefined && joined(kept) === text) return kept;
-    const parts = parseConflicts(text, found.operation === "rebase");
+    const swapped = found.operation === "rebase";
+    const stage = (at: 2 | 3) => this.run(["cat-file", "blob", stages[at]!.oid], found.top);
+    const parts = parseConflicts(text, swapped) ?? parseConflicts(text, swapped, [await stage(2), await stage(3)]);
     if (parts === null) return null;
     if (regionsOf(parts).length === 0) {
       // As Git leaves one that it doesn't merge: nobody has resolved it.
@@ -396,7 +412,8 @@ export class Conflicts {
 function fitted(result: string, { yours, theirs }: Region): string {
   const sides = yours + theirs;
   const ended = result !== "" && !result.endsWith("\n") && sides.endsWith("\n") ? `${result}\n` : result;
-  return sides.includes("\r\n") ? ended.replace(/\r?\n/g, "\r\n") : ended;
+  // One that has some already, as in a file of both kinds, is as it should be.
+  return sides.includes("\r\n") && !result.includes("\r\n") ? ended.replace(/\r?\n/g, "\r\n") : ended;
 }
 
 /** Opens a file of the repository, never through a link nor outside it. */

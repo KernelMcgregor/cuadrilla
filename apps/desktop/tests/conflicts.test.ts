@@ -63,7 +63,7 @@ async function text(path = "a.txt") {
   return file;
 }
 const choose = async (index: number, result: string | null) =>
-  conflicts.choose(repo, "a.txt", index, result, (await text()).version);
+  conflicts.choose(repo, "a.txt", index, result, (await text()).conflicts[index]);
 
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), "conflicts-")));
@@ -85,6 +85,18 @@ describe("parseConflicts", () => {
     for (const text of ["<<<<<<< HEAD\nx\n", "x\n>>>>>>> main\n", "<<<<<<< a\n<<<<<<< b\n=======\n>>>>>>> c\n", "<<<<<<< a\n>>>>>>> b\n"])
       expect(parseConflicts(text)).toBeNull();
   });
+});
+
+it("tells a heading's underline inside a side from the line between the sides", async () => {
+  const section = (side: string) => `Install\n=======\n${side}\n`;
+  parted((side) => write("a.txt", section(side)), () => write("a.txt", "old\n"));
+  // As Git writes it when nothing of the two is joined.
+  fails("merge", "main");
+  write("a.txt", `<<<<<<< HEAD\n${section("yours")}=======\n${section("theirs")}>>>>>>> main\n`);
+  expect(parseConflicts(read("a.txt"))).toBeNull();
+  expect((await text()).conflicts).toEqual([{ yours: section("yours"), theirs: section("theirs"), result: null }]);
+  await choose(0, section("theirs"));
+  expect(read("a.txt")).toBe(section("theirs"));
 });
 
 describe("a merge", () => {
@@ -124,10 +136,19 @@ describe("a merge", () => {
     expect((await text()).conflicts.map(({ result }) => result)).toEqual(["", "both ends\n"]);
   });
 
+  it("takes two choices in a row, before the file is read again", async () => {
+    const [first, second] = (await text()).conflicts;
+    expect(await conflicts.choose(repo, "a.txt", 0, "x\n", first)).toEqual({ ok: true });
+    expect(await conflicts.choose(repo, "a.txt", 0, "y\n", first)).toEqual({ ok: true });
+    expect(await conflicts.choose(repo, "a.txt", 1, "z\n", second)).toEqual({ ok: true });
+    expect(await conflicts.choose(repo, "a.txt", 1, "z\n", first)).toMatchObject({ ok: false });
+    expect(read("a.txt")).toBe(TWICE("y", "z"));
+  });
+
   it("refuses a choice for a file that something else has written since", async () => {
-    const { version } = await text();
+    const [seen] = (await text()).conflicts;
     write("a.txt", "an agent was here\n");
-    expect(await conflicts.choose(repo, "a.txt", 0, "x", version)).toMatchObject({ ok: false });
+    expect(await conflicts.choose(repo, "a.txt", 0, "x", seen)).toMatchObject({ ok: false });
     expect(read("a.txt")).toBe("an agent was here\n");
     // It is resolved then, and only to review.
     expect((await conflicts.read(repo))?.files).toEqual([{ path: "a.txt", resolved: false, total: 0, left: 0 }]);
@@ -170,13 +191,13 @@ describe("a merge", () => {
   });
 
   it("never writes through a link", async () => {
-    const { version } = await text();
+    const [seen] = (await text()).conflicts;
     const outside = join(root, "outside.txt");
     writeFileSync(outside, read("a.txt"));
     unlinkSync(join(repo, "a.txt"));
     symlinkSync(outside, join(repo, "a.txt"));
     const before = readFileSync(outside, "utf8");
-    expect(await conflicts.choose(repo, "a.txt", 0, "x", version)).toMatchObject({ ok: false });
+    expect(await conflicts.choose(repo, "a.txt", 0, "x", seen)).toMatchObject({ ok: false });
     expect(readFileSync(outside, "utf8")).toBe(before);
   });
 });

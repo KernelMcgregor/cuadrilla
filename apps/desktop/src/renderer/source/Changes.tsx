@@ -181,7 +181,7 @@ export function Changes({
 
   return (
     <>
-      <Merging place={place} working={working} onOpen={() => onConflicts()} />
+      <Merging key={key} place={place} working={working} onOpen={() => onConflicts()} />
       {isStaged && <Message place={place} busy={busy !== null} onRun={onRun} />}
       {failed !== null && CHANGING.includes(failed.doing) && (
         <p className="source-error" role="alert">

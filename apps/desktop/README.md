@@ -820,7 +820,7 @@ chat's branch and *theirs* is its base ([ADR 0033](../../docs/adr/0033-resolve-c
 - A file that one side deleted, or that is no text, is kept whole from one side.
 - **Mark this file resolved** stages it. Once all are, **Finish the merge** commits, in every repository.
   This lands nothing: **Land** does, after it.
-- **Abort the merge**, in the chat's header, puts everything back as it was before.
+- **Abort the merge**, in the chat's header, asks first, then puts everything back as it was before.
 - **Let an agent resolve them** has a worker of the chat write the files. You review each as a diff,
   then mark it resolved, or press **Undo what it did**.
 

@@ -412,7 +412,10 @@ function OneFile({
         conflict={conflict}
         locked={locked}
         onChoose={(result, quiet) =>
-          run(() => git.chooseConflict(path, number, result, read.version, ...at(place)), quiet)
+          run(() => {
+            const { yours, theirs } = conflict;
+            return git.chooseConflict(path, number, result, { yours, theirs }, ...at(place));
+          }, quiet)
         }
       />
     </>
@@ -428,7 +431,7 @@ function Side({ which, name, about, text }: { which: WhichSide; name: string; ab
         <strong>{title}</strong>
         <span title={facts}>{facts}</span>
       </header>
-      {text === "" ? <p className="placeholder">Nothing: these lines were deleted.</p> : <pre>{text}</pre>}
+      {text === "" ? <p className="placeholder">Nothing: these lines were deleted.</p> : <pre tabIndex={0}>{text}</pre>}
     </section>
   );
 }

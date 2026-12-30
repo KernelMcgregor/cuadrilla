@@ -6,7 +6,8 @@
 import { useState } from "react";
 
 import { agentsOf, PICKING } from "../chat/record";
-import { doing, endAll, named, useConflicts } from "../conflicts/conflicts";
+import { AbortButton } from "../conflicts/AbortButton";
+import { doing, useConflicts } from "../conflicts/conflicts";
 import { LEAD } from "../design/Avatar";
 import { Dot } from "../design/Badge";
 import { Button } from "../design/Button";
@@ -62,7 +63,6 @@ export function ChatHeader({
   // The open chat's, which a header with its title is of.
   const { unfinished } = useConflicts();
   const merging = titled && unfinished.some(({ place }) => place.chat === chat.id) ? doing(unfinished) : null;
-  const [aborting, setAborting] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
   const error = refused ?? stop.error ?? failed?.text ?? null;
 
@@ -83,19 +83,7 @@ export function ChatHeader({
           {/* The open tab's own actions, which it draws here (the Plan tab's: #584). */}
           {titled && <div id="chat-actions" />}
           {merging !== null && (
-            <Button
-              disabled={aborting || stop.working}
-              title={stop.working ? "Stop its agents first" : undefined}
-              onClick={() => {
-                setAborting(true);
-                void endAll(unfinished, "abortMerge", project).then((why) => {
-                  setRefused(why);
-                  setAborting(false);
-                });
-              }}
-            >
-              Abort the {named(unfinished)}
-            </Button>
+            <AbortButton all={unfinished} project={project} disabled={stop.working} onDone={setRefused} />
           )}
           {titled && merging === null && !chat.archived && (chat.branch || (chat.repos ?? []).length > 0) && (
             <HeaderLand chat={chat} project={project} />

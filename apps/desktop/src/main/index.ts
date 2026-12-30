@@ -696,15 +696,22 @@ async function main(): Promise<void> {
       file: unknown,
       index: unknown,
       result: unknown,
-      version: unknown,
+      seen: unknown,
       repo: unknown,
       chat: unknown,
     ): Promise<SyncResult> => {
       const at = await placeOf(event.sender, repo, chat);
       if (at === null) return { ok: false, error: noPlace(chat) };
-      if (!isText(file) || !Number.isInteger(index) || !isText(version) || !(result === null || typeof result === "string"))
+      const { yours, theirs } = (seen ?? {}) as { yours?: unknown; theirs?: unknown };
+      if (
+        !isText(file) ||
+        !Number.isInteger(index) ||
+        typeof yours !== "string" ||
+        typeof theirs !== "string" ||
+        !(result === null || typeof result === "string")
+      )
         return { ok: false, error: "git:chooseConflict needs a file, a conflict and its result" };
-      return at.conflicts.choose(at.path, file, index as number, result, version);
+      return at.conflicts.choose(at.path, file, index as number, result, { yours, theirs });
     },
   );
   ipcMain.handle(

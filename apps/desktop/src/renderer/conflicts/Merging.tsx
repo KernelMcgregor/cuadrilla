@@ -8,12 +8,12 @@ import { Icon } from "../design/Icon";
 import type { Place } from "../source/runs";
 import { shortBranch } from "../source/shortBranch";
 import { useLiveState } from "../tasks/useLiveState";
-import { doing, endAll, leftIn, named, unresolved, usePlaceConflicts } from "./conflicts";
+import { AbortButton } from "./AbortButton";
+import { doing, leftIn, unresolved, usePlaceConflicts } from "./conflicts";
 
 export function Merging({ place, working, onOpen }: { place: Place; working: boolean; onOpen(): void }) {
   const { state } = useLiveState();
   const found = usePlaceConflicts(place, state);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (!found) return null;
   const all = [found];
@@ -29,20 +29,7 @@ export function Merging({ place, working, onOpen }: { place: Place; working: boo
       </p>
       <Button onClick={onOpen}>{unresolved(all) > 0 ? "Resolve" : "Finish…"}</Button>
       {what !== null && (
-        <Button
-          variant="ghost"
-          disabled={busy || working}
-          aria-label={`Abort the ${named(all)}`}
-          onClick={() => {
-            setBusy(true);
-            void endAll(all, "abortMerge", project).then((why) => {
-              setError(why);
-              setBusy(false);
-            });
-          }}
-        >
-          Abort
-        </Button>
+        <AbortButton all={all} project={project} disabled={working} short variant="ghost" onDone={setError} />
       )}
       {error !== null && (
         <p className="error" role="alert">
