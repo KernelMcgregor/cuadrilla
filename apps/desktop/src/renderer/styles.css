@@ -1839,6 +1839,230 @@ div.chat-settings-row {
   font-size: var(--text-small);
 }
 
+/* Land (docs/design/46): the panel under its button, over the window. */
+.land-caret {
+  flex: none;
+  width: 7px;
+  height: 6px;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+.land-over {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+}
+
+.land {
+  position: absolute;
+  box-sizing: border-box;
+  width: 471px;
+  max-width: calc(100vw - 8px);
+  max-height: calc(100vh - 8px);
+  overflow-y: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-box);
+  background: var(--surface);
+  box-shadow: var(--shadow-menu);
+  font-size: var(--text-small);
+}
+
+.land:focus {
+  outline: none;
+}
+
+.land > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.land h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-box);
+  font-weight: var(--weight-strong);
+}
+
+.land code {
+  font-family: var(--font-code);
+  font-size: var(--text-fine);
+}
+
+.land-stack {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.land-stack code {
+  max-width: 200px;
+  padding: 2px 7px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--surface-said);
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.land-stack .ui-icon {
+  color: var(--text-faint);
+}
+
+.land-stack .ui-select {
+  width: auto;
+  max-width: 200px;
+}
+
+.land-stack .ui-select > select {
+  height: 22px;
+  padding: 0 22px 0 7px;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-code);
+  font-size: var(--text-fine);
+}
+
+.land-stack .ui-select > .mark {
+  right: 8px;
+}
+
+.land-under {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.land-ways {
+  display: grid;
+  gap: 2px;
+  padding: 9px 6px;
+}
+
+.land-way {
+  position: relative;
+  display: flex;
+  gap: 11px;
+  padding: 8px 11px;
+  border-radius: var(--radius-row);
+}
+
+.land-way:not([data-off="true"]):hover {
+  background: var(--surface-hover);
+}
+
+.land-way[data-picked="true"],
+.land-way[data-picked="true"]:hover {
+  background: var(--surface-selected);
+}
+
+/* The row is the control: its own circle is only for the keyboard and screen readers. */
+.land-way > input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+}
+
+.land-way:has(> input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.land-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-row);
+  background: var(--surface);
+}
+
+.land-text {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  color: var(--text-muted);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.land-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+}
+
+.land-title strong {
+  font-size: var(--text-md);
+  font-weight: var(--weight-strong);
+}
+
+.land-said {
+  margin: 0;
+  padding: 14px;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.land-said > p {
+  margin: 0 0 var(--space-3);
+}
+
+.land-said[data-error="true"] {
+  color: var(--failed);
+}
+
+.land > footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 14px 0;
+  border-top: 1px solid var(--line);
+  background: var(--surface-bar);
+}
+
+.land > footer:last-child {
+  padding-bottom: 12px;
+}
+
+.land > footer > p {
+  flex: 1;
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.land > footer > .ui-button {
+  flex: none;
+  height: 28px;
+  padding: 0 11px;
+  font-size: var(--text-small);
+}
+
+.land > .land-foot {
+  margin: 0;
+  padding: 18px 14px 12px;
+  background: var(--surface-bar);
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+
 /* The Usage view (docs/design/20 and 28): the periods, then the totals, the spend by day and the
    limit. */
 .usage-view {

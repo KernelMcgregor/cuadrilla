@@ -301,11 +301,11 @@ def land_options(orch: Facade, project_name: str, chat_id: str) -> dict[str, Any
     work can land. `how`: the profile's way, `pull_request` or `merge`; `chosen`: the base the owner
     chose, else null; `stack`: the branches under the chat's own, [{branch, chat}], `chat` the title
     of the one it is of, else null; `chats`: the others work can be stacked on, [{id, title,
-    branch}], which `branches` leaves out. Each of `repos` also has `head`, the commit that would land; `tip`,
-    the one its base is at (null: not known); `remote`, its remote's
-    name, and `host`, GitHub, GitLab or null; `pushes`: whether the base is on the remote; `unpushed`: how many commits of the base
-    here go along; `moved`: the base has commits the branch lacks; `merge` and `push`: null, or why
-    not. Asks the remotes and the host."""
+    branch}], which `branches` leaves out. Each of `repos` also has `head`, the commit that would
+    land; `tip`, the one its base is at (null: not known); `remote`, its remote's name, and
+    `host`, GitHub, GitLab or null; `pushes`: whether the base is on the remote; `unpushed`: how many
+    commits of the base here go along; `moved`: the base has commits the branch lacks; `merge` and
+    `push`: null, or why not. Asks the remotes and the host."""
     lead = chats.chat_lead(orch, project_name, chat_id)
     project = orch.project(lead.project or "")
     others = _others(orch, project, lead)

@@ -591,7 +591,8 @@ SCREENS.push(
     uses: ["chats"],
     show: async (page) => {
       await tab(page, "Sign in with passkeys", /^Chat$/);
-      await page.getByRole("button", { name: "Open PR" }).click();
+      await page.getByRole("banner").getByRole("button", { name: "Land" }).click();
+      await page.getByRole("button", { name: "Open 2 pull requests…" }).click();
       const dialog = page.getByRole("dialog", { name: "Open pull request" });
       await expect(dialog.getByRole("button", { name: "Open 2 pull requests" })).toBeVisible();
       await dialog.getByRole("textbox", { name: "Title" }).blur();
@@ -757,7 +758,25 @@ SCREENS.push(
       await page.mouse.move(0, 0);
     },
   },
-  nearest("46-land-menu", "15-chat-in-review", ["chat", "pr"], 735),
+  {
+    name: "46-land-menu",
+    scene: "easy",
+    uses: ["chat", "chats"],
+    changes: true, // it asks the remote where main is
+    show: async (page, { app }) => {
+      await tab(page, INVOICES, /^Preview$/);
+      await tab(page, INVOICES, /^Pull request$/);
+      await tab(page, INVOICES, /^Chat$/);
+      await openTurn(page, "CSV export route");
+      await fromTheTop(page);
+      await page.getByRole("banner").getByRole("button", { name: "Land" }).click();
+      const land = page.getByRole("dialog", { name: "Land this chat's work" });
+      await land.getByRole("radio", { name: "Merge into main" }).check();
+      await expect(land.getByRole("button", { name: "Merge 2 repos into main" })).toBeEnabled();
+      await fitsEveryWidth(page, app, ".land");
+      await page.mouse.move(0, 0);
+    },
+  },
   nearest("47-conflicts", "05-tab-changes", ["changes", "source"], 736),
   {
     name: "48-skills-list-detail",

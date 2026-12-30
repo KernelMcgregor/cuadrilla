@@ -175,6 +175,24 @@ def workspace(folder: Path, root: Path, branch: str) -> dict[str, str]:
     return starts
 
 
+def _served(each: Path, name: str, now: datetime) -> None:
+    """Has the repository's GitHub answer from this machine, over git's own ssh command, for Land
+    (screen 46): the same commits, and one that someone else pushed to main since."""
+    hub = each.parent.parent.parent.parent / "hub"
+    bare = hub / "ethera" / f"{name}.git"
+    git(each, "clone", "-q", "--bare", str(each), str(bare))
+    theirs = hub / f"{name}-theirs"
+    git(each, "clone", "-q", str(bare), str(theirs))
+    git(theirs, "checkout", "-q", "main")
+    commit(theirs, "Note the office hours", {"HOURS.md": "9 to 5.\n"}, now - timedelta(hours=3))
+    git(theirs, "push", "-q", "origin", "main")
+    ssh = hub / "ssh"
+    ssh.write_text(f'#!/bin/sh\nfor last; do :; done\ncd "{hub}" && eval "git ${{last#git-}}"\n')
+    ssh.chmod(0o755)
+    git(each, "config", "core.sshCommand", f"'{ssh}'")
+    git(each, "config", "ssh.variant", "simple")
+
+
 def ethera(root: Path, now: datetime, *, easy: bool = False) -> Path:
     """Ethera, a folder of two repos, backend and frontend, each on main and pushed. `easy`: with
     the files of the screens that are easy to follow (41 to 47)."""
@@ -195,4 +213,6 @@ def ethera(root: Path, now: datetime, *, easy: bool = False) -> Path:
             commit(each, "Start", tree, now - timedelta(days=12))
         git(each, "remote", "add", "origin", f"git@github.com:ethera/{name}.git")
         track(each, "main")
+        if easy:
+            _served(each, name, now)
     return root

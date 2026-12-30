@@ -11,7 +11,7 @@ import { agentsOf, asChecklists, chatOf, type Checklist } from "../chat/record";
 import { Dot } from "../design/Badge";
 import { Button } from "../design/Button";
 import { List, ListRow } from "../design/List";
-import { Menu, type MenuItem } from "../design/Menu";
+import { Menu } from "../design/Menu";
 import { useReveal } from "../layout/reveal";
 import { readyOf } from "../preview/ReadyBar";
 import { mac, shortcut } from "../palette/keys";

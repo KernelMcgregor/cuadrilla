@@ -612,6 +612,29 @@ def test_a_draft_is_pushed_to_and_marked_ready(
     assert head(remote, "orch/chat") == head(tree)
 
 
+def test_the_route_that_marks_drafts_ready_is_the_owners(
+    orch: Orchestrator,
+    project: str,
+    chat: str,
+    remote: Path,
+    gh: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gh["open"].write_text(json.dumps([{"url": URL, "isDraft": True, "state": "OPEN"}]))
+    client = TestClient(app, base_url="http://localhost")
+    path = f"/api/projects/{project}/chats/{chat}/pull-request-ready"
+    monkeypatch.setattr(owner, "_taken", "placeholder")
+    refused = client.post(path, json={}, headers=ORIGIN)
+    assert refused.status_code == 400 and "only the owner" in refused.json()["error"]
+    proven = ORIGIN | {owner.HEADER: "placeholder"}
+    with monkeypatch.context() as turn_:
+        turn_.setenv(devserver.TURN_ENV, "1")
+        assert client.post(path, json={}, headers=proven).status_code == 400
+    assert not [call for call in gh["calls"]() if call.startswith("pr ready")]
+    [marked] = client.post(path, json={}, headers=proven).json()["marked"]
+    assert marked["number"] == 7 and marked["draft"] is False
+
+
 def test_the_routes(orch: Orchestrator, project: str, chat: str, repo: Path) -> None:
     client = TestClient(app, base_url="http://localhost")
     path = f"/api/projects/{project}/chats/{chat}/land"
