@@ -9,6 +9,7 @@ This page has, in order:
 - [what each agent program supports](#what-each-program-supports);
 - [done means](#done-means), what makes work finished;
 - [the hands-on loop](#the-hands-on-loop), from a change to its pull request;
+- [landing work yourself](#landing-work-yourself), with or without a pull request;
 - [Autopilot](#letting-it-merge), and what it needs before it merges;
 - [skills and the profile](#skills-and-the-profile), when the two disagree.
 
@@ -35,6 +36,7 @@ In the desktop app, Settings › **Automation** has the three as cards. A new pr
 | **Push** | When the PR opens | When the PR opens | Every commit |
 | **Pull request** | You click | Draft when done | Ready when checks pass |
 | **Merge** | Never | Never | Into listed branches |
+| **How work lands** | Pull request | Pull request | Pull request |
 | **Done means** | Your OK | Tests, Lint, Review agent | Tests, Lint, Build, Review agent |
 | **Tries before asking you** | 1 | 3 | 5 |
 
@@ -61,6 +63,9 @@ preset takes back the changes made at [that level](#where-a-profile-holds), but 
   **Open PR** in the chat's header is yours to use under every profile.
 - **Merge** goes into the chat's base branch, only if it is on your list
   ([what else it needs](#letting-it-merge)).
+- **How work lands.** *Pull request*, or *Merge into the base* for a project where you work
+  straight on `main`: cuadrilla then opens no pull request by itself, whatever **Pull request**
+  says, and *Merge* still needs all of [its own conditions](#letting-it-merge).
 - **Done means** and **Tries before asking you** are [below](#done-means).
 
 cuadrilla takes these Git steps itself, only in a chat with a worktree of its own and never in your
@@ -188,6 +193,44 @@ Opening the pull request ends the loop too, except in a workflow that still runs
 **Looks good** ends its step. With another profile you get the same loop by turning on **Preview
 starts by itself** or adding **Your OK** to *Done means*. Each part, as the app shows it:
 [apps/desktop](../apps/desktop/README.md#ready-to-test).
+
+## Landing work yourself
+
+Besides a pull request, you can land a chat's work straight in its base. Under every profile:
+
+- **Merge into `main`** merges the chat's branch into `main` with a merge commit, and pushes `main`.
+- **Push to `main`** moves `main` on to the chat's branch, with no merge commit. It works only while
+  `main` has nothing that the branch lacks.
+
+Before either, you see what it would do in each repository the chat changed. They all land in one
+action, and if one can't, none does. A push that fails half-way says what landed before it.
+
+- **Nothing is ever forced.** A base that moved on the remote meanwhile refuses.
+- **Your own commits go along.** When your local `main` has commits you haven't pushed, they are pushed
+  with the merge, and you are told how many. When it has parted from the remote's, pull first.
+- **Only what you saw lands.** If the chat's branch or its base has a commit since you looked, you are
+  asked to look again.
+- **Your checkout follows** when it has the base open. If a file you haven't committed is in the way,
+  `main` lands on the remote and stays behind here, and the chat says so.
+- **A protected base refuses.** Protected means on GitHub or GitLab, or by `protected_branches` in the
+  project's `.agents/config.yaml`. If the host can't be asked, the base counts as protected.
+- **It waits for the agents.** Nothing lands while an agent of the chat is at work.
+- The merge is made outside any checkout, so the hooks that run before a merge or a commit don't run.
+  `pre-push` does.
+
+**Another base.** A chat's work goes into the branch it started from, or, with a remote that has one,
+into `next`. You can pick any other branch, also another chat's, to stack one chat's work on another's.
+When the chat below lands, the one stacked on it goes where that went. The base you pick is also the one
+your profile uses, but it adds nothing to the branches Autopilot may merge into.
+
+A pull request onto a chat's branch that isn't on the remote pushes that branch first, only when you
+open it yourself.
+
+Files not committed in the chat's worktree stay there. Landing needs git 2.38 or later.
+
+Over HTTP it is `GET` and `POST /api/projects/<project>/chats/<chat>/land`. A service that the desktop
+app started takes the second only from the app, so that no agent lands work by itself. A service
+started without the app can't tell the two apart.
 
 ## Letting it merge
 

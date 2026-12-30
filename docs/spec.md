@@ -84,7 +84,11 @@ version of the product. The detailed plan is the
     into a base, `next` where there is one, with a title and description drafted from the chat. Its
     comments sync. Threads from people and bots show in the chat's Pull request
     tab; Send to agent fixes, replies and resolves. You merge the pull request there yourself,
-    after a confirmation ([ADR 0020](adr/0020-merge-from-the-app.md)). The app polls while it is
+    after a confirmation ([ADR 0020](adr/0020-merge-from-the-app.md)). **Land** has two more ways,
+    with no pull request ([ADR 0032](adr/0032-land-without-a-pull-request.md)): merge the chat's
+    branch into its base here and push the base, or push it onto a base that hasn't moved. Each
+    says what it will do first, in every repository the chat changed at once, and a protected
+    base refuses both. The base can be any branch, another chat's too, to stack work. The app polls while it is
     open; changes made in cuadrilla show at once.
 20. **Ports per chat.** Each chat has its own port range and `PORT`, so chats can run the same
     dev server side by side; servers are detected and offered in Preview. What a project runs to be
@@ -122,7 +126,8 @@ version of the product. The detailed plan is the
 26. **Automation profiles** ([ADR 0026](adr/0026-automation-profiles.md)). Each project has one:
     **Hands-on**, **Review** or **Autopilot**, and **Custom** as soon as a dial differs from its
     preset. The dials: what agents may do without asking, plan first, whether the Preview starts by
-    itself, commit, push, pull request, merge, what *done* means, and how many tries. The profile
+    itself, commit, push, pull request, merge, how work lands (with a pull request, or merged into the base
+    directly), what *done* means, and how many tries. The profile
     decides when agents start and what happens around them; a workflow decides how they work; *done
     means* decides when a step is finished; skills are followed, not enforced. Your defaults apply
     to every project without a profile of its own, and start on Review. A chat may override its

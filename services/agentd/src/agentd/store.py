@@ -643,6 +643,28 @@ CREATE TABLE IF NOT EXISTS chat_deliveries (
     chat_id TEXT PRIMARY KEY,
     state TEXT NOT NULL
 );
+-- The branch the owner chose for a chat's work to land in (landing.py), instead of the one its
+-- branch started from: another chat's, to stack work. A table of its own, unknown to older code.
+CREATE TABLE IF NOT EXISTS chat_bases (
+    chat_id TEXT PRIMARY KEY,
+    branch TEXT NOT NULL
+);
+-- What the owner landed last of a chat in each repository, without a pull request (core/land.py).
+-- repo: '' for a project's only one; branch, head: the chat's branch and its commit then; base: the
+-- branch it went into; since: that one's commit before; made: after; way: merge | push. A table of
+-- its own, unknown to older code.
+CREATE TABLE IF NOT EXISTS chat_landings (
+    chat_id TEXT NOT NULL,
+    repo TEXT NOT NULL,
+    branch TEXT NOT NULL,
+    head TEXT NOT NULL,
+    base TEXT NOT NULL,
+    since TEXT NOT NULL,
+    made TEXT NOT NULL,
+    way TEXT NOT NULL,
+    landed_at TEXT NOT NULL,
+    PRIMARY KEY (chat_id, repo)
+);
 -- The checks of what a chat's profile says *done* means (done_rounds.py): a row per time they ran.
 -- run_id: the lead's turn whose work they judged. step_run: the workflow step's, NULL outside
 -- one. by: turn, hook (Claude Code's Stop hook) or delivery (core/git_deliver.py). attempt, tries:
@@ -1506,6 +1528,8 @@ class Store:
             conn.execute("DELETE FROM chat_states WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM automation_profiles WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM chat_deliveries WHERE chat_id = ?", (agent_id,))
+            conn.execute("DELETE FROM chat_bases WHERE chat_id = ?", (agent_id,))
+            conn.execute("DELETE FROM chat_landings WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM done_rounds WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM chat_ports WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM chat_servers WHERE chat_id = ?", (agent_id,))

@@ -44,6 +44,7 @@ PRESET, DEFAULTS, PROJECT, CHAT, SKILL, OVERNIGHT = (
 PERMISSIONS, PLAN_FIRST, PREVIEW = "permissions", "plan_first", "preview_autostart"
 COMMIT, PUSH, PULL_REQUEST, MERGE = "commit", "push", "pull_request", "merge"
 DONE_MEANS, TRIES = "done_means", "tries"
+LAND = "land"  # how the work lands: the way the Land menu starts on, and cuadrilla's own
 MERGE_BRANCHES = "merge_branches"  # beside the dials: it makes no profile Custom
 
 # The dials with one value of a few, each value with its words for a line in a chat.
@@ -66,6 +67,7 @@ CHOICES: dict[str, dict[Any, str]] = {
         "never": "never by itself",
         "listed": "into the listed branches when the checks and the review pass",
     },
+    LAND: {"pull_request": "with a pull request", "merge": "merged into the base directly"},
 }
 # The checks of `done_means`, in the order they are kept in.
 CHECKS = {
@@ -87,6 +89,7 @@ LABELS = {
     PUSH: "push",
     PULL_REQUEST: "pull request",
     MERGE: "merge",
+    LAND: "how work lands",
     DONE_MEANS: "done means",
     TRIES: "tries",
 }
@@ -101,6 +104,7 @@ PRESETS: dict[str, dict[str, Any]] = {
         PUSH: "pr",
         PULL_REQUEST: "you",
         MERGE: "never",
+        LAND: "pull_request",
         DONE_MEANS: ["owner"],
         TRIES: 1,
     },
@@ -112,6 +116,7 @@ PRESETS: dict[str, dict[str, Any]] = {
         PUSH: "pr",
         PULL_REQUEST: "draft",
         MERGE: "never",
+        LAND: "pull_request",
         DONE_MEANS: ["tests", "lint", "review"],
         TRIES: 3,
     },
@@ -123,6 +128,7 @@ PRESETS: dict[str, dict[str, Any]] = {
         PUSH: "commit",
         PULL_REQUEST: "ready",
         MERGE: "listed",
+        LAND: "pull_request",
         DONE_MEANS: ["tests", "lint", "build", "review"],
         TRIES: 5,
     },
