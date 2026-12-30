@@ -159,6 +159,15 @@ its merge. Automation (31) has a row more, *How work lands*. In 46 the app names
 it says what Git runs, and a draft pull request is in the panel only, not in What happened. Land has its
 caret in Source control (44) too, as it opens the same panel.
 
+In 47 the header reads *Merging main*, not "Merging into main": main goes into the chat's branch, and Land
+comes after (#736, ADR 0033). The chat's **⋯** stays beside **Abort the merge**. *Yours* names the last commit
+that changed the file, where the image has the agent, and each side starts at the first line that
+differs, as Git's do. The count at the foot is of every conflict left, as the tab's, and **Mark this file
+resolved** waits until the file has none. The Changes tab has its counts, and Terminal and Plan show, as
+on 41. The chat stays under *In review* in the list. What 47 doesn't draw: a file that one side deleted, or that
+is no text, is kept whole from one side; one that an agent or you resolved elsewhere is *to review*, as a
+diff; and while an agent resolves them the banner says so, then has **Undo what it did**.
+
 Screens 49 and 50 are the window at 1360 or less, and with the room for three panes (#737). What they
 don't draw: on a small window the arrow at the strip's foot opens the chat list over the content, and
 **Team** opens the team the same way (it is **Progress** while the agents work). The chat's ⋯ is on its

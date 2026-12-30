@@ -20,6 +20,10 @@ export interface LandRepo extends RepoDraft {
   unpushed: number;
   /** The base has commits the branch lacks. */
   moved: boolean;
+  /** The files that both changed in ways Git can't join; an older service has none. */
+  conflicts?: string[];
+  /** The merge of these is not finished in the chat's worktree. */
+  merging?: boolean;
   /** Why it can't be merged, or pushed; null: it can. */
   merge: string | null;
   push: string | null;

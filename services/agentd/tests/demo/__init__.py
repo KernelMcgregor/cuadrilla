@@ -24,7 +24,8 @@ two repos that you run and commit yourself (screens 33 and 34), with skills, hoo
 36 to 38, ethera.py); `easy`, Ethera again, where the same chat was worked by four agents who
 committed it (screens 41 to 47); `easy-working`, that chat while one of them still works (screen
 42); `by-task`, `easy` with files not committed, in your checkout and in the chats' worktrees
-(screen 44); `welcome`, no folder open (screen 21).
+(screen 44); `conflicts`, `easy` once main has changed the same lines and its merge into the chat's
+branch stopped (screen 47); `welcome`, no folder open (screen 21).
 """
 
 from __future__ import annotations
@@ -58,6 +59,7 @@ SCENES = (
     "easy",
     "easy-working",
     "by-task",
+    "conflicts",
     "welcome",
 )
 
@@ -69,7 +71,7 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
     now = now or moment()
     if scene == "two-repos":  # that design's own moment: a Friday morning
         now = now.replace(hour=9, minute=33) - timedelta(days=3)
-    is_easy = scene in ("easy", "easy-working", "by-task")
+    is_easy = scene in ("easy", "easy-working", "by-task", "conflicts")
     if is_easy:  # a Friday, an hour after the chat's work ended at 13:40
         now = now.replace(hour=14, minute=45) - timedelta(days=3)
     if scene == "easy-working":  # the same day, before it ended
@@ -127,6 +129,8 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
         scenes.easy(seed, hands_on, working=scene == "easy-working")
         if scene == "by-task":
             scenes.by_task(seed, hands_on)
+        if scene == "conflicts":
+            scenes.conflicts(seed, hands_on)
         folder = hands_on
     else:
         project = Project(

@@ -716,6 +716,25 @@ EASY_FILTERS = {
     )
 }
 
+# What main has once the chat is done, on the same lines (screen 47).
+CONFLICTS_BACKEND = {
+    "app/routers/invoices.py": lines(
+        "from fastapi import APIRouter, Depends, Request",
+        "from app.models import InvoiceQuery, Team, current_team",
+        *_LIST_ROUTE,
+        _EXPORT_ROUTE[0],
+        "def export_invoices(q: InvoiceQuery = Depends(),",
+        "                    team: Team = Depends(current_team)):",
+        "    rows = invoices.search(q, team=team)",
+        *_EXPORT_ROUTE[3:],
+        *(f"# Streams part {n}." for n in range(1, 27)),
+    ),
+    "app/csv.py": lines(*(f"COLUMN_{n} = {n * 2}" for n in range(1, 42))),
+}
+CONFLICTS_FRONTEND = {
+    "src/InvoiceList.tsx": _invoice_list(['      <Toolbar title="Team invoices" />'], _SHOWN)
+}
+
 # What screen 44 has besides: not committed in your checkout, and in the chats' worktrees.
 BY_TASK_YOURS = {
     "app/settings.py": lines('EXPORT_LIMIT = "50_000"'),

@@ -6,6 +6,8 @@
 import { useState } from "react";
 
 import { agentsOf, PICKING } from "../chat/record";
+import { AbortButton } from "../conflicts/AbortButton";
+import { doing, useConflicts } from "../conflicts/conflicts";
 import { LEAD } from "../design/Avatar";
 import { Dot } from "../design/Badge";
 import { Button } from "../design/Button";
@@ -58,15 +60,20 @@ export function ChatHeader({
   const branch = chat.branch ?? (branches.size === 1 ? [...branches][0] : null);
   const { label, dot } = stateOf(chat);
   const toTest = chat.state === "waiting" && readyOf(state, chat.id) !== null;
-  const error = stop.error ?? failed?.text ?? null;
+  // The open chat's, which a header with its title is of.
+  const { unfinished } = useConflicts();
+  const merging = titled && unfinished.some(({ place }) => place.chat === chat.id) ? doing(unfinished) : null;
+  const [refused, setRefused] = useState<string | null>(null);
+  const error = refused ?? stop.error ?? failed?.text ?? null;
 
   return (
     <header className="chat-header" data-narrow={narrow || undefined}>
       <div className="chat-header-line">
         {titled && <h2 title={chat.title}>{chat.title}</h2>}
         <span className="chat-stands">
-          <Dot tone={dot} />
-          {toTest ? "Ready to test" : label}
+          <Dot tone={merging === null ? dot : "waiting"} />
+          {merging ??
+            (toTest ? "Ready to test" : label)}
         </span>
         <RepoChips chat={chat} team={team} folded={narrow} />
         {branch && <code title={branch}>{shortBranch(branch)}</code>}
@@ -75,7 +82,10 @@ export function ChatHeader({
           {alone && <AgentMarks agent={lead} />}
           {/* The open tab's own actions, which it draws here (the Plan tab's: #584). */}
           {titled && <div id="chat-actions" />}
-          {titled && !chat.archived && (chat.branch || (chat.repos ?? []).length > 0) && (
+          {merging !== null && (
+            <AbortButton all={unfinished} project={project} disabled={stop.working} onDone={setRefused} />
+          )}
+          {titled && merging === null && !chat.archived && (chat.branch || (chat.repos ?? []).length > 0) && (
             <HeaderLand chat={chat} project={project} />
           )}
           {running && titled && (

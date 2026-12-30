@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import type { IconName } from "../design/Icon";
 import { ChangesPanel } from "../changes/ChangesPanel";
 import { ChatPanel } from "../chat/ChatPanel";
+import { ConflictsPanel } from "../conflicts/ConflictsPanel";
 import { IssuesPanel } from "../issues/IssuesPanel";
 import { MemoryView } from "../memory/MemoryView";
 import { PlanPanel } from "../plan/PlanPanel";
@@ -73,6 +74,7 @@ export const TABS: Record<Exclude<TabId, "file">, { title: string; body: ReactNo
   chat: { title: "Chat", body: <ChatPanel /> },
   team: { title: "Team", body: <TeamPanel /> },
   changes: { title: "Changes", body: <ChangesPanel /> },
+  conflicts: { title: "Conflicts", body: <ConflictsPanel /> },
   terminal: { title: "Terminal", body: <TerminalPanel /> },
   preview: { title: "Preview", body: <PreviewPanel /> },
   plan: { title: "Plan", body: <PlanPanel /> },

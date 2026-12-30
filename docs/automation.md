@@ -215,6 +215,10 @@ action, and if one can't, none does. A push that fails half-way says what landed
   `main` lands on the remote and stays behind here, and the chat says so.
 - **A protected base refuses.** Protected means on GitHub or GitLab, or by `protected_branches` in the
   project's `.agents/config.yaml`. If the host can't be asked, the base counts as protected.
+- **A conflict is resolved first.** When both changed the same lines, Land merges the base into the
+  chat's branch, in the chat's worktree, and you
+  [resolve the conflicts](../apps/desktop/README.md#conflicts) there or let an agent do it. Until you finish or
+  abort that merge, cuadrilla checks, commits, pushes and merges nothing of the chat.
 - **It waits for the agents.** Nothing lands while an agent of the chat is at work.
 - The merge is made outside any checkout, so the hooks that run before a merge or a commit don't run.
   `pre-push` does.

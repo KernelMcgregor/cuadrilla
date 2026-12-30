@@ -16,6 +16,7 @@ import type {
 
 import type { ChatPush, Method } from "../main/agentd";
 import type { BranchList } from "../main/branches";
+import type { ConflictedFileResult, ConflictState, WhichSide } from "../main/conflicts";
 import type { DictationSetup, Engine } from "../main/dictation";
 import type { PickedElement } from "../main/elementPick";
 import type { FileList } from "../main/files";
@@ -257,6 +258,39 @@ const api = {
     /** Commits what is staged. */
     commit: (message: string, repo?: string, chat?: string): Promise<SyncResult> =>
       ipcRenderer.invoke("git:commit", message, repo, chat),
+    /** What a merge, a rebase, a cherry-pick or a revert left in conflict; null: none is unfinished
+     *  and nothing conflicts. */
+    conflicts: (repo?: string, chat?: string): Promise<ConflictState | null> =>
+      ipcRenderer.invoke("git:conflicts", repo, chat),
+    /** Both sides of each conflict of one of its files. */
+    conflictedFile: (path: string, repo?: string, chat?: string): Promise<ConflictedFileResult> =>
+      ipcRenderer.invoke("git:conflictedFile", path, repo, chat),
+    /** Writes `result` in the place of a conflict (null: both sides again); refused when its
+     *  sides are not `seen` any more. */
+    chooseConflict: (
+      path: string,
+      index: number,
+      result: string | null,
+      seen: { yours: string; theirs: string },
+      repo?: string,
+      chat?: string,
+    ): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:chooseConflict", path, index, result, seen, repo, chat),
+    /** Takes a whole file from one side, and marks it resolved. */
+    keepSide: (path: string, side: WhichSide, repo?: string, chat?: string): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:keepSide", path, side, repo, chat),
+    /** Marks a file resolved: it is staged. */
+    resolveFile: (path: string, repo?: string, chat?: string): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:resolveFile", path, repo, chat),
+    /** Puts the files' conflicts back as Git made them. */
+    reopenConflicts: (paths: string[], repo?: string, chat?: string): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:reopenConflicts", paths, repo, chat),
+    /** Commits the merge, or goes on with the rebase. */
+    finishMerge: (repo?: string, chat?: string): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:finishMerge", repo, chat),
+    /** Puts everything back as it was before the merge or the rebase. */
+    abortMerge: (repo?: string, chat?: string): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:abortMerge", repo, chat),
     /** The local branches and those only a remote has; null without Git. */
     branches: (repo?: string): Promise<BranchList | null> =>
       ipcRenderer.invoke("git:branches", repo),
