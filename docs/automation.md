@@ -60,7 +60,7 @@ preset takes back the changes made at [that level](#where-a-profile-holds), but 
 - **Pull request.** *Draft when done* opens a draft once the chat is done. *Ready when checks pass*
   also takes it out of draft when *done means* has passed, the review agent aside: a pull request is
   where review happens.
-  **Open PR** in the chat's header is yours to use under every profile.
+  **Land** in the chat's header is yours to use under every profile.
 - **Merge** goes into the chat's base branch, only if it is on your list
   ([what else it needs](#letting-it-merge)).
 - **How work lands.** *Pull request*, or *Merge into the base* for a project where you work
@@ -186,7 +186,7 @@ On **Hands-on**, you and the agents go round until the change is right:
 4. **Looks good.** That is your OK. Where **Commit** is *You choose*, the Changes tab shows next.
 5. **Commit** the files and hunks you ticked, with a message drafted for you. The rest stays in the
    worktree.
-6. **Open PR**, in the chat's header: this branch into a base you pick, with a drafted title and
+6. **Land**, in the chat's header, and there **Open a pull request**: this branch into a base you pick, with a drafted title and
    description. It pushes first. In a folder of several repositories you tick those to open one in.
 
 Opening the pull request ends the loop too, except in a workflow that still runs: there, only
@@ -196,7 +196,8 @@ starts by itself** or adding **Your OK** to *Done means*. Each part, as the app 
 
 ## Landing work yourself
 
-Besides a pull request, you can land a chat's work straight in its base. Under every profile:
+Besides a pull request, you can land a chat's work straight in its base, with **Land** in the chat's header
+([apps/desktop](../apps/desktop/README.md#the-chats-header)). Under every profile:
 
 - **Merge into `main`** merges the chat's branch into `main` with a merge commit, and pushes `main`.
 - **Push to `main`** moves `main` on to the chat's branch, with no merge commit. It works only while

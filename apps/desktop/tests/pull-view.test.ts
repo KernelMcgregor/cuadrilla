@@ -391,19 +391,32 @@ describe("PullViewReader's merge", () => {
   const SEEN = "a".repeat(40);
   const pr = { number: 7, state: "open", fromFork: false, sourceBranch: "feat/a", headSha: SEEN };
   const merging = (pulls: unknown[], merge = vi.fn(async () => {})) => {
-    const forge = { listPullRequests: async () => pulls, mergePullRequest: merge };
+    const ready = vi.fn(async () => {});
+    const forge = {
+      ...{ listPullRequests: async () => pulls, mergePullRequest: merge, markPullRequestReady: ready },
+    };
     const reader = new PullViewReader({
       run: async () => "git@github.com:my-org/my-app.git",
       forge: async () => forge as unknown as Forge,
       now: () => 0,
     });
-    return { merge, run: (sha = SEEN) => reader.merge("/r", "feat/a", sha) };
+    return { merge, ready, run: (sha = SEEN) => reader.merge("/r", "feat/a", sha) };
   };
 
   it("merges the branch's open pull request at the head you saw", async () => {
     const { merge, run } = merging([pr]);
     expect(await run()).toEqual({ ok: true });
     expect(merge).toHaveBeenCalledWith({ owner: "my-org", name: "my-app" }, 7, SEEN);
+  });
+
+  it("marks a draft ready first, and only a draft", async () => {
+    const draft = merging([{ ...pr, draft: true }]);
+    expect(await draft.run()).toEqual({ ok: true });
+    expect(draft.ready).toHaveBeenCalledWith({ owner: "my-org", name: "my-app" }, 7);
+    expect(draft.ready.mock.invocationCallOrder[0]).toBeLessThan(draft.merge.mock.invocationCallOrder[0]);
+    const open = merging([pr]);
+    await open.run();
+    expect(open.ready).not.toHaveBeenCalled();
   });
 
   it("refuses commits you have not seen, and one that is closed or a fork's", async () => {

@@ -171,6 +171,17 @@ def default_branch(repo: str | Path, env: dict[str, str] | None = None) -> str:
     return out.strip()
 
 
+def knows_default(repo: str | Path, remote: str) -> bool:
+    """Whether the remote's default branch is known here (default_branch)."""
+    ref = ("symbolic-ref", "--quiet", f"refs/remotes/{remote}/HEAD")
+    return _run(repo, ref, CHECK_TIMEOUT, own_env())[0] == 0
+
+
+def ask_default(repo: str | Path, remote: str, seconds: float) -> None:
+    """Ask the remote for its default branch, and keep it. Raises GitError."""
+    git(repo, "remote", "set-head", remote, "--auto", timeout=seconds, env=own_env())
+
+
 def has_commits(repo: str | Path) -> bool:
     proc = subprocess.run(
         ["git", "-C", str(repo), "rev-parse", "--verify", "--quiet", "HEAD"], capture_output=True

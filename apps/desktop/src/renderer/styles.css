@@ -944,6 +944,10 @@ body {
 
 .automation-control > .ui-badge {
   margin-left: auto;
+}
+
+.automation-control > .ui-badge,
+.land-title > .ui-badge[data-tone="waiting"] {
   padding: 1px 7px;
   border: 0;
   background: var(--surface-waiting-strong);
@@ -1928,6 +1932,7 @@ div.chat-settings-row {
   height: 22px;
   padding: 0 22px 0 7px;
   border-radius: var(--radius-sm);
+  field-sizing: content; /* as wide as its base, not as the longest branch */
   font-family: var(--font-code);
   font-size: var(--text-fine);
 }
@@ -7864,6 +7869,13 @@ div.chat-settings-row {
   align-items: center;
   gap: 8px;
   margin-left: auto;
+}
+
+.chat-header-end > .ui-menu > .ui-icon-button {
+  width: 38px;
+  height: 28px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-row);
 }
 
 .chat-header #chat-actions {

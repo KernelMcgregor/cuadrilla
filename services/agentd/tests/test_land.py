@@ -292,6 +292,16 @@ def test_the_project_protects_a_branch_too(
         land(orch, project, chat)
 
 
+def test_a_default_branch_not_known_here_is_asked_for(
+    orch: Orchestrator, project: str, chat: str, repo: Path, remote: Path, gh: dict[str, Any]
+) -> None:
+    git(remote, "symbolic-ref", "HEAD", "refs/heads/main")
+    git(repo, "fetch", "-q")
+    git(repo, "remote", "set-head", "origin", "--delete")
+    assert only(orch, project, chat)["merge"] is None
+    assert git(repo, "symbolic-ref", "refs/remotes/origin/HEAD") == "refs/remotes/origin/main"
+
+
 def test_a_host_that_cannot_say_counts_as_protected(
     orch: Orchestrator,
     project: str,
@@ -607,7 +617,7 @@ def test_a_draft_is_pushed_to_and_marked_ready(
         orch.mark_drafts_ready(project, chat)
     gh["open"].write_text(json.dumps([{"url": URL, "isDraft": True, "state": "OPEN"}]))
     [marked] = orch.mark_drafts_ready(project, chat)["marked"]
-    assert marked == {"number": 7, "url": URL, "state": "open", "draft": False}
+    assert marked == {"number": 7, "url": URL, "state": "open", "draft": False, "base": None}
     assert f"pr ready {URL}" in gh["calls"]()
     assert head(remote, "orch/chat") == head(tree)
 

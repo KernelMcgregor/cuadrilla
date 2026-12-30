@@ -147,6 +147,7 @@ def alphalox(root: Path, now: datetime) -> Path:
     commit(front, "Start", files.FRONTEND, now - timedelta(days=12))
     git(front, "remote", "add", "origin", "git@github.com:alphalox/frontend.git")
     track(front, "main")
+    _served(front, "alphalox")
     commit(front, "Login page copy", {"README.md": "# frontend\n"}, now - timedelta(hours=3))
     write(front, {"src/api/client.ts": files.CLIENT_TS_STAGED})
     git(front, "add", "src/api/client.ts")
@@ -162,6 +163,7 @@ def alphalox(root: Path, now: datetime) -> Path:
     git(back, "switch", "-q", "-c", "feat/auth")
     commit(back, "auth: module", files.BACKEND_AUTH, now - timedelta(days=1))
     track(back, "feat/auth")
+    _served(back, "alphalox")
     return root
 
 
@@ -175,17 +177,17 @@ def workspace(folder: Path, root: Path, branch: str) -> dict[str, str]:
     return starts
 
 
-def _served(each: Path, name: str, now: datetime) -> None:
-    """Has the repository's GitHub answer from this machine, over git's own ssh command, for Land
-    (screen 46): the same commits, and one that someone else pushed to main since."""
+def _served(each: Path, owner: str, theirs: datetime | None = None) -> None:
+    """Has the repository's GitHub answer from this machine, over git's own ssh command, for Land:
+    the same commits, and one that someone else pushed to main at `theirs`."""
     hub = each.parent.parent.parent.parent / "hub"
-    bare = hub / "ethera" / f"{name}.git"
+    bare = hub / owner / f"{each.name}.git"
     git(each, "clone", "-q", "--bare", str(each), str(bare))
-    theirs = hub / f"{name}-theirs"
-    git(each, "clone", "-q", str(bare), str(theirs))
-    git(theirs, "checkout", "-q", "main")
-    commit(theirs, "Note the office hours", {"HOURS.md": "9 to 5.\n"}, now - timedelta(hours=3))
-    git(theirs, "push", "-q", "origin", "main")
+    if theirs is not None:
+        other = hub / f"{each.name}-theirs"
+        git(each, "clone", "-q", str(bare), str(other))
+        commit(other, "Note the office hours", {"HOURS.md": "9 to 5.\n"}, theirs)
+        git(other, "push", "-q", "origin", "main")
     ssh = hub / "ssh"
     ssh.write_text(f'#!/bin/sh\nfor last; do :; done\ncd "{hub}" && eval "git ${{last#git-}}"\n')
     ssh.chmod(0o755)
@@ -214,5 +216,5 @@ def ethera(root: Path, now: datetime, *, easy: bool = False) -> Path:
         git(each, "remote", "add", "origin", f"git@github.com:ethera/{name}.git")
         track(each, "main")
         if easy:
-            _served(each, name, now)
+            _served(each, "ethera", now - timedelta(hours=3))
     return root

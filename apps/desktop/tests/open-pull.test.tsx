@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
-// Open PR (chats/OpenPull.tsx): when the header has the button, what it says once a pull request is
-// open, and the dialog that opens one in each repository picked.
+// Pull requests from the chat (chats/OpenPull.tsx): when the header has Land, or its pull requests'
+// numbers, and the dialog that opens one in each repository picked.
 
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ListedChat } from "../src/renderer/chats/list";
-import { OpenPull, type Drafts, type RepoDraft } from "../src/renderer/chats/OpenPull";
+import { HeaderLand, OpenPullDialog, type Drafts, type RepoDraft } from "../src/renderer/chats/OpenPull";
 import { RevealContext } from "../src/renderer/layout/reveal";
 
 const CHAT: ListedChat = {
@@ -32,6 +32,7 @@ const REPO: RepoDraft = {
   blocked: null,
 };
 const OPEN = { number: 7, url: "https://github.com/example/my-app/pull/7", state: "open", draft: false };
+const MERGED = { ...OPEN, state: "merged" };
 
 let drafts: Drafts;
 let post: ReturnType<typeof vi.fn<(body: any) => Promise<unknown>>>;
@@ -58,12 +59,13 @@ afterEach(cleanup);
 const show = () =>
   render(
     <RevealContext.Provider value={reveal}>
-      <OpenPull chat={CHAT} project="my-app" />
+      <HeaderLand chat={CHAT} project="my-app" />
     </RevealContext.Provider>,
   );
+const closed = vi.fn();
 async function open() {
-  show();
-  await userEvent.click(await screen.findByRole("button", { name: "Open PR" }));
+  closed.mockClear();
+  render(<OpenPullDialog path={PATH} project="my-app" drafts={drafts} onClose={closed} />);
   return within(screen.getByRole("dialog", { name: "Open pull request" }));
 }
 
@@ -71,7 +73,7 @@ describe("the button", () => {
   it.each([
     ["the chat changed nothing", {}, 0],
     ["there is nothing on the branch", { commits: 0 }, 1],
-    ["the repository has no remote", { base: null, branches: [], blocked: "no remote" }, 1],
+    ["all of it landed", { commits: 0, landed: { base: "main", way: "merge", commit: "a".repeat(40) } }, 1],
   ])("is not there when %s", async (_why, repo, count) => {
     drafts = draftOf(...Array.from({ length: count }, () => repo));
     show();
@@ -81,35 +83,31 @@ describe("the button", () => {
   });
 
   it.each([
-    ["PR #7 · open", [{ pull_request: OPEN }]],
-    ["PR · open", [{ pull_request: { ...OPEN, number: null as number | null } }]],
-    ["PR #7 · draft", [{ pull_request: { ...OPEN, draft: true } }]],
-    ["PR #7 · merged", [{ pull_request: { ...OPEN, state: "merged" } }]],
+    ["the work has no pull request", {}],
+    ["its pull request is open", { pull_request: OPEN }],
+    ["its pull request was closed", { pull_request: { ...OPEN, state: "closed" } }],
+    ["the repository has no remote", { base: null, branches: [], blocked: "no remote" }],
+  ])("is Land while %s", async (_why, repo) => {
+    drafts = draftOf(repo);
+    show();
+    expect(await screen.findByRole("button", { name: "Land" })).toBeTruthy();
+  });
+
+  it.each([
+    ["PR #7 · merged", [{ pull_request: MERGED }]],
+    ["PR · merged", [{ pull_request: { ...MERGED, number: null as number | null } }]],
     [
-      "PR #7, #9 · open",
+      "PR #7, #9 · merged",
       [
-        { name: "backend", pull_request: OPEN },
-        { name: "frontend", pull_request: { ...OPEN, number: 9 } },
+        { name: "backend", pull_request: MERGED },
+        { name: "frontend", pull_request: { ...MERGED, number: 9 } },
       ],
     ],
-    [
-      "PR #7 merged, #9 open",
-      [
-        { name: "backend", pull_request: { ...OPEN, state: "merged" } },
-        { name: "frontend", pull_request: { ...OPEN, number: 9 } },
-      ],
-    ],
-  ])("becomes %s, and shows its tab", async (name, repos) => {
+  ])("becomes %s once all is merged, and shows its tab", async (name, repos) => {
     drafts = draftOf(...repos);
     show();
     await userEvent.click(await screen.findByRole("button", { name }));
     expect(reveal).toHaveBeenCalledWith("pr");
-  });
-
-  it("offers another once the last was closed", async () => {
-    drafts = draftOf({ pull_request: { ...OPEN, state: "closed" } });
-    show();
-    expect(await screen.findByRole("button", { name: "Open PR" })).toBeTruthy();
   });
 });
 
@@ -131,7 +129,6 @@ describe("the dialog", () => {
     expect(dialog.getByText("Why.").tagName).toBe("P"); // Escape ends the edit, not the dialog
 
     await userEvent.click(dialog.getByRole("switch", { name: "Draft" }));
-    drafts = draftOf({ pull_request: { ...OPEN, draft: true } });
     await userEvent.click(dialog.getByRole("button", { name: "Open pull request" }));
     expect(post).toHaveBeenCalledWith({
       base: "main",
@@ -139,9 +136,7 @@ describe("the dialog", () => {
       body: "Why.",
       draft: true,
     });
-    const button = await screen.findByRole("button", { name: "PR #7 · draft" });
-    expect(document.activeElement).toBe(button);
-    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(closed).toHaveBeenCalled());
   });
 
   it("opens one for each repository picked", async () => {
@@ -166,7 +161,7 @@ describe("the dialog", () => {
     expect(dialog.getByText("PR #7 · open")).toBeTruthy();
     expect(document.activeElement).toBe(dialog.getByLabelText("Title")); // Escape still works
     await userEvent.click(dialog.getByRole("button", { name: "Open pull request" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(closed).toHaveBeenCalled());
     expect(post.mock.calls.map(([body]) => body.repo)).toEqual(["backend", "frontend", "frontend"]);
   });
 

@@ -180,8 +180,11 @@ def _protected(each: Delivery, base: Base) -> str | None:
     """Why the branch takes no direct merge or push; None: it does."""
     said = f"`{base.name}`{each.where} is protected"
     try:
+        if base.remote and not git.knows_default(each.repo, base.remote):
+            # Not cloned but added: the project's settings are read on the default branch.
+            git.ask_default(each.repo, base.remote, hosts.PUSH_SECONDS)
         settings, where = rules.settings(each.repo)
-    except rules.RuleError as exc:
+    except (rules.RuleError, git.GitError) as exc:
         return f"whether `{base.name}`{each.where} is protected can't be read: {exc}"
     if any(fnmatch.fnmatchcase(base.name, pattern) for pattern in settings.protected_branches):
         return f"{said} (`protected_branches` in {where}): open a pull request"

@@ -115,7 +115,11 @@ def _next(orch: Facade, chat: dict[str, Any], lead: Agent, repos: list[dict[str,
         for repo, state in zip(repos, states, strict=True)
     ):
         return LAND
-    if any(repo["uncommitted"] for repo in repos) or _unapplied(lead) or chat["state"] == chats.DONE:
+    if (
+        any(repo["uncommitted"] for repo in repos)
+        or _unapplied(lead)
+        or chat["state"] == chats.DONE
+    ):
         return None
     return MARK_DONE
 

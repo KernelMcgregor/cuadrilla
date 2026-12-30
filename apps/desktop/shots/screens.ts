@@ -591,7 +591,7 @@ SCREENS.push(
     uses: ["chats"],
     show: async (page) => {
       await tab(page, "Sign in with passkeys", /^Chat$/);
-      await page.getByRole("banner").getByRole("button", { name: "Land" }).click();
+      await page.locator(".chat-header").getByRole("button", { name: "Land" }).click();
       await page.getByRole("button", { name: "Open 2 pull requests…" }).click();
       const dialog = page.getByRole("dialog", { name: "Open pull request" });
       await expect(dialog.getByRole("button", { name: "Open 2 pull requests" })).toBeVisible();
@@ -769,7 +769,7 @@ SCREENS.push(
       await tab(page, INVOICES, /^Chat$/);
       await openTurn(page, "CSV export route");
       await fromTheTop(page);
-      await page.getByRole("banner").getByRole("button", { name: "Land" }).click();
+      await page.locator(".chat-header").getByRole("button", { name: "Land" }).click();
       const land = page.getByRole("dialog", { name: "Land this chat's work" });
       await land.getByRole("radio", { name: "Merge into main" }).check();
       await expect(land.getByRole("button", { name: "Merge 2 repos into main" })).toBeEnabled();

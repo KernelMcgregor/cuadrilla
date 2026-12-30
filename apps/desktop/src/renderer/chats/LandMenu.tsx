@@ -10,6 +10,7 @@ import { Badge } from "../design/Badge";
 import { Button, type ButtonVariant } from "../design/Button";
 import { keepTab } from "../design/Dialog";
 import { Icon, type IconName } from "../design/Icon";
+import { Markdown } from "../design/Markdown";
 import { Select } from "../design/Select";
 import { shortBranch } from "../source/shortBranch";
 import { chatPath, chatsChanged, problem } from "./api";
@@ -240,7 +241,9 @@ function LandPanel({
             <div className="land-said">
               <p>It landed.</p>
               {notes.map((note) => (
-                <p key={note}>{note}</p>
+                <p key={note}>
+                  <Markdown text={note} inline />
+                </p>
               ))}
             </div>
             <footer>
@@ -251,7 +254,7 @@ function LandPanel({
           </>
         ) : options === null ? (
           <p className="land-said" role={error === null ? undefined : "alert"} data-error={error !== null}>
-            {error ?? "Asking the remote…"}
+            {error === null ? "Asking the remote…" : <Markdown text={error} inline />}
           </p>
         ) : (
           <>
@@ -287,7 +290,7 @@ function LandPanel({
                       {each.tag !== null && <Badge tone="waiting">{each.tag}</Badge>}
                     </span>
                     <span>
-                      {each.about}
+                      <Markdown text={each.about} inline />
                       {each.way === first && each.tag === null && " Your profile’s default."}
                     </span>
                     {each.detail !== "" && <code>{each.detail}</code>}
@@ -297,7 +300,7 @@ function LandPanel({
             </div>
             {error !== null && (
               <p className="land-said" role="alert" data-error>
-                {error}
+                <Markdown text={error} inline />
               </p>
             )}
             <footer>
