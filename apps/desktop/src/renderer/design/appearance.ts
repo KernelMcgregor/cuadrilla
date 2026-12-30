@@ -111,8 +111,8 @@ export const useAppearance = (): Appearance => useSyncExternalStore(subscribe, (
 const asks = (query: string) =>
   typeof window.matchMedia === "function" && window.matchMedia(query).matches;
 
-/** Whether the system asks for something now, as a media query. */
-function useSystem(query: string): boolean {
+/** Whether a media query holds now. */
+export function useMedia(query: string): boolean {
   const follow = useCallback(
     (listener: () => void) => {
       if (typeof window.matchMedia !== "function") return () => {};
@@ -128,7 +128,7 @@ function useSystem(query: string): boolean {
 /** Whether the window is dark now, for libraries that take their theme in code. */
 export function useDark(): boolean {
   const { theme } = useAppearance();
-  const system = useSystem(DARK);
+  const system = useMedia(DARK);
   return theme === "system" ? system : theme === "dark";
 }
 
@@ -136,7 +136,7 @@ export function useDark(): boolean {
 export const lessMotion = (): boolean => current.motion === "reduced" || asks(LESS_MOTION);
 
 /** Whether the system itself asks for less motion, whatever the switch says. */
-export const useSystemLessMotion = (): boolean => useSystem(LESS_MOTION);
+export const useSystemLessMotion = (): boolean => useMedia(LESS_MOTION);
 
 /** A colour token's value now, as `rgb(…)`, for libraries that draw outside CSS. */
 export function tokenColour(token: `--${string}`): string {

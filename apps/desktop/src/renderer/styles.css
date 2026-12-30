@@ -562,6 +562,7 @@ body {
 
 /* A folder's window: the left bar, the sidebar with its splitter, and the main area. */
 .shell {
+  position: relative;
   display: flex;
   min-height: 0;
 }
@@ -618,6 +619,76 @@ body {
   flex: none;
   flex-direction: column;
   overflow: auto;
+}
+
+.sidebar[hidden] {
+  display: none;
+}
+
+/* The chats on a small window: a strip of their dots, with the list over the content. */
+.chat-strip {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 57px;
+  padding: 12px 0 8px;
+  border-right: 1px solid var(--line);
+  background: var(--surface-side);
+}
+
+.chat-strip button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-row);
+  background: none;
+}
+
+.chat-strip > .strip-new {
+  border: 1px solid var(--line-strong);
+  background: var(--surface-control);
+}
+
+.chat-strip button:hover:enabled {
+  background: var(--surface-hover);
+}
+
+.chat-strip button[aria-current="page"] {
+  background: var(--surface-selected);
+}
+
+.strip-chats {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  align-self: stretch;
+  min-height: 0;
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+
+.sidebar[data-over] {
+  position: absolute;
+  z-index: 6;
+  inset: 0 auto 0 109px; /* the views and the strip */
+  max-width: calc(100% - 109px - 24px);
+  border-right: 1px solid var(--line);
+  background: var(--surface-side);
+  box-shadow: var(--shadow-card);
+}
+
+.sidebar[data-over]:focus {
+  outline: none;
 }
 
 /* A line of one pixel, that is easier to catch than that. */
@@ -3460,6 +3531,7 @@ div.chat-settings-row {
 /* The Memory view (docs/design/19 and 26): the kinds and the cards waiting, the entries, and
    beside them the entry picked or the note being written. */
 .memory-view {
+  container-type: inline-size;
   display: flex;
   height: 100%;
   min-height: 0;
@@ -3515,6 +3587,17 @@ div.chat-settings-row {
 
 .beside :is(.memory-side, .memory-detail) {
   width: auto;
+}
+
+/* On a small window the kinds and the entry picked leave the list its room. */
+@container (max-width: 820px) {
+  .main .memory-view > .memory-side {
+    width: 200px;
+  }
+
+  .main .memory-view > .memory-detail {
+    width: 270px;
+  }
 }
 
 .memory-scope {
@@ -3621,6 +3704,7 @@ div.chat-settings-row {
 
 .memory-entries {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 10px;
   min-height: 0;
@@ -3632,6 +3716,7 @@ div.chat-settings-row {
 
 .memory-entry {
   display: grid;
+  grid-template-columns: minmax(0, max-content);
   gap: 3px;
   justify-content: start;
   justify-items: start;
@@ -4241,7 +4326,8 @@ div.chat-settings-row {
 .roles-body {
   display: grid;
   flex: 1;
-  grid-template-columns: 363px minmax(0, 1fr);
+  /* On a small window the list gives way before the form does. */
+  grid-template-columns: minmax(160px, 363px) minmax(min(340px, 65%), 1fr);
   min-height: 0;
 }
 
@@ -6180,6 +6266,11 @@ div.chat-settings-row {
   max-width: 820px;
 }
 
+/* On a small window it has the whole width. */
+.conversation-view[data-narrow] .conversation > li {
+  max-width: 860px;
+}
+
 .conversation-view .line {
   line-height: 1.4615;
 }
@@ -7764,11 +7855,122 @@ div.chat-settings-row {
   color: var(--text);
 }
 
-/* A narrow window keeps the conversation readable: the panel gives way. */
+/* What is beside the conversation: over it on a small window. */
+.chat .columns {
+  position: relative;
+  overflow: clip; /* a pane that slides in starts past the edge */
+}
+
+.chat .conversation-aside {
+  display: flex;
+  flex: none;
+  min-height: 0;
+}
+
+.chat .conversation-aside[data-over] {
+  position: absolute;
+  z-index: 4;
+  inset: 0 0 0 auto;
+  max-width: 100%;
+  background: var(--surface-side);
+  box-shadow: var(--shadow-card);
+  animation: side-in var(--motion-base) var(--ease-out);
+}
+
+/* A narrow place, such as a chat opened beside, keeps the conversation readable: the panel gives way. */
 @container (max-width: 760px) {
-  .chat .progress {
+  .chat .conversation-aside:not([data-over]) {
     display: none;
   }
+}
+
+/* With details beside it, the conversation keeps a line that reads well, and the room left over is
+   theirs. */
+.chat .columns[data-pane] .conversation-column {
+  flex: 1000 1 0;
+  max-width: 860px;
+}
+
+.chat .card[data-picked] {
+  border-color: var(--accent);
+}
+
+.chat .detail-pane {
+  display: flex;
+  flex: 1 0 520px;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  border-left: 1px solid var(--line);
+}
+
+.chat .detail-pane > header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 9px;
+  box-sizing: border-box;
+  min-height: 51px;
+  padding: 0 14px 0 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.chat .detail-pane h3 {
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--text-md);
+  font-weight: var(--weight-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat .detail-pane > header > .ui-badge {
+  flex: none;
+  border-color: transparent;
+  background: var(--surface-said);
+  text-transform: lowercase;
+}
+
+.chat .detail-pane > header > .ui-button {
+  flex: none;
+}
+
+.chat .detail-pane > header > :is(.ui-icon-button, .ui-button:not(.ui-icon-button)) {
+  margin-left: auto;
+}
+
+.chat .detail-pane > header > .ui-button:not(.ui-icon-button) + .ui-icon-button {
+  margin-left: 0;
+}
+
+.chat .detail-body {
+  flex: 1;
+  min-height: 0;
+  padding: 14px 18px 24px;
+  overflow: hidden auto;
+  animation: pane-in var(--motion-open) var(--ease-out);
+}
+
+.chat .detail-body > * {
+  max-width: 820px;
+  margin-top: 0;
+  margin-bottom: 12px;
+}
+
+.chat .pane-edits {
+  display: grid;
+  gap: 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.chat .pane-edits:empty {
+  display: none;
+}
+
+.chat .pane-edits > li {
+  min-width: 0;
 }
 
 /* The open chat's header, over its tabs (chats/ChatHeader.tsx). */
@@ -7887,6 +8089,21 @@ div.chat-settings-row {
   display: none;
 }
 
+/* On a small window its long names give way: each is whole in its tooltip. */
+.chat-header[data-narrow] .chat-header-line > :is(.chat-repo, code) {
+  flex: 0 1 auto;
+  min-width: 48px;
+}
+
+.chat-header[data-narrow] .chat-header-line > .ui-menu > .ui-button {
+  min-height: 20px;
+  padding: 0 7px;
+  border-color: transparent;
+  background: var(--surface-said);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
 .chat-header .error {
   margin: var(--space-3) 0 0;
   color: var(--failed);
@@ -7907,6 +8124,11 @@ div.chat-settings-row {
 }
 
 .chat-tabs .ui-tab {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   height: 37px;
   padding: 0 0 2px;
   border-top: 2px solid transparent;
@@ -8290,13 +8512,11 @@ button.member-name:focus-visible {
   overflow: hidden auto;
 }
 
-.agent-did > * {
+/* On a wide screen its lines stay ones that read well. */
+:is(.agent-did, .chat .agent-did) > * {
   flex: none;
   min-width: 0;
-}
-
-.chat .agent-did .result-card {
-  max-width: none;
+  max-width: 860px;
 }
 
 .chat .agent-doing {
@@ -9022,8 +9242,8 @@ button.member-name:focus-visible {
   flex: 1;
   flex-direction: column;
   min-width: 0;
-  /* The board's columns scroll in it; they don't widen the window. */
-  contain: inline-size;
+  /* The board's columns go by its width, and don't widen the window. */
+  container-type: inline-size;
 }
 
 .issues-main > .placeholder {
@@ -9319,7 +9539,10 @@ button.member-name:focus-visible {
 }
 
 .board > .issues-head {
-  padding: 0 24px 2px;
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 57px;
+  padding: 8px 24px 10px;
   background: var(--surface);
 }
 
@@ -9353,7 +9576,7 @@ button.member-name:focus-visible {
 .board-lanes {
   flex: 1;
   min-height: 0;
-  overflow: auto;
+  overflow: hidden auto;
 }
 
 .board-lane {
@@ -9367,9 +9590,9 @@ button.member-name:focus-visible {
 
 .board-columns {
   display: flex;
+  flex-wrap: wrap; /* columns without the room go under the others */
   gap: 14px;
-  width: max-content;
-  min-width: 100%;
+  width: 100%;
   min-height: 100%;
   box-sizing: border-box;
   padding: 14px 24px;
@@ -9381,7 +9604,15 @@ button.member-name:focus-visible {
 }
 
 .board-column {
-  flex: 0 0 190px;
+  flex: 1 1 150px;
+  min-width: 0;
+  max-width: 190px;
+}
+
+@container (min-width: 1200px) {
+  .board-column {
+    max-width: 340px;
+  }
 }
 
 .board-column[data-over] {
@@ -10410,6 +10641,18 @@ button.member-name:focus-visible {
 
 .pr-linked {
   line-height: 18px;
+}
+
+/* On a wide screen a comment keeps a line that reads well, and the cards beside it take the room. */
+@container (min-width: 1300px) {
+  .pr-layout {
+    grid-template-columns: minmax(0, 900px) minmax(330px, 1fr);
+  }
+
+  .pr-side {
+    grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+    align-items: start;
+  }
 }
 
 /* No room for two columns: the checks and the merge go under the comments. */

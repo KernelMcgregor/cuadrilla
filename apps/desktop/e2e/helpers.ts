@@ -39,7 +39,21 @@ export async function launch(home: string, port: number, env: Record<string, str
     },
   });
   keepOutput(app);
+  await designSize(app);
   return app;
+}
+
+/** Gives each of the app's windows the size the app is designed at, whatever screen the tests run
+ *  on: on a smaller one the chats fold (renderer/layout/width.ts). */
+function designSize(app: ElectronApplication): Promise<void> {
+  return app.evaluate(({ app, BrowserWindow }) => {
+    const fit = (window: Electron.BrowserWindow) => {
+      // Not the one that holds the previews no window shows, which has no least size.
+      if (!window.isDestroyed() && window.getMinimumSize()[0] > 0) window.setContentSize(1440, 900);
+    };
+    BrowserWindow.getAllWindows().forEach(fit);
+    app.on("browser-window-created", (_event, window) => setImmediate(() => fit(window)));
+  });
 }
 
 /** The logs named so far: a file is created only once its stream opens. */
@@ -83,6 +97,12 @@ export async function openFolder(app: ElectronApplication, page: Page, path: str
   await stubPicker(app, path, guided);
   await page.getByRole("button", { name: "Open folder…" }).click();
   await expect(page.getByTestId("shell")).toBeVisible({ timeout: 60_000 });
+  // On Linux a screen smaller than the window may still cut it down after it was created.
+  const window = await app.browserWindow(page);
+  await expect(async () => {
+    await window.evaluate((each) => each.setContentSize(1440, 900));
+    await expect.poll(() => page.evaluate(() => innerWidth), { timeout: 1_000 }).toBe(1440);
+  }).toPass({ timeout: 15_000 });
 }
 
 const AGENTD = resolve(__dirname, "../../../services/agentd");

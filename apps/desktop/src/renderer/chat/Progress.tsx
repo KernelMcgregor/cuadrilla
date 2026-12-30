@@ -60,6 +60,7 @@ export function Progress({
   checks = null,
   repos = 0,
   changed,
+  picked = null,
   onShow,
 }: {
   chat: ChatSummary;
@@ -73,7 +74,9 @@ export function Progress({
   repos?: number;
   /** What the chat changed so far; null while nothing, or not known. */
   changed: Changed | null;
-  /** Shows the agent's own conversation. */
+  /** Whose details are beside it. */
+  picked?: string | null;
+  /** Shows the agent's own conversation, or its details beside this. */
   onShow(id: string): void;
 }) {
   const workflow = run?.workflow ?? chat.workflow;
@@ -118,6 +121,7 @@ export function Progress({
                 who={who}
                 listed={!FINISHED.has(worker.status)}
                 others={workers}
+                picked={worker.id === picked}
                 onShow={() => onShow(worker.id)}
               />
             ))}
@@ -191,6 +195,7 @@ function Card({
   listed,
   others = [],
   since,
+  picked = false,
   onShow,
 }: {
   worker: Worker;
@@ -200,6 +205,7 @@ function Card({
   others?: readonly Worker[];
   /** How long it has been at work, in words. */
   since?: string;
+  picked?: boolean;
   onShow?(): void;
 }) {
   const shorten = useContext(ShortenContext);
@@ -207,11 +213,22 @@ function Card({
   const total = worker.checklist?.total ?? 0;
   const done = worker.checklist?.done ?? 0;
   return (
-    <li className="card" aria-label={name} data-status={worker.status}>
+    <li
+      className="card"
+      aria-label={name}
+      data-status={worker.status}
+      data-picked={picked || undefined}
+    >
       <div className="card-head">
         <Face who={who} id={worker.id} size="md" />
         {onShow ? (
-          <button type="button" className="name" title={`Show ${name}'s conversation`} onClick={onShow}>
+          <button
+            type="button"
+            className="name"
+            title={`Show what ${name} did`}
+            aria-current={picked || undefined}
+            onClick={onShow}
+          >
             {name}
           </button>
         ) : (

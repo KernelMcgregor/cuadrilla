@@ -28,6 +28,7 @@ import { noRelease } from "./fixtures/release";
 import { noForge } from "./fixtures/signIn";
 import { runRow, workflowRun } from "./fixtures/run";
 import { fakeTerminal } from "./fixtures/terminal";
+import { whole, windowOf } from "./fixtures/width";
 
 const RUNNING: ServiceStatus = {
   state: "running",
@@ -129,6 +130,7 @@ let unwatched: string[];
 let pushChat: (event: ChatPush["event"], data: Record<string, unknown>) => void;
 
 beforeEach(() => {
+  windowOf(1440);
   record = { entries: structuredClone(RECORD), more: false };
   steps = undefined;
   workflow = "default";
@@ -195,6 +197,7 @@ beforeEach(() => {
   };
 });
 
+afterEach(whole);
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
@@ -786,6 +789,103 @@ describe("ChatPanel", () => {
       await userEvent.click(within(team).getByRole("button", { name: "core" }));
       expect(screen.getByRole("complementary", { name: "About core" })).toBeTruthy();
       expect(screen.queryByRole("region", { name: "What happened" })).toBeNull();
+    });
+
+    describe("with the room of a wide screen", () => {
+      beforeEach(() => windowOf(1920));
+      const pane = (name: string) => screen.queryByRole("complementary", { name: `Details: ${name}` });
+
+      it("has a worker's details beside the team, and those of the agent you pick", async () => {
+        const result = {
+          status: "done",
+          text: null,
+          error: null,
+          answer: { data: { status: "done", summary: "The route is there." }, said: "" },
+        };
+        did = {
+          agents: [
+            { agent_id: "core-3f2a", worked_seconds: 840, repos: [], files: [], commits: [], result },
+          ],
+        };
+        const card = await show();
+        await waitFor(() => expect(pane("core")!.textContent).toContain("The route is there."));
+        expect(within(card).getByRole("button", { name: "Mark done" })).toBeTruthy();
+        expect(within(pane("core")!).getByLabelText("Changes to src/api/events.ts")).toBeTruthy();
+        const team = screen.getByRole("complementary", { name: "Team" });
+        const core = within(team).getByRole("button", { name: "core" });
+        expect(core.getAttribute("aria-current")).toBe("true");
+        await userEvent.click(within(team).getByRole("button", { name: "Lead" }));
+        expect(pane("core")).toBeNull();
+        expect(pane("Lead")!.textContent).toContain("no result and no edits yet");
+        // The conversation stays everyone's.
+        expect(screen.getByRole("region", { name: "What happened" })).toBeTruthy();
+      });
+
+      it("says that it reads what an agent did, and when it can't", async () => {
+        const plain = call.getMockImplementation() as (method: string, path: string) => unknown;
+        let refuse = () => {};
+        call.mockImplementation((method: string, path: string) =>
+          path === `${CHAT}/team`
+            ? new Promise((_, fail) => (refuse = () => fail(new Error("no"))))
+            : plain(method, path),
+        );
+        await show();
+        const team = screen.getByRole("complementary", { name: "Team" });
+        await userEvent.click(within(team).getByRole("button", { name: "Lead" }));
+        expect(pane("Lead")!.textContent).toContain("Reading what it did…");
+        await act(async () => refuse());
+        expect(pane("Lead")!.textContent).toContain("What it did could not be read.");
+      });
+
+      it("stays closed once you close it", async () => {
+        await show();
+        await userEvent.click(screen.getByRole("button", { name: "Close core" }));
+        expect(pane("core")).toBeNull();
+        expect(screen.getByRole("complementary", { name: "Team" })).toBeTruthy();
+      });
+
+      it("has a file's edits, and the way to it in Changes", async () => {
+        await show();
+        const log = screen.getByRole("list", { name: "Conversation" });
+        await userEvent.click(within(log).getByRole("button", { name: "src/api/events.ts" }));
+        expect(reveal).not.toHaveBeenCalled();
+        const file = pane("src/api/events.ts")!;
+        expect(within(file).getByLabelText("Changes to src/api/events.ts")).toBeTruthy();
+        await userEvent.click(within(file).getByRole("button", { name: "Open in Changes" }));
+        expect(reveal).toHaveBeenCalledWith("changes");
+      });
+    });
+
+    describe("on a small window", () => {
+      beforeEach(() => windowOf(1280));
+      const team = () => screen.queryByRole("complementary", { name: "Team" });
+
+      it("opens the team over the chat, until Escape, a press outside or a pick", async () => {
+        const card = await show();
+        const button = screen.getByRole("button", { name: "Team 2" });
+        expect(team()).toBeNull();
+        await userEvent.click(button);
+        expect(team()).toBeTruthy();
+        await userEvent.keyboard("{Escape}");
+        expect(team()).toBeNull();
+        await userEvent.click(button);
+        await userEvent.click(card);
+        expect(team()).toBeNull();
+        await userEvent.click(button);
+        await userEvent.click(button);
+        expect(team()).toBeNull();
+        await userEvent.click(button);
+        await userEvent.click(within(team()!).getByRole("button", { name: "core" }));
+        expect(team()).toBeNull();
+        expect(screen.getByRole("button", { name: "About core" })).toBeTruthy();
+      });
+
+      it("has the team beside it again once the window has the room", async () => {
+        await show();
+        act(() => windowOf(1440));
+        expect(team()).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Team 2" })).toBeNull();
+      });
     });
   });
 

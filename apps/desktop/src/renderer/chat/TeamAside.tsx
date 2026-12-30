@@ -1,6 +1,7 @@
 // Beside the conversation once the chat rests: each agent of its team, what it was for, how long it
 // worked and what it changed (`GET /api/projects/<name>/chats/<id>/team`, core/team_view.py in
-// services/agentd). Picking one shows its own conversation.
+// services/agentd). Picking one shows its own conversation, or its details in a pane beside this
+// where there is room.
 
 import { useContext } from "react";
 
@@ -37,6 +38,7 @@ export function TeamAside({
   lead,
   who,
   team,
+  picked = null,
   onShow,
 }: {
   workers: readonly Worker[];
@@ -45,6 +47,8 @@ export function TeamAside({
   who: Who;
   /** Null or undefined: not read, or an older agentd. */
   team: ReadonlyMap<string, AgentWork> | null | undefined;
+  /** Whose details are beside it. */
+  picked?: string | null;
   onShow(id: string): void;
 }) {
   const shorten = useContext(ShortenContext);
@@ -62,13 +66,14 @@ export function TeamAside({
             const job = who.job(id) ?? (id === lead ? LEADS : null);
             const tone = (TONES[status] as Exclude<Tone, "merged"> | undefined) ?? "done";
             return (
-              <li key={id} className="card" aria-label={name}>
+              <li key={id} className="card" aria-label={name} data-picked={id === picked || undefined}>
                 <div className="card-head">
                   <Face who={who} id={id} size="md" />
                   <button
                     type="button"
                     className="name"
-                    title={`Show ${name}'s conversation`}
+                    title={`Show what ${name} did`}
+                    aria-current={id === picked || undefined}
                     onClick={() => onShow(id)}
                   >
                     {name}

@@ -223,6 +223,25 @@ A message you have not sent and an answer half written in the Inbox stay while y
 elsewhere (`layout/drafts.ts`), until the window closes. Issues, Memory, Workflows and Usage stay
 as you left them.
 
+### Small and wide windows
+
+The app opens at 1440 × 900, or as much of it as the screen has, and is never narrower than 800 px.
+What shows goes by the room there is (`src/renderer/layout/width.ts`), and no view scrolls sideways at any
+width (`e2e/widths.spec.ts`; code scrolls in a box of its own):
+
+- **1360 px or less** (`docs/design/49`): the chat list folds to a strip with a dot for each chat
+  (`chats/ChatStrip.tsx`), whose arrow opens the list over the content. The header has the repositories in one
+  menu, and **Team**, or **Progress** while the agents work, opens what is otherwise beside the
+  conversation over it. Escape, a click outside, or a pick closes either. The header's **⋯** gives
+  way: its actions are on the chat's row in the list, and **Mark done** is in What happened too.
+- **With the room for three panes**, from about 1800 px (`docs/design/50`): the agent picked in Team
+  or Progress opens beside it (`chat/DetailPane.tsx`), with its result and its edits; at first a
+  worker, once the chat rests. A file picked in the conversation shows its every edit there, with
+  **Open in Changes**. The conversation keeps a line that reads well, and the pane takes what is
+  left. **Showing** still picks whose conversation it is.
+- Elsewhere, a pull request's checks go in columns beside its comments, and the board's columns
+  widen, or go under each other.
+
 ### The chat's header
 
 Over the tabs (`src/renderer/chats/ChatHeader.tsx`): the chat's title, how it stands (Working,
@@ -643,7 +662,8 @@ and its agents' checklists to it as they change (`GET /api/live?chat=<id>`,
   (`chat/WaitsBar.tsx`): **Read the plan** opens it in the [Plan tab](#the-plan-tab), and **Answer
   it** opens the [Inbox](#the-inbox).
 - **Team**, on the right once a chat of several agents rests: what each was for, how long it worked
-  and what it changed (`chat/TeamAside.tsx`). Click a name for its own conversation.
+  and what it changed (`chat/TeamAside.tsx`). Click a name for its own conversation, or, on
+  a [wide window](#small-and-wide-windows), for its details beside it.
 
 The latest 200 entries show; **Show earlier** reads the ones before. The record is read again
 with each live state, and pushed while an agent of the chat works. It stays at the bottom while you

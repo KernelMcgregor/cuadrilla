@@ -13,6 +13,7 @@ import type { PreviewTab } from "../../main/previews";
 import { ChangesContext, totals, useReadChanges } from "../changes/changes";
 import { ChatHeader } from "../chats/ChatHeader";
 import { ChatList } from "../chats/ChatList";
+import { ChatStrip } from "../chats/ChatStrip";
 import { NewChat } from "../chats/NewChat";
 import {
   closeNewChat,
@@ -82,6 +83,7 @@ import { Splitter } from "./Splitter";
 import { TopBar } from "./TopBar";
 import { useHead } from "./useHead";
 import { useSavedLayout } from "./useSavedLayout";
+import { useNarrow, useOver } from "./width";
 import { TABS, TOOLS, VIEWS, type Opened, type ToolId, type ViewActions } from "./views";
 
 /** Views that stay as they were left, filters and unsaved edits included, once opened. */
@@ -270,6 +272,7 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
                       file={file}
                       agents={agents}
                       state={state}
+                      running={running}
                       noGit={withoutGit(state) !== null}
                       onCloseFile={() => setFile(null)}
                       onManageWorkflows={() => update((current) => showView(current, "workflows"))}
@@ -437,6 +440,7 @@ function Chats({
   file,
   agents,
   state,
+  running,
   noGit,
   onCloseFile,
   onManageWorkflows,
@@ -454,6 +458,8 @@ function Chats({
   /** How many the open chat has. */
   agents: number;
   state: LiveState | null;
+  /** The service is. */
+  running: boolean;
   /** The folder has no Git. */
   noGit: boolean;
   onCloseFile(): void;
@@ -479,12 +485,51 @@ function Chats({
   const changed = totals(changes);
   const inRepos = changes?.repos.length ?? 0;
 
+  // On a small window the list is folded to a strip, and opens over the content until you pick.
+  const narrow = useNarrow();
+  const [listed, setListed] = useState(false);
+  const list = useRef<HTMLElement>(null);
+  const over = narrow && listed;
+  // It does not open by itself when the window gets small again.
+  if (listed && !narrow) setListed(false);
+  useOver("chats", list, over, () => setListed(false));
+  useEffect(() => {
+    if (over) list.current?.focus();
+  }, [over]);
+
   return (
     <>
-      <section className="sidebar" aria-label="Chats" style={{ width: layout.sidebar }}>
-        <ChatList />
+      {narrow && (
+        <ChatStrip
+          chats={rows}
+          openId={newChat ? null : (chatId ?? null)}
+          listed={over}
+          disabled={!running || project === undefined}
+          onNew={() => {
+            openNewChat();
+            setListed(false);
+          }}
+          onOpen={(each) => {
+            selectAgent(each.id);
+            onTab("chat");
+            setListed(false);
+          }}
+          onList={() => setListed(!over)}
+        />
+      )}
+      {/* Folded, it still reads the chats: the strip and the tabs show what it read. */}
+      <section
+        className="sidebar"
+        aria-label="Chats"
+        ref={list}
+        tabIndex={over ? -1 : undefined}
+        hidden={narrow && !over}
+        data-over={over || undefined}
+        style={{ width: layout.sidebar }}
+      >
+        <ChatList onPick={() => setListed(false)} />
       </section>
-      <Splitter width={layout.sidebar} onResize={onResize} />
+      {!narrow && <Splitter width={layout.sidebar} onResize={onResize} />}
       {newChat ? (
         <main className="main" aria-label="New chat">
           <NewChat folder={folder} onManageWorkflows={onManageWorkflows} />
@@ -501,6 +546,7 @@ function Chats({
                 id={`tab-${id}`}
                 selected={id === active}
                 aria-controls="chat-panel"
+                title={id === "file" ? (file ?? undefined) : TABS[id].title}
                 onClick={() => onTab(id)}
               >
                 {tabTitle(id, file)}

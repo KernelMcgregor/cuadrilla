@@ -4,6 +4,7 @@
 import { expect, type ElectronApplication, type Locator, type Page } from "@playwright/test";
 
 import { size } from "./capture";
+import { wider } from "./sideways";
 
 /** Which window a screen is shot in: the demo's OpenTicker at the moment of most screens
  *  (`main`), the same project later, when Number roll has opened its pull request (`later`),
@@ -36,6 +37,8 @@ export interface Screen {
   missing?: string;
   /** The screen it is shot as, meanwhile: its shot of the same run is this one's too. */
   like?: string;
+  /** Shot at 1280, 1600 and 2560 wide too, as `<name>.<width>.png`: how it uses the room. */
+  widths?: true;
   /** It changes the project, so it is shot after the scene's screens that show it as it was. */
   changes?: true;
 }
@@ -44,6 +47,9 @@ export interface Screen {
 export interface Context {
   app: ElectronApplication;
 }
+
+/** A small window, a common one and a wide screen. */
+export const WIDTHS = [1280, 1600, 2560];
 
 /** Renderer files every screen draws on: a change here changes every screen. */
 export const SHARED = ["App.tsx", "main.tsx", "index.html", "styles.css", "env.d.ts", "public", "design", "layout"];
@@ -56,20 +62,6 @@ async function view(page: Page, title: string): Promise<void> {
   // The Workflows library has a heading of its own with the view's name.
   await expect(page.getByRole("heading", { name: title, level: 2 }).first()).toBeVisible();
 }
-
-/** What holds more than its width, in the window or in the part of it: it would scroll sideways. */
-const wider = (page: Page, part: string): Promise<string[]> =>
-  page.evaluate(
-    (within) =>
-      [...document.querySelectorAll(`html, body, ${within}, ${within} *`)]
-        .filter((each) => {
-          const { display, overflowX } = getComputedStyle(each);
-          const shown = display !== "inline" && overflowX !== "hidden" && overflowX !== "clip";
-          return shown && each.clientWidth > 0 && each.scrollWidth > each.clientWidth + 1;
-        })
-        .map((each) => `${each.tagName}.${each.className}`),
-    part,
-  );
 
 async function chat(page: Page, title: string): Promise<void> {
   await views(page).getByRole("button", { name: "Chats" }).click();
@@ -276,6 +268,7 @@ export const SCREENS: Screen[] = [
     name: "09-tab-pull-request",
     scene: "later",
     uses: ["pr", "chats"],
+    widths: true,
     show: (page) => tab(page, NUMBER_ROLL, /^Pull request/),
   },
   {
@@ -366,6 +359,7 @@ export const SCREENS: Screen[] = [
     name: "18-view-board",
     scene: "main",
     uses: ["issues"],
+    widths: true,
     show: async (page) => {
       await view(page, "Issues");
       await page.getByRole("group", { name: "Layout" }).getByRole("button", { name: "Board" }).click();
@@ -683,9 +677,20 @@ async function setGuide(page: Page, guide: number | "done"): Promise<void> {
 
 const INVOICES = "Invoice export to CSV";
 
+/** The chat four agents worked on, at rest, with a worker's turn open. */
+async function inReview(page: Page): Promise<void> {
+  await tab(page, INVOICES, /^Preview$/);
+  await tab(page, INVOICES, /^Pull request$/);
+  await tab(page, INVOICES, /^Chat$/);
+  const card = page.getByRole("region", { name: "What happened" });
+  await expect(card).toContainText("The reviewer found no blockers.");
+  await expect(page.getByRole("complementary", { name: "Team" })).toContainText("14 min");
+  await openTurn(page, "CSV export route");
+}
+
 /** Nothing in it scrolls sideways, on a small window or a wide one. */
 async function fitsEveryWidth(page: Page, app: ElectronApplication, view: string): Promise<void> {
-  for (const width of [1280, 1600, 2560]) {
+  for (const width of WIDTHS) {
     await size(app, width, 900);
     await expect.poll(() => wider(page, view), `scrolls sideways at ${width}`).toEqual([]);
   }
@@ -698,14 +703,9 @@ SCREENS.push(
     name: "41-chat-what-happened",
     scene: "easy",
     uses: ["chat", "chats"],
+    widths: true,
     show: async (page, { app }) => {
-      await tab(page, INVOICES, /^Preview$/);
-      await tab(page, INVOICES, /^Pull request$/);
-      await tab(page, INVOICES, /^Chat$/);
-      const card = page.getByRole("region", { name: "What happened" });
-      await expect(card).toContainText("The reviewer found no blockers.");
-      await expect(page.getByRole("complementary", { name: "Team" })).toContainText("14 min");
-      await openTurn(page, "CSV export route");
+      await inReview(page);
       await fitsEveryWidth(page, app, ".conversation-view");
       await fromTheTop(page);
     },
@@ -726,6 +726,7 @@ SCREENS.push(
     name: "43-team-agent-detail",
     scene: "easy",
     uses: ["team", "chats", "chat"],
+    widths: true,
     show: async (page, { app }) => {
       await tab(page, INVOICES, /^Team/);
       await expect(page.getByRole("region", { name: "Files it changed" })).toBeVisible();
@@ -756,6 +757,7 @@ SCREENS.push(
     name: "45-history-commit-detail",
     scene: "easy",
     uses: ["source", "graph"],
+    widths: true,
     show: async (page) => {
       await view(page, "Source control");
       const repos = page.getByRole("region", { name: "Repositories" });
@@ -800,8 +802,34 @@ SCREENS.push(
       await page.mouse.move(0, 0);
     },
   },
-  nearest("49-width-1280", "01-chat-busy", ["chat", "layout"], 737),
-  nearest("50-width-1920", "01-chat-busy", ["chat", "layout"], 737),
+  {
+    name: "49-width-1280",
+    scene: "easy",
+    uses: ["chat", "chats"],
+    show: async (page, { app }) => {
+      await inReview(page);
+      await size(app, 1280, 800);
+      await expect(page.getByRole("navigation", { name: "Chats, folded" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Team 4", exact: true })).toBeVisible();
+      await fromTheTop(page);
+    },
+  },
+  {
+    name: "50-width-1920",
+    scene: "easy",
+    uses: ["chat", "chats", "team"],
+    show: async (page, { app }) => {
+      await inReview(page);
+      await size(app, 1920, 1080);
+      await page
+        .getByRole("complementary", { name: "Team" })
+        .getByRole("button", { name: "CSV export route" })
+        .click();
+      const pane = page.getByRole("complementary", { name: "Details: CSV export route" });
+      await expect(pane.getByRole("region", { name: "Result" })).toBeVisible();
+      await fromTheTop(page);
+    },
+  },
   {
     // The project has other chats, so the guide goes on from where it was left: its second step.
     name: "51-first-run-guide",
