@@ -18,7 +18,9 @@ export interface OutcomeRepo {
   commits: number;
   /** Files a pull request would lack. */
   uncommitted: number;
-  pull_request: { number: number | null; state: string } | null;
+  pull_request: { number: number | null; state: string; draft?: boolean } | null;
+  /** All of it went into its base without a pull request. */
+  landed?: { base: string } | null;
 }
 
 export interface Outcome {
@@ -31,7 +33,7 @@ export interface Outcome {
   repos: OutcomeRepo[];
   checks: Checks | null;
   tests: { command: string; ok: boolean } | null;
-  /** test, open_pr, merge or mark_done; null: none of these. */
+  /** test, land or mark_done; null: none of these. */
   next: string | null;
 }
 

@@ -232,8 +232,8 @@ width (`e2e/widths.spec.ts`; code scrolls in a box of its own):
 - **1360 px or less** (`docs/design/49`): the chat list folds to a strip with a dot for each chat
   (`chats/ChatStrip.tsx`), whose arrow opens the list over the content. The header has the repositories in one
   menu, and **Team**, or **Progress** while the agents work, opens what is otherwise beside the
-  conversation over it. Escape, a click outside, or a pick closes either. **Mark done** is in What
-  happened, in the chat's own menu and on ⌘D.
+  conversation over it. Escape, a click outside, or a pick closes either. The header's **⋯** gives
+  way: its actions are on the chat's row in the list, and **Mark done** is in What happened too.
 - **With the room for three panes**, from about 1800 px (`docs/design/50`): the agent picked in Team
   or Progress opens beside it (`chat/DetailPane.tsx`), with its result and its edits; at first a
   worker, once the chat rests. A file picked in the conversation shows its every edit there, with
@@ -250,20 +250,30 @@ wherever a chat's branch is shown; hover it for the full name). **Auto (picking)
 Progress while the lead of a chat on Auto has yet to pick its workflow
 ([workflows.md](../../docs/workflows.md#auto)).
 
-- **Open PR** (`src/renderer/chats/OpenPull.tsx`), once the chat has work in a repository with a remote:
-  this branch into a base, `next` where there is one, else the default branch, or any other you pick.
-  The title and the description are drafted from the chat; click the description to edit it. It
-  pushes first. In a folder of several repositories you tick those to open one in. What is not
-  committed stays out, and the row says how many files that is. Once there is one, the button is its
-  number and state ("PR #7 · open") and shows the Pull request tab. It opens them
-  with `gh` on GitHub, and with `glab` as a merge request when the remote is on GitLab.
+- **Land** (`src/renderer/chats/LandMenu.tsx`), once the chat has work that hasn't landed: where it goes
+  and how. The panel shows the chat's stack: its branch and the base, which you can change to any branch or
+  to another chat's. Under it are the ways to land, each with what it will do and what Git runs. One
+  that can't be done says why. It starts on your profile's
+  ([How work lands](../../docs/automation.md#the-settings)):
+  - **Open a pull request** opens a dialog with a title and a description drafted from the chat; click
+    the description to edit it. It pushes first. In a folder of several repositories you tick those to
+    open one in. If they are drafts already, this marks them ready; if they are open, it shows the
+    [Pull request tab](#the-pull-request-tab). It uses `gh` on GitHub, and `glab` for a merge request
+    when the remote is on GitLab.
+  - **Merge into `<base>`** merges here and pushes the base, with no pull request.
+  - **Push to `<base>`** moves the base on to the chat's branch, only while the base hasn't moved.
+
+  The last two land every changed repository in one go
+  ([what they check](../../docs/automation.md#landing-work-yourself)). Files that aren't committed stay out,
+  and the panel says how many. Once every pull request is merged, the button is their numbers instead.
 - **Stop**, while an agent of the chat works, stops them, the workers before the lead.
-- **Mark done**, once the chat is in review.
+- **⋯** has what you can do to the chat: **Mark done**, **Back to working**, **Snooze for a week**,
+  **Rename**, **Archive** and **Delete chat…**, as its row in the list.
 - In a folder with several repositories, a chip for each one the chat can change
   (`src/renderer/chats/RepoChips.tsx`), those it changed first: its lines added and removed, or
   **no changes**. The branch is in its tooltip. A click shows that repository's files alone in the
   [Changes tab](#the-changes-tab). Past three, the others are in a menu.
-- A chat with a single agent has [its actions](#an-agents-actions) here, how full its conversation
+- A chat with a single agent has [its actions](#an-agents-actions) in **⋯** too, and here how full its conversation
   is, and **Taken over** while you drive it. With more agents, they are in the Team tab.
 
 ### The chat's tabs
@@ -642,10 +652,10 @@ and its agents' checklists to it as they change (`GET /api/live?chat=<id>`,
 - **What happened** (`chat/OutcomeCard.tsx`), first in a chat in review or done: how the work ended,
   in the lead's own last sentences; what changed, by repository, which opens it in the
   [Changes tab](#the-changes-tab); its pull requests; the checks that passed, failed or did not run;
-  what the agents left open; and the one next step as a button: **Test it in the Preview**, **Open
-  PR**, **Merge** (in the Pull request tab) or **Mark done**. **Ask for changes** goes to the
-  composer. In a chat in review with files left to commit the step is **Commit the changes**, and
-  after a turn that failed or was stopped, **Tell the lead how to go on**. The
+  what the agents left open; and the one next step as a button: **Test it in the Preview**,
+  **Land** or **Mark done**. What landed without a pull request is named with its base. **Ask for
+  changes** goes to the composer. In a chat in review with files left to commit the step is **Commit
+  the changes**, and after a turn that failed or was stopped, **Tell the lead how to go on**. The
   service says all the rest of it (`GET /api/projects/<name>/chats/<id>/outcome`); it is read again when
   something of the chat changes, not on a timer.
 - **What it waits for**, over the conversation of a chat that waits for your answer
@@ -921,8 +931,7 @@ Changes has:
   discard and commit there as in your checkout, and its commits that haven't landed, each with the
   agent that made it when the chat's record tells. A click on a commit opens it in History. The
   **…** menu on its head, or a right-click, opens the chat or its Changes, and shows its worktree in
-  the Finder. **Land** opens a pull request for each repository, or the Pull request tab when there is
-  one. Worktrees are removed with their chats, not here.
+  the Finder. **Land** is the [chat header's](#the-chats-header). Worktrees are removed with their chats, not here.
 - **From a chat:** a file of your checkout that you applied from a chat says which ("from *Fix the
   login*"), until it changes again.
 - **Fetch**, **Pull** and **Push** are of your checkout, in every repository of the folder; Push only
@@ -1244,6 +1253,8 @@ of the chat shows the same one. Open a chat from the chat list or its branch on 
 - **Merge into `<branch>`** merges it on the host, as you, after you confirm. It merges the
   commits you see: if more were pushed meanwhile, it refuses and shows them. The host's rules
   hold, and a refusal shows under the button ([ADR 0020](../../docs/adr/0020-merge-from-the-app.md)).
+  On a draft it is **Mark ready and merge**. **Land another way**, and **Land** while there is no pull
+  request, are the [chat header's](#the-chats-header).
 - **Suggestions:** a suggestion block, often a bot's, shows as the lines it replaces and those it
   proposes. **Apply suggestion** writes it into the task's worktree, uncommitted. The rest of a
   comment shows as it was written, hidden HTML comments included, since an agent it is sent to

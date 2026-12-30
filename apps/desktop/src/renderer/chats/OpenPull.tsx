@@ -1,12 +1,11 @@
-// Open PR, in the chat's header (docs/design/35): a dialog that opens this branch's pull request
-// into a base, one for each repository picked in a folder of several, with a title and a
+// Open pull request (docs/design/35), which Land opens: a dialog that opens this branch's pull
+// request into a base, one for each repository picked in a folder of several, with a title and a
 // description drafted from the chat. The service drafts, pushes and opens (core/open_pr.py in
-// services/agentd). Once there is one, the button is its number and state, and shows its tab.
+// services/agentd). And what the chat's header has of it: Land, or its pull requests' numbers.
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { createPortal } from "react-dom";
 
-import { Button, IconButton, type ButtonVariant } from "../design/Button";
+import { Button, IconButton } from "../design/Button";
 import { Dialog } from "../design/Dialog";
 import { Field } from "../design/Field";
 import { Icon } from "../design/Icon";
@@ -15,6 +14,8 @@ import { Select } from "../design/Select";
 import { Switch } from "../design/Switch";
 import { useReveal } from "../layout/reveal";
 import { chatPath, chatsChanged, problem, useChatChanges } from "./api";
+import { canLand } from "./land";
+import { LandButton } from "./LandMenu";
 import type { ListedChat } from "./list";
 import { shortBranch } from "../source/shortBranch";
 
@@ -23,6 +24,8 @@ interface Pull {
   url: string;
   state: string;
   draft: boolean;
+  /** The branch it goes into; older agentd: none. */
+  base?: string | null;
 }
 
 export interface RepoDraft {
@@ -38,6 +41,8 @@ export interface RepoDraft {
   commits: number;
   uncommitted: number;
   pull_request: Pull | null;
+  /** All of it went into `base` without a pull request; older agentd: none. */
+  landed?: { base: string; way: string; commit: string } | null;
   /** Why none can be opened now. */
   blocked: string | null;
 }
@@ -84,12 +89,12 @@ function useDrafts(project: string, chat: ListedChat): Drafts | null {
 }
 
 /** The pull request the repository has; one that was closed leaves room for another. */
-const pullOf = ({ pull_request: pull }: RepoDraft): Pull | null =>
+export const pullOf = ({ pull_request: pull }: RepoDraft): Pull | null =>
   pull === null || pull.state === "closed" ? null : pull;
 
 /** Whether the chat has work there that could go into one. */
 const hasWork = (repo: RepoDraft) =>
-  pullOf(repo) === null && repo.branches.length > 0 && repo.commits + repo.uncommitted > 0;
+  pullOf(repo) === null && !repo.landed && repo.branches.length > 0 && repo.commits + repo.uncommitted > 0;
 
 const stateOf = ({ state, draft }: Pull) => (draft && state === "open" ? "draft" : state);
 
@@ -102,105 +107,30 @@ function said(pulls: readonly Pull[]): string {
   return `PR ${each.map((words) => words.filter(Boolean).join(" ")).join(", ")}`;
 }
 
-export function OpenPull({
-  chat,
-  project,
-  variant,
-}: {
-  chat: ListedChat;
-  project: string;
-  variant?: ButtonVariant;
-}) {
+/** The header's Land, once there is something to land (LandMenu.tsx); else the pull requests there
+ *  are, which show their tab. */
+export function HeaderLand({ chat, project }: { chat: ListedChat; project: string }) {
   const drafts = useDrafts(project, chat);
   const reveal = useReveal();
-  const [asking, setAsking] = useState(false);
   if (drafts === null) return null;
-  const work = drafts.repos.some(hasWork);
-  const pulls = drafts.repos.flatMap((repo) => pullOf(repo) ?? []);
-  return (
-    <>
-      {/* One button for both: the focus the dialog gives back stays when it becomes the number. */}
-      {(work || pulls.length > 0) && (
-        <Button variant={variant} onClick={() => (work ? setAsking(true) : reveal("pr"))}>
-          {work ? "Open PR" : said(pulls)}
-        </Button>
-      )}
-      {/* Outside the header, whose styles are for its own title, chips and buttons. */}
-      {asking &&
-        createPortal(
-          <OpenPullDialog
-            path={pathOf(project, chat.id)}
-            project={project}
-            drafts={drafts}
-            onClose={() => setAsking(false)}
-          />,
-          document.body,
-        )}
-    </>
-  );
-}
-
-/** Lands the chat's commits, from outside the chat: today with a pull request for each repository,
- *  or by the tab of the ones there are. It asks the host only once it is pressed. */
-export function Land({
-  project,
-  chatId,
-  title,
-  onShowPull,
-}: {
-  project: string;
-  chatId: string;
-  /** The chat's, as several may be open at once. */
-  title: string;
-  onShowPull(): void;
-}) {
-  const [drafts, setDrafts] = useState<Drafts | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const path = pathOf(project, chatId);
-  async function start() {
-    setBusy(true);
-    setError(null);
-    try {
-      const found = (await window.openfleet.agentd.call("GET", path)) as Drafts | null;
-      const repos = Array.isArray(found?.repos) ? found.repos : [];
-      if (repos.some(hasWork)) setDrafts(found);
-      else if (repos.some((repo) => pullOf(repo) !== null)) onShowPull();
-      else setError("There is nothing to open a pull request from.");
-    } catch (failure) {
-      setError(problem(failure));
-    } finally {
-      setBusy(false);
-    }
+  if (canLand(drafts.repos)) {
+    return (
+      <LandButton
+        project={project}
+        chatId={chat.id}
+        variant="primary"
+        onShowPull={() => reveal("pr")}
+      />
+    );
   }
-  return (
-    <>
-      <Button aria-label={`Land ${title}`} disabled={busy} onClick={() => void start()}>
-        Land
-      </Button>
-      {error !== null && (
-        <p className="source-error" role="alert">
-          {error}
-        </p>
-      )}
-      {drafts !== null &&
-        createPortal(
-          <OpenPullDialog
-            path={path}
-            project={project}
-            drafts={drafts}
-            onClose={() => setDrafts(null)}
-          />,
-          document.body,
-        )}
-    </>
-  );
+  const pulls = drafts.repos.flatMap((repo) => pullOf(repo) ?? []);
+  return pulls.length === 0 ? null : <Button onClick={() => reveal("pr")}>{said(pulls)}</Button>;
 }
 
 /** What a repository's row is known by: its name, or "" for the only one. */
 const keyOf = (repo: RepoDraft) => repo.name ?? "";
 
-function OpenPullDialog({
+export function OpenPullDialog({
   path,
   project,
   drafts,
@@ -308,6 +238,10 @@ function OpenPullDialog({
                       }
                     >
                       {baseOf(repo) === "" && <option value="">Pick a branch</option>}
+                      {/* Another chat's, which Land stacks this one on, is not among them. */}
+                      {repo.base !== null && !repo.branches.includes(repo.base) && (
+                        <option value={repo.base}>{shortBranch(repo.base)}</option>
+                      )}
                       {repo.branches.map((branch) => (
                         <option key={branch}>{branch}</option>
                       ))}

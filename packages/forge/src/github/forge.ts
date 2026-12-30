@@ -244,6 +244,12 @@ export class GitHubForge implements Forge {
     return map.pullRequest(data);
   }
 
+  /** Only GraphQL can. */
+  async markPullRequestReady(repo: RepoRef, number: number): Promise<void> {
+    const { data } = await this.octokit.rest.pulls.get({ ...this.repo(repo), pull_number: number });
+    await this.graphql(READY_MUTATION, { id: data.node_id });
+  }
+
   async mergePullRequest(repo: RepoRef, number: number, headSha: string): Promise<void> {
     const { data } = await this.octokit.rest.repos.get(this.repo(repo));
     // Said only to those who may push: without it, the host decides.
@@ -451,6 +457,10 @@ const REPLY_MUTATION = `mutation ReplyToThread($threadId: ID!, $body: String!) {
   addPullRequestReviewThreadReply(input: { pullRequestReviewThreadId: $threadId, body: $body }) {
     comment { ${COMMENT_FIELDS} }
   }
+}`;
+
+const READY_MUTATION = `mutation MarkReady($id: ID!) {
+  markPullRequestReadyForReview(input: { pullRequestId: $id }) { pullRequest { id isDraft } }
 }`;
 
 const RESOLVE_MUTATION = `mutation ResolveThread($threadId: ID!) {

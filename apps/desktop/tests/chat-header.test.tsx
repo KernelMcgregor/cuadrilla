@@ -58,7 +58,7 @@ describe("ChatHeader", () => {
     expect(screen.queryByRole("button", { name: /^Actions for/ })).toBeNull();
   });
 
-  it("has its repositories in one menu on a small window, and leaves Mark done to What happened", async () => {
+  it("has its repositories in one menu on a small window, and leaves its actions to the list", async () => {
     windowOf(1280);
     const repo = { path: "/w", branch: "chat/login", base: "main", changed: true, added: 3, removed: 1 };
     const repos = [
@@ -67,7 +67,7 @@ describe("ChatHeader", () => {
     ];
     show({ ...CHAT, state: "in_review" }, [{ ...LEAD, status: "done", repos } as AgentView]);
     expect(screen.queryByRole("button", { name: /^backend/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Mark done" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Chat actions" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "2 repos" }));
     const items = screen.getAllByRole("menuitem").map((item) => item.textContent);
     expect(items).toEqual(["backend+3 −1", "frontendno changes"]);
@@ -177,27 +177,39 @@ describe("ChatHeader", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("core: no such run");
   });
 
-  it("offers Mark done in review, and nothing to stop", async () => {
+  it("has what you do to a chat in its menu, and nothing to stop in review", async () => {
     const done = [LEAD, CORE].map((each) => ({ ...each, status: "done" as const }));
     show({ ...CHAT, state: "in_review" }, done);
     expect(screen.getByText("In review")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Mark done" }));
+    await userEvent.click(screen.getByRole("button", { name: "Chat actions" }));
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "Mark done⌘D",
+      "Back to working",
+      "Snooze for a week",
+      "Rename",
+      "Archive",
+      "Delete chat…",
+    ]);
+    await userEvent.click(screen.getByRole("menuitem", { name: "Mark done" }));
     await waitFor(() => expect(posts()).toEqual(["/api/projects/my-app/chats/lead-1a2b/done"]));
   });
 
   it("has the actions of a chat's only agent", async () => {
     show({ ...CHAT, agents: 1 }, [{ ...LEAD, paused_by_user: true }]);
     expect(screen.getByText("Taken over")).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Actions for Lead" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Archive" }));
-    expect(await screen.findByRole("alertdialog", { name: "Archive Lead?" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Chat actions" }));
+    const items = screen.getAllByRole("menuitem").map((item) => item.textContent);
+    expect(items.filter((item) => item === "Archive")).toHaveLength(1);
+    expect(items.at(-1)).toBe("Delete chat…");
+    await userEvent.click(screen.getByRole("menuitem", { name: "Change model" }));
+    expect(screen.getByRole("form", { name: "Model of Lead" })).toBeTruthy();
   });
 
   it("shows an archived chat, whose agents the live state leaves out", () => {
     show({ ...CHAT, state: "in_review", archived: true }, []);
     expect(screen.getByRole("heading", { name: "Fix the login" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Mark done" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Land" })).toBeNull();
   });
 });
 

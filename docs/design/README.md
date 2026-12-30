@@ -111,8 +111,7 @@ Where screens 1, 3, 11, 15 and 30 show a chat otherwise than 41 and 42, these wi
 is a group with its name, purpose, time and duration, folded once it is over; cuadrilla's own lines
 are small and grey; and at rest a chat of several agents has the Showing bar, with *Lead only* and
 *Fold all*. The card *What happened* takes the place of screen 15's bar and of the buttons under the last
-reply, the composer is under both columns, and Progress has no card per repository (30). Until #735,
-**Open PR** or **Merge** stands where 41 has **Land**, and **Mark done** where its header has the ⋯ menu.
+reply, the composer is under both columns, and Progress has no card per repository (30).
 The Changes tab counts the repositories as on screen 30, the Plan tab shows for any workflow with a plan
 (8), and a reviewer that approved is *approved*, as in the Team tab. A worker's own conversation (3) has no groups, as it is all one agent's.
 
@@ -154,13 +153,19 @@ teal, with its name's letter. A commit's files are in Git's order, by path. `ori
 as on screen 16, and a commit from a week ago or more has its date. In the top bar, *Overnight* and
 "2 repositories" are the app's on every screen, whatever the images of M10 to M12 have.
 
+Since #735, **Land** and **⋯** are in the header of every chat, in place of **Open PR** and **Mark done** (9,
+30, 32, 35), and the dialog of 35 opens from Land. The Pull request tab (9) has **Land another way** under
+its merge. Automation (31) has a row more, *How work lands*. In 46 the app names the branch in full where
+it says what Git runs, and a draft pull request is in the panel only, not in What happened. Land has its
+caret in Source control (44) too, as it opens the same panel.
+
 Screens 49 and 50 are the window at 1360 or less, and with the room for three panes (#737). What they
 don't draw: on a small window the arrow at the strip's foot opens the chat list over the content, and
-**Team** opens the team the same way (it is **Progress** while the agents work). *Mark done* is in What
-happened there. On a wide one the pane starts with a worker, as in Team, and a file picked in the
+**Team** opens the team the same way (it is **Progress** while the agents work). The chat's ⋯ is on its
+row in the list there, unless its agent is alone, and *Mark done* is in What happened too. On a wide one the pane starts with a worker, as in Team, and a file picked in the
 conversation opens there too. The board's columns (18) are narrower than its image has them, and go
-under each other, so that the board never scrolls sideways. As in 41, **Open PR** and **Mark done**
-stand where 50 has **Land** and ⋯ until #735, and the Plan tab shows, as the chat's workflow plans.
+under each other, so that the board never scrolls sideways. The Plan tab shows,
+as the chat's workflow plans.
 
 In 51, the small print says that the workers share the chat's own copy of the repository and that
 each has its own files to edit, as they do (spec, principle 2), where the image gives each worker a

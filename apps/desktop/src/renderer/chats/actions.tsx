@@ -4,9 +4,32 @@
 
 import { useCallback, useState, type ReactNode } from "react";
 
+import type { MenuItem } from "../design/Menu";
 import { chatPath, chatsChanged, problem } from "./api";
 import { ChatDialog, type Action, type Ask } from "./ChatDialog";
-import type { ListedChat } from "./list";
+import { stateOf, type ListedChat } from "./list";
+
+/** What a chat's menu offers: its row's in the list, and the header's. */
+export function chatItems(
+  chat: ListedChat,
+  act: (action: Action, body?: Record<string, unknown>) => void,
+  rename: () => void,
+): MenuItem[] {
+  const items: MenuItem[] = [];
+  if (chat.archived) items.push(["Restore", () => act("restore")]);
+  else {
+    if (!chat.marked_done) items.push(["Mark done", () => act("done"), undefined, { keys: "⌘D" }]);
+    if (chat.marked_done || stateOf(chat).id === "in_review") {
+      items.push(["Back to working", () => act("working")]);
+    }
+    if (chat.snoozed_until) items.push(["End snooze", () => act("snooze", { until: null })]);
+    else items.push(["Snooze for a week", () => act("snooze")]);
+  }
+  items.push(["Rename", rename]);
+  if (!chat.archived) items.push(["Archive", () => act("archive")]);
+  items.push(["Delete chat…", () => act("delete"), undefined, { danger: true }]);
+  return items;
+}
 
 export interface ChatActions {
   act(chat: ListedChat, action: Action, body?: Record<string, unknown>): Promise<void>;

@@ -18,8 +18,9 @@ from ..textfmt import fit_line
 from . import chats, done_means, open_pr, ready
 from .chats import Facade
 
-# `next`: try the change, open a pull request, merge the open ones, or mark the chat done.
-TEST, OPEN_PR, MERGE, MARK_DONE = "test", "open_pr", "merge", "mark_done"
+# `next`: try the change, land it (a pull request, a merge or a push: core/land.py), or mark the
+# chat done.
+TEST, LAND, MARK_DONE = "test", "land", "mark_done"
 SENTENCES, SAID_CHARS = 3, 400
 REPO_KEYS = (
     "name", "branch", "base", "files", "added", "removed", "commits", "uncommitted",
@@ -37,8 +38,8 @@ def chat_outcome(orch: Facade, project_name: str, chat_id: str) -> dict[str, Any
     turn that failed, why. `repos`: those the chat changed, as in pull_request_drafts, without
     their `branches`. `checks`: what *done* means (done_means.view), null when none ran; `tests`:
     {command, ok}, the agents' last test run since their last edit, null when there is none.
-    `next`: test (also of a change nobody has tried, where the project has run commands), open_pr,
-    merge or mark_done; null while the chat works or asks, once it is done with nothing left, and
+    `next`: test (also of a change nobody has tried, where the project has run commands), land
+    or mark_done; null while the chat works or asks, once it is done with nothing left, and
     when what is left is none of these, such as files to commit."""
     chat = chats._view(orch, project_name, chat_id)
     lead = chats.chat_lead(orch, project_name, chat_id)
@@ -105,24 +106,28 @@ def _next(orch: Facade, chat: dict[str, Any], lead: Agent, repos: list[dict[str,
     if (
         chat["state"] == chats.IN_REVIEW
         and repos
-        and not any(states)
+        and all(state is None or _is_draft(repo) for repo, state in zip(repos, states, strict=True))
         and _untried(orch.store, lead)
     ):
         return TEST
     if any(
-        repo["commits"] and not repo["blocked"] and state in (None, "closed")
+        state == "open" or (repo["commits"] and state != "merged")
         for repo, state in zip(repos, states, strict=True)
     ):
-        return OPEN_PR
-    if "open" in states:
-        return MERGE
-    left = any(
-        repo["uncommitted"] or (repo["commits"] and state != "merged")
-        for repo, state in zip(repos, states, strict=True)
-    )
-    if left or _unapplied(lead) or chat["state"] == chats.DONE:
+        return LAND
+    if (
+        any(repo["uncommitted"] for repo in repos)
+        or _unapplied(lead)
+        or chat["state"] == chats.DONE
+    ):
         return None
     return MARK_DONE
+
+
+def _is_draft(repo: dict[str, Any]) -> bool:
+    """Whether its pull request is an open draft: the profile opens those by itself."""
+    pull = repo["pull_request"]
+    return pull["state"] == "open" and pull["draft"]
 
 
 def _untried(store: Store, lead: Agent) -> bool:

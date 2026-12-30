@@ -180,6 +180,19 @@ describe("GitHubForge pull requests", () => {
     return new GitHubForge({ token: "placeholder-token", fetch: fake.fetch });
   }
 
+  it("takes a pull request out of draft, by its node", async () => {
+    fake = fakeFetch(API, [
+      { method: "GET", path: "/repos/my-org/my-app/pulls/7", response: { node_id: "PR_1" } },
+      {
+        method: "POST",
+        path: "/graphql",
+        response: { data: { markPullRequestReadyForReview: { pullRequest: { id: "PR_1", isDraft: false } } } },
+      },
+    ]);
+    await new GitHubForge({ token: "placeholder-token", fetch: fake.fetch }).markPullRequestReady(REPO, 7);
+    fake.assertAllUsed();
+  });
+
   it("merges at the head seen, in the first way the repository allows", async () => {
     const merged = { response: { merged: true, message: "merged", sha: HEAD } };
     await merging({}, { body: { sha: HEAD, merge_method: "merge" }, ...merged }).mergePullRequest(REPO, 7, HEAD);

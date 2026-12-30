@@ -1,7 +1,7 @@
 // The open chat's header, over its tabs: its title, how it stands, its branch (in a folder of several
-// repositories, a chip for each with what the chat changed there), and the workflow it runs, with the way to its editor; then Open PR, Stop while
-// its agents work, or Mark done once it is in review. A chat with one agent has that agent's actions
-// here; with more, each has them on its card in the Team tab.
+// repositories, a chip for each with what the chat changed there), and the workflow it runs, with the way to its editor; then Land, Stop while
+// its agents work, and the menu of what you do to a chat. A chat with one agent has that agent's actions
+// in it too; with more, each has them on its card in the Team tab.
 
 import { useState } from "react";
 
@@ -9,6 +9,7 @@ import { agentsOf, PICKING } from "../chat/record";
 import { LEAD } from "../design/Avatar";
 import { Dot } from "../design/Badge";
 import { Button } from "../design/Button";
+import { Menu, type MenuItem } from "../design/Menu";
 import { useOpenWorkflow } from "../layout/reveal";
 import { useNarrow } from "../layout/width";
 import { readyOf } from "../preview/ReadyBar";
@@ -17,10 +18,10 @@ import { AgentMarks, useAgentActions } from "../team/AgentActions";
 import { shownName } from "../team/team";
 import { workflowTitle } from "../workflows/library";
 import { showsRun } from "../workflows/runs";
-import { useChatActions } from "./actions";
+import { chatItems, useChatActions } from "./actions";
 import { problem } from "./api";
 import { stateOf, teamOf, type ListedChat } from "./list";
-import { OpenPull } from "./OpenPull";
+import { HeaderLand } from "./OpenPull";
 import { RepoChips } from "./RepoChips";
 import { shortBranch } from "../source/shortBranch";
 
@@ -38,9 +39,11 @@ export function ChatHeader({
 }) {
   const team = teamOf(chat.id, agentsOf(state));
   const lead = team.find((agent) => agent.id === chat.id);
-  const { act, failed, dialog } = useChatActions(project);
+  const { act, rename, failed, dialog } = useChatActions(project);
+  const items = chatItems(chat, (action, body) => void act(chat, action, body), () => rename(chat));
   const stop = useStop(chat.id, team);
   const workers = Math.max(team.length, chat.agents ?? 1) - 1;
+  const alone = team.length === 1 && workers === 0 && lead !== undefined;
   const openWorkflow = useOpenWorkflow();
   const narrow = useNarrow();
   // A chat that runs a workflow of its own is about that; the others, about their lead.
@@ -69,24 +72,25 @@ export function ChatHeader({
         {branch && <code title={branch}>{shortBranch(branch)}</code>}
         {about.length > 0 && <span className="about" title={about.join(" · ")}>{about.join(" · ")}</span>}
         <span className="chat-header-end">
-          {team.length === 1 && workers === 0 && lead && <Alone agent={lead} state={state} />}
+          {alone && <AgentMarks agent={lead} />}
           {/* The open tab's own actions, which it draws here (the Plan tab's: #584). */}
           {titled && <div id="chat-actions" />}
           {titled && !chat.archived && (chat.branch || (chat.repos ?? []).length > 0) && (
-            <OpenPull chat={chat} project={project} />
+            <HeaderLand chat={chat} project={project} />
           )}
           {running && titled && (
             <Button onClick={() => openWorkflow(chat.workflow as string)}>Edit workflow</Button>
           )}
-          {stop.working ? (
+          {stop.working && (
             <Button onClick={() => void stop.run()} disabled={stop.stopping}>
               {stop.stopping ? "Stopping…" : "Stop"}
             </Button>
+          )}
+          {alone ? (
+            <AloneMenu agent={lead} state={state} items={items} />
           ) : (
-            // On a small window it is in What happened, in the chat's menu and on ⌘D.
-            chat.state === "in_review" &&
-            !narrow &&
-            !chat.archived && <Button onClick={() => void act(chat, "done")}>Mark done</Button>
+            // On a small window they are on its row in the list; Mark done is in What happened too.
+            !narrow && <Menu label="Chat actions" items={items} />
           )}
         </span>
       </div>
@@ -100,14 +104,27 @@ export function ChatHeader({
   );
 }
 
-/** The chat's only agent: its marks, its menu, and what the menu opens. */
-function Alone({ agent, state }: { agent: AgentView; state: LiveState | null }) {
-  const { menu, below } = useAgentActions(agent, state, LEAD);
+/** What its agent's menu has that the chat's own says already, or its Stop button does. */
+const SAID = ["Stop", "Archive"];
+
+/** The chat's menu with what its only agent offers, and what that opens. */
+function AloneMenu({
+  agent,
+  state,
+  items,
+}: {
+  agent: AgentView;
+  state: LiveState | null;
+  items: MenuItem[];
+}) {
+  const own = useAgentActions(agent, state, LEAD);
   return (
     <>
-      {below}
-      <AgentMarks agent={agent} />
-      {menu}
+      {own.below}
+      <Menu
+        label="Chat actions"
+        items={[...items.slice(0, -1), ...own.items.filter(([label]) => !SAID.includes(label)), ...items.slice(-1)]}
+      />
     </>
   );
 }

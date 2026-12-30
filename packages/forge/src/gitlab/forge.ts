@@ -170,6 +170,14 @@ export class GitLabForge implements Forge {
     return map.mergeRequest(raw, this.isBot);
   }
 
+  /** A merge request is a draft by its title. */
+  async markPullRequestReady(repo: RepoRef, number: number): Promise<void> {
+    const { title } = await this.rawMergeRequest(repo, number);
+    await this.api.request("PUT", `${project(repo)}/merge_requests/${number}`, {
+      body: { title: title.replace(/^(?:\s*(?:draft:|\[draft\]|\(draft\)))+\s*/i, "") },
+    });
+  }
+
   async mergePullRequest(repo: RepoRef, number: number, headSha: string): Promise<void> {
     // The project's own way of merging is GitLab's default.
     try {

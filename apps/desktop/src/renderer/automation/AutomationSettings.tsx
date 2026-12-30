@@ -52,6 +52,10 @@ const MERGE: Options = [
   ["never", "Never"],
   ["listed", "Into listed branches"],
 ];
+const LAND: Options = [
+  ["pull_request", "Pull request"],
+  ["merge", "Merge into the base"],
+];
 const CHECKS: Options = [
   ["tests", "Tests"],
   ["lint", "Lint"],
@@ -174,6 +178,8 @@ export function AutomationSettings({ project }: { project?: string }) {
           />
         ),
       )}
+      {/* An older service has none. */}
+      {profile.dials.land && choice("How work lands", "land", LAND)}
       <Row title="Done means">
         <Chips
           label="Done means"

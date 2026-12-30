@@ -327,23 +327,25 @@ describe("Source control by task", () => {
     expect((await within(chat).findByRole("alert")).textContent).toBe("It has no worktree now.");
   });
 
-  it("lands a chat's commits through its pull request", async () => {
+  it("lands a chat's commits, or shows its pull request", async () => {
+    const pull = { number: 7, url: "", state: "open", draft: false };
     const repo = {
       name: "backend", branch: "orch/invoice-export", base: "main", branches: ["main"], files: 1, added: 34,
-      removed: 2, commits: 1, uncommitted: 0, pull_request: null, blocked: null,
+      removed: 2, commits: 1, uncommitted: 0, pull_request: pull, blocked: null, head: "a".repeat(40),
+      tip: "b".repeat(40), remote: "origin", host: "GitHub", pushes: true, unpushed: 0, moved: false,
+      merge: null, push: null,
     };
-    replies["/chats/invoice/pull-request"] = { title: "Invoice export", body: "", repos: [repo] };
+    replies["/chats/invoice/land"] = {
+      ...{ title: "Invoice export", body: "", repos: [repo], how: "pull_request", chosen: null },
+      ...{ stack: [{ branch: "main", chat: null }], chats: [] },
+    };
     show();
     expect(within(await section(INVOICE)).queryByRole("button", { name: `Land ${INVOICE}` })).toBeNull();
     const chat = await open(INVOICE);
     await userEvent.click(within(chat).getByRole("button", { name: `Land ${INVOICE}` }));
-    expect(await screen.findByRole("dialog", { name: "Open pull request" })).toBeTruthy();
-    await userEvent.keyboard("{Escape}");
-    // With one open already, its tab.
-    const pull = { number: 7, url: "", state: "open", draft: false };
-    replies["/chats/invoice/pull-request"] = { title: "", body: "", repos: [{ ...repo, pull_request: pull }] };
-    await userEvent.click(within(chat).getByRole("button", { name: `Land ${INVOICE}` }));
-    await waitFor(() => expect(reveal).toHaveBeenLastCalledWith("pr"));
+    await userEvent.click(await screen.findByRole("button", { name: "Show pull request" }));
+    expect(reveal).toHaveBeenLastCalledWith("pr");
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("says so when a worktree can't be read, or its commits can't be counted", async () => {

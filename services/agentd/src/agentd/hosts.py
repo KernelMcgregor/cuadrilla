@@ -62,17 +62,17 @@ def on_gitlab(worktree: str | Path) -> bool:
     return host == "gitlab.com" or "gitlab" in host.split(".")
 
 
-def known(worktree: str | Path) -> bool:
-    """Whether the remote is on GitHub or GitLab, by its address: their CLI can say what it
-    protects."""
+def name_of(worktree: str | Path) -> str | None:
+    """GitHub or GitLab, when the remote is on either by its address: their CLI can say what it
+    protects. None: another host, or no remote."""
     try:
         remote = git.remote_of(worktree)
         url = git.git(worktree, "remote", "get-url", remote or "", timeout=git.CHECK_TIMEOUT)
     except git.GitError:
-        return False
+        return None
     found = _HOST.match(url.strip())
     labels = found.group(1).lower().split(".") if found else []
-    return "github" in labels or "gitlab" in labels
+    return "GitHub" if "github" in labels else "GitLab" if "gitlab" in labels else None
 
 
 def _cli(name: str, what: str, places: tuple[str, ...]) -> str:
@@ -168,6 +168,7 @@ class PullRequest:
     url: str
     draft: bool
     state: str  # as `gh` says it: OPEN, CLOSED, MERGED (GitLab's are mapped to these)
+    base: str | None = None  # the branch it goes into; None: not said
 
     @property
     def number(self) -> int | None:
@@ -185,6 +186,7 @@ def _merge_requests(worktree: str | Path, branch: str, every: bool) -> list[Pull
                 str(each["web_url"]),
                 bool(each.get("draft") or each.get("work_in_progress")),
                 _GITLAB_STATES.get(str(each["state"]), "CLOSED"),
+                each.get("target_branch"),
             )
             for each in _glab_json(worktree, *args) or []
         ]
@@ -198,13 +200,19 @@ def last_pull_request(worktree: str | Path, branch: str) -> PullRequest | None:
     if on_gitlab(worktree):
         found = _merge_requests(worktree, branch, every=True)
     else:
-        args = ("pr", "list", "--head", branch, "--state", "all", "--json", "url,isDraft,state")
+        fields = "url,isDraft,state,baseRefName"
+        args = ("pr", "list", "--head", branch, "--state", "all", "--json", fields)
         try:
             found = [
-                PullRequest(str(each["url"]), bool(each["isDraft"]), str(each["state"]))
+                PullRequest(
+                    str(each["url"]),
+                    bool(each["isDraft"]),
+                    str(each["state"]),
+                    each.get("baseRefName"),
+                )
                 for each in json.loads(_gh(worktree, *args) or "[]")
             ]
-        except ValueError, KeyError, TypeError:
+        except ValueError, KeyError, TypeError, AttributeError:
             raise HostError("`gh pr list` gave an answer that cannot be read") from None
     return next((each for each in found if each.state == "OPEN"), found[0] if found else None)
 
