@@ -650,6 +650,22 @@ SCREENS.push(
   },
 );
 
+/** A screen the app has nowhere to show yet, shot as the nearest screen it has: `near`'s
+ *  scene and steps, marked missing with the issue that builds it. */
+function nearest(name: string, near: string, uses: string[], issue: number): Screen {
+  const like = SCREENS.find((screen) => screen.name === near);
+  if (!like) throw new Error(`no screen ${near}`);
+  return {
+    name,
+    scene: like.scene,
+    uses,
+    show: like.show,
+    like: near,
+    missing: `shot as ${near} until #${issue} builds it`,
+    ...(like.changes ? { changes: true as const } : {}),
+  };
+}
+
 /** How far the folder's guide got, as its layout has it once the window opens again. */
 async function setGuide(page: Page, guide: number | "done"): Promise<void> {
   // The layout is saved 300 ms after a change.
