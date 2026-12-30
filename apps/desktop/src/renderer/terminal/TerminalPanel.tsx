@@ -17,6 +17,7 @@ import { Button, IconButton } from "../design/Button";
 import { Rows } from "../design/List";
 import { Menu, type MenuItem } from "../design/Menu";
 import { Tab, Tabs } from "../design/Tabs";
+import { Term } from "../design/Term";
 import { useOpenSettings, useReveal } from "../layout/reveal";
 import { useRunCommands } from "../runs/runs";
 import type { ServerView } from "../tasks/state";
@@ -235,7 +236,9 @@ function ChatTerminals({
         <>
           <Servers chat={chat} />
           <footer className="tab-foot">
-            <span>Opens in the worktree: {shown?.where ?? chat.worktree}</span>
+            <span>
+              Opens in the <Term word="worktree">worktree</Term>: {shown?.where ?? chat.worktree}
+            </span>
             <span className="tab-foot-end">⌃` toggles a terminal from any tab</span>
           </footer>
         </>

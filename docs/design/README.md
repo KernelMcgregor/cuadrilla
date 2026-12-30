@@ -161,6 +161,10 @@ happened there. On a wide one the pane starts with a worker, as in Team, and a f
 conversation opens there too. The board's columns (18) are narrower than its image has them, and go
 under each other, so that the board never scrolls sideways.
 
+In 51, the small print says that the workers share the chat's own copy of the repository and that
+each has its own files to edit, as they do (spec, principle 2), where the image gives each worker a
+copy. The rest of the window is screen 42's.
+
 ## What they settle
 
 - **Chats.** A window is a folder and a chat is a task. A chat is Working, Waiting on you, In

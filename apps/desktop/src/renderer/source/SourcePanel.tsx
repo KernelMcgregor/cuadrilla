@@ -17,6 +17,7 @@ import { Dot } from "../design/Badge";
 import { Empty } from "../design/Empty";
 import { Icon } from "../design/Icon";
 import { Menu, type MenuItem } from "../design/Menu";
+import { Term } from "../design/Term";
 import { useAskedCommit } from "../graph/asked";
 import { GraphPanel } from "../graph/GraphPanel";
 import { useDraft } from "../layout/drafts";
@@ -329,7 +330,9 @@ function ChangesPage({
           onRun={run}
         />
         {tasks.length > 0 && (
-          <p className="source-by-task">Changes grouped by task. Each chat works in its own worktree.</p>
+          <p className="source-by-task">
+            Changes grouped by task. Each chat works in its own <Term word="worktree">worktree</Term>.
+          </p>
         )}
         {/* It reads your checkout for the buttons above, also while a chat alone is shown. */}
         <div className="source-tasks" hidden={only !== ALL && only !== MINE}>

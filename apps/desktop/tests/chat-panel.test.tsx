@@ -12,8 +12,10 @@ import { closeNewChat, newChatShown } from "../src/renderer/chats/newChatStore";
 import { usePicked } from "../src/renderer/changes/selection";
 import { ChatPanel } from "../src/renderer/chat/ChatPanel";
 import type { RecordEntry } from "../src/renderer/chat/record";
+import { onOpenInbox } from "../src/renderer/inbox/opener";
+import { selectedPlan } from "../src/renderer/plan/selection";
 import { offerAttachment } from "../src/renderer/session/offered";
-import { OpenCommitContext, RevealContext } from "../src/renderer/layout/reveal";
+import { OpenCommitContext, RevealContext, TryContext } from "../src/renderer/layout/reveal";
 import { selectAgent, selectedAgent, writeIn } from "../src/renderer/session/selection";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
@@ -658,7 +660,9 @@ describe("ChatPanel", () => {
       selectAgent("lead-1a2b");
       render(
         <RevealContext.Provider value={reveal}>
-          <ChatPanel />
+          <TryContext.Provider value={() => reveal("preview")}>
+            <ChatPanel />
+          </TryContext.Provider>
         </RevealContext.Provider>,
       );
       return happened();
@@ -709,12 +713,30 @@ describe("ChatPanel", () => {
       expect(merge.textContent).toContain("Pull request#66 open in backend");
     });
 
-    it("names no next step when what is left is none, and says what is not committed", async () => {
-      outcome = { ...OUTCOME, next: null, repos: [{ ...REPO, name: null, uncommitted: 1 }] };
+    it("names your next step where the service has none: to commit, or to go on", async () => {
+      outcome = { ...OUTCOME, next: null, repos: [{ ...REPO, uncommitted: 1 }] };
+      const left = await show();
+      await userEvent.click(await within(left).findByRole("button", { name: "Commit the changes" }));
+      expect(reveal).toHaveBeenCalledWith("changes");
+
+      cleanup();
+      outcome = { ...OUTCOME, next: null, ended: "failed" };
+      const failed = await show();
+      const goOn = await within(failed).findByRole("button", { name: "Tell the lead how to go on" });
+      expect(within(failed).queryByRole("button", { name: "Ask for changes" })).toBeNull();
+      await userEvent.click(goOn);
+      expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Message to Lead" }));
+    });
+
+    it("names no next step when nothing is left, and says what is not committed", async () => {
+      const pull = { number: 66, state: "merged" };
+      outcome = { ...OUTCOME, next: null, repos: [{ ...REPO, name: null, pull_request: pull }] };
+      expect((await show()).textContent).not.toContain("Next:");
+      cleanup();
+      outcome = { ...OUTCOME, next: "open_pr", repos: [{ ...REPO, name: null, uncommitted: 1 }] };
       const card = await show();
       await waitFor(() => expect(card.textContent).toContain("3 files +103 −2"));
       expect(card.textContent).toContain("1 file not committed");
-      expect(card.textContent).not.toContain("Next:");
       expect(within(card).getByRole("button", { name: "Mark done" })).toBeTruthy();
     });
 
@@ -861,6 +883,46 @@ describe("ChatPanel", () => {
     });
   });
 
+  describe("while the chat waits for your answer", () => {
+    const waiting = async (decision: object) => {
+      const plain = call.getMockImplementation() as (method: string, path: string) => unknown;
+      call.mockImplementation(async (method: string, path: string) => {
+        const reply = (await plain(method, path)) as { chats?: { state: string }[] };
+        if (path === "/api/projects/my-app/chats") reply.chats![0].state = "waiting";
+        return reply;
+      });
+      const reveal = vi.fn();
+      selectAgent("lead-1a2b");
+      render(
+        <RevealContext.Provider value={reveal}>
+          <ChatPanel />
+        </RevealContext.Provider>,
+      );
+      await screen.findByRole("list", { name: "Conversation" });
+      const other = { id: 1, agent_id: "other-1c1c", question: "Not this chat's?" };
+      act(() => pushState({ ...STATE, decisions: [other, { id: 8, ...decision }] }));
+      return { bar: await screen.findByRole("region", { name: "Waiting on you" }), reveal };
+    };
+
+    it("leads to the plan it asks you to review", async () => {
+      const { bar, reveal } = await waiting({ agent_id: "lead-1a2b", kind: "plan", question: "The plan" });
+      expect(bar.textContent).toContain("Plan ready for review");
+      await userEvent.click(within(bar).getByRole("button", { name: "Read the plan" }));
+      expect(reveal).toHaveBeenCalledWith("plan");
+      expect(selectedPlan()).toBe(8);
+    });
+
+    it("leads to the Inbox for a question, also a worker's", async () => {
+      const opened = vi.fn();
+      const stop = onOpenInbox(opened);
+      const { bar } = await waiting({ agent_id: "core-3f2a", question: "Keep the old route?" });
+      expect(bar.textContent).toContain("Question for youKeep the old route?");
+      await userEvent.click(within(bar).getByRole("button", { name: "Answer it" }));
+      expect(opened).toHaveBeenCalledOnce();
+      stop();
+    });
+  });
+
   it("says that the change is ready to test while the chat waits for your answer", async () => {
     const plain = call.getMockImplementation() as (method: string, path: string) => unknown;
     call.mockImplementation(async (method: string, path: string) => {
@@ -874,10 +936,30 @@ describe("ChatPanel", () => {
     const bar = await screen.findByRole("region", { name: "Ready to test" });
     expect(bar.textContent).toContain("chat/login");
     expect(screen.queryByRole("region", { name: "What happened" })).toBeNull();
+    // The next step is to try it.
+    const primary = within(bar).getAllByRole("button").filter((each) => each.dataset.variant === "primary");
+    expect(primary.map((each) => each.textContent)).toEqual(["Test it"]);
     await userEvent.click(within(bar).getByRole("button", { name: "Something is off" }));
     expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Message to Lead" }));
     await userEvent.click(within(bar).getByRole("button", { name: "Looks good" }));
     expect(call).toHaveBeenCalledWith("POST", `${CHAT}/looks-good`, { round: 4 });
+  });
+
+  it("asks for the run commands first while they are not confirmed", async () => {
+    const plain = call.getMockImplementation() as (method: string, path: string) => unknown;
+    call.mockImplementation(async (method: string, path: string) => {
+      if (path.endsWith("/run-commands")) return { confirmed: false, commands: [{ repo: "", name: "web", command: "npm run dev", port: null }] };
+      const reply = (await plain(method, path)) as { chats?: { state: string }[] };
+      if (path === "/api/projects/my-app/chats") reply.chats![0].state = "waiting";
+      return reply;
+    });
+    await open();
+    const ready = { chat: "lead-1a2b", project: "my-app", round: 4, since: null, preview: true, commits: "step" };
+    act(() => pushState({ ...STATE, ready: [ready] }));
+    const bar = await screen.findByRole("region", { name: "Ready to test" });
+    const run = await within(bar).findByRole("button", { name: "Run commands" });
+    expect(run.dataset.variant).toBe("primary");
+    expect(within(bar).queryByRole("button", { name: "Test it" })).toBeNull();
   });
 
   it("puts the cursor in the composer when the Preview sent you there", async () => {

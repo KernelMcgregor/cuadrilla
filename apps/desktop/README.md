@@ -286,7 +286,7 @@ the servers that run for it (the live state's `servers`).
 
 Drag the line beside the sidebar, or focus it and press the left and right arrow keys, to resize
 it. The tab in front, the tabs you added, the sidebar's width and whether Issues is a list or a
-board are saved per folder, 300 ms after a
+board, and how far the [guide](#the-first-chats-guide) got, are saved per folder, 300 ms after a
 change, by the main process (`src/main/layouts.ts`): `<ORCH_HOME>/desktop/layouts/<digest>.json`,
 where the digest is the first 16 hex characters of the SHA-256 of the folder's path. The file is
 in the home, so a development run with a temporary home leaves your real layout alone. A missing
@@ -321,6 +321,14 @@ Settings, with the shortcut of those that have one. It looks as `docs/design/23`
 ⌘K does nothing while a dialog such as Settings is open. What is open beside, and the open file,
 are not kept when the window closes.
 
+### The first chat's guide
+
+Over a folder's first chat, a guide of five steps (`src/renderer/guide/`, `docs/design/51`) says what
+a chat is, who works in it, where the changes are, how to test them and how to land the work. The
+window dims but for what the step is about. **Skip the guide**, or Escape, ends it. It goes on where
+it was when the folder opens again, and once done or skipped it never shows in that folder again. In
+a folder without Git it speaks of the copy and of **Apply to folder**.
+
 ## The design system
 
 The colours, fonts, type sizes, spacing, radii and icons live in one folder,
@@ -336,6 +344,10 @@ The colours, fonts, type sizes, spacing, radii and icons live in one folder,
 - Everything else, `styles.css` included, only names tokens. `tests/design-tokens.test.ts`
   refuses a colour, font, type size or radius set anywhere else, and checks that the text and
   meaning colours keep a contrast of 4.5:1 on every surface.
+
+- `glossary.ts` explains the app's own words (lead, worker, worktree, branch, review, apply to folder,
+  profile), each once. `Term` shows a word's meaning in a tooltip, under the pointer or with the
+  keyboard's focus; a button named with one takes `useTerm`.
 
 ### Accessibility
 
@@ -632,9 +644,13 @@ and its agents' checklists to it as they change (`GET /api/live?chat=<id>`,
   [Changes tab](#the-changes-tab); its pull requests; the checks that passed, failed or did not run;
   what the agents left open; and the one next step as a button: **Test it in the Preview**, **Open
   PR**, **Merge** (in the Pull request tab) or **Mark done**. **Ask for changes** goes to the
-  composer. When what is left is none of these, such as files to commit, it names no next step. The
-  service says all of it (`GET /api/projects/<name>/chats/<id>/outcome`); it is read again when
+  composer. In a chat in review with files left to commit the step is **Commit the changes**, and
+  after a turn that failed or was stopped, **Tell the lead how to go on**. The
+  service says all the rest of it (`GET /api/projects/<name>/chats/<id>/outcome`); it is read again when
   something of the chat changes, not on a timer.
+- **What it waits for**, over the conversation of a chat that waits for your answer
+  (`chat/WaitsBar.tsx`): **Read the plan** opens it in the [Plan tab](#the-plan-tab), and **Answer
+  it** opens the [Inbox](#the-inbox).
 - **Team**, on the right once a chat of several agents rests: what each was for, how long it worked
   and what it changed (`chat/TeamAside.tsx`). Click a name for its own conversation, or, on
   a [wide window](#small-and-wide-windows), for its details beside it.
@@ -1697,6 +1713,7 @@ says where it runs (`ReadyBar.tsx`).
   run commands are not confirmed, nothing starts, and the bar has **Run commands**, to confirm them.
 - **Something is off** puts the cursor in the chat's composer. You can also
   [pick an element](#selecting-an-element) and comment on it. The same agents change the same branch.
+- **Test it**, over the conversation, opens the Preview.
 - **Looks good** is your OK. Where the commits are yours, the Changes tab shows next.
 
 ### Agents in the preview

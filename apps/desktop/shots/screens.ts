@@ -663,6 +663,17 @@ function nearest(name: string, near: string, uses: string[], issue: number): Scr
   };
 }
 
+/** How far the folder's guide got, as its layout has it once the window opens again. */
+async function setGuide(page: Page, guide: number | "done"): Promise<void> {
+  // The layout is saved 300 ms after a change.
+  await page.waitForTimeout(500);
+  await page.evaluate(async (guide) => {
+    const folder = await window.openfleet.folder.current();
+    const layout = (await window.openfleet.layout.load(folder!.path)) as object;
+    await window.openfleet.layout.save(folder!.path, { ...layout, guide });
+  }, guide);
+}
+
 const INVOICES = "Invoice export to CSV";
 
 /** The chat four agents worked on, at rest, with a worker's turn open. */
@@ -800,7 +811,27 @@ SCREENS.push(
       await fromTheTop(page);
     },
   },
-  nearest("51-first-run-guide", "01-chat-busy", ["chat", "welcome"], 738),
+  {
+    // The project has other chats, so the guide goes on from where it was left: its second step.
+    name: "51-first-run-guide",
+    scene: "easy-working",
+    uses: ["guide", "chat", "chats"],
+    show: async (page, { app }) => {
+      await tab(page, INVOICES, /^Pull request$/);
+      await tab(page, INVOICES, /^Chat$/);
+      await setGuide(page, 1);
+      const guide = page.getByRole("dialog", { name: "Who's working" });
+      await page.reload();
+      await chat(page, INVOICES);
+      await expect(guide).toBeVisible();
+      // Under the guide, which takes a click.
+      await page.getByRole("button", { name: "Changed lines of InvoiceList.tsx" }).dispatchEvent("click");
+      await fromTheTop(page);
+      await fitsEveryWidth(page, app, ".guide");
+      // The next screens of this window are without it.
+      await setGuide(page, "done");
+    },
+  },
 );
 
 /** The screens a change to these files (paths from the repo's root) can alter: every screen

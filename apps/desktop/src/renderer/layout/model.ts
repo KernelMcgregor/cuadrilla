@@ -1,6 +1,6 @@
 // What a folder's window shows: the view picked on the left bar, the tab in front in the Chats
 // view, the tabs added there by hand, the sidebar's width, and whether the Issues view is a list or
-// a board. The parts themselves are fixed (ADR 0013). Plain data, so it is
+// a board, and how far the first chat's guide got. The parts themselves are fixed (ADR 0013). Plain data, so it is
 // saved as JSON and tested without React.
 
 /** The left bar's views, in its order. */
@@ -18,6 +18,11 @@ export const ISSUES_LAYOUTS = ["list", "board"] as const;
 /** How the Issues view shows its issues. */
 export type IssuesLayout = (typeof ISSUES_LAYOUTS)[number];
 
+/** How far you got in the first chat's guide (guide/): its step, from 0, or done or skipped. */
+export type Guided = number | "done";
+
+const GUIDE_STEPS = 5;
+
 export interface Layout {
   /** 1 was the grid of panels moved by hand: ignored. */
   version: 2;
@@ -29,6 +34,7 @@ export interface Layout {
   sidebar: number;
   /** The Issues view opens as it was last. */
   issues: IssuesLayout;
+  guide: Guided;
 }
 
 export const MIN_WIDTH = 180;
@@ -41,6 +47,7 @@ export const DEFAULT_LAYOUT: Layout = {
   added: [],
   sidebar: 300,
   issues: "list",
+  guide: 0,
 };
 
 const clampWidth = (px: number) => Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Math.round(px)));
@@ -48,6 +55,8 @@ const clampWidth = (px: number) => Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Math.
 export const showView = (layout: Layout, view: ViewId): Layout => ({ ...layout, view });
 
 export const showIssues = (layout: Layout, issues: IssuesLayout): Layout => ({ ...layout, issues });
+
+export const guideAt = (layout: Layout, guide: Guided): Layout => ({ ...layout, guide });
 
 /** Shows a tab, whichever view was open. */
 export const showTab = (layout: Layout, tab: TabId): Layout => ({ ...layout, view: "chats", tab });
@@ -71,7 +80,7 @@ export function parseLayout(value: unknown): Layout {
     unknown
   >;
   if (stored.version !== 2) return DEFAULT_LAYOUT;
-  const { view, tab, added, sidebar, issues } = stored;
+  const { view, tab, added, sidebar, issues, guide } = stored;
   return {
     version: 2,
     view: VIEW_IDS.find((id) => id === view) ?? DEFAULT_LAYOUT.view,
@@ -85,5 +94,10 @@ export function parseLayout(value: unknown): Layout {
         ? clampWidth(sidebar)
         : DEFAULT_LAYOUT.sidebar,
     issues: ISSUES_LAYOUTS.find((id) => id === issues) ?? DEFAULT_LAYOUT.issues,
+    guide:
+      guide === "done" ||
+      (typeof guide === "number" && Number.isInteger(guide) && guide >= 0 && guide < GUIDE_STEPS)
+        ? guide
+        : DEFAULT_LAYOUT.guide,
   };
 }

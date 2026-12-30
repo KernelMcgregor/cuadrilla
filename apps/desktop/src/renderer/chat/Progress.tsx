@@ -10,6 +10,7 @@ import { Announce } from "../design/Announce";
 import type { Tone } from "../design/Badge";
 import { Counts } from "../design/Counts";
 import { Icon } from "../design/Icon";
+import { Term } from "../design/Term";
 import { took, type WorkflowRun } from "../workflows/runs";
 import type { Checks } from "./checks";
 import { CheckList } from "./CheckList";
@@ -304,7 +305,11 @@ export function AgentPanel({
     <aside className="progress one" aria-label={`About ${name}`}>
       <header>
         <h3>{name}</h3>
-        <span>{worker.id === lead ? "lead" : "worker"}</span>
+        <span>
+          <Term word={worker.id === lead ? "lead" : "worker"}>
+            {worker.id === lead ? "lead" : "worker"}
+          </Term>
+        </span>
       </header>
       <div className="progress-body">
         <ul className="cards">

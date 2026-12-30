@@ -2,7 +2,7 @@
 // service in a temporary home, with nothing shown on the desktop, a fake Claude CLI and a repo.
 
 import { execFileSync } from "node:child_process";
-import { chmodSync, createWriteStream, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, createWriteStream, existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 
@@ -77,16 +77,24 @@ function keepOutput(app: ElectronApplication): void {
   child.once("close", () => log.end());
 }
 
-/** Answers the system's folder picker, which a test can't click, with `path`. */
-export function stubPicker(app: ElectronApplication, path: string): Promise<void> {
-  return app.evaluate(({ dialog }, path) => {
+/** Answers the system's folder picker, which a test can't click, with `path`. Unless `guided`, a
+ *  folder not opened before has had the first chat's guide, which would cover what a test clicks. */
+export async function stubPicker(app: ElectronApplication, path: string, guided = false): Promise<void> {
+  await app.evaluate(({ dialog }, path) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
   }, path);
+  if (guided || !existsSync(path)) return;
+  const page = await app.firstWindow();
+  await page.waitForFunction(() => window.openfleet !== undefined);
+  await page.evaluate(async (folder) => {
+    const { layout } = window.openfleet;
+    if ((await layout.load(folder)) === null) await layout.save(folder, { version: 2, guide: "done" });
+  }, realpathSync(path));
 }
 
 /** Opens `path` from the welcome screen, once the service runs: the page then shows it. */
-export async function openFolder(app: ElectronApplication, page: Page, path: string) {
-  await stubPicker(app, path);
+export async function openFolder(app: ElectronApplication, page: Page, path: string, guided = false) {
+  await stubPicker(app, path, guided);
   await page.getByRole("button", { name: "Open folder…" }).click();
   await expect(page.getByTestId("shell")).toBeVisible({ timeout: 60_000 });
 }

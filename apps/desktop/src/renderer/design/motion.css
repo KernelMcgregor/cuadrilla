@@ -150,6 +150,11 @@
   animation: rise-in var(--motion-base) var(--ease-out);
 }
 
+.guide,
+.term-tip {
+  animation: fade-in var(--motion-fast) var(--ease-out);
+}
+
 /* A count that changed: the Inbox's, and an icon button's. */
 .ui-count,
 .inbox-count {

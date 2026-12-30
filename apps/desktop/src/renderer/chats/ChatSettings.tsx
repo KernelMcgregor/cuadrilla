@@ -9,6 +9,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 import { Button, IconButton } from "../design/Button";
 import { Icon } from "../design/Icon";
 import { Segmented } from "../design/Segmented";
+import { wordOf } from "../design/glossary";
+import { useTerm } from "../design/Term";
 
 export interface Option {
   key: string;
@@ -158,22 +160,7 @@ export function ChatSettings({
     items[(next + items.length) % items.length].focus();
   }
 
-  const row = (choice: Choice) => (
-    <button
-      type="button"
-      className="chat-settings-row"
-      data-row={choice.label}
-      data-step
-      onClick={() => show(choice.label)}
-    >
-      <span className="chat-settings-label">{choice.label}</span>
-      <span className="chat-settings-value">
-        <span>{choice.value}</span>
-        {choice.note !== undefined && <small>{choice.note}</small>}
-      </span>
-      <Icon name="collapsed" size="sm" />
-    </button>
-  );
+  const row = (choice: Choice) => <Row choice={choice} onOpen={() => show(choice.label)} />;
 
   return (
     <div
@@ -273,5 +260,30 @@ export function ChatSettings({
         </div>
       )}
     </div>
+  );
+}
+
+/** A choice as it stands; it opens its list. */
+function Row({ choice, onOpen }: { choice: Choice; onOpen(): void }) {
+  const term = useTerm(wordOf(choice.label));
+  return (
+    <>
+      <button
+        {...term.props}
+        type="button"
+        className="chat-settings-row"
+        data-row={choice.label}
+        data-step
+        onClick={onOpen}
+      >
+        <span className="chat-settings-label">{choice.label}</span>
+        <span className="chat-settings-value">
+          <span>{choice.value}</span>
+          {choice.note !== undefined && <small>{choice.note}</small>}
+        </span>
+        <Icon name="collapsed" size="sm" />
+      </button>
+      {term.tip}
+    </>
   );
 }

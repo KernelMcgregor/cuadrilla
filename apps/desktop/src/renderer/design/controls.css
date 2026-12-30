@@ -990,3 +990,28 @@
   font-size: var(--text-xs);
   line-height: 18px;
 }
+
+/* A word the glossary explains (Term.tsx), and what it means. */
+.term {
+  font-style: inherit;
+}
+
+.term[data-marked="true"] {
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
+
+.term-tip {
+  position: fixed;
+  z-index: 40;
+  box-sizing: border-box;
+  max-width: 280px;
+  padding: 8px 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-menu);
+  color: var(--text);
+  font-size: var(--text-small);
+  line-height: 1.45;
+}

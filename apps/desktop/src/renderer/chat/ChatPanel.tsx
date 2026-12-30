@@ -2,7 +2,7 @@
 // is in, from the chat's record. While its agents work, the Progress panel is beside it; picking an
 // agent there, in the Team tab or in the bar this opens (Showing) shows that agent's conversation
 // alone. Once the chat rests, it starts with what happened (OutcomeCard) and has its team beside it;
-// one that waits for you to test it has a bar that says so. The composer sends follow-ups to the lead. The chat's
+// one that waits for you, to test it or to answer, has a bar that says so. The composer sends follow-ups to the lead. The chat's
 // header is over the tabs (chats/ChatHeader.tsx); an agent outside any chat shows as its card,
 // with its actions.
 //
@@ -28,8 +28,9 @@ import { LEAD } from "../design/Avatar";
 import { Button } from "../design/Button";
 import { Icon } from "../design/Icon";
 import { repoOfCommit } from "../graph/asked";
+import { openDecisions } from "../inbox/inbox";
 import type { TabId } from "../layout/model";
-import { useOpenCommit, useReveal } from "../layout/reveal";
+import { useOpenCommit, useReveal, useTry } from "../layout/reveal";
 import { opensOver, useNarrow, useOver, useRoom } from "../layout/width";
 import { ReadyBar, readyOf } from "../preview/ReadyBar";
 import { Composer } from "../session/Composer";
@@ -78,6 +79,7 @@ import { Showing } from "./Showing";
 import { TeamAside } from "./TeamAside";
 import { LEADS, TurnItem } from "./TurnItem";
 import { turns, type Turn } from "./turns";
+import { WaitsBar } from "./WaitsBar";
 
 /** The least a conversation, its team and a pane of details take side by side. */
 const PANES_PX = 1440;
@@ -250,16 +252,17 @@ function Conversation({
   const aside = useRef<HTMLDivElement>(null);
   const narrow = useNarrow();
   const roomy = useRoom(root, PANES_PX) && !beside;
-  const [asked, setAsked] = useState(false);
+  const [asideOpen, setAsideOpen] = useState(false);
   const [detail, setDetail] = useState<Detail | null | undefined>(undefined);
-  const over = narrow && !beside && asked;
+  const over = narrow && !beside && asideOpen;
   // It does not open by itself when the window gets small again.
-  if (asked && !narrow) setAsked(false);
-  useOver("aside", aside, over, () => setAsked(false));
+  if (asideOpen && !narrow) setAsideOpen(false);
+  useOver("aside", aside, over, () => setAsideOpen(false));
   const latest = useRef(0);
   // What agentd pushes, which a read must not replace: its answer may be older.
   const pushed = useRef({ record: false, checklists: false });
   const reveal = useReveal();
+  const tryIt = useTry();
   const openCommit = useOpenCommit();
   const base = chatPath(project, chat.id);
 
@@ -397,6 +400,11 @@ function Conversation({
       : null;
   const reviewing = chat.state === "in_review" && !chat.archived;
   const ready = chat.archived ? null : readyOf(state, chat.id);
+  const family = new Set(teamOf(chat.id, agents).map((each) => each.id));
+  const asked =
+    chat.state === "waiting" && !chat.archived
+      ? openDecisions(state).find((each) => family.has(each.agent_id))
+      : undefined;
   const inRepos = chat.repos ?? [];
   // A file may be in a repository the chat did not change when its list was read.
   const places = lead?.repos ?? inRepos;
@@ -472,7 +480,8 @@ function Conversation({
    *  have. */
   function show(tab: TabId) {
     if (!team.includes(selectedAgent() ?? "")) selectAgent(chat.id);
-    reveal(tab);
+    if (tab === "preview") tryIt();
+    else reveal(tab);
   }
 
   function showChange(path: string, agentId: string) {
@@ -487,7 +496,7 @@ function Conversation({
   }
 
   function pickAgent(id: string) {
-    setAsked(false);
+    setAsideOpen(false);
     if (roomy) setDetail({ agent: id });
     else showOnly(id);
   }
@@ -632,7 +641,7 @@ function Conversation({
       {!running && <p className="stale">The service is not running; this may be out of date.</p>}
       {narrow && !beside && side !== null && (
         <HeaderActions>
-          <Button {...opensOver("aside")} aria-expanded={over} onClick={() => setAsked(!over)}>
+          <Button {...opensOver("aside")} aria-expanded={over} onClick={() => setAsideOpen(!over)}>
             <Icon name="aside" size="sm" /> {sideTitle}
           </Button>
         </HeaderActions>
@@ -661,10 +670,12 @@ function Conversation({
           state={state}
           row={chat}
           project={project}
+          inChat
           onAsk={ask}
           onShow={show}
         />
       )}
+      {ready === null && asked !== undefined && <WaitsBar decision={asked} onShow={show} />}
       {strip !== null && one === undefined && (
         <RunStrip
           run={strip}

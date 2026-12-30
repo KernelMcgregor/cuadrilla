@@ -55,16 +55,20 @@ import { SourceRefused, SourceWithoutGit } from "../source/SourcePanel";
 import type { LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { chatsWaiting, useTeam } from "../team/team";
+import { Guide } from "../guide/Guide";
+import { guideShows } from "../guide/steps";
 import { DraftsContext } from "./drafts";
 import {
   addTab,
   DEFAULT_LAYOUT,
+  guideAt,
   resize,
   showIssues,
   showTab,
   showView,
   TAB_IDS,
   VIEW_IDS,
+  type Guided,
   type Layout,
   type TabId,
 } from "./model";
@@ -73,6 +77,7 @@ import {
   OpenSettingsContext,
   OpenWorkflowContext,
   RevealContext,
+  TryContext,
 } from "./reveal";
 import { Splitter } from "./Splitter";
 import { TopBar } from "./TopBar";
@@ -112,6 +117,11 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
   const tabs = TAB_IDS.filter(
     (id) => applies.includes(id) || (id !== "file" && layout?.added.includes(id)),
   );
+  const tryIt = () => {
+    if (applies.includes("preview")) return reveal("preview");
+    closeNewChat();
+    update((current) => addTab(current, "preview"));
+  };
   const waiting = state === null ? 0 : chatsWaiting(state).size;
   const newChat = (branch: string | null = null, repo: string | null = null) => {
     openNewChat(null, null, branch, repo);
@@ -217,6 +227,7 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
     <DraftsContext.Provider value={drafts}>
       <RevealContext.Provider value={reveal}>
         <OpenWorkflowContext.Provider value={openWorkflow}>
+        <TryContext.Provider value={tryIt}>
         <OpenCommitContext.Provider value={openCommit}>
         <OpenSettingsContext.Provider value={setSettings}>
         <OpenChatContext.Provider value={chat}>
@@ -267,6 +278,7 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
                       onManageWorkflows={() => update((current) => showView(current, "workflows"))}
                       onTab={reveal}
                       onAdd={(tab) => update((current) => addTab(current, tab))}
+                      onGuide={(guide) => update((current) => guideAt(current, guide))}
                       onResize={(px) => update((current) => resize(current, px))}
                     />
                   </ChangesContext.Provider>
@@ -330,6 +342,7 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
         </OpenChatContext.Provider>
         </OpenSettingsContext.Provider>
         </OpenCommitContext.Provider>
+        </TryContext.Provider>
         </OpenWorkflowContext.Provider>
       </RevealContext.Provider>
     </DraftsContext.Provider>
@@ -433,6 +446,7 @@ function Chats({
   onManageWorkflows,
   onTab,
   onAdd,
+  onGuide,
   onResize,
 }: {
   /** The folder's name. */
@@ -453,6 +467,7 @@ function Chats({
   onTab(tab: TabId): void;
   /** Adds a tab that doesn't show, by hand. */
   onAdd(tab: TabId): void;
+  onGuide(guided: Guided): void;
   onResize(px: number): void;
 }) {
   // The saved tab stays saved while it doesn't apply: it comes back with what it shows.
@@ -569,6 +584,13 @@ function Chats({
           >
             {active !== "file" ? TABS[active].body : file !== null && <FileView path={file} />}
           </div>
+          {row !== undefined && active === "chat" && guideShows(layout.guide, rows.length) && (
+            <Guide
+              at={layout.guide}
+              about={{ team: tabs.includes("team"), noGit }}
+              onStep={onGuide}
+            />
+          )}
         </main>
       )}
     </>
