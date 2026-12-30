@@ -18,6 +18,7 @@ import { ChatFolderFiles } from "../changes/copy";
 import { openChange } from "../changes/selection";
 import { chatPath, problem as message, readChats, useChatChanges } from "../chats/api";
 import { ChatHeader } from "../chats/ChatHeader";
+import { HeaderActions } from "../chats/HeaderActions";
 import { chipsOf } from "../chats/RepoChips";
 import { teamOf, type ListedChat } from "../chats/list";
 import { runsOn } from "../chats/models";
@@ -25,9 +26,11 @@ import { NoChat } from "../chats/NoChat";
 import { Announce, PAUSE_MS } from "../design/Announce";
 import { LEAD } from "../design/Avatar";
 import { Button } from "../design/Button";
+import { Icon } from "../design/Icon";
 import { repoOfCommit } from "../graph/asked";
 import type { TabId } from "../layout/model";
 import { useOpenCommit, useReveal } from "../layout/reveal";
+import { opensOver, useNarrow, useOver, useRoom } from "../layout/width";
 import { ReadyBar, readyOf } from "../preview/ReadyBar";
 import { Composer } from "../session/Composer";
 import { LeadModel } from "../session/LeadModel";
@@ -38,6 +41,7 @@ import { MemberCard } from "../team/MemberCard";
 import { asWork } from "../team/work";
 import { chatIdOf, chatName, jobOf, looks, members, shownName } from "../team/team";
 import { asChatRun, showsRun, type RunRow, type WorkflowRun } from "../workflows/runs";
+import { DetailPane, type Detail } from "./DetailPane";
 import { FileChip, LineItem, LiveLine, PlanCard, type Who } from "./Lines";
 import {
   AgentPanel,
@@ -74,6 +78,9 @@ import { Showing } from "./Showing";
 import { TeamAside } from "./TeamAside";
 import { LEADS, TurnItem } from "./TurnItem";
 import { turns, type Turn } from "./turns";
+
+/** The least a conversation, its team and a pane of details take side by side. */
+const PANES_PX = 1440;
 
 /** The chat of the agent picked in the sidebar, or of `agent` when one is given (a chat opened
  *  beside). */
@@ -237,6 +244,17 @@ function Conversation({
   const [picked, setShowing] = useState<string | null>(showingFirst);
   // The turns you folded or opened, by their key; any other is open while it runs.
   const [folds, setFolds] = useState<ReadonlyMap<string, boolean>>(new Map());
+  // On a small window the team, or the progress, opens over the conversation; on a wide one, details
+  // open beside it: `undefined` until you pick or close them.
+  const root = useRef<HTMLDivElement>(null);
+  const aside = useRef<HTMLDivElement>(null);
+  const narrow = useNarrow();
+  const roomy = useRoom(root, PANES_PX) && !beside;
+  const [asked, setAsked] = useState(false);
+  const [detail, setDetail] = useState<Detail | null | undefined>(undefined);
+  const over = narrow && !beside && asked;
+  if (asked && !narrow) setAsked(false);
+  useOver("aside", aside, over, () => setAsked(false));
   const latest = useRef(0);
   // What agentd pushes, which a read must not replace: its answer may be older.
   const pushed = useRef({ record: false, checklists: false });
@@ -387,7 +405,16 @@ function Conversation({
   const now = `${starts} ${chat.state} ${chat.last_activity} ${entries.at(-1)?.id} ${ready?.round} ${total?.added} ${total?.removed}`;
   const several = team.length > 1;
   const outcome = useRead(resting ? `${base}/outcome` : null, now, asOutcome);
-  const did = useRead(resting && several ? `${base}/team` : null, now, asWork);
+  // The details beside a chat that rests are at first a worker's, as in the Team tab.
+  const first = resting && several ? { agent: workersOnly[0] ?? chat.id } : null;
+  const pane = roomy && one === undefined ? (detail === undefined ? first : detail) : null;
+  const paneAgent = pane !== null && "agent" in pane ? pane.agent : null;
+  // What each agent did asks Git: while they work, only for the one picked, as it stands anew.
+  const did = useRead(
+    several && (resting || paneAgent !== null) ? `${base}/team` : null,
+    resting ? now : `${paneAgent} ${byId.get(paneAgent ?? "")?.status}`,
+    asWork,
+  );
   const outside =
     resting && places.length > 0 && opened?.owner === chat.id
       ? (opened.changes?.files ?? [])
@@ -450,6 +477,18 @@ function Conversation({
   function showChange(path: string, agentId: string) {
     openChange(chat.id, path, agentId);
     show("changes");
+  }
+
+  /** A file's edits beside the conversation where there is room, else its changes in their tab. */
+  function showFile(path: string, agentId: string) {
+    if (roomy && one === undefined) setDetail({ file: path, by: agentId });
+    else showChange(path, agentId);
+  }
+
+  function pickAgent(id: string) {
+    setAsked(false);
+    if (roomy) setDetail({ agent: id });
+    else showOnly(id);
   }
 
   function showRepo(name: string | null) {
@@ -531,17 +570,72 @@ function Conversation({
       inTurn={inTurn}
       repos={places}
       onTeam={several ? () => show("team") : undefined}
-      onChanges={byId.has(chat.id) ? showChange : undefined}
+      onChanges={byId.has(chat.id) ? showFile : undefined}
       onCommit={hasGit ? showCommit : undefined}
     >
       {whole && under(line)}
     </LineItem>
   );
 
+  // What is beside the conversation, and the button that opens it on a small window.
+  const [side, sideTitle] = one
+    ? [
+        <AgentPanel
+          worker={one}
+          lead={chat.id}
+          who={who}
+          files={filesOf(entries, one.id)}
+          owned={oneAgent?.owned_paths ?? null}
+          talks={talksOf(entries, one.id)}
+          more={record?.more ?? false}
+        />,
+        `About ${who.name(one.id)}`,
+      ]
+    : resting && several
+      ? [
+          <TeamAside
+            workers={workers}
+            lead={chat.id}
+            who={who}
+            team={did}
+            picked={paneAgent}
+            onShow={pickAgent}
+          />,
+          `Team ${workers.length}`,
+        ]
+      : following && strip === null
+        ? [
+            <Progress
+              chat={chat}
+              workers={workers}
+              who={who}
+              run={run}
+              checks={checks}
+              repos={inRepos.length}
+              changed={changed}
+              picked={paneAgent}
+              onShow={pickAgent}
+            />,
+            "Progress",
+          ]
+        : [null, ""];
+
   return (
-    <div className="chat conversation-view" data-stale={!running}>
+    <div
+      className="chat conversation-view"
+      data-stale={!running}
+      data-narrow={narrow || undefined}
+      ref={root}
+    >
       {beside && <ChatHeader chat={chat} project={project} state={state} titled={false} />}
       {!running && <p className="stale">The service is not running; this may be out of date.</p>}
+      {narrow && !beside && side !== null && (
+        <HeaderActions>
+          <Button {...opensOver("aside")} aria-expanded={over} onClick={() => setAsked(!over)}>
+            <Icon name="aside" size="sm" /> {sideTitle}
+          </Button>
+        </HeaderActions>
+      )}
       <StepsDone checklists={checklists} who={who} />
       <Announce
         label="What agents are doing"
@@ -584,7 +678,11 @@ function Conversation({
           onShow={showOnly}
         />
       )}
-      <div className="columns" data-run={strip !== null && one === undefined}>
+      <div
+        className="columns"
+        data-run={strip !== null && one === undefined}
+        data-pane={pane !== null || undefined}
+      >
         <div className="conversation-column">
           {error !== null && (
             <p className="error" role="alert">
@@ -671,32 +769,23 @@ function Conversation({
             </ol>
           )}
         </div>
-        {one ? (
-          <AgentPanel
-            worker={one}
-            lead={chat.id}
+        {side !== null && (!narrow || over) && (
+          <div className="conversation-aside" data-over={over || undefined} ref={aside}>
+            {side}
+          </div>
+        )}
+        {pane !== null && (
+          <DetailPane
+            detail={pane}
             who={who}
-            files={filesOf(entries, one.id)}
-            owned={oneAgent?.owned_paths ?? null}
-            talks={talksOf(entries, one.id)}
-            more={record?.more ?? false}
+            work={paneAgent === null ? undefined : did?.get(paneAgent)}
+            doing={doing.find((each) => each.agentId === paneAgent) ?? null}
+            entries={entries}
+            repos={places}
+            onChanges={byId.has(chat.id) ? showChange : undefined}
+            onCommit={hasGit ? showCommit : undefined}
+            onClose={() => setDetail(null)}
           />
-        ) : resting && several ? (
-          <TeamAside workers={workers} lead={chat.id} who={who} team={did} onShow={showOnly} />
-        ) : (
-          following &&
-          strip === null && (
-            <Progress
-              chat={chat}
-              workers={workers}
-              who={who}
-              run={run}
-              checks={checks}
-              repos={inRepos.length}
-              changed={changed}
-              onShow={showOnly}
-            />
-          )
         )}
       </div>
       {(one === undefined || one.id === chat.id) && (

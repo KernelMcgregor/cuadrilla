@@ -23,6 +23,7 @@ import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
 import { noForge } from "./fixtures/signIn";
 import { fakeTerminal } from "./fixtures/terminal";
+import { whole, windowOf } from "./fixtures/width";
 
 const RUNNING: ServiceStatus = {
   state: "running",
@@ -41,6 +42,7 @@ let release: ReleaseStatus;
 let releaseListener: ((status: ReleaseStatus) => void) | null;
 
 beforeEach(() => {
+  windowOf(1440);
   stored = null;
   saved = [];
   current = null;
@@ -86,6 +88,7 @@ beforeEach(() => {
   };
 });
 
+afterEach(whole);
 afterEach(cleanup);
 
 /** The window once the saved layout has loaded, past the New chat it opens on. */
@@ -689,6 +692,63 @@ describe("the tabs that apply", () => {
     expect(tabs()).toEqual(["Chat", "Team 2", "Changes", "Terminal", "Pull request"]);
     // The saved tab comes back with what it shows.
     expect(shownTab()).toBe("Team");
+  });
+
+  describe("on a small window", () => {
+    beforeEach(() => windowOf(1280));
+    const list = () => screen.queryByRole("region", { name: "Chats" });
+    const strip = () => screen.getByRole("navigation", { name: "Chats, folded" });
+
+    beforeEach(() => {
+      const chat = { id: "lead-4d4d", title: "Fix the login", state: "in_review", workflow: null, branch: null };
+      const other = { ...chat, id: "alone-9c9c", title: "Dark mode", state: "working" };
+      const call = window.openfleet.agentd.call;
+      window.openfleet.agentd.call = (async (method: Parameters<typeof call>[0], path: string) =>
+        path === "/api/projects/my-app/chats" ? { chats: [chat, other] } : call(method, path)) as typeof call;
+      current = live([agent("lead-4d4d", { role: "lead" }), agent("alone-9c9c", { role: "lead" }), agent("core-3f2a", { parent_id: "alone-9c9c" })]);
+      selectAgent("lead-4d4d");
+    });
+
+    it("folds the chats to a dot each, in the list's order, that opens its chat", async () => {
+      await renderApp();
+      expect(list()).toBeNull();
+      const dots = await within(strip()).findAllByRole("button", { name: /, / });
+      expect(dots.map((dot) => dot.getAttribute("aria-label"))).toEqual([
+        "Dark mode, Working",
+        "Fix the login, In review",
+      ]);
+      expect(dots[1].getAttribute("aria-current")).toBe("page");
+      await userEvent.click(dots[0]);
+      expect(await screen.findByRole("heading", { name: "Dark mode" })).toBeTruthy();
+      await userEvent.click(within(strip()).getByRole("button", { name: "New chat" }));
+      expect(screen.getByRole("main", { name: "New chat" })).toBeTruthy();
+    });
+
+    it("opens the list over the content until you pick a chat or leave it", async () => {
+      await renderApp();
+      const open = () => userEvent.click(within(strip()).getByRole("button", { name: "Show the chats" }));
+      await open();
+      expect(document.activeElement).toBe(list());
+      await userEvent.keyboard("{Escape}");
+      expect(list()).toBeNull();
+      await open();
+      await userEvent.click(screen.getByRole("tabpanel"));
+      expect(list()).toBeNull();
+      await open();
+      await userEvent.click(within(list()!).getByRole("button", { name: /^Dark mode/ }));
+      expect(list()).toBeNull();
+      expect(await screen.findByRole("heading", { name: "Dark mode" })).toBeTruthy();
+      // Another pane over the content takes its place.
+      act(() => selectAgent("core-3f2a"));
+      await open();
+      await userEvent.click(await screen.findByRole("button", { name: "Progress" }));
+      expect(list()).toBeNull();
+      expect(screen.getByRole("complementary", { name: "Progress" })).toBeTruthy();
+      // An open list goes back beside the content with the room for it.
+      act(() => windowOf(1440));
+      expect(list()).toBeTruthy();
+      expect(screen.queryByRole("navigation", { name: "Chats, folded" })).toBeNull();
+    });
   });
 
   it("has no Pull request and no graph in a folder without Git", async () => {

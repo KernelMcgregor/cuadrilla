@@ -84,7 +84,7 @@ function tabName(tab: PreviewTab): string {
   return tab.url === "" || tab.url === "about:blank" ? "New tab" : tab.url;
 }
 
-const OVERLAY = '[role="menu"], [role="dialog"], [aria-modal="true"]';
+const OVERLAY = '[role="menu"], [role="dialog"], [aria-modal="true"], .sidebar[data-over]';
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -178,7 +178,7 @@ function ChatPreview({ chat }: { chat: OpenChat }) {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ["role", "aria-modal"],
+      attributeFilter: ["role", "aria-modal", "data-over"],
     });
     const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resized);
     sizes?.observe(element);

@@ -10,6 +10,7 @@ import { LEAD } from "../design/Avatar";
 import { Dot } from "../design/Badge";
 import { Button } from "../design/Button";
 import { useOpenWorkflow } from "../layout/reveal";
+import { useNarrow } from "../layout/width";
 import { readyOf } from "../preview/ReadyBar";
 import type { AgentView, LiveState } from "../tasks/state";
 import { AgentMarks, useAgentActions } from "../team/AgentActions";
@@ -41,6 +42,7 @@ export function ChatHeader({
   const stop = useStop(chat.id, team);
   const workers = Math.max(team.length, chat.agents ?? 1) - 1;
   const openWorkflow = useOpenWorkflow();
+  const narrow = useNarrow();
   // A chat that runs a workflow of its own is about that; the others, about their lead.
   const active = chat.state === "working" || chat.state === "waiting";
   const running = showsRun(chat) && active;
@@ -56,16 +58,16 @@ export function ChatHeader({
   const error = stop.error ?? failed?.text ?? null;
 
   return (
-    <header className="chat-header">
+    <header className="chat-header" data-narrow={narrow || undefined}>
       <div className="chat-header-line">
         {titled && <h2 title={chat.title}>{chat.title}</h2>}
         <span className="chat-stands">
           <Dot tone={dot} />
           {toTest ? "Ready to test" : label}
         </span>
-        <RepoChips chat={chat} team={team} />
+        <RepoChips chat={chat} team={team} folded={narrow} />
         {branch && <code title={branch}>{shortBranch(branch)}</code>}
-        {about.length > 0 && <span className="about">{about.join(" · ")}</span>}
+        {about.length > 0 && <span className="about" title={about.join(" · ")}>{about.join(" · ")}</span>}
         <span className="chat-header-end">
           {team.length === 1 && workers === 0 && lead && <Alone agent={lead} state={state} />}
           {/* The open tab's own actions, which it draws here (the Plan tab's: #584). */}
@@ -81,7 +83,9 @@ export function ChatHeader({
               {stop.stopping ? "Stopping…" : "Stop"}
             </Button>
           ) : (
+            // On a small window it is in What happened, in the chat's menu and on ⌘D.
             chat.state === "in_review" &&
+            !narrow &&
             !chat.archived && <Button onClick={() => void act(chat, "done")}>Mark done</Button>
           )}
         </span>

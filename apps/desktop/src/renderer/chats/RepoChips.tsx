@@ -51,10 +51,20 @@ export function chipsOf(chat: ListedChat, team: readonly AgentView[]): RepoChip[
 const said = ({ changed, added, removed }: RepoChip) =>
   !changed ? "no changes" : added + removed === 0 ? "changed" : `+${added} −${removed}`;
 
-export function RepoChips({ chat, team }: { chat: ListedChat; team: readonly AgentView[] }) {
+export function RepoChips({
+  chat,
+  team,
+  folded = false,
+}: {
+  chat: ListedChat;
+  team: readonly AgentView[];
+  /** On a small window: several are one menu. */
+  folded?: boolean;
+}) {
   const reveal = useReveal();
   const chips = chipsOf(chat, team);
-  const rest = chips.slice(CHIPS);
+  const shown = folded && chips.length > 1 ? 0 : CHIPS;
+  const rest = chips.slice(shown);
 
   function show({ name, agent }: RepoChip) {
     // The tabs follow the agent picked in the sidebar, which a chat opened beside may not have.
@@ -65,7 +75,7 @@ export function RepoChips({ chat, team }: { chat: ListedChat; team: readonly Age
 
   return (
     <>
-      {chips.slice(0, CHIPS).map((chip) => (
+      {chips.slice(0, shown).map((chip) => (
         <button
           key={chip.name}
           type="button"
@@ -85,8 +95,16 @@ export function RepoChips({ chat, team }: { chat: ListedChat; team: readonly Age
       ))}
       {rest.length > 0 && (
         <Menu
-          label="More repositories"
-          text={`${rest.length} more`}
+          label={shown === 0 ? "Repositories" : "More repositories"}
+          text={
+            shown === 0 ? (
+              <>
+                {rest.length} repos <span aria-hidden>▾</span>
+              </>
+            ) : (
+              `${rest.length} more`
+            )
+          }
           disabled={team.length === 0}
           items={rest.map((chip) => [
             chip.name,

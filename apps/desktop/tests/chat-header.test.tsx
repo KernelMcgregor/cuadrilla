@@ -13,6 +13,7 @@ import { modelName } from "../src/renderer/chats/models";
 import { OpenWorkflowContext, RevealContext } from "../src/renderer/layout/reveal";
 import type { AgentView } from "../src/renderer/tasks/state";
 import { agent, live } from "./fixtures/live";
+import { whole, windowOf } from "./fixtures/width";
 
 const CHAT: ListedChat = {
   id: "lead-1a2b",
@@ -29,6 +30,7 @@ let call: ReturnType<typeof vi.fn>;
 let refuse: string | null;
 
 beforeEach(() => {
+  windowOf(1440);
   refuse = null;
   call = vi.fn(async (_method: string, path: string) => {
     if (path === refuse) throw new Error("no such run");
@@ -38,6 +40,7 @@ beforeEach(() => {
   window.openfleet = { agentd: { call } } as unknown as typeof window.openfleet;
 });
 afterEach(cleanup);
+afterEach(whole);
 
 const show = (chat: ListedChat, agents: AgentView[]) =>
   render(<ChatHeader chat={chat} project="my-app" state={live(agents)} />);
@@ -53,6 +56,21 @@ describe("ChatHeader", () => {
     expect(screen.getByText("Working")).toBeTruthy();
     // With more agents, each has its actions on its card in the Team tab.
     expect(screen.queryByRole("button", { name: /^Actions for/ })).toBeNull();
+  });
+
+  it("has its repositories in one menu on a small window, and leaves Mark done to What happened", async () => {
+    windowOf(1280);
+    const repo = { path: "/w", branch: "chat/login", base: "main", changed: true, added: 3, removed: 1 };
+    const repos = [
+      { ...repo, name: "backend" },
+      { ...repo, name: "frontend", changed: false, added: 0, removed: 0 },
+    ];
+    show({ ...CHAT, state: "in_review" }, [{ ...LEAD, status: "done", repos } as AgentView]);
+    expect(screen.queryByRole("button", { name: /^backend/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Mark done" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "2 repos" }));
+    const items = screen.getAllByRole("menuitem").map((item) => item.textContent);
+    expect(items).toEqual(["backend+3 −1", "frontendno changes"]);
   });
 
   it("shows a chat's branch without orch/, and in full on hover", () => {

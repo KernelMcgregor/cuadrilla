@@ -17,6 +17,7 @@ import {
   net,
   type OpenDialogOptions,
   safeStorage,
+  screen,
   session,
   shell,
   systemPreferences,
@@ -132,9 +133,15 @@ import { serveLinearKey, serveTrackers } from "./trackersIpc";
 if (process.env.OPENFLEET_E2E === "1") app.disableHardwareAcceleration();
 
 function createWindow(): BrowserWindow {
+  // As wide as the app is designed at, where the screen has it; under 800 its top bar has no room.
+  const screenArea = screen.getPrimaryDisplay().workAreaSize;
+  const fits = (px: number, room: number) =>
+    process.env.OPENFLEET_E2E === "1" ? px : Math.min(px, room);
   const window = new BrowserWindow({
-    width: 1200,
-    height: 800,
+    width: fits(1440, screenArea.width),
+    height: fits(900, screenArea.height),
+    minWidth: 800,
+    minHeight: 480,
     title: "cuadrilla",
     // On macOS the close, minimise and full-screen buttons sit in the app's own top bar, next to
     // the folder's name, with no title bar of their own (styles.css: .topbar).

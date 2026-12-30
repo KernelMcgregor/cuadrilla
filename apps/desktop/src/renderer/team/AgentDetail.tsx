@@ -173,7 +173,8 @@ function Detail({
   );
 }
 
-function Outcome({ work, onCommit }: { work: AgentWork | null; onCommit?(hash: string): void }) {
+/** How it ended: its structured answer as a card, or what it said. */
+export function Outcome({ work, onCommit }: { work: AgentWork | null; onCommit?(hash: string): void }) {
   const result = work?.result;
   if (!result) return null;
   if (result.answer !== null) return <ResultCard data={result.answer.data} onCommit={onCommit} />;

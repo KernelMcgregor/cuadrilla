@@ -34,7 +34,7 @@ const NONE: ListedChat[] = [];
 /** How often a working chat's steps are read: not with each live state, one read a chat. */
 export const STEPS_MS = 10_000;
 
-export function ChatList() {
+export function ChatList({ onPick }: { /** A chat, or New chat, was picked. */ onPick?(): void }) {
   const { state, running, starts } = useLiveState();
   const creating = useNewChat() !== null;
   if (state === null) return <p className="placeholder">Waiting for the service…</p>;
@@ -46,7 +46,10 @@ export function ChatList() {
         className="new-chat"
         aria-pressed={creating}
         aria-keyshortcuts={mac() ? "Meta+N" : "Control+N"}
-        onClick={() => openNewChat()}
+        onClick={() => {
+          openNewChat();
+          onPick?.();
+        }}
         disabled={!running || project === undefined}
       >
         New chat
@@ -56,7 +59,13 @@ export function ChatList() {
       </Button>
       {!running && <p className="stale">The service is not running; this may be out of date.</p>}
       {project !== undefined && (
-        <ProjectChats key={project} project={project} state={state} starts={starts} />
+        <ProjectChats
+          key={project}
+          project={project}
+          state={state}
+          starts={starts}
+          onPick={onPick}
+        />
       )}
     </div>
   );
@@ -66,10 +75,12 @@ function ProjectChats({
   project,
   state,
   starts,
+  onPick,
 }: {
   project: string;
   state: LiveState;
   starts: number;
+  onPick?(): void;
 }) {
   const changes = useChatChanges();
   const [chats, setChats] = useState<ListedChat[] | null>(null);
@@ -161,6 +172,7 @@ function ProjectChats({
   const openChat = (chat: ListedChat) => {
     selectAgent(chat.id);
     reveal("chat");
+    onPick?.();
   };
   const row = (chat: ListedChat) => (
     <ChatRow
@@ -267,6 +279,7 @@ function ProjectChats({
                   onClick={() => {
                     selectAgent(agent.id);
                     reveal("chat");
+                    onPick?.();
                   }}
                 />
               ))}

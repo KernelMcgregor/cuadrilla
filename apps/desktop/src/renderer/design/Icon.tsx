@@ -27,6 +27,7 @@ import {
   Minus,
   Moon,
   MousePointer2,
+  PanelRight,
   Pencil,
   Play,
   Plus,
@@ -50,6 +51,7 @@ import { Bars, Branches, Merge, Note, Steps, Target } from "./drawings";
 
 const ICONS = {
   add: Plus,
+  aside: PanelRight,
   autopilot: Zap,
   back: ArrowLeft,
   branch: Split,

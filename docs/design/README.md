@@ -154,6 +154,13 @@ teal, with its name's letter. A commit's files are in Git's order, by path. `ori
 as on screen 16, and a commit from a week ago or more has its date. In the top bar, *Overnight* and
 "2 repositories" are the app's on every screen, whatever the images of M10 to M12 have.
 
+Screens 49 and 50 are the window at 1360 or less, and with the room for three panes (#737). What they
+don't draw: on a small window the arrow at the strip's foot opens the chat list over the content, and
+**Team** opens the team the same way (it is **Progress** while the agents work). *Mark done* is in What
+happened there. On a wide one the pane starts with a worker, as in Team, and a file picked in the
+conversation opens there too. The board's columns (18) are narrower than its image has them, and go
+under each other, so that the board never scrolls sideways.
+
 ## What they settle
 
 - **Chats.** A window is a folder and a chat is a task. A chat is Working, Waiting on you, In
@@ -175,12 +182,14 @@ Code in the images uses the system's monospace font; the app uses JetBrains Mono
 ## The screenshot check
 
 A screen merges only when the app's screenshot of it matches its image here. `pnpm shots`, from
-the repository's root, builds the desktop app and shoots every screen at 1440 by 900, in light
-and dark, into `shots/` beside these images (it is git-ignored):
+the repository's root, builds the desktop app and shoots every screen at 1440 by 900 (49 and 50 at
+their own sizes), in light and dark, into `shots/` beside these images (it is git-ignored):
 
 - `shots/NN-name.png` and `shots/NN-name.dark.png`, the screen as built;
 - `shots/NN-name.side.png`, the design on the left and the build on the right, for the screen's
   theme here (light, except 24, which is dark);
+- `shots/NN-name.1280.png`, `.1600.png` and `.2560.png`, for the screens that use the room in
+  other ways at other widths (`widths` in `apps/desktop/shots/screens.ts`), with no image to match;
 - `shots/report.json`, per screen: how much of it differs from the image (`differs`, the share
   of pixels whose colour changed by more than a little), and why a screen could not be shot as
   the design shows it (`missing`, `error`).
