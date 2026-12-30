@@ -39,6 +39,7 @@ from .. import (
     done_rounds,
     git,
     hosts,
+    landing,
     preview,
     repo_trees,
     step_runs,
@@ -99,7 +100,8 @@ def deliver(store: Store, chat_id: str, mode: str, profile: dict[str, Any]) -> N
             git_steps.failed(store, lead, exc)
 
 
-def _head(each: Delivery) -> str:
+def head_of(each: Delivery) -> str:
+    """The commit the branch is at. Raises GitError."""
     return git.git(each.tree, "rev-parse", f"refs/heads/{each.branch}", timeout=git.CHECK_TIMEOUT)
 
 
@@ -148,13 +150,15 @@ class _Chat:
         if self.profile[automation.PUSH] == "commit":
             for each, remote in self._remotes():
                 if self._push(each, remote):
-                    self.say(f"Pushed `{each.branch}`{each.where} ({_head(each)[:12]}).")
+                    self.say(f"Pushed `{each.branch}`{each.where} ({head_of(each)[:12]}).")
         if mode != git_steps.DONE:
             return
         if opens:
             self.dirty = [each.branch for each in self.work if unsaved(each)]
             dial = self.profile[automation.PULL_REQUEST]
-            drafts = [] if dial == "you" else self._pull_requests()
+            # Work that lands by a merge has no pull request on its way.
+            direct = self.profile.get(automation.LAND) == landing.MERGE
+            drafts = [] if dial == "you" or direct else self._pull_requests()
             merges = self._targets(now)
             if (dial != "ready" or self._ready(drafts)) and merges:
                 try:
@@ -167,7 +171,7 @@ class _Chat:
         self._done(self._state(self.checked or heads, follows))
 
     def heads(self) -> dict[str, str]:
-        return {each.name or "": _head(each) for each in self.work}
+        return {each.name or "": head_of(each) for each in self.work}
 
     def _state(self, heads: dict[str, str], follows: list[Any]) -> str:
         return json.dumps([heads, *follows], sort_keys=True)
@@ -203,7 +207,7 @@ class _Chat:
     def _push(self, each: Delivery, remote: str) -> bool:
         """Push the branch, unless the remote has it as it is. Whether it was pushed."""
         there = f"refs/remotes/{remote}/{each.branch}"
-        if git.resolve_commit(each.tree, there, git.own_env()) == _head(each):
+        if git.resolve_commit(each.tree, there, git.own_env()) == head_of(each):
             return False
         hosts.push(each.tree, remote, each.branch)
         return True
@@ -225,6 +229,7 @@ class _Chat:
                 continue
             into = each.base.removeprefix(f"{remote}/")
             title = step_end.title_of(self.lead, "")
+            step_end.offer(each, remote, into)
             url = hosts.new_pull_request(
                 each.tree, each.branch, into, title, self._body(), draft=True
             )

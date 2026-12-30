@@ -23,7 +23,7 @@ TEST, OPEN_PR, MERGE, MARK_DONE = "test", "open_pr", "merge", "mark_done"
 SENTENCES, SAID_CHARS = 3, 400
 REPO_KEYS = (
     "name", "branch", "base", "files", "added", "removed", "commits", "uncommitted",
-    "pull_request", "blocked",
+    "pull_request", "landed", "blocked",
 )  # fmt: skip
 
 _END = re.compile(r"(?<=[.!?])(?<!e\.g\.)(?<!i\.e\.)\s+(?=\W*[A-Z0-9])")
@@ -57,7 +57,7 @@ def chat_outcome(orch: Facade, project_name: str, chat_id: str) -> dict[str, Any
 
 
 def _changed(repo: dict[str, Any]) -> bool:
-    return bool(repo["commits"] or repo["uncommitted"] or repo["pull_request"])
+    return bool(repo["commits"] or repo["uncommitted"] or repo["pull_request"] or repo["landed"])
 
 
 def _tests(store: Store, lead: Agent, repos: list[str]) -> dict[str, Any] | None:

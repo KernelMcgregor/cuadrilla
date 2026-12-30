@@ -259,6 +259,37 @@ def merge_commit(worktree: str | Path, commit: str, message: str) -> list[str]:
     return files.splitlines()
 
 
+def merged_tree(repo: str | Path, base: str, head: str) -> tuple[str, list[str]]:
+    """The files of the merge of the commit `head` into the commit `base`, as a tree, without a
+    checkout; and those both changed in ways git cannot join ([]: none). Raises GitError."""
+    args = ("merge-tree", "--write-tree", "-z", "--name-only", "--no-messages", base, head)
+    found = feed(repo, own_env(), *args, timeout=MERGE_TIMEOUT).decode("utf-8", "replace")
+    tree, *files = found.split("\0")
+    return tree, [name for name in files if name]
+
+
+def commit_merge(repo: str | Path, tree: str, base: str, head: str, message: str) -> str:
+    """The commit of a merge with the files `tree` (merged_tree), as `git merge --no-ff` makes it:
+    nothing points to it yet. It is signed where the owner signs commits; the repository's merge
+    and commit hooks don't run. Raises GitError."""
+    env = own_env()
+    signs = _run(repo, ("config", "--type=bool", "commit.gpgsign"), CHECK_TIMEOUT, env)[1].strip()
+    sign = ("-S",) if signs == "true" else ()
+    args = ("commit-tree", *sign, tree, "-p", base, "-p", head, "-m", message)
+    return git(repo, *args, timeout=MERGE_TIMEOUT, env=env)
+
+
+def remote_tip(repo: str | Path, remote: str, branch: str, seconds: float) -> str | None:
+    """The commit the remote's `branch` is at now, fetched; None when it has no such branch.
+    Raises GitError when the remote can't be asked."""
+    ref = f"refs/heads/{branch}"
+    found = git(repo, "ls-remote", remote, ref, timeout=seconds, env=own_env()).split()
+    if not found:
+        return None
+    git(repo, "fetch", "--quiet", remote, ref, timeout=seconds, env=own_env())
+    return found[0]
+
+
 UNFINISHED = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD")
 
 

@@ -68,6 +68,7 @@ from .core import code_view as code_views
 from .core import commit_files as commit_ops
 from .core import devservers as dev_server_ops
 from .core import inventory as inventories
+from .core import land as land_ops
 from .core import ledger as ledgers
 from .core import mcp as mcp_entries
 from .core import notices as notice_reads
@@ -987,6 +988,11 @@ class Orchestrator:
     # its pull requests, opened by the owner (core/open_pr.py)
     pull_request_drafts = open_pr.pull_request_drafts
     open_pull_request = open_pr.open_pull_request
+    mark_drafts_ready = open_pr.mark_drafts_ready
+    # and where its work lands, by a merge or a push of the owner's (core/land.py)
+    land_options = land_ops.land_options
+    set_land_base = land_ops.set_land_base
+    land = land_ops.land
     # in a folder without Git (core/folders.py)
     chat_snapshots = folders.chat_snapshots
     undo_file = folders.undo_file
