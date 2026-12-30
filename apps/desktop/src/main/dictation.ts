@@ -1,8 +1,8 @@
 // Dictation (spec item 11): the renderer captures the microphone and sends 16 kHz PCM here,
-// which streams it to Deepgram, or to whisper.cpp on this machine (whisper.ts), and sends the
-// words back. The API key lives here, encrypted with the OS keychain (Electron's safeStorage),
+// which streams it to the Mac's own speech recognition (speech.ts), to Deepgram, or to
+// whisper.cpp on this machine (whisper.ts), and sends the words back. The API key lives here, encrypted with the OS keychain (Electron's safeStorage),
 // and never goes back to the renderer; the renderer's CSP stays closed to outside hosts.
-// ADR 0009.
+// ADR 0009 and ADR 0034.
 
 import { randomUUID } from "node:crypto";
 import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -77,17 +77,53 @@ export class KeyStore {
   }
 }
 
-/** What transcribes: Deepgram, or whisper.cpp on this machine. */
-export type Engine = "deepgram" | "local";
+/** What transcribes: the Mac's own speech recognition, Deepgram, or whisper.cpp on this machine. */
+export const ENGINES = ["mac", "deepgram", "local"] as const;
+export type Engine = (typeof ENGINES)[number];
 
-/** What the settings form shows: the engine chosen, and what each engine has of what it needs. */
+/** What Settings shows: the engine chosen, and what each engine has of what it needs. */
 export interface DictationSetup {
   engine: Engine;
+  /** Whether this computer has speech recognition of its own: a Mac. */
+  mac: boolean;
   hasKey: boolean;
   local: LocalStatus;
 }
 
-/** The engine chosen, at <home>/desktop/dictation.json; Deepgram until another is chosen. */
+/** Where what stopped a dictation is put right: the system's settings of the microphone, of speech
+ *  recognition or of the keyboard's dictation, or Settings > Dictation. */
+export type Fix = "microphone" | "speech" | "keyboard" | "settings";
+
+/** The panes of System Settings, by what they fix. */
+const PANES: Record<Exclude<Fix, "settings">, string> = {
+  microphone: "com.apple.preference.security?Privacy_Microphone",
+  speech: "com.apple.preference.security?Privacy_SpeechRecognition",
+  keyboard: "com.apple.Keyboard-Settings.extension",
+};
+
+/** The address of the pane that puts `fix` right; null for anything else a page may ask for. */
+export const systemPane = (fix: unknown): string | null =>
+  typeof fix === "string" && Object.hasOwn(PANES, fix)
+    ? `x-apple.systempreferences:${PANES[fix as keyof typeof PANES]}`
+    : null;
+
+/** Why a dictation could not start, and where to put it right. */
+export class DictationError extends Error {
+  constructor(
+    message: string,
+    readonly fix: Fix = "settings",
+  ) {
+    super(message);
+  }
+}
+
+/** What the page hears of a start: the new dictation's id, or why there is none. */
+export type Started = { id: string } | { error: string; fix: Fix };
+
+/** What a start that something ended meanwhile fails with. */
+export const CANCELLED = "Dictation was cancelled.";
+
+/** The engine chosen, at <home>/desktop/dictation.json; the Mac's own until another is chosen. */
 export class EngineStore {
   private readonly file: string;
 
@@ -98,14 +134,14 @@ export class EngineStore {
   async read(): Promise<Engine> {
     try {
       const saved = JSON.parse(await readFile(this.file, "utf8")) as { engine?: unknown };
-      return saved?.engine === "local" ? "local" : "deepgram";
+      return ENGINES.find((each) => each === saved?.engine) ?? "mac";
     } catch {
-      return "deepgram";
+      return "mac";
     }
   }
 
   async save(engine: unknown): Promise<void> {
-    if (engine !== "deepgram" && engine !== "local") throw new Error(`No engine ${String(engine)}.`);
+    if (!ENGINES.some((each) => each === engine)) throw new Error(`No engine ${String(engine)}.`);
     await mkdir(join(this.home, "desktop"), { recursive: true });
     await writeFile(this.file, `${JSON.stringify({ engine })}\n`);
   }
@@ -214,9 +250,7 @@ export interface Socket {
 export type OpenSocket = (url: string, protocols: string[]) => Socket;
 
 const OPEN = 1;
-/** Audio held while the socket opens: about 30 seconds, more than any connection takes. */
-const MAX_PENDING = 1024 * 1024;
-/** How long a stopped stream waits for Deepgram's last words before it closes. */
+/** How long a stopped stream waits for the engine's last words before it closes. */
 export const DRAIN_MS = 3000;
 
 export interface Listener {
@@ -228,6 +262,9 @@ export interface Listener {
 
 /** One dictation: audio in, the transcript out (to a `Listener`), until it is stopped or fails. */
 export interface Stream {
+  /** Resolves once it hears; rejects when it can't, or was cancelled before. Until it resolves
+   *  the listener is told nothing. */
+  readonly ready: Promise<void>;
   audio(chunk: ArrayBuffer): void;
   /** No more audio: the last words come, then the listener's `ended`. */
   stop(): void;
@@ -239,8 +276,8 @@ export interface Stream {
 export class DictationStream implements Stream {
   private readonly socket: Socket;
   private readonly transcript = new Transcript();
-  private pending: ArrayBuffer[] = [];
-  private pendingBytes = 0;
+  readonly ready: Promise<void>;
+  private refused!: (error: Error) => void;
   private opened = false;
   private stopping = false;
   private done = false;
@@ -253,12 +290,14 @@ export class DictationStream implements Stream {
     private readonly listener: Listener,
   ) {
     this.socket = open(listenUrl(hints), ["token", key]);
-    this.socket.onopen = () => {
-      this.opened = true;
-      for (const chunk of this.pending) this.socket.send(chunk);
-      this.pending = [];
-      if (this.stopping) this.socket.send(JSON.stringify({ type: "CloseStream" }));
-    };
+    this.ready = new Promise((resolve, reject) => {
+      this.refused = reject;
+      this.socket.onopen = () => {
+        this.opened = true;
+        resolve();
+      };
+    });
+    this.ready.catch(() => {}); // whoever waits for it hears of it
     this.socket.onmessage = (event) => {
       const heard = parseHeard(event.data);
       if (heard === null) return;
@@ -269,7 +308,8 @@ export class DictationStream implements Stream {
     this.socket.onerror = () => {}; // the close that follows says what happened
     this.socket.onclose = ({ code, reason }) => {
       if (!this.opened) {
-        return this.end("Couldn't reach Deepgram, or it refused the API key.");
+        this.refused(new DictationError("Couldn't reach Deepgram, or it refused the API key."));
+        return;
       }
       if (this.stopping || code === 1000) return this.end(null);
       this.end(`Deepgram ended the dictation (${code}${reason ? `: ${reason}` : ""}).`);
@@ -278,17 +318,14 @@ export class DictationStream implements Stream {
 
   audio(chunk: ArrayBuffer): void {
     if (this.stopping || this.done || chunk.byteLength === 0) return;
-    if (this.opened && this.socket.readyState === OPEN) return this.socket.send(chunk);
-    if (this.pendingBytes + chunk.byteLength > MAX_PENDING) return;
-    this.pending.push(chunk);
-    this.pendingBytes += chunk.byteLength;
+    if (this.socket.readyState === OPEN) this.socket.send(chunk);
   }
 
   /** No more audio: Deepgram finishes what it heard, then the stream ends. */
   stop(): void {
     if (this.stopping || this.done) return;
     this.stopping = true;
-    if (this.opened && this.socket.readyState === OPEN) {
+    if (this.socket.readyState === OPEN) {
       this.socket.send(JSON.stringify({ type: "CloseStream" }));
     }
     this.drain = setTimeout(() => {
@@ -301,6 +338,7 @@ export class DictationStream implements Stream {
   cancel(): void {
     this.done = true;
     if (this.drain !== null) clearTimeout(this.drain);
+    this.refused(new Error(CANCELLED));
     this.socket.close();
   }
 
@@ -322,6 +360,8 @@ export interface DictationDeps {
   microphone(): Promise<boolean>;
   /** whisper.cpp, ready to transcribe; throws, saying what is missing, when it can't be. */
   local(): Promise<Transcribe>;
+  /** The Mac's own speech recognition; null on a computer that has none. */
+  mac: ((hints: string[], listener: Listener) => Stream) | null;
 }
 
 /** The dictations of the app's windows: one at a time per window, named by an id. */
@@ -339,15 +379,19 @@ export class DictationManager {
     const engine = await this.deps.engine();
     const key = engine === "deepgram" ? await this.deps.keys.read() : null;
     if (engine === "deepgram" && key === null) {
-      throw new Error("Dictation needs a Deepgram API key.");
+      throw new DictationError("Dictation with Deepgram needs an API key.");
+    }
+    const { mac } = this.deps;
+    if (engine === "mac" && mac === null) {
+      throw new DictationError("This computer has no speech recognition of its own.");
     }
     if (!(await this.deps.microphone())) {
-      throw new Error("cuadrilla may not use the microphone: allow it in the system's settings.");
+      throw new DictationError("cuadrilla may not use the microphone.", "microphone");
     }
     // whisper.cpp loads its model the first time, which can take a few seconds.
     const transcribe = engine === "local" ? await this.deps.local() : null;
     // Another start, or the window's close, came while this one waited.
-    if (this.generations.get(owner) !== generation) throw new Error("Dictation was cancelled.");
+    if (this.generations.get(owner) !== generation) throw new Error(CANCELLED);
     const id = randomUUID();
     const told = listener(id);
     const ends: Listener = {
@@ -357,11 +401,20 @@ export class DictationManager {
         told.ended(error);
       },
     };
+    const hints = this.deps.hints();
     const stream =
       transcribe !== null
-        ? new LocalStream(transcribe, this.deps.hints(), ends)
-        : new DictationStream(this.deps.open, key!, this.deps.hints(), ends);
+        ? new LocalStream(transcribe, hints, ends)
+        : key !== null
+          ? new DictationStream(this.deps.open, key, hints, ends)
+          : mac!(hints, ends);
     this.streams.set(owner, { id, stream });
+    try {
+      await stream.ready;
+    } catch (error) {
+      if (this.streams.get(owner)?.id === id) this.streams.delete(owner);
+      throw error;
+    }
     return id;
   }
 
@@ -380,7 +433,8 @@ export class DictationManager {
     this.find(owner, id)?.stop();
   }
 
-  /** Ends the window's dictation without a word more: the window closed. */
+  /** Ends the window's dictation without a word more, also one that still starts: the window
+   *  closed, or its user changed their mind. */
   cancel(owner: number): void {
     this.generations.set(owner, (this.generations.get(owner) ?? 0) + 1);
     this.streams.get(owner)?.stream.cancel();

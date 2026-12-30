@@ -3205,16 +3205,6 @@ div.chat-settings-row {
   font-weight: var(--weight-strong);
 }
 
-.inbox-card .answer {
-  display: flex;
-  align-items: start;
-  gap: 4px;
-}
-
-.inbox-card textarea {
-  flex: 1;
-}
-
 .inbox-card .error {
   margin-top: 6px;
   color: var(--failed);
@@ -8867,17 +8857,13 @@ button.member-name:focus-visible {
   margin: 0;
 }
 
-/* Dictation (dictation/Dictation.tsx): the microphone button, and the settings beside it. */
+/* Dictation (dictation/): the microphone button, and beside it your voice while it listens. */
 .dictation {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
   justify-self: start;
-}
-
-.dictation:has(.dictation-settings) {
-  flex-basis: 100%;
 }
 
 .dictation .mic {
@@ -8888,7 +8874,21 @@ button.member-name:focus-visible {
   touch-action: none;
 }
 
-.dictation .mic[data-phase="starting"],
+:is(.message-box, .preview-ask, .changes-send, .pr-actions, .dictated-box) .mic {
+  border-color: transparent;
+  background: none;
+  color: var(--text-muted);
+}
+
+/* As tall as the buttons beside it. */
+:is(.preview-ask, .changes-send, .pr-actions) .mic {
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+}
+
+.dictation .mic[data-phase="connecting"],
 .dictation .mic[data-phase="listening"] {
   color: var(--failed);
   border-color: var(--failed);
@@ -8898,23 +8898,40 @@ button.member-name:focus-visible {
   color: var(--failed);
 }
 
-.dictation-settings {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3);
+.dictation-phase {
   color: var(--text-muted);
+  font-size: var(--text-small);
+  white-space: nowrap;
 }
 
-.dictation-settings .engines {
+.waveform {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 20px;
+  color: var(--accent);
+}
+
+.waveform > span {
+  width: 2px;
+  min-height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+}
+
+.dictated-box {
   display: flex;
-  gap: var(--space-5);
-  flex-basis: 100%;
-  color: var(--text);
+  align-items: start;
+  gap: 4px;
 }
 
-.dictation-settings input[type="password"] {
-  flex: 1 1 200px;
+.dictated-box > textarea {
+  flex: 1;
+  min-width: 0;
+}
+
+.dictation-key input {
+  width: 14em;
 }
 
 .chat .attachments,
@@ -10175,6 +10192,8 @@ button.member-name:focus-visible {
 
 .preview-ask-actions {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-3);
 }
 
@@ -12731,6 +12750,8 @@ button.member-name:focus-visible {
 
 .changes-send {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-3);
   margin-top: var(--space-3);
 }

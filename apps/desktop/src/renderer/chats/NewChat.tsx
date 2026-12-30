@@ -19,6 +19,7 @@ import { Button, IconButton } from "../design/Button";
 import { Icon } from "../design/Icon";
 import { Menu } from "../design/Menu";
 import { Dictation } from "../dictation/Dictation";
+import { useDictated } from "../dictation/useDictated";
 import { issueId, workflowFor } from "../issues/issues";
 import { useDraft } from "../layout/drafts";
 import { useReveal } from "../layout/reveal";
@@ -84,7 +85,8 @@ export function NewChat({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // While a dictation writes into the box, it is read-only and can't be sent.
-  const [dictating, setDictating] = useState(false);
+  const dictated = useDictated();
+  const { dictating } = dictated;
 
   // The window's folder is one project (main/folders.ts).
   const project = state?.projects[0];
@@ -353,7 +355,8 @@ export function NewChat({
           }
           rows={1}
           value={text}
-          readOnly={dictating}
+          ref={dictated.box}
+          readOnly={dictated.writing}
           autoFocus
           onChange={(event) => setText(event.target.value)}
           onKeyDown={onKeyDown}
@@ -419,7 +422,7 @@ export function NewChat({
               picks={shown?.picksWorkflow ? shown : null}
               disabled={state === null}
             />
-            <Dictation value={text} onChange={setText} onActive={setDictating} />
+            <Dictation value={text} onChange={setText} {...dictated.mic} />
             <Button variant="primary" type="submit" aria-label="Send" disabled={!ready}>
               <Icon name="send" size="sm" />
             </Button>

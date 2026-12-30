@@ -8,12 +8,14 @@ import {
   DictationManager,
   DictationStream,
   DRAIN_MS,
+  type DictationDeps,
   type Engine,
   EngineStore,
   hintsFrom,
   KeyStore,
   listenUrl,
   parseHeard,
+  systemPane,
   Transcript,
   type Listener,
   type Secrets,
@@ -145,9 +147,9 @@ describe("KeyStore", () => {
 });
 
 describe("EngineStore", () => {
-  it("is Deepgram until another engine is chosen, and keeps the choice in the home", async () => {
+  it("is the Mac's own until another engine is chosen, and keeps the choice in the home", async () => {
     const engines = new EngineStore(home);
-    expect(await engines.read()).toBe("deepgram");
+    expect(await engines.read()).toBe("mac");
     await engines.save("local");
     expect(await new EngineStore(home).read()).toBe("local");
     expect(JSON.parse(readFileSync(join(home, "desktop", "dictation.json"), "utf8"))).toEqual({
@@ -157,12 +159,22 @@ describe("EngineStore", () => {
     expect(await engines.read()).toBe("deepgram");
   });
 
-  it("refuses an engine it doesn't know, and reads a broken file as Deepgram", async () => {
+  it("refuses an engine it doesn't know, and reads a broken file as the default", async () => {
     const engines = new EngineStore(home);
     await expect(engines.save("cloud")).rejects.toThrow("No engine cloud");
     mkdirSync(join(home, "desktop"), { recursive: true });
     writeFileSync(join(home, "desktop", "dictation.json"), "{not json");
-    expect(await engines.read()).toBe("deepgram");
+    expect(await engines.read()).toBe("mac");
+  });
+});
+
+describe("systemPane", () => {
+  it("opens the pane of a permission, and nothing else a page asks for", () => {
+    expect(systemPane("microphone")).toMatch(/^x-apple.systempreferences:.*Privacy_Microphone$/);
+    expect(systemPane("speech")).toMatch(/Privacy_SpeechRecognition$/);
+    for (const bad of ["settings", "toString", "https://example.com", null]) {
+      expect(systemPane(bad)).toBeNull();
+    }
   });
 });
 
@@ -249,20 +261,13 @@ describe("DictationStream", () => {
     expect(new URL(socket.url).searchParams.getAll("keyterm")).toEqual(["my-app"]);
   });
 
-  it("holds the audio until the socket opens, then streams it", () => {
+  it("is ready once the socket opens, then streams the audio", async () => {
     const { dictation, socket } = stream();
-    dictation.audio(chunk(320));
+    socket.open();
+    await dictation.ready;
     dictation.audio(chunk(0)); // nothing to send
-    socket.open();
     dictation.audio(chunk(640));
-    expect(socket.sent.map((data) => (data as ArrayBuffer).byteLength)).toEqual([320, 640]);
-  });
-
-  it("drops audio past what it holds while connecting", () => {
-    const { dictation, socket } = stream();
-    for (let i = 0; i < 40; i++) dictation.audio(chunk(32000));
-    socket.open();
-    expect(socket.sent.length).toBe(32);
+    expect(socket.sent.map((data) => (data as ArrayBuffer).byteLength)).toEqual([640]);
   });
 
   it("passes the transcript on as it changes", () => {
@@ -287,15 +292,6 @@ describe("DictationStream", () => {
     expect(ended).toEqual([null]);
   });
 
-  it("stopped before the socket opens, sends what it held, then asks for the last words", () => {
-    const { dictation, socket } = stream();
-    dictation.audio(chunk(320));
-    dictation.stop();
-    socket.open();
-    expect(socket.sent).toHaveLength(2);
-    expect(socket.sent[1]).toBe(JSON.stringify({ type: "CloseStream" }));
-  });
-
   it("closes the socket itself when the last words don't come", () => {
     vi.useFakeTimers();
     const { dictation, socket, ended } = stream();
@@ -308,10 +304,13 @@ describe("DictationStream", () => {
     expect(ended).toEqual([null]);
   });
 
-  it("says why when the socket never opens: no network, or a refused key", () => {
-    const { socket, ended } = stream();
+  it("says why when the socket never opens: no network, or a refused key", async () => {
+    const { dictation, socket, ended } = stream();
     socket.end(1006);
-    expect(ended).toEqual(["Couldn't reach Deepgram, or it refused the API key."]);
+    await expect(dictation.ready).rejects.toThrow(
+      "Couldn't reach Deepgram, or it refused the API key.",
+    );
+    expect(ended).toEqual([]);
   });
 
   it("says why when Deepgram ends the stream", () => {
@@ -339,6 +338,8 @@ describe("DictationManager", () => {
     local: () => Promise<Transcribe> = async () => {
       throw new Error("not this engine");
     },
+    mac: DictationDeps["mac"] = null,
+    opens = true,
   ) {
     const sockets: FakeSocket[] = [];
     const dictations = new DictationManager({
@@ -347,11 +348,13 @@ describe("DictationManager", () => {
       open: (url, protocols) => {
         const socket = new FakeSocket(url, protocols);
         sockets.push(socket);
+        if (opens) queueMicrotask(() => socket.open());
         return socket;
       },
       hints: () => ["my-app"],
       microphone: async () => microphone,
       local,
+      mac,
     });
     return { dictations, sockets };
   }
@@ -384,18 +387,62 @@ describe("DictationManager", () => {
 
   it("won't start without a key or the microphone", async () => {
     await expect(manager(null).dictations.start(1, () => recorder().listener)).rejects.toThrow(
-      "needs a Deepgram API key",
+      "Deepgram needs an API key",
     );
     await expect(
       manager("dg-secret-123", false).dictations.start(1, () => recorder().listener),
-    ).rejects.toThrow("microphone");
+    ).rejects.toMatchObject({ fix: "microphone" });
+  });
+
+  it("uses the Mac's own recognition when it is the engine, and only then", async () => {
+    const heard: string[][] = [];
+    const listeners: Listener[] = [];
+    const mac: DictationDeps["mac"] = (hints, listener) => {
+      heard.push(hints);
+      listeners.push(listener);
+      return { ready: Promise.resolve(), audio() {}, stop: () => listener.ended(null), cancel() {} };
+    };
+    const never = async (): Promise<Transcribe> => {
+      throw new Error("not this engine");
+    };
+    const own = manager("dg-secret-123", true, "mac", never, mac);
+    const said = recorder();
+    const id = await own.dictations.start(1, () => said.listener);
+    listeners[0].text("Fix the login.");
+    own.dictations.stop(1, id);
+    expect(heard).toEqual([["my-app"]]);
+    expect(said.texts).toEqual(["Fix the login."]);
+    expect(said.ended).toEqual([null]);
+    expect(own.sockets).toEqual([]); // a key is kept, but nothing goes to Deepgram
+
+    const chosen = manager("dg-secret-123", true, "deepgram", never, mac);
+    await chosen.dictations.start(1, () => recorder().listener);
+    expect(chosen.sockets).toHaveLength(1);
+    expect(heard).toHaveLength(1);
+  });
+
+  it("says so where there is no Mac to recognize speech", async () => {
+    await expect(
+      manager(null, true, "mac").dictations.start(1, () => recorder().listener),
+    ).rejects.toMatchObject({ fix: "settings", message: expect.stringContaining("of its own") });
+  });
+
+  it("starts only once the engine hears; cancelled before, it closes it", async () => {
+    const { dictations, sockets } = manager("dg-secret-123", true, "deepgram", undefined, null, false);
+    const started = vi.fn();
+    const starting = dictations.start(1, () => recorder().listener);
+    starting.then(started, () => {});
+    await vi.waitFor(() => expect(sockets).toHaveLength(1));
+    expect(started).not.toHaveBeenCalled();
+    dictations.cancel(1);
+    await expect(starting).rejects.toThrow("cancelled");
+    expect(sockets[0].closed).toBe(true);
   });
 
   it("takes audio and stops only for the window and id that started it", async () => {
     const { dictations, sockets } = manager();
     const heard = recorder();
     const id = await dictations.start(1, () => heard.listener);
-    sockets[0].open();
     dictations.audio(2, id, chunk(320)); // another window
     dictations.audio(1, "other-id", chunk(320));
     dictations.audio(1, id, "not audio");
@@ -417,7 +464,6 @@ describe("DictationManager", () => {
     expect(sockets[0].closed).toBe(true);
     sockets[0].end(1000);
     expect(first.ended).toEqual([]);
-    sockets[1].open();
     sockets[1].hear("hello", true);
     sockets[1].end(1000);
     expect(second.texts).toEqual(["hello"]);
@@ -433,7 +479,6 @@ describe("DictationManager", () => {
     await expect(first).rejects.toThrow("cancelled");
     const id = await second;
     expect(sockets).toHaveLength(1);
-    sockets[0].open();
     dictations.audio(1, id, chunk(320));
     expect(sockets[0].sent).toHaveLength(1);
   });

@@ -1,7 +1,8 @@
 # cuadrilla.app and its .dmg (`pnpm package`, apps/desktop/README.md#packaging). Unsigned until
 # #68: the first open is right-click > Open. The bundle carries the agentd service's source and
 # a pinned uv (scripts/fetch-uv.mjs); src/main/bundle.ts sets the service up on launch. It
-# also carries gh and glab (scripts/fetch-forge-clis.mjs), which a user's own install overrides.
+# also carries gh and glab (scripts/fetch-forge-clis.mjs), which a user's own install overrides,
+# and the helper that dictation runs for the Mac's speech recognition (scripts/build-speech.mjs).
 appId: io.github.kernelmcgregor.cuadrilla
 productName: cuadrilla
 copyright: Copyright (c) the cuadrilla contributors
@@ -32,6 +33,8 @@ extraResources:
     to: agentd/LICENSE
   - from: build/uv/uv
     to: bin/uv
+  - from: build/speech/cuadrilla-speech
+    to: bin/cuadrilla-speech
   # gh and glab with their licences (scripts/fetch-forge-clis.mjs), for a Mac without them.
   - from: build/forge
     to: forge
@@ -44,6 +47,10 @@ mac:
     - dir
     - dmg
   identity: null
+  # Dictation: macOS shows these when it asks, and ends an app that asks without them.
+  extendInfo:
+    NSMicrophoneUsageDescription: Dictation listens while you talk to your agents.
+    NSSpeechRecognitionUsageDescription: Dictation turns what you say into text, on this Mac.
   icon: ../../services/agentd/src/agentd/gui/icon.icns
 dmg:
   artifactName: cuadrilla-${version}-${arch}.dmg

@@ -401,6 +401,7 @@ describe("commands", () => {
       "Settings: Git and GitHub",
       "Settings: notifications",
       "Settings: keyboard",
+      "Settings: dictation",
       "Settings: usage and limits",
       "Settings: advanced",
       "Settings: overnight mode",

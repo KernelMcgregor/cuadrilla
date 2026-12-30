@@ -407,6 +407,8 @@ export type Transcribe = (pcm: Uint8Array, prompt: string) => Promise<string>;
 /** One local dictation: the PCM of the piece being said, transcribed again as it grows for the
  *  interim text, and the finished pieces transcribed once more, in order, for the final words. */
 export class LocalStream implements Stream {
+  /** At once: the server had loaded its model before (`LocalEngine.transcriber`). */
+  readonly ready = Promise.resolve();
   private piece = new Uint8Array(BYTES_PER_SECOND * 4);
   private pieceBytes = 0;
   /** The piece's length at the last interim guess. */

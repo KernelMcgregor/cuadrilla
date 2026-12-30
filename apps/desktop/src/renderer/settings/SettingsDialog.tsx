@@ -12,6 +12,7 @@ import { List, ListRow } from "../design/List";
 import { useLiveState } from "../tasks/useLiveState";
 import { RunCommandSettings } from "../runs/RunCommandSettings";
 import { AdvancedSettings, ChatsSettings } from "./ChatsSettings";
+import { DictationSettings } from "./DictationSettings";
 import { FolderSettings } from "./FolderSettings";
 import { GeneralSettings, NotificationSettings } from "./GeneralSettings";
 import { GitSettings } from "./GitSettings";
@@ -31,6 +32,7 @@ const EVERY_PROJECT = [
   "Git and GitHub",
   "Notifications",
   "Keyboard",
+  "Dictation",
   "Usage and limits",
   "Advanced",
 ] as const;
@@ -104,6 +106,7 @@ const SECTIONS: Record<SectionTitle, (props: SectionProps) => ReactNode> = {
   "Git and GitHub": () => <GitSettings />,
   Notifications: () => <NotificationSettings />,
   Keyboard: () => <KeyboardSettings />,
+  Dictation: () => <DictationSettings />,
   "Usage and limits": () => <LimitSettings />,
   Advanced: () => <AdvancedSettings />,
 };
