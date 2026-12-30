@@ -16,7 +16,8 @@ from agentd.core import launcher
 from agentd.store import Store
 from agentd.web.app import app
 
-NOW = datetime(2026, 12, 21, 14, 24, tzinfo=UTC)
+# As the shots have it: a fixed day would pass the 14 days after which a chat in review is done.
+NOW = moment()
 
 
 @pytest.fixture(autouse=True)
@@ -45,8 +46,9 @@ def chats(project: str = "OpenTicker") -> dict[str, dict[str, Any]]:
 
 
 def test_the_moment_is_the_latest_monday_afternoon() -> None:
-    assert moment(datetime(2026, 12, 24, 9, 0, tzinfo=UTC)) == NOW
-    assert moment(datetime(2026, 12, 21, 14, 24, tzinfo=UTC)) == NOW
+    monday = datetime(2026, 12, 21, 14, 24, tzinfo=UTC)
+    assert moment(datetime(2026, 12, 24, 9, 0, tzinfo=UTC)) == monday
+    assert moment(monday) == monday
     assert moment(datetime(2026, 12, 21, 14, 23, tzinfo=UTC)) == datetime(
         2026, 12, 14, 14, 24, tzinfo=UTC
     )
