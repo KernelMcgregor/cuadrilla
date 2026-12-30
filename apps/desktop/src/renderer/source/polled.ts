@@ -9,8 +9,13 @@ import { HEAD_MS } from "../layout/useHead";
 import type { LiveState } from "../tasks/state";
 import { useGitChanges } from "./changed";
 
-/** The last answer; undefined until the first. The hook's user must be keyed by what it reads. */
-export function usePolled<T>(state: LiveState | null, read: () => Promise<T>): T | undefined {
+/** The last answer; undefined until the first. The hook's user must be keyed by what it reads.
+ *  `about`: read again too when this changes. */
+export function usePolled<T>(
+  state: LiveState | null,
+  read: () => Promise<T>,
+  about = "",
+): T | undefined {
   const [answer, setAnswer] = useState<{ value: T }>();
   const reader = useRef(read);
   reader.current = read;
@@ -42,7 +47,7 @@ export function usePolled<T>(state: LiveState | null, read: () => Promise<T>): T
       clearInterval(timer);
       window.removeEventListener("focus", load);
     };
-  }, [key, changes]);
+  }, [key, changes, about]);
 
   return answer?.value;
 }

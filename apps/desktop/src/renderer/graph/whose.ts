@@ -35,6 +35,23 @@ interface Made {
   by: Map<string, string>;
 }
 
+/** The agents of a chat as its squares have them, by id: a name and a colour, the same wherever the
+ *  agent shows. Those of its record (`recorded`) archived since come last, as in the Team tab. */
+export function squaresOf(
+  chatId: string,
+  agents: readonly AgentView[],
+  recorded: readonly Named[],
+): Map<string, { name: string; look: number }> {
+  const live = members(chatId, agents, []);
+  const all: Named[] = [
+    ...live.flatMap(({ agent }) => agent ?? []),
+    ...recorded.filter(({ id }) => live.every((each) => each.id !== id)),
+  ];
+  const team = all.map((each) => ({ id: each.id, name: shownName(each, chatId) }));
+  const colours = looks(team, chatId);
+  return new Map(team.map(({ id, name }) => [id, { name, look: colours.get(id) ?? 0 }]));
+}
+
 /** The agent of each branch: the chat's lead before the others that work on it. */
 export function agentsByBranch(
   state: LiveState,
@@ -141,16 +158,11 @@ export function useWhose(
   for (const chatId of chats.keys()) {
     const made = read.current.get(chatId)?.made;
     if (!made) continue;
-    const live = members(chatId, agents, []);
-    // Those archived since come last, as in the Team tab.
-    const all: Named[] = [
-      ...live.flatMap(({ agent }) => agent ?? []),
-      ...made.agents.filter(({ id }) => live.every((each) => each.id !== id)),
-    ];
-    const team = all.map((each) => ({ id: each.id, name: shownName(each, chatId) }));
-    const colours = looks(team, chatId);
     const byId = new Map(
-      team.map(({ id, name }) => [id, { name, look: colours.get(id) ?? 0, agent: { id, chatId } }]),
+      [...squaresOf(chatId, agents, made.agents)].map(([id, square]) => [
+        id,
+        { ...square, agent: { id, chatId } },
+      ]),
     );
     for (const [sha, id] of made.by) {
       const maker = byId.get(id);

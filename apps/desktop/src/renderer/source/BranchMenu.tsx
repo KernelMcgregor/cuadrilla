@@ -24,7 +24,7 @@ import { selectAgent } from "../session/selection";
 import type { AgentView, LiveState } from "../tasks/state";
 import { chatName } from "../team/team";
 import { BranchFacts } from "./BranchFacts";
-import { usePulls } from "./ChatsAndPulls";
+import { usePulls } from "./Pulls";
 import { useBranchChecks, usePolled } from "./polled";
 import type { Run, RunIn } from "./runs";
 import { shortBranch } from "./shortBranch";

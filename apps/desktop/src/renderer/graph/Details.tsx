@@ -15,7 +15,7 @@ import { Markdown } from "../design/Markdown";
 import { Menu } from "../design/Menu";
 import { BranchFacts } from "../source/BranchFacts";
 import { KIND, SHOWN } from "../source/Changes";
-import { usePulls } from "../source/ChatsAndPulls";
+import { usePulls } from "../source/Pulls";
 import { useBranchChecks } from "../source/polled";
 import type { LiveState } from "../tasks/state";
 import { Author } from "./Author";

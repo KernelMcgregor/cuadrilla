@@ -10,8 +10,19 @@ import { size } from "./capture";
  *  the same with nothing learned, spent or tracked (`empty`), the folder without Git
  *  (`no-git`), the folder of two repos (`two-repos`), one worked hands-on, with skills, hooks
  *  and MCP servers (`hands-on`), the same folder with a chat four agents worked on and committed
- *  (`easy`), that chat while one of them still works (`easy-working`), or no folder at all (`welcome`). */
-export type Scene = "main" | "later" | "empty" | "no-git" | "two-repos" | "hands-on" | "easy" | "easy-working" | "welcome";
+ *  (`easy`), that chat while one of them still works (`easy-working`), `easy` with files not
+ *  committed in every place (`by-task`), or no folder at all (`welcome`). */
+export type Scene =
+  | "main"
+  | "later"
+  | "empty"
+  | "no-git"
+  | "two-repos"
+  | "hands-on"
+  | "easy"
+  | "easy-working"
+  | "by-task"
+  | "welcome";
 
 export interface Screen {
   /** The design image's name without `.png`, as in docs/design/. */
@@ -469,11 +480,11 @@ SCREENS.push(
     show: async (page) => {
       await view(page, "Source control");
       const staged = page.getByRole("region", { name: "Staged" });
-      await staged.getByRole("button", { name: "client.ts src/api", exact: true }).click();
+      await staged.getByRole("button", { name: "client.ts frontend/src/api", exact: true }).click();
       await expect(page.locator(".diff-editor")).toContainText("credentials");
       // Off the diff: its scrollbars show under the pointer.
       await page.mouse.move(700, 20);
-      await staged.getByRole("button", { name: "client.ts src/api", exact: true }).blur();
+      await staged.getByRole("button", { name: "client.ts frontend/src/api", exact: true }).blur();
     },
   },
   {
@@ -710,7 +721,25 @@ SCREENS.push(
       await page.mouse.move(0, 0);
     },
   },
-  nearest("44-source-by-task", "16-view-source-control", ["source"], 742),
+  {
+    name: "44-source-by-task",
+    scene: "by-task",
+    uses: ["source"],
+    show: async (page) => {
+      await view(page, "Source control");
+      const chat = page.getByRole("region", { name: "Invoice export to CSV", exact: true });
+      await chat.getByRole("button", { name: /^Invoice export to CSV/ }).click();
+      await expect(chat.getByRole("img", { name: "Export button" }).first()).toBeVisible();
+      await chat.getByRole("button", { name: /^invoices\.py/ }).click();
+      const diff = page.getByRole("region", { name: "Diff of app/routers/invoices.py" });
+      await diff.getByRole("button", { name: "Split" }).click();
+      await page.getByRole("menuitemcheckbox", { name: "Inline" }).click();
+      await expect(diff.locator(".diff-editor")).toContainText("EXPORT_LIMIT");
+      await expect(diff.getByText("Changed by")).toBeVisible();
+      await chat.getByRole("button", { name: /^invoices\.py/ }).blur();
+      await page.mouse.move(700, 20);
+    },
+  },
   {
     name: "45-history-commit-detail",
     scene: "easy",
@@ -718,7 +747,6 @@ SCREENS.push(
     show: async (page) => {
       await view(page, "Source control");
       const repos = page.getByRole("region", { name: "Repositories" });
-      await expect(repos).toBeVisible();
       await page.getByRole("button", { name: "History", exact: true }).click();
       await repos.getByRole("button", { name: /^backend/ }).click();
       const commits = page.getByRole("list", { name: "Commits" });

@@ -67,6 +67,7 @@ const ROUTES: [Method, RegExp][] = [
   ["POST", new RegExp(`^/api/projects/${PROJECT}/run-commands$`)],
   ["GET", new RegExp(`^/api/projects/${PROJECT}/chats/${AGENT}/record(\\?before=\\d+)?$`)],
   ["GET", new RegExp(`^/api/projects/${PROJECT}/chats/${AGENT}/(checklists|steps|outcome|team|pull-request)$`)],
+  ["GET", new RegExp(`^/api/projects/${PROJECT}/applied$`)],
   // A workflow's name is agentd's workflows.NAME.
   ["GET", new RegExp(`^/api/projects/${PROJECT}/workflows/[a-z0-9][a-z0-9-]*/runs$`)],
   [
