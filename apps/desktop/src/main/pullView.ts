@@ -307,7 +307,12 @@ export class PullViewReader {
       if (pr === null || pr.state !== "open") return NOT_OPEN;
       if (pr.headSha !== headSha) throw new ForgeMergeError("moved");
       if (pr.draft) await forge.markPullRequestReady(remote.repo, pr.number);
-      await forge.mergePullRequest(remote.repo, pr.number, headSha);
+      try {
+        await forge.mergePullRequest(remote.repo, pr.number, headSha);
+      } catch (failure) {
+        if (!pr.draft || !(failure instanceof ForgeMergeError)) throw failure;
+        return { ok: false, error: `${failure.message} It is no longer a draft.` };
+      }
       return { ok: true };
     });
   }

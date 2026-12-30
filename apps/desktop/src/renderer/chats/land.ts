@@ -80,7 +80,7 @@ export function pullStep(repos: readonly LandRepo[]): "open" | "ready" | "show" 
   return pulls.some((pull) => pull?.draft) ? "ready" : "show";
 }
 
-/** The three ways, for the repositories that have something to land. */
+/** The three ways, for the repositories that have something to land: one at least. */
 export function waysOf(repos: readonly LandRepo[]): WayView[] {
   const base = oneBase(repos) ?? "each base";
   const branches = list(unique(repos.map((repo) => shortBranch(repo.branch))));
@@ -94,7 +94,6 @@ export function waysOf(repos: readonly LandRepo[]): WayView[] {
     own === 0
       ? ""
       : ` ${own} ${own === 1 ? "commit" : "commits"} on ${base} that you haven't pushed ${own === 1 ? "goes" : "go"} along.`;
-  const none = repos.length === 0 ? "nothing is committed" : null;
   /** The first reason, whole under the way; the tag only says that there is one. */
   const why = (way: "merge" | "push") => repos.map((repo) => repo[way]).find((said) => said !== null);
 
@@ -116,7 +115,7 @@ export function waysOf(repos: readonly LandRepo[]): WayView[] {
         : step === "ready"
           ? `${there.join(" · ")} exist${there.length === 1 ? "s as a draft: mark it" : " as drafts: mark them"} ready`
           : `${there.join(" · ")} ${there.length === 1 ? "is" : "are"} there already`,
-    tag: none ?? (noPull ? "not possible" : null),
+    tag: noPull ? "not possible" : null,
     act:
       step === "open"
         ? count > 1
@@ -144,7 +143,7 @@ export function waysOf(repos: readonly LandRepo[]): WayView[] {
             : ` The ${kind}s close as merged.`
       }${along}`,
     detail: `git merge --no-ff ${refs}${pushes ? ` → git push ${remote} ${base}` : ""}`,
-    tag: none ?? (why("merge") ? "not possible" : null),
+    tag: why("merge") ? "not possible" : null,
     act: `Merge${inRepos(repos.length)} into ${base}`,
   };
 
@@ -161,7 +160,7 @@ export function waysOf(repos: readonly LandRepo[]): WayView[] {
       (moved.length > 0 && !why("merge") ? null : why("push")) ??
       `Only when ${base} hasn't moved: a fast-forward, no merge commit.${pushTag ? "" : along}`,
     detail: pushes ? `git push ${remote} ${refs}:${base}` : `git merge --ff-only ${refs}`,
-    tag: none ?? pushTag,
+    tag: pushTag,
     act: `Push${inRepos(repos.length)} to ${base}`,
   };
   return [pull, merge, push];

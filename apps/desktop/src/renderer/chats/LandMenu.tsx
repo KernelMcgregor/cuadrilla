@@ -37,12 +37,21 @@ export function LandButton({
   title?: string;
   variant?: ButtonVariant;
   text?: string;
-  /** Shows the chat's pull requests. */
-  onShowPull(): void;
+  /** Shows the chat's pull requests; none where they show already. */
+  onShowPull?(): void;
 }) {
   const [open, setOpen] = useState(false);
   const [drafting, setDrafting] = useState<LandOptions | null>(null);
   const button = useRef<HTMLButtonElement>(null);
+  // Once all has landed the button may go: the keyboard's place is then the chat's menu.
+  useLayoutEffect(() => {
+    const own = button.current;
+    return () => {
+      if (own !== null && own === document.activeElement) {
+        document.querySelector<HTMLElement>(".chat-header-end > .ui-menu > button")?.focus();
+      }
+    };
+  }, []);
   function close() {
     setOpen(false);
     button.current?.focus();
@@ -67,10 +76,13 @@ export function LandButton({
             path={chatPath(project, chatId)}
             at={button.current}
             onClose={close}
-            onShowPull={() => {
-              close();
-              onShowPull();
-            }}
+            onShowPull={
+              onShowPull &&
+              (() => {
+                close();
+                onShowPull();
+              })
+            }
             onDraft={(options) => {
               close();
               setDrafting(options);
@@ -103,7 +115,7 @@ function LandPanel({
   /** Its button, which it opens under. */
   at: HTMLElement | null;
   onClose(): void;
-  onShowPull(): void;
+  onShowPull?(): void;
   onDraft(options: LandOptions): void;
 }) {
   const [options, setOptions] = useState<LandOptions | null>(null);
@@ -157,7 +169,11 @@ function LandPanel({
   }, [options, busy, notes]);
 
   const repos = options === null ? [] : toLand(options.repos);
-  const ways = waysOf(repos);
+  const ways = waysOf(repos).map((each) =>
+    each.way === "pull" && each.tag === null && onShowPull === undefined && pullStep(repos) === "show"
+      ? { ...each, tag: "open already" }
+      : each,
+  );
   const first = options?.how === "merge" ? "merge" : "pull";
   const can = (way: Way) => ways.find((each) => each.way === way)?.tag === null;
   // The profile's way, else the first that is possible.
@@ -188,7 +204,7 @@ function LandPanel({
     if (options === null || way === null || busy !== null) return;
     const step = pullStep(repos);
     if (way === "pull" && step === "open") return onDraft(options);
-    if (way === "pull" && step === "show") return onShowPull();
+    if (way === "pull" && step === "show") return onShowPull?.();
     setBusy("land");
     setError(null);
     try {
@@ -256,19 +272,27 @@ function LandPanel({
           <p className="land-said" role={error === null ? undefined : "alert"} data-error={error !== null}>
             {error === null ? "Asking the remote…" : <Markdown text={error} inline />}
           </p>
+        ) : repos.length === 0 ? (
+          <p className="land-said" role={error === null ? undefined : "alert"} data-error={error !== null}>
+            {error !== null ? (
+              <Markdown text={error} inline />
+            ) : left > 0 ? (
+              "Nothing is committed yet. Commit the files in the Changes tab, then land them."
+            ) : (
+              "There is nothing left to land."
+            )}
+          </p>
         ) : (
           <>
-            {repos.length > 0 && (
-              <Stack
-                options={options}
-                branch={repos[0].branch}
-                base={base}
-                several={repos.length}
-                bases={[...new Set(repos.flatMap((repo) => repo.branches))].toSorted()}
-                disabled={busy !== null}
-                onBase={(branch) => void rebase(branch)}
-              />
-            )}
+            <Stack
+              options={options}
+              branch={repos[0].branch}
+              base={base}
+              several={repos.length}
+              bases={[...new Set(repos.flatMap((repo) => repo.branches))].toSorted()}
+              disabled={busy !== null}
+              onBase={(branch) => void rebase(branch)}
+            />
             <div className="land-ways" role="radiogroup" aria-label="How to land it">
               {ways.map((each) => (
                 <label key={each.way} className="land-way" data-picked={each.way === way} data-off={each.tag !== null}>
@@ -276,6 +300,7 @@ function LandPanel({
                     type="radio"
                     name="land-way"
                     aria-label={each.title}
+                    aria-describedby={`land-${each.way}`}
                     checked={each.way === way}
                     disabled={each.tag !== null || busy !== null}
                     onChange={() => setPicked(each.way)}
@@ -283,7 +308,7 @@ function LandPanel({
                   <span className="land-icon">
                     <Icon name={ICONS[each.way]} size="sm" />
                   </span>
-                  <span className="land-text">
+                  <span className="land-text" id={`land-${each.way}`}>
                     <span className="land-title">
                       <strong>{each.title}</strong>
                       {each.way === first && <Badge>profile default</Badge>}

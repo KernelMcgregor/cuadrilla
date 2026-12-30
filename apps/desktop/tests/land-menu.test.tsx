@@ -172,6 +172,26 @@ describe("the menu", () => {
     expect(post).toHaveBeenLastCalledWith(`${PATH}/land-base`, { branch: null });
   });
 
+  it("offers no pull request that shows already", async () => {
+    options = optionsOf([{ ...REPO, pull_request: { ...DRAFT, draft: false } }]);
+    render(<LandButton project="my-app" chatId="lead-1a2b" />);
+    await userEvent.click(screen.getByRole("button", { name: "Land" }));
+    const pull = await screen.findByRole("radio", { name: "Open a pull request" });
+    expect(pull).toHaveProperty("disabled", true);
+    expect(document.getElementById(pull.getAttribute("aria-describedby")!)?.textContent).toContain("open already");
+    expect(screen.getByRole("radio", { name: "Merge into main" })).toHaveProperty("checked", true);
+  });
+
+  it("says so when nothing is committed yet", async () => {
+    options = optionsOf([{ ...REPO, commits: 0, uncommitted: 2 }]);
+    render(<LandButton project="my-app" chatId="lead-1a2b" onShowPull={showPull} />);
+    await userEvent.click(screen.getByRole("button", { name: "Land" }));
+    expect(await screen.findByText(/^Nothing is committed yet/)).toBeTruthy();
+    expect(screen.queryByRole("radio")).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("says why it was refused, and reads it again", async () => {
     const panel = await open();
     await userEvent.click(panel.getByRole("radio", { name: "Merge into main" }));

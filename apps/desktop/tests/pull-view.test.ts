@@ -417,6 +417,10 @@ describe("PullViewReader's merge", () => {
     const open = merging([pr]);
     await open.run();
     expect(open.ready).not.toHaveBeenCalled();
+    const refused = vi.fn().mockRejectedValue(new ForgeMergeError("refused"));
+    expect(await merging([{ ...pr, draft: true }], refused).run()).toMatchObject({
+      error: expect.stringMatching(/^The host refused.+It is no longer a draft\.$/),
+    });
   });
 
   it("refuses commits you have not seen, and one that is closed or a fork's", async () => {

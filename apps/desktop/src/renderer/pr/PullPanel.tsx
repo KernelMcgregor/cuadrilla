@@ -386,7 +386,6 @@ function Pull({
                   project={project}
                   chatId={task.lead.id}
                   text="Land another way"
-                  onShowPull={() => {}}
                 />
               )}
               {task !== null && (
