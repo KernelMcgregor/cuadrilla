@@ -133,6 +133,7 @@ Owners working alone may still run `pnpm lint` and `pnpm test` from the root.
 - `docs/agents.md`: MCP tools, dependencies, notifications, decisions, compaction.
 - `docs/capabilities.md`: agent capabilities (Claude in Chrome), their levels and safety.
 - `docs/mcp.md`: MCP servers as capabilities: what works today, and the design of later phases.
+- `docs/research/`: what the spikes found: `code-graph.md` (a code graph for the agents: no-go for now).
 - `docs/desktop.md`: background service, notifications, `cuadrilla app`, launcher, menu bar.
 - `docs/board.md`: the task board.
 - `docs/plans.md`: plan review: plan mode, the required sections, the answers.
