@@ -118,8 +118,9 @@ most of it is about other features.
 
 ## Where the files live
 
-- **The description** is the source: 7 to 17 KB of JSON. Keep it in Git, in `.agents/tasks/<chat>/`
-  for a chat and in `.knowledge/map/` for the map.
+- **The description** is the source: 7 to 17 KB of JSON. It belongs in `.agents/tasks/<chat>/`
+  for a chat and in `.knowledge/map/` for the map, and in Git. In a folder with several repositories
+  the map is in none of them, so Git doesn't keep it.
 - **The page** is about 0.9 MB, and the comparison's is 2.4 MB. The same description gave the same
   bytes twice, so keep pages out of Git and render them again when needed.
 - **Receipts:** `finalize` writes four more files beside each page. Render in a folder of cuadrilla's
