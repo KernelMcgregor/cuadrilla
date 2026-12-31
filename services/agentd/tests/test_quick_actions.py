@@ -21,7 +21,6 @@ from agentd import (
     decisions,
     devserver,
     git,
-    git_moves,
     mcp_server,
     overnight,
     owner,
@@ -450,6 +449,10 @@ def test_a_merge_leaves_the_checkout_and_the_remote_be(
     orch: Orchestrator, repos: Path, lead: Agent
 ) -> None:
     front = repos / "frontend"
+    run_git(front, "switch", "-q", "main")
+    commit(front, "hotfix.ts")
+    run_git(front, "push", "-q", "origin", "main")
+    run_git(front, "switch", "-q", "develop")
     theirs = tip(front, "origin/main")
     asked = orch.quick_action(lead.id, "merge", branch="develop", base="main")
     confirm(orch, asked)
@@ -526,13 +529,13 @@ def test_a_rebase_keeps_authors_and_the_files_being_worked_on(
     assert git.git(front, "status", "--porcelain") == "?? scratch.txt"
 
 
-def test_a_merge_commit_is_not_moved(repos: Path) -> None:
+def test_a_merge_commit_is_not_picked(orch: Orchestrator, repos: Path, lead: Agent) -> None:
     front = repos / "frontend"
     run_git(front, "switch", "-q", "-c", "side", "main")
     commit(front, "side.ts")
     run_git(front, "merge", "-q", "--no-ff", "-m", "both", "develop")
-    with pytest.raises(git.GitError, match="is a merge"):
-        git_moves.replay(front, [tip(front, "side")], tip(front, "main"))
+    with pytest.raises(OrchestratorError, match="is a merge"):
+        orch.quick_action(lead.id, "cherry_pick", commits=["side"], base="main", repos=["frontend"])
 
 
 def test_a_push_is_a_fast_forward_and_never_forced(

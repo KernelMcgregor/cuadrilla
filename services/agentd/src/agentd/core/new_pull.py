@@ -149,7 +149,7 @@ def open_new_pull(
     check_branch(base)
     if head == base:
         raise OrchestratorError(f"`{base}` cannot be merged into itself: pick another branch")
-    return open_in(chosen(repos_of(orch, project_name), repo), head, base, title, body, draft)
+    return open_in(one_of(repos_of(orch, project_name), repo), head, base, title, body, draft)
 
 
 def open_in(
@@ -192,7 +192,7 @@ def draft_new_pull(
     check_branch(base)
     project = orch.project(project_name)
     every = repos_of(orch, project_name)
-    picked = every if repos is None else [chosen(every, name) for name in repos]
+    picked = every if repos is None else [one_of(every, name) for name in repos]
     provider = project.default_provider
     if quick_ask.turn_of(provider) is None:
         raise OrchestratorError(
@@ -255,7 +255,7 @@ def repos_of(orch: Facade, project_name: str) -> list[Repo]:
         raise OrchestratorError(str(exc)) from None
 
 
-def chosen(repos: list[Repo], name: str | None) -> Repo:
+def one_of(repos: list[Repo], name: str | None) -> Repo:
     found = next((each for each in repos if each.name == name), None)
     if found is not None:
         return found

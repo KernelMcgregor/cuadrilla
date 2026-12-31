@@ -52,7 +52,7 @@ from .step_end import Delivery
 FILES_NAMED = 5  # of those that conflict
 
 
-UNFINISHED = "a merge into `{}` is not finished: finish or abort it in Conflicts"
+UNFINISHED = "a {} on `{}` is not finished: finish or abort it in Conflicts"
 
 
 class Refused(RuntimeError):
@@ -109,7 +109,7 @@ def _others(orch: Facade, project: Project, lead: Agent) -> list[Other]:
     return found
 
 
-def _started_from(store: Store, project: Project, chat_id: str) -> str | None:
+def started_from(store: Store, project: Project, chat_id: str) -> str | None:
     """The branch the chat's work goes into: the chosen one, else the one its own started from."""
     if chosen := landing.base_of(store, chat_id):
         return chosen
@@ -141,7 +141,7 @@ def _stack(
     while name and all(each["branch"] != name for each in stack):
         other = by_branch.get(name)
         stack.append({"branch": name, "chat": other.title if other else None})
-        name = _started_from(store, project, other.id) if other else None
+        name = started_from(store, project, other.id) if other else None
     return stack
 
 
@@ -307,9 +307,9 @@ def _view(
 
     if draft["landed"]:
         return both(draft["blocked"])
-    if git.merging(each.tree):
+    if left := git.unfinished(each.tree):
         view["merging"] = True
-        return both(UNFINISHED.format(each.branch) + each.where)
+        return both(UNFINISHED.format(left[0], each.branch) + each.where)
     if name is None:
         return both(f"no base is known{each.where}: pick one")
     try:
@@ -457,7 +457,7 @@ def _finished(
 def _restack(store: Store, project: Project, branch: str, into: str, others: list[Other]) -> None:
     """What was stacked on the chat's `branch`, which has landed, goes where it went."""
     for other in others:
-        if other.branch != into and _started_from(store, project, other.id) == branch:
+        if other.branch != into and started_from(store, project, other.id) == branch:
             landing.set_base(store, other.id, into)
             chat = store.get_agent(other.id)
             if chat:
@@ -514,8 +514,8 @@ def _prepared(
     way: str,
 ) -> _Ready:
     """Raises Refused, with nothing changed."""
-    if git.merging(each.tree):
-        raise Refused(UNFINISHED.format(each.branch) + each.where)
+    if left := git.unfinished(each.tree):
+        raise Refused(UNFINISHED.format(left[0], each.branch) + each.where)
     base = seen_base(each, name, tip, head)
     if why := _busy(store, lead, others, name) or protected(each, base):
         raise Refused(why)

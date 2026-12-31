@@ -589,7 +589,7 @@ answer in `already_answered` and passes it on itself.
 ## Quick actions
 
 Ask a chat for a Git command or a pull request, and its lead does it with `quick_action`, on your own
-checkouts, with no worker and no worktree ([ADR 0038](adr/0038-quick-actions.md)). cuadrilla runs it, not
+checkouts, with no worker and no worktree ([ADR 0039](adr/0039-quick-actions.md)). cuadrilla runs it, not
 the agent. In a folder of several repositories it acts in each one, or in those you name; one with
 nothing to do is skipped.
 

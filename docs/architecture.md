@@ -220,6 +220,7 @@ services/agentd/src/agentd/
     repo_reads.py    the status, log and diff that a lead reads there
     quick_ask.py     a small question to a cheap model: a chat's title, a pull request's draft
     land.py          a chat's work into its base without one: a merge or a push, by the owner
+    move.py          work between any two branches, by the owner: merge, rebase, cherry-pick
     outcome.py       what happened in a chat: how it ended, repos, checks, the next step
     worktrees.py     finished chats' worktrees: removing them, checking them out again
     worktree_sweep.py  the process that removes them
@@ -294,7 +295,6 @@ services/agentd/src/agentd/
   desktop.py       desktop notifications: the one route of a notice (cuadrilla's window, its
                    launcher's app, a page, notify-send, `osascript`), its helper and trace
   git.py           worktree handling
-  git_moves.py     commits moved onto another branch, without a checkout
   config.py        paths under `~/.orchestrator/` (or `$ORCH_HOME`)
 ```
 

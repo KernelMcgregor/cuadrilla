@@ -1,4 +1,5 @@
-"""A merge that is unfinished in a chat's worktree, whoever began it (#736, core/conflicts.py): its
+"""A merge that is unfinished in a chat's worktree, whoever began it (#736, core/conflicts.py), or a
+rebase, a cherry-pick or a revert (#783, core/move.py), which counts as one throughout: its
 files are neither work to check nor to commit, so what follows a turn waits (`holds`) until the
 owner finishes or aborts it."""
 
@@ -31,7 +32,7 @@ def trees(store: Store, lead: Agent) -> list[tuple[str, str]]:
         places = [(owner.cwd, "")]
     else:
         places = [(str(tree.path), tree.name) for tree in repo_trees.read(store, owner)]
-    return [each for each in places if Path(each[0]).is_dir() and git.merging(each[0])]
+    return [each for each in places if Path(each[0]).is_dir() and git.unfinished(each[0])]
 
 
 def merging(store: Store, lead: Agent) -> bool:
@@ -62,8 +63,9 @@ def holds(store: Store, lead: Agent) -> bool:
         git_steps.tell(store, lead, text, failed=True)
         return True
     if found is None:
+        begun = git.unfinished(merges[0][0])
         text = (
-            "A merge is not finished in the chat's worktree: until you finish or abort it in"
+            f"A {begun[0] if begun else 'merge'} is not finished in the chat's worktree: until you finish or abort it in"
             " Conflicts, nothing is checked or committed."
         )
         git_steps.tell(store, lead, text)

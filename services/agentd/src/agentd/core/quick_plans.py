@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from .. import branch_flow, copies, git, git_moves, hosts, repo_trees, rules
+from .. import branch_flow, copies, git, hosts, repo_trees, rules
 from ..errors import OrchestratorError
 from ..models import Project
 from ..redact import redact
@@ -237,6 +237,8 @@ def _own(context: _Context, repo: Repo, name: str) -> None:
     """Raises Refused for a branch that a chat works on."""
     if name in context.chats or repo_trees.is_agents(name):
         raise land.Refused(f"`{name}`{repo.where} is a chat's branch: ask for it in that chat")
+    if where := git.rebasing(repo.path).get(name):
+        raise land.Refused(f"a rebase of `{name}`{repo.where} is not finished in {where}")
 
 
 def _target(context: _Context, repo: Repo, name: str) -> land.Base:
@@ -258,12 +260,21 @@ def _unprotected(context: _Context, repo: Repo, base: land.Base) -> None:
         raise land.Refused(why)
 
 
+def _in_the_way(checkout: Path, to: str) -> list[str]:
+    """The files with changes in the checkout, new ones included, that also differ between its commit
+    and `to`, a commit or a tree: Git would refuse to go there."""
+    args = ("diff", "--name-only", "--no-renames", "--no-ext-diff", "-z", "HEAD", to, "--")
+    between = git.git(checkout, *args, timeout=git.CHECK_TIMEOUT, env=git.own_env()).split("\0")
+    changed = git.status_paths(checkout, git.view_env(checkout))
+    return sorted(set(changed) & set(between) - {""})
+
+
 def _clear(repo: Repo, checkout: Path | None, to: str) -> None:
     """Raises Refused when a change of the owner's is in the way of the checkout going to `to`."""
     if checkout is None:
         return
     git.ready(checkout, git.current_branch(checkout), git.own_env())
-    if files := git_moves.in_the_way(checkout, to):
+    if files := _in_the_way(checkout, to):
         raise land.Refused(
             f"changes that aren't committed{repo.where} are in the way: {_listed(files)}. Commit them"
             " first"
@@ -425,13 +436,17 @@ def _merge(context: _Context, repo: Repo) -> Part:
     _clear(repo, git.checked_out(repo.path, into), tree)
 
     def run() -> str:
-        message = f"Merge branch '{name}' into {into}"
-        _advance(repo, base, git.commit_merge(repo.path, tree, base.tip, head, message))
+        # As Git's own merge (ADR 0038): it only moves on where it has no commit the other lacks.
+        new = head
+        if not git.is_ancestor(repo.path, base.tip, head):
+            message = f"Merge branch '{name}' into {into}"
+            new = git.commit_merge(repo.path, tree, base.tip, head, message)
+        _advance(repo, base, new)
         return f"merged `{name}` into `{into}`{repo.where}, not pushed"
 
     return Part(
         repo,
-        f"git merge --no-ff {name}",
+        f"git merge {name}",
         (head, base.tip, base.here),
         run,
         source=name,
@@ -443,13 +458,14 @@ def _merge(context: _Context, repo: Repo) -> Part:
 
 
 def _replayed(repo: Repo, commits: list[str], onto: str, name: str) -> str:
-    try:
-        return git_moves.replay(repo.path, commits, onto)
-    except git_moves.Clash as exc:
+    """What `onto`, the commit `name` is at, comes to with these commits on top."""
+    done = git.replay(repo.path, onto, commits, sign=True)
+    if done.stopped:
         raise land.Refused(
-            f"{_short(exc.commit)} conflicts with `{name}`{repo.where} in {_listed(exc.files)}:"
-            " nothing was changed"
-        ) from None
+            f"{_short(done.stopped)} conflicts with `{name}`{repo.where} in"
+            f" {_listed(list(done.files))}: nothing was changed"
+        )
+    return done.tip
 
 
 def _rebase(context: _Context, repo: Repo) -> Part:
@@ -463,7 +479,7 @@ def _rebase(context: _Context, repo: Repo) -> Part:
     there = _there(repo, name)
     _own(context, repo, name)
     _unprotected(context, repo, land.Base(name, repo.remote, head, head, there))
-    commits = git_moves.missing(repo.path, tip, head)
+    commits = git.to_replay(repo.path, tip, head)
     new = _replayed(repo, commits, tip, onto)
     _clear(repo, git.checked_out(repo.path, name), new)
     notes = (
@@ -473,7 +489,7 @@ def _rebase(context: _Context, repo: Repo) -> Part:
     )
 
     def run() -> str:
-        if not git_moves.move(repo.path, name, head, new):
+        if not git.replace_branch(repo.path, name, head, new):
             raise git.GitError(f"`{name}`{repo.where} moved meanwhile: ask again")
         return (
             f"rebased `{name}` onto `{onto}`{repo.where} (it was at {_short(head)}, is at"
@@ -507,6 +523,10 @@ def _cherry_pick(context: _Context, repo: Repo) -> Part:
         raise Skip(f"there is no branch {into}")
     base = _target(context, repo, into)
     commits = [each for each in commits if not git.is_ancestor(repo.path, each, base.tip)]
+    for each in commits:
+        args = ("rev-list", "--count", "--merges", "--no-walk", each, "--")
+        if git.git(repo.path, *args, timeout=git.CHECK_TIMEOUT) != "0":
+            raise land.Refused(f"{_short(each)} is a merge: pick the commits it brought instead")
     new = _replayed(repo, commits, base.tip, into)
     if new == base.tip:
         raise Skip(f"{into} has that already")

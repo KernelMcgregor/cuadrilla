@@ -1,7 +1,7 @@
-# ADR 0038: Quick actions ask by the profile's own dials
+# ADR 0039: Quick actions ask by the profile's own dials
 
 **Status:** accepted, 2026-12-31; carries out [ADR 0035](0035-codebase-agent.md), and extends
-[ADR 0026](0026-automation-profiles.md)
+[ADR 0026](0026-automation-profiles.md) and [ADR 0038](0038-move-work.md)
 
 ## Context
 
@@ -54,6 +54,10 @@ How a commit gets onto a branch that isn't checked out:
 - **Merges, rebases and cherry-picks stay on your machine** until a push, which is an action of its
   own. No push is forced, so a rebased branch that was pushed before is yours to push.
 - **A chat's own branch** takes no merge, rebase or cherry-pick from another chat.
+- **Moving work is ADR 0038's, held tighter.** The commits are made by the same code. But a conflict
+  refuses the lead's action, where yours stops in Conflicts for you to resolve; the release branch and
+  a host that can't be asked count as protected; and a branch the remote is ahead on is taken as the
+  remote has it.
 - **A chat on Auto may need no workflow.** Its lead picks `none`, answers or acts in that same turn, and
   your next message can still start one. Until a workflow is picked, a chat in a folder of several
   repositories has no workspace: its lead reads your checkouts, as in a single repository. A chat

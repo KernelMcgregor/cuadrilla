@@ -1,4 +1,4 @@
-"""Quick actions (#785, ADR 0035, ADR 0038): the Git and pull request work a chat's lead asks for on
+"""Quick actions (#785, ADR 0035, ADR 0039): the Git and pull request work a chat's lead asks for on
 the owner's own checkouts, in one repository of the project or in each, with no worker and no
 worktree. The lead names the action; cuadrilla checks it and runs it.
 
@@ -144,7 +144,7 @@ def _request(action: str, asked: dict[str, Any]) -> Request:
 
 
 def _asks(store: Store, project: Project, chat_id: str, plan: Plan) -> str | None:
-    """Why the owner is asked first; None: the chat's profile allows it (ADR 0038)."""
+    """Why the owner is asked first; None: the chat's profile allows it (ADR 0039)."""
     profile = automation.resolve(store, project.name, chat_id)
     action = plan.request.action
     if action in (MERGE, MERGE_PULL):
@@ -292,8 +292,9 @@ def prepare(
     orch: Facade, decision: decisions.Decision, agent: Agent, given: Any, version: str | None = None
 ) -> tuple[str, decisions.Delivery]:
     """The owner's answer (decisions.answer's `prepare`): the card's button, by its number or its
-    words, does it; `version`: of the card they saw, when the app says it. Any other text cancels, and tells the lead what to do instead. Raises
-    OrchestratorError, and the card stays, when it can't be done as the card says."""
+    words, does it; `version`: of the card they saw, when the app says it. Any other text cancels,
+    and tells the lead what to do instead. Raises OrchestratorError, and the card stays, when it
+    can't be done as the card says."""
     chosen = decisions.choose(decision.options, given)
     card = decision.candidate or {}
     about = f"Decision #{decision.id} — {card['heading']}\n"

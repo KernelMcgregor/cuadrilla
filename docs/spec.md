@@ -53,7 +53,11 @@ and the build order is [build-plan.md](build-plan.md).
     task, your checkout and then each chat's worktree ([ADR 0031](adr/0031-source-control-by-task.md)),
     and Issues and pull requests take in every one. From your checkout you commit to any branch, in
     the repositories you tick, and push where you choose
-    ([ADR 0036](adr/0036-commit-to-any-branch.md)). A
+    ([ADR 0036](adr/0036-commit-to-any-branch.md)). You move work between any two branches, a
+    chat's or yours: merge one into another, rebase it onto another, or cherry-pick commits onto it,
+    also by dragging a commit in History. Each says what it will do first, conflicts open in
+    Conflicts, and a worktree whose agents are at work refuses it
+    ([ADR 0038](adr/0038-move-work.md)). A
     message in the folder's message bar starts a chat: a lead and its team in their own worktree.
     A chat holds its conversation, its team's messages, its terminal, changes, preview, plan and
     pull request; the folder holds source control, issues, memory, workflows, the inbox and usage.
@@ -172,7 +176,7 @@ and the build order is [build-plan.md](build-plan.md).
     terminal output, logs, and what you typed in a chat. HTML in a text shows as written, a link
     opens in your browser, and images load only from https. A view that shows Markdown's source
     where it should be drawn is a bug that blocks its pull request.
-28. **Your codebase's agent** ([ADR 0035](adr/0035-codebase-agent.md), [ADR 0038](adr/0038-quick-actions.md)). A chat is not only a coding
+28. **Your codebase's agent** ([ADR 0035](adr/0035-codebase-agent.md), [ADR 0039](adr/0039-quick-actions.md)). A chat is not only a coding
     task: it can be any request about the project, such as a question, a Git or GitHub action, or a
     diagram. The lead answers or acts itself, and starts workers only when the request needs them. It
     knows the whole folder: every repository, the project map, memory and, if it is on, the code
