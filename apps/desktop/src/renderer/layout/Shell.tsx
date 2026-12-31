@@ -127,6 +127,7 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
     closeNewChat();
     update((current) => addTab(current, "preview"));
   };
+  const mapped = (state?.projects[0]?.map ?? null) !== null;
   const waiting = state === null ? 0 : chatsWaiting(state).size;
   const newChat = (branch: string | null = null, repo: string | null = null) => {
     openNewChat(null, null, branch, repo);
@@ -263,7 +264,8 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
             ) : (
               <div className="shell" data-testid="shell">
                 <nav className="leftbar" aria-label="Views">
-                  {VIEW_IDS.map((id) => (
+                  {/* Map is there once the project has one; the palette always goes to it. */}
+                  {VIEW_IDS.filter((id) => id !== "map" || layout.view === "map" || mapped).map((id) => (
                     <IconButton
                       key={id}
                       icon={VIEWS[id].icon}
@@ -429,11 +431,11 @@ const tabTitle = (id: TabId, file: string | null) =>
   id === "file" ? (file?.split("/").at(-1) ?? "File") : TABS[id].title;
 
 /** Tabs that are there only while they have something: `+` doesn't add them. */
-const PASSING: readonly TabId[] = ["conflicts", "file"];
+const PASSING: readonly TabId[] = ["conflicts", "diagram", "file"];
 
 /** The open chat's tabs that have something to show (ADR 0015): Chat, Changes and Terminal always,
  *  Team with more than one agent, Preview while it has a server or a page, Plan when its workflow
- *  plans or a plan of it waits or was answered, Pull request in a repository with a remote: in a
+ *  plans or a plan of it waits or was answered, Diagram once its lead drew one, Pull request in a repository with a remote: in a
  *  folder that only holds some, once the chat changed one; Conflicts while a merge is unfinished. */
 export function tabsThatApply(
   chat: OpenChat | null,
@@ -449,6 +451,7 @@ export function tabsThatApply(
     conflicts,
     preview: previewShown(chat, previews),
     plan: chat !== null && (chat.plans || chatPlan(chat, state?.decisions ?? []) !== null),
+    diagram: chat !== null && chat.diagrams !== null,
     pr:
       head?.remote === true &&
       (state?.projects[0]?.git !== false || (chat?.repos.some((repo) => repo.changed) ?? false)),

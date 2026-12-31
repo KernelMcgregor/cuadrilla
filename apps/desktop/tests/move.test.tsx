@@ -12,6 +12,7 @@ import { ShowConflictsContext } from "../src/renderer/layout/reveal";
 import type { Planned } from "../src/renderer/move/move";
 import type { Place } from "../src/renderer/source/runs";
 import { useLiveState } from "../src/renderer/tasks/useLiveState";
+import { fakeDiagram } from "./fixtures/diagram";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
 import { noGit, noIssues } from "./fixtures/git";
@@ -72,6 +73,7 @@ beforeEach(() => {
     release: noRelease(),
     forge: noForge(),
     dictation: fakeDictation().api,
+    diagram: fakeDiagram(),
     issues: noIssues(),
     service: {
       status: async () => ({ state: "running", port: 8790, version: "0.1.0", owned: true, pid: 42, error: null }),

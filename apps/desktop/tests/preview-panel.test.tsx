@@ -13,6 +13,7 @@ import type { TabId } from "../src/renderer/layout/model";
 import { RevealContext } from "../src/renderer/layout/reveal";
 import { selectAgent, takeWriting } from "../src/renderer/session/selection";
 import { selectedTerminal } from "../src/renderer/terminal/selection";
+import { fakeDiagram } from "./fixtures/diagram";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
 import { noGit, noIssues } from "./fixtures/git";
@@ -78,6 +79,7 @@ beforeEach(() => {
     release: noRelease(),
     forge: noForge(),
     dictation: fakeDictation().api,
+    diagram: fakeDiagram(),
     issues: noIssues(),
     service: { status: async () => RUNNING, onStatus: () => () => {} },
     appearance: { load: async () => null, save: async () => {}, onChanged: () => () => {} },

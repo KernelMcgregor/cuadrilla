@@ -8,6 +8,8 @@ import type { IconName } from "../design/Icon";
 import { ChangesPanel } from "../changes/ChangesPanel";
 import { ChatPanel } from "../chat/ChatPanel";
 import { ConflictsPanel } from "../conflicts/ConflictsPanel";
+import { DiagramPanel } from "../diagram/DiagramPanel";
+import { MapView } from "../diagram/MapView";
 import { IssuesPanel } from "../issues/IssuesPanel";
 import { MemoryView } from "../memory/MemoryView";
 import { PlanPanel } from "../plan/PlanPanel";
@@ -33,6 +35,7 @@ export const VIEWS: Record<ViewId, { title: string; icon: IconName }> = {
   issues: { title: "Issues", icon: "issues" },
   memory: { title: "Memory", icon: "memory" },
   workflows: { title: "Workflows", icon: "workflows" },
+  map: { title: "Map", icon: "map" },
   usage: { title: "Usage", icon: "usage" },
 };
 
@@ -65,6 +68,7 @@ export const TOOLS: Record<ToolId, (opened: Opened, actions: ViewActions) => Rea
   ),
   memory: ({ memory }) => <MemoryView show={memory} />,
   workflows: ({ workflow, page }) => <WorkflowsPanel show={workflow} go={page} />,
+  map: (_opened, { startChat }) => <MapView onStartChat={startChat} />,
   usage: (_opened, { openSettings, startChat }) => (
     <UsageView onOpenSettings={openSettings} onStartChat={startChat} />
   ),
@@ -78,5 +82,6 @@ export const TABS: Record<Exclude<TabId, "file">, { title: string; body: ReactNo
   terminal: { title: "Terminal", body: <TerminalPanel /> },
   preview: { title: "Preview", body: <PreviewPanel /> },
   plan: { title: "Plan", body: <PlanPanel /> },
+  diagram: { title: "Diagram", body: <DiagramPanel /> },
   pr: { title: "Pull request", body: <PullPanel /> },
 };

@@ -15,7 +15,10 @@ short answer.
 
 ## The description
 
-Save it as `.agents/tasks/<your agent id>/<name>.json`; the name says what it shows, such as `plan`.
+Save it as `.agents/tasks/<your agent id>/<name>.json`. The name says what it shows: `plan` for what
+you plan to change, `delta` for what the chat changed, else a word or two. The user sees it in the
+chat's Diagram tab. A map of the project, when they ask for one, is
+`.knowledge/map/<name>.json` instead, which the Map view shows once it is in their folder.
 Only draw what you have read in the code: open the callers, the routes and the queries first, and
 leave out what you did not check.
 

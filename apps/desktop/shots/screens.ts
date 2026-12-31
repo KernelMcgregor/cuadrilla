@@ -20,7 +20,8 @@ import { wider } from "./sideways";
  *  and push (`commit-to`), `easy` while main is merged into the chat's branch
  *  (`conflicts`), Ethera with a third repo and a develop ahead of main (`release`), the same where a
  *  chat asks to open its pull requests (`quick-action`), `easy` with a develop, a release branch and
- *  work to move between them (`move`), or no folder at all (`welcome`). */
+ *  work to move between them (`move`), Ethera's chat with its plan drawn and waiting (`diagram-plan`) or with
+ *  what it changed drawn (`diagram-changed`), or no folder at all (`welcome`). */
 export type Scene =
   | "main"
   | "later"
@@ -36,6 +37,8 @@ export type Scene =
   | "release"
   | "move"
   | "quick-action"
+  | "diagram-plan"
+  | "diagram-changed"
   | "welcome";
 
 export interface Screen {
@@ -700,6 +703,14 @@ function nearest(name: string, near: string, uses: string[], issue: number): Scr
   };
 }
 
+/** The open chat's diagram, once its page has drawn it, with the list of what is `heading`. */
+async function drawn(page: Page, heading: string): Promise<void> {
+  await expect(page.getByRole("complementary", { name: heading })).toContainText("CSV export");
+  const picture = page.frameLocator("iframe.diagram-frame").locator(".diagram-container > svg").first();
+  await expect(picture).toContainText("Invoices router", { timeout: 30_000 });
+  await page.mouse.move(0, 0);
+}
+
 /** How far the folder's guide got, as its layout has it once the window opens again. */
 async function setGuide(page: Page, guide: number | "done"): Promise<void> {
   // The layout is saved 300 ms after a change.
@@ -1037,8 +1048,27 @@ SCREENS.push(
       await page.mouse.move(0, 0);
     },
   },
-  nearest("57-diagram-plan", "15-chat-in-review", ["chat"], 790),
-  nearest("58-diagram-what-changed", "15-chat-in-review", ["chat"], 790),
+  {
+    name: "57-diagram-plan",
+    scene: "diagram-plan",
+    uses: ["diagram", "chat", "chats"],
+    show: async (page) => {
+      await tab(page, INVOICES, /^Diagram$/);
+      await drawn(page, "Planned");
+      await expect(page.getByRole("button", { name: "Approve the plan" })).toBeVisible();
+    },
+  },
+  {
+    name: "58-diagram-what-changed",
+    scene: "diagram-changed",
+    uses: ["diagram", "chat", "chats"],
+    show: async (page) => {
+      // The chat has a pull request in the design.
+      await tab(page, INVOICES, /^Pull request$/);
+      await tab(page, INVOICES, /^Diagram$/);
+      await drawn(page, "Changed");
+    },
+  },
   nearest("59-project-map", "16-view-source-control", ["layout"], 791),
   {
     // Without Plan diagrams, which comes with #790, and the Code graph's card (#792).

@@ -191,6 +191,8 @@ def state(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
                 "repos": orch.project_repositories(project),
                 # The system refuses to let it be read: `repos` is then not known, not none.
                 "refused": orch.project_refused(project),
+                # When its map last changed; null: it has none (core/diagram_views.py).
+                "map": orch.map_drawn_at(project),
                 "agents": [a for a in agents if a["project"] == project.name],
             }
             for project in orch.projects()
@@ -526,6 +528,26 @@ def read_diagrams(orch: Orchestrator, request: Request, body: dict) -> dict[str,
 def switch_diagrams(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
     """`{"on": true|false}`, for every project. On answers while it installs: read it again."""
     return orch.switch_diagrams(body.get("on"))
+
+
+def chat_diagrams(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """A chat's drawn diagrams, with their parts and links (core/diagram_views.py)."""
+    return {"diagrams": orch.chat_diagrams(request.path_params["agent_id"])}
+
+
+def chat_diagram_page(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """The file of the page of one of them, for the desktop app to show."""
+    return orch.chat_diagram_page(request.path_params["agent_id"], request.path_params["diagram"])
+
+
+def project_map(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """The views of the project's map, as a chat's diagrams."""
+    return {"diagrams": orch.project_map(request.path_params["name"])}
+
+
+def project_map_page(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """The file of the page of one of them, drawn first when it has none of its description."""
+    return orch.project_map_page(request.path_params["name"], request.path_params["diagram"])
 
 
 def set_agent_capabilities(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
@@ -953,6 +975,10 @@ app = Starlette(
         Route("/api/capabilities", api(set_capability), methods=["POST"]),
         Route("/api/diagrams", api(read_diagrams)),
         Route("/api/diagrams", api(switch_diagrams), methods=["POST"]),
+        Route("/api/agents/{agent_id}/diagrams", own_site(api(chat_diagrams))),
+        Route("/api/agents/{agent_id}/diagrams/{diagram}", own_site(api(chat_diagram_page))),
+        Route("/api/projects/{name}/map", own_site(api(project_map))),
+        Route("/api/projects/{name}/map/{diagram}", own_site(api(project_map_page))),
         Route("/api/agents", api(spawn_agent), methods=["POST"]),
         Route("/api/agents/{agent_id}/messages", api(message_agent), methods=["POST"]),
         Route("/api/agents/{agent_id}/inbox", api(queue_agent_message), methods=["POST"]),

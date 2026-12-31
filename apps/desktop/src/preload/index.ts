@@ -18,6 +18,7 @@ import type { ChatPush, Method } from "../main/agentd";
 import type { BranchList } from "../main/branches";
 import type { NewPull, NewPullResult } from "../main/branchPull";
 import type { ConflictedFileResult, ConflictState, WhichSide } from "../main/conflicts";
+import type { DiagramFormat, DiagramRef } from "../main/diagrams";
 import type { DictationSetup, Engine, Fix, Started } from "../main/dictation";
 import type { PickedElement } from "../main/elementPick";
 import type { FileList } from "../main/files";
@@ -523,6 +524,17 @@ const api = {
       ipcRenderer.on("dictation:ended", listener);
       return () => ipcRenderer.removeListener("dictation:ended", listener);
     },
+  },
+  /** The diagrams' pages (src/main/diagrams.ts): the frame that shows one loads it by its address;
+   *  each call throws why there is none. */
+  diagram: {
+    /** Has the page drawn where it isn't yet, so that the frame finds it. */
+    prepare: (ref: DiagramRef): Promise<void> => invoke("diagram:prepare", ref),
+    /** Opens the page in your browser. */
+    open: (ref: DiagramRef): Promise<void> => invoke("diagram:open", ref),
+    /** Asks where to save it; false when you cancelled. */
+    export: (ref: DiagramRef, format: DiagramFormat, title: string, dark: boolean): Promise<boolean> =>
+      invoke("diagram:export", ref, format, title, dark),
   },
   /** The browser preview's tabs, kept by the main process (src/main/previews.ts). Each call
    *  throws with the main process's message when it fails: a URL it won't open, say. */

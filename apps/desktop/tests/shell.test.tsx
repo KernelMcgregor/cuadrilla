@@ -15,6 +15,7 @@ import { closeNewChat } from "../src/renderer/chats/newChatStore";
 import { DEFAULT_LAYOUT, type Layout } from "../src/renderer/layout/model";
 import { selectAgent } from "../src/renderer/session/selection";
 import type { LiveState } from "../src/renderer/tasks/state";
+import { fakeDiagram } from "./fixtures/diagram";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder, MY_APP } from "./fixtures/folder";
 import { graph } from "./fixtures/graph";
@@ -52,6 +53,7 @@ beforeEach(() => {
   releaseListener = null;
   window.openfleet = {
     dictation: fakeDictation().api,
+    diagram: fakeDiagram(),
     issues: noIssues(),
     forge: noForge(),
     folder: fakeFolder(),
@@ -914,6 +916,39 @@ describe("the tabs that apply", () => {
     await renderApp();
     await act(() => new Promise((done) => setTimeout(done, 50)));
     expect(tabs()).not.toContain("Plan");
+  });
+
+  it("shows the Diagram tab once the chat's lead drew one, and never offers it by hand", async () => {
+    current = live([agent("lead-1a2b"), agent("lead-5e6f")]);
+    const chats = [
+      { id: "lead-1a2b", title: "Fix login", state: "working", workflow: "solo", diagrams: "2026-01-01T10:00:00+00:00" },
+      { id: "lead-5e6f", title: "Search", state: "working", workflow: "solo", diagrams: null },
+    ];
+    vi.mocked(window.openfleet.agentd.call).mockImplementation(async (_method, path) =>
+      path === "/api/projects/my-app/chats" ? { chats } : {},
+    );
+    selectAgent("lead-1a2b");
+    await renderApp();
+    expect(await screen.findByRole("tab", { name: "Diagram" })).toBeTruthy();
+    act(() => selectAgent("lead-5e6f"));
+    expect(tabs()).not.toContain("Diagram");
+    await userEvent.click(screen.getByRole("button", { name: "Add a tab" }));
+    expect(screen.getByRole("menuitem", { name: "Preview" })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: "Diagram" })).toBeNull();
+  });
+
+  it("has Map among its views once the project has one", async () => {
+    const views = () => within(screen.getByRole("navigation", { name: "Views" }));
+    current = live([agent("lead-1a2b")]);
+    await renderApp();
+    expect(views().queryByRole("button", { name: "Map" })).toBeNull();
+
+    cleanup();
+    const state = live([agent("lead-1a2b")]);
+    current = { ...state, projects: [{ ...state.projects[0], map: "2026-01-01T10:00:00+00:00" }] };
+    await renderApp();
+    await userEvent.click(await screen.findByRole("button", { name: "Map" }));
+    expect(screen.getByRole("heading", { name: "Map", level: 2 })).toBeTruthy();
   });
 
   it("opens the Preview to test a chat that has none yet", async () => {

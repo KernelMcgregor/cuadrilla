@@ -36,7 +36,7 @@ if wrong:
     print(json.dumps({{"ok": False, "diagnostics": [
         {{"message": "unknown target nope", "supportedFixes": ["name a part"]}}] * len(wrong)}}))
     sys.exit(1)
-open(page, "w").write("<h1>" + said["meta"]["title"] + "</h1>")
+open(page, "w").write("<head></head><h1>" + said["meta"]["title"] + "</h1>")
 print(json.dumps({{"ok": True}}))
 """
 DESCRIPTION = {"schema_version": 1, "diagram_type": "architecture", "meta": {"title": "Checkout"}}
@@ -345,6 +345,16 @@ def lead(orch: Orchestrator, project: str, bin_: Path, release: Path):
     return orch.create_agent(project, role="lead", provider="codex")
 
 
+def shown(page: Path) -> str:
+    """The heading of a page that has its policy first in its head."""
+    policy, heading = page.read_text().split("</head>")
+    assert policy == (
+        f'<head><meta http-equiv="Content-Security-Policy" content="{diagrams.POLICY}">'
+    )
+    assert "default-src 'none'" in diagrams.POLICY and "http" not in diagrams.POLICY
+    return heading.removeprefix("<h1>").removesuffix("</h1>")
+
+
 def write(agent, description: object, name: str = "plan.json") -> str:
     text = description if isinstance(description, str) else json.dumps(description)
     (Path(agent.cwd) / name).write_text(text)
@@ -359,9 +369,9 @@ def test_a_lead_has_its_description_drawn(
 
     page = Path(orch.draw_diagram(lead.id, write(lead, mine))["page"])
 
-    assert page.read_text() == "<h1>Checkout</h1>"
+    assert shown(page) == "Checkout"
     assert page == config.agent_files_dir(lead.id) / "diagrams" / "plan.html"
-    assert [path.name for path in page.parent.iterdir()] == ["plan.html"]
+    assert sorted(path.name for path in page.parent.iterdir()) == ["plan.html", "plan.json"]
     (call,) = calls(bin_)
     assert call["argv"][:2] == ["deliver", "architecture"]
     assert call["meta"]["feedback_links"] is False and call["meta"]["title"] == "Checkout"
@@ -379,7 +389,7 @@ def test_what_is_wrong_comes_back_and_the_last_page_stays(orch: Orchestrator, le
     lines = str(said.value).splitlines()
     assert lines[1] == "- unknown target nope Fix: name a part."
     assert lines[-1] == "- and 2 more"
-    assert page.read_text() == "<h1>Checkout</h1>"
+    assert shown(page) == "Checkout"
 
 
 @pytest.mark.parametrize(

@@ -4,12 +4,12 @@
 // saved as JSON and tested without React.
 
 /** The left bar's views, in its order. */
-export const VIEW_IDS = ["chats", "source", "issues", "memory", "workflows", "usage"] as const;
+export const VIEW_IDS = ["chats", "source", "issues", "memory", "workflows", "map", "usage"] as const;
 
 export type ViewId = (typeof VIEW_IDS)[number];
 
 /** The tabs of the Chats view, in their order. File is there while a file is open. */
-export const TAB_IDS = ["chat", "team", "changes", "conflicts", "terminal", "preview", "plan", "pr", "file"] as const;
+export const TAB_IDS = ["chat", "team", "changes", "conflicts", "terminal", "preview", "plan", "diagram", "pr", "file"] as const;
 
 export type TabId = (typeof TAB_IDS)[number];
 

@@ -31,6 +31,8 @@ export interface ListedChat extends ChatSummary {
   needs_no_workflow?: boolean;
   /** Its workflow has the lead plan for your review first; older agentd: none. */
   plans?: boolean;
+  /** When its last diagram was drawn; null or missing: it has none, or an older agentd. */
+  diagrams?: string | null;
   last_activity?: string;
 }
 

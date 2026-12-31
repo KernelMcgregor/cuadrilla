@@ -39,6 +39,7 @@ from .core import (
     conflicts,
     costs,
     delivery,
+    diagram_views,
     dispatch,
     done_means,
     folders,
@@ -835,6 +836,12 @@ class Orchestrator:
     switch_diagrams = diagram_ops.switch_diagrams
     draws_diagrams = diagram_ops.draws_diagrams
     draw_diagram = diagram_ops.draw_diagram
+    # What is drawn, for the desktop app: a chat's, and the project's map (core/diagram_views.py)
+    chat_diagrams = diagram_views.chat_diagrams
+    chat_diagram_page = diagram_views.chat_diagram_page
+    project_map = diagram_views.project_map
+    project_map_page = diagram_views.project_map_page
+    map_drawn_at = staticmethod(diagram_views.map_drawn_at)
 
     # -- MCP servers added in cuadrilla, each the capability mcp:<name> (core/mcp.py) --
     # Turning one on, off or back to inherit: set_capability / set_agent_capabilities.

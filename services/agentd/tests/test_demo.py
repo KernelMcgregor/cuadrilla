@@ -11,13 +11,24 @@ import pytest
 from demo import SCENES, build, moment, repo
 from starlette.testclient import TestClient
 
-from agentd import settings, workflows
+from agentd import diagrams, settings, workflows
 from agentd.core import launcher
 from agentd.store import Store
 from agentd.web.app import app
 
 # As the shots have it: a fixed day would pass the 14 days after which a chat in review is done.
 NOW = moment()
+
+
+@pytest.fixture(autouse=True)
+def nothing_drawn(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The shots draw with the real program, which they download; here a page is only a file."""
+
+    def draw(description: dict[str, Any], page: Path) -> None:
+        page.parent.mkdir(parents=True, exist_ok=True)
+        page.write_text(description["meta"]["title"])
+
+    monkeypatch.setattr(diagrams, "draw", draw)
 
 
 @pytest.fixture(autouse=True)
@@ -403,3 +414,19 @@ def test_the_by_task_scene_has_work_in_every_place(
     assert has(places / "audit-log" / "backend") == (0, 5)
     assert chats("Ethera")["Team seats on the billing page"]["state"] == "working"
     assert nothing_starts == []
+
+
+@pytest.mark.parametrize(
+    ("scene", "state", "drawn"),
+    [("diagram-plan", "waiting", ["plan"]), ("diagram-changed", "in_review", ["delta", "plan"])],
+)
+def test_the_diagram_scenes_have_them_drawn(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, scene: str, state: str, drawn: list[str]
+) -> None:
+    monkeypatch.setenv("ORCH_HOME", str(tmp_path / "demo" / "home"))
+    demo(tmp_path, monkeypatch, scene)
+    chat = chats("Ethera")["Invoice export to CSV"]
+    listed = get(f"/api/agents/{chat['id']}/diagrams")["diagrams"]
+    assert chat["state"] == state and chat["diagrams"] is not None
+    assert [each["name"] for each in listed] == drawn
+    assert len(listed[0]["parts"]) == 9

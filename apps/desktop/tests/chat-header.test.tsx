@@ -115,6 +115,11 @@ describe("ChatHeader", () => {
       expect(screen.getByRole("button", { name: /^web/ }).title).toBe("web · chat/login");
     });
 
+    it("shows their branch before any of them has changed", () => {
+      show(across, [{ ...LEAD, repos: [repo("backend"), repo("web")] }]);
+      expect(screen.getByTitle("chat/login").tagName).toBe("CODE");
+    });
+
     it("counts what a worker changed in a workspace of its own", () => {
       const lead = { ...LEAD, repos: [repo("backend"), repo("web")] };
       show(across, [lead, { ...CORE, repos: [repo("backend"), repo("web", 3, 2)] }]);
@@ -154,6 +159,13 @@ describe("ChatHeader", () => {
   it("says that the chat waits on you", () => {
     show({ ...CHAT, state: "waiting" }, [{ ...LEAD, status: "done" }]);
     expect(screen.getByText("Waiting on you")).toBeTruthy();
+  });
+
+  it("says that a plan waits for you", () => {
+    const plan = { id: 8, agent_id: CHAT.id, question: "The plan", kind: "plan" };
+    const state = live([{ ...LEAD, status: "done" }], { decisions: [plan] });
+    render(<ChatHeader chat={{ ...CHAT, state: "waiting" }} project="my-app" state={state} />);
+    expect(screen.getByText("Plan waiting for you")).toBeTruthy();
   });
 
   it("says that a chat is ready to test", () => {

@@ -1027,6 +1027,11 @@ convenient from scripts:
   `{"version", "problem"}`. `POST /api/diagrams` with `{"on": true}` turns it on for every project and
   answers while it installs, so read it again until `installing` is `false`; `{"on": false}` turns it
   off.
+- `GET /api/agents/<id>/diagrams`: the diagrams a chat's lead had drawn, `{"diagrams": [{"name",
+  "title", "file", "drawn_at", "parts", "links"}]}`. `GET /api/agents/<id>/diagrams/<name>`: `{"page"}`,
+  the file of one's page. `GET /api/projects/<name>/map` and `GET /api/projects/<name>/map/<view>`: the
+  same for the project's map; the page is drawn first where it isn't yet, which needs Diagrams on. In
+  `/api/state` a project's `map` is when its map last changed, or `null`.
 - `POST /api/agents/<id>/capabilities` with `{"chrome": true}` (`false`: off, `null`: inherit):
   the agent's own setting; the reply has the agent's `capabilities` and `running`, whether a
   turn runs now (the change applies from the next one). `POST /api/agents` takes

@@ -63,14 +63,18 @@ export function ChatHeader({
     chat.workflow === null && !chat.needs_no_workflow && PICKING,
   ].filter(Boolean);
   // In several repositories it is mostly the same in each; the chips say it where it isn't.
-  const branches = new Set((chat.repos ?? []).map((repo) => repo.branch));
+  // Its row has those it changed; before that, its workspace has the branch already.
+  const inRepos = chat.repos?.length ? chat.repos : (lead?.repos ?? []);
+  const branches = new Set(inRepos.map((repo) => repo.branch));
   const branch = chat.branch ?? (branches.size === 1 ? [...branches][0] : null);
   const { label, dot } = stateOf(chat);
   const toTest = chat.state === "waiting" && readyOf(state, chat.id) !== null;
   const family = new Set(team.map((agent) => agent.id));
-  const toConfirm =
+  const waitsFor = (kind: string) =>
     chat.state === "waiting" &&
-    openDecisions(state).some((each) => each.kind === "quick_action" && family.has(each.agent_id));
+    openDecisions(state).some((each) => each.kind === kind && family.has(each.agent_id));
+  const toConfirm = waitsFor("quick_action");
+  const toApprove = waitsFor("plan");
   // The open chat's, which a header with its title is of.
   const { unfinished } = useConflicts();
   const merging = titled && unfinished.some(({ place }) => place.chat === chat.id) ? doing(unfinished) : null;
@@ -84,7 +88,7 @@ export function ChatHeader({
         <span className="chat-stands">
           <Dot tone={merging === null ? dot : "waiting"} />
           {merging ??
-            (toTest ? "Ready to test" : toConfirm ? "Waiting for your OK" : label)}
+            (toTest ? "Ready to test" : toConfirm ? "Waiting for your OK" : toApprove ? "Plan waiting for you" : label)}
         </span>
         <RepoChips chat={chat} team={team} folded={narrow} />
         {branch && <code title={branch}>{shortBranch(branch)}</code>}

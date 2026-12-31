@@ -3791,6 +3791,242 @@ div.chat-settings-row {
   color: var(--failed);
 }
 
+/* The Diagram tab (docs/design/ 57 and 58): its bar, the drawing, and what is new or changes. */
+.diagram {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.diagram-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  height: 48px;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--line);
+}
+
+.diagram-bar > .ui-segmented {
+  flex: none;
+}
+
+.diagram-bar > p {
+  flex: 1;
+  min-width: 0;
+  margin: 0 0 0 2px;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:is(.diagram, .map-main) > .error {
+  flex: none;
+  margin: 0;
+  padding: 8px 24px;
+  color: var(--failed);
+}
+
+.diagram-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.diagram-canvas {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--surface-side);
+}
+
+.diagram-frame {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+}
+
+.diagram-legend {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 16px;
+  padding: 21px 26px 0;
+  color: var(--text-muted);
+  font-size: var(--text-small);
+}
+
+.diagram-legend > ul {
+  display: flex;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.diagram-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.diagram-legend li::before {
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  content: "";
+}
+
+.diagram-legend li[data-change="added"]::before {
+  border-color: var(--dot-working);
+}
+
+.diagram-legend li[data-change="modified"]::before {
+  border-color: var(--dot-waiting);
+}
+
+.diagram-legend li[data-change="removed"]::before {
+  border-color: var(--failed);
+}
+
+.diagram-legend > p {
+  margin: 0 0 0 auto;
+}
+
+.diagram-aside {
+  display: flex;
+  flex: 0 0 317px;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: 16px 18px;
+  overflow-y: auto;
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.diagram-aside > h3 {
+  margin: 0 0 14px;
+  font-size: var(--text-sm);
+}
+
+.diagram-aside > p {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.diagram-aside > ul {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.diagram-aside li {
+  display: grid;
+  position: relative;
+  gap: 2px;
+  padding-left: 16px;
+  overflow-wrap: anywhere;
+}
+
+.diagram-aside li::before {
+  position: absolute;
+  top: 5px;
+  left: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-swatch);
+  background: var(--dot-working);
+  content: "";
+}
+
+.diagram-aside li[data-change="modified"]::before {
+  background: var(--dot-waiting);
+}
+
+.diagram-aside li[data-change="removed"]::before {
+  background: var(--failed);
+}
+
+.diagram-aside li > strong {
+  font-weight: var(--weight-medium);
+}
+
+.diagram-aside li > span,
+.diagram-aside > footer {
+  color: var(--text-muted);
+  font-size: var(--text-small);
+}
+
+.diagram-aside > footer {
+  margin-top: auto;
+  padding-top: 16px;
+  overflow-wrap: anywhere;
+}
+
+.diagram-aside > footer > code {
+  display: block;
+  font-size: var(--text-xs);
+}
+
+.diagram-link {
+  overflow-wrap: anywhere;
+}
+
+/* The Map view: its views, and the one picked. */
+.map-view {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+}
+
+.map-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.map-main > .diagram-canvas {
+  padding-top: 24px;
+}
+
+.map-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  height: 53px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.map-header > :is(h3, p) {
+  margin: 0;
+}
+
+.map-header > h3 {
+  font-size: var(--text-title);
+}
+
+.map-header > p {
+  flex: 1;
+  color: var(--text-muted);
+  font-size: var(--text-small);
+}
+
 /* The Plan tab: the plan, its steps as a table, and your comments in the margin. */
 .tabpanel:has(> .plan) {
   container-type: inline-size;
