@@ -405,7 +405,12 @@ class Orchestrator:
         return {decision.id for decision in decisions.listing(self.store)}
 
     def answer_decision(
-        self, decision_id: int, answer: Any, by: str | None = None, proof: str | None = None
+        self,
+        decision_id: int,
+        answer: Any,
+        by: str | None = None,
+        proof: str | None = None,
+        version: str | None = None,
     ) -> dict[str, Any]:
         """Answer an open decision (an option number picks that option); the answer goes
         to the agent as a user message. A plan review's answer is checked and worded by
@@ -413,7 +418,8 @@ class Orchestrator:
         question's answers are then proposed for memory (memories.propose_answers), unless
         `by` says who answered instead of the owner (overnight.BY). `proof`: what the caller
         gave of the owner's secret, which an answer for a workflow's step or to a request for
-        approval needs from a service that holds one (owner.py)."""
+        approval needs from a service that holds one (owner.py). `version`: of the quick action's
+        card that was answered (core/quick_actions.py)."""
         asked = decisions.get(self.store, decision_id)
         owners = by == overnight.BY or owner.confirmed(proof)
         prepare = None
@@ -473,7 +479,7 @@ class Orchestrator:
                 answer = answer[0]
 
             def prepare(decision: decisions.Decision, agent: Agent, given: Any) -> Any:
-                return quick_actions.prepare(self, decision, agent, given)
+                return quick_actions.prepare(self, decision, agent, given, version)
 
         elif asked is not None and asked.kind == plans.KIND:
             if isinstance(answer, list):  # the command line gives a list of answers

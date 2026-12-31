@@ -626,7 +626,11 @@ def answer_decision(orch: Orchestrator, request: Request, body: dict) -> dict[st
     question card with `answers`, one per question."""
     given = body["answers"] if "answers" in body else body.get("answer")
     proof = request.headers.get(owner.HEADER)  # the desktop app's, for a step or an approval
-    return orch.answer_decision(request.path_params["decision_id"], given, proof=proof)
+    version = body.get("version")  # of a quick action's card
+    if version is not None and not isinstance(version, str):
+        raise OrchestratorError("'version' is a text")
+    number = request.path_params["decision_id"]
+    return orch.answer_decision(number, given, proof=proof, version=version)
 
 
 def decision_plan(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:

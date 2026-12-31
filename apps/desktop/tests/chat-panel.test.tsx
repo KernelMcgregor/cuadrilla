@@ -942,6 +942,7 @@ describe("ChatPanel", () => {
         { ...repo, name: "backend", source: "develop", target: "main" },
         { ...repo, name: "admin", source: null, target: null, commits: null, files: null, skipped: "develop and main are the same" },
       ],
+      version: "a1b2",
       commands: ["gh pr create --base main --head develop (backend)"],
     };
     const asked = async () => {
@@ -969,7 +970,10 @@ describe("ChatPanel", () => {
     it("does it once you confirm, or nothing", async () => {
       const shown = await asked();
       await userEvent.click(within(shown).getByRole("button", { name: "Open it" }));
-      expect(call).toHaveBeenCalledWith("POST", "/api/decisions/8/answer", { answer: "Open it" });
+      expect(call).toHaveBeenCalledWith("POST", "/api/decisions/8/answer", {
+        answer: "Open it",
+        version: "a1b2",
+      });
       // Answered once: it leaves with the next live state.
       expect((within(shown).getByRole("button", { name: "Cancel" }) as HTMLButtonElement).disabled).toBe(true);
     });

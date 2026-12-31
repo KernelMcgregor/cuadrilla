@@ -103,7 +103,7 @@ class Decision:
             data["candidate"] = {
                 key: value
                 for key, value in self.candidate.items()
-                if key not in ("request", "seen")
+                if key not in ("request", "asked", "seen")
             }
         return data
 

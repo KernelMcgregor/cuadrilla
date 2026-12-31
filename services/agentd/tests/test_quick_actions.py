@@ -155,11 +155,46 @@ def test_overnight_mode_leaves_it_to_the_owner(orch: Orchestrator, lead: Agent) 
     assert card(orch, asked)
 
 
+def test_an_answer_to_an_older_card_does_nothing(
+    orch: Orchestrator, repos: Path, lead: Agent
+) -> None:
+    (repos / "frontend" / "new.ts").write_text("x\n")
+    asked = orch.quick_action(lead.id, "commit", files=["frontend/new.ts"], title="Add it")
+    old = card(orch, asked)["version"]
+    (repos / "frontend" / "new.ts").write_text("other\n")
+    with pytest.raises(OrchestratorError, match="something changed"):  # the file's own text too
+        orch.answer_decision(asked["decision_id"], "1", version=old)
+    assert card(orch, asked)["version"] != old
+    with pytest.raises(OrchestratorError, match="something changed"):
+        orch.answer_decision(asked["decision_id"], "1", version=old)
+    assert git.git(repos / "frontend", "log", "-1", "--format=%s") == "banner.ts"
+    orch.answer_decision(asked["decision_id"], "1", version=card(orch, asked)["version"])
+    assert git.git(repos / "frontend", "log", "-1", "--format=%s") == "Add it"
+
+
+def test_a_token_in_a_message_is_not_committed(
+    orch: Orchestrator, repos: Path, lead: Agent
+) -> None:
+    (repos / "frontend" / "new.ts").write_text("x\n")
+    secret = "ghp_" + "a1B2" * 9
+    asked = orch.quick_action(
+        lead.id, "commit", files=["frontend/new.ts"], title="Add it", body=f"With {secret}"
+    )
+    confirm(orch, asked)
+    assert secret not in git.git(repos / "frontend", "log", "-1", "--format=%B")
+
+
 def test_the_same_asked_again_is_the_same_card(orch: Orchestrator, lead: Agent) -> None:
     first = orch.quick_action(lead.id, "create_branch", branch="fix", base="develop")
     again = orch.quick_action(lead.id, "create_branch", branch="fix", base="develop")
     other = orch.quick_action(lead.id, "create_branch", branch="fix-2", base="develop")
     assert first["decision_id"] == again["decision_id"] != other["decision_id"]
+    pull = {"branch": "develop", "base": "main", "title": "Release"}
+    first = orch.quick_action(lead.id, "open_pull_request", **pull)
+    orch.retitle_quick_action(first["decision_id"], "Release 2.5")
+    again = orch.quick_action(lead.id, "open_pull_request", **pull)
+    assert first["decision_id"] == again["decision_id"]
+    assert card(orch, again)["title"] == "Release 2.5"
 
 
 def test_what_moved_since_the_card_shows_anew_before_it_is_done(

@@ -55,7 +55,7 @@ export function QuickActionCard({
     }
   }
   const [answered, setAnswered] = useState(false);
-  const answer = async (text: string) => setAnswered(await post(answerPath(decision.id), { answer: text }));
+  const answer = async (text: string) => setAnswered(await post(answerPath(decision.id), { answer: text, version: card.version }));
   const retitle = async (text: string) => {
     if (await post(`/api/decisions/${decision.id}/title`, { title: text })) setTitle(null);
   };

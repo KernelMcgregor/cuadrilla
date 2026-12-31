@@ -607,7 +607,7 @@ nothing to do is skipped.
 
 **The card.** Before anything changes, a card in the chat shows what will run, in which repositories, and
 what is skipped. You confirm it, cancel it, or change the title first. It is worked out again as you
-confirm: when a branch moved since, the card shows it as it is now and nothing runs. Only you confirm;
+confirm: when a branch or a file to commit changed since, the card shows it as it is now and nothing runs. Only you confirm;
 [overnight mode](overnight.md) leaves it for you. The card is in the Inbox too, and
 `cuadrilla decisions` lists it.
 
@@ -617,12 +617,12 @@ rebases and cherry-picks when the agent also commits; pushes when every commit i
 requests when they open ready by themselves; merges into the branches on your list, where the
 repository's `allow_merge` is on.
 
-**Protected branches** take pull requests only, whatever you confirm: those of `protected_branches` in
+**Protected branches** take pull requests only, whatever you confirm, and you merge those yourself: those of `protected_branches` in
 the project's `.agents/config.yaml`, those the host protects, and the release branch of the
 [branch flow](adr/0037-branch-flow.md).
 
-A conflict refuses a merge, a rebase or a cherry-pick before a branch moves. New files that may hold
-a secret, such as `.env`, are yours to commit.
+A conflict refuses a merge, a rebase or a cherry-pick before a branch moves. New files named as
+if they hold a secret, such as `.env`, are yours to commit; the content of others is not searched.
 
 ## Archiving
 

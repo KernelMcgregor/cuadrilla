@@ -46,8 +46,11 @@ How a commit gets onto a branch that isn't checked out:
 - **Everything is worked out first, in every repository, on Git's objects.** A conflict, or a change
   of yours that is in the way, refuses the action before a branch moves. A repository with nothing to
   do is skipped, and the card says why.
-- **What you confirm is what runs.** It is worked out again as you confirm; if a branch moved since,
-  the card shows it anew and nothing runs.
+- **What you confirm is what runs.** It is worked out again as you confirm; if a branch moved, or a file
+  to commit changed since, the card shows it anew and nothing runs. The app's answer names the version
+  of the card you saw. That only you confirm holds as far as for an approval
+  ([ADR 0028](0028-permissions-per-harness.md)): a service started without the app can't tell you
+  from an agent that calls it.
 - **Merges, rebases and cherry-picks stay on your machine** until a push, which is an action of its
   own. No push is forced, so a rebased branch that was pushed before is yours to push.
 - **A chat's own branch** takes no merge, rebase or cherry-pick from another chat.
@@ -62,7 +65,10 @@ How a commit gets onto a branch that isn't checked out:
   and the chat says which.
 - The repository's merge and commit hooks don't run for a merge, a rebase or a cherry-pick; they do for
   a commit, and a push's hooks run too.
-- A commit's files are named on the card, not their content: what is committed is what they hold as you
-  confirm.
+- A commit's files are named on the card, not their content. A new file whose name says that it may hold
+  a secret is refused; what is in the others is not searched.
+- While a chat needs no workflow, its lead's turn runs in your checkouts, as a single repository's lead
+  always has. Its role has no tool that edits files; its shell is held by the profile's permissions.
+- A pull request into a protected branch is opened, not merged: you merge it on the host or in the app.
 - The lead is told what was done in a turn of its own, so that "make a branch and push it" goes on.
 - A quick action's card is a decision, so it is in the Inbox, the dashboard and `cuadrilla decide` too.

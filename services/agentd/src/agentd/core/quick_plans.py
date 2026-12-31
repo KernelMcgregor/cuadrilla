@@ -72,7 +72,8 @@ class Request:
     @classmethod
     def of(cls, kept: dict[str, Any]) -> Request:
         lists = {name: tuple(kept[name]) for name in ("repos", "commits", "files")}
-        return cls(**{**kept, **lists})
+        known = {name: kept[name] for name in cls.__dataclass_fields__ if name in kept}
+        return cls(**{**known, **lists})
 
 
 @dataclass(frozen=True)
@@ -350,6 +351,7 @@ def _commit(context: _Context, repo: Repo, asked: list[str]) -> Part:
     patterns = (*settings.protected_branches, *branch_flow.protected(flow))
     if any(fnmatch.fnmatchcase(branch, pattern) for pattern in patterns):
         raise land.Refused(f"`{branch}`{repo.where} is protected: switch to another branch first")
+    _own(context, repo, branch)
     env = git.view_env(repo.path)
     changed = git.status_paths(repo.path, env)
     files: list[str] = []
@@ -364,7 +366,10 @@ def _commit(context: _Context, repo: Repo, asked: list[str]) -> Part:
     if secret := sorted(set(git.new_secrets(repo.path, copies.SECRETS, env)) & set(files)):
         raise land.Refused(f"{_listed(secret)}{repo.where} may hold secrets: commit it yourself")
     git.ready(repo.path, branch, git.own_env())
-    message = "\n\n".join(filter(None, (request.title.strip(), request.body.strip())))
+    message = redact("\n\n".join(filter(None, (request.title.strip(), request.body.strip()))))
+    there = [name for name in files if (repo.path / name).is_file()]
+    listed = "".join(f"{repo.path / name}\n" for name in there).encode()
+    held = git.feed(repo.path, env, "hash-object", "--no-filters", "--stdin-paths", data=listed)
 
     def run() -> str:
         own = git.own_env()
@@ -381,7 +386,7 @@ def _commit(context: _Context, repo: Repo, asked: list[str]) -> Part:
     return Part(
         repo,
         f"git commit -m {quoted(request.title)}",
-        (_here(repo, branch), *files),
+        (_here(repo, branch), *files, *held.decode().split()),
         run,
         target=branch,
         files=len(files),

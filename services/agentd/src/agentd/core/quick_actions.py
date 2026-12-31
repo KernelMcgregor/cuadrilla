@@ -16,6 +16,8 @@ forced on a remote, and a chat's own branch is left to its chat.
 
 from __future__ import annotations
 
+import hashlib
+import json
 from typing import Any
 
 from .. import automation, config, decisions, hosts, permissions, plans, rules, task_workflow
@@ -52,6 +54,7 @@ from .quick_plans import (
 
 KIND = decisions.QUICK_ACTION
 CANCEL = "Cancel"
+CHANGED = "something changed since this was asked: the card shows it as it is now, look again"
 
 # What the profile asks before, as the card says it.
 BEFORE = {
@@ -202,7 +205,7 @@ def card_of(plan: Plan, asks: str) -> dict[str, Any]:
         for repo, why in plan.skipped
     ]
     titled = request.action in (OPEN_PULL, COMMIT)
-    return {
+    card = {
         "action": request.action,
         "heading": heading,
         "confirm": confirm,
@@ -214,6 +217,13 @@ def card_of(plan: Plan, asks: str) -> dict[str, Any]:
         "request": request.kept(),
         "seen": plan.seen(),
     }
+    return {**card, "version": version_of(card)}
+
+
+def version_of(card: dict[str, Any]) -> str:
+    """What the owner's answer names, so that it confirms the card they saw and no newer one."""
+    parts = json.dumps([card["request"], card["seen"], card["repos"]], sort_keys=True)
+    return hashlib.sha256(parts.encode()).hexdigest()[:16]
 
 
 def question_of(card: dict[str, Any]) -> str:
@@ -238,13 +248,13 @@ def question_of(card: dict[str, Any]) -> str:
 
 
 def _ask(store: Store, agent: Agent, plan: Plan, asks: str) -> decisions.Decision:
-    """The open card for it: the agent's own for the same request, else a new one."""
+    """The open card for it: the agent's own for the same request, as it is, else a new one."""
     card = card_of(plan, asks)
+    card["asked"] = card["request"]  # an owner's other title makes it no other request
     for each in decisions.asked_by(store, agent.id):
-        same = (each.candidate or {}).get("request") == card["request"]
+        same = (each.candidate or {}).get("asked") == card["asked"]
         if each.kind == KIND and each.state == decisions.OPEN and same:
-            _show(store, each.id, card)
-            return decisions.get(store, each.id) or each
+            return each
     question = decisions.item(question_of(card), [card["confirm"], CANCEL], None)
     return decisions.record_card(store, agent, [question], KIND, candidate=card)
 
@@ -272,16 +282,17 @@ def retitle(orch: Facade, decision_id: int, title: str, proof: str | None = None
         new = f"git commit -m {quoted(title)}"
         commands = [redact(each.replace(redact(old), new)) for each in commands]
     card = {**card, "title": redact(title), "request": request, "commands": commands}
+    card["version"] = version_of(card)
     if not _show(orch.store, decision_id, card):
         raise OrchestratorError(decisions.refusal(decision, decision_id))
     return card
 
 
 def prepare(
-    orch: Facade, decision: decisions.Decision, agent: Agent, given: Any
+    orch: Facade, decision: decisions.Decision, agent: Agent, given: Any, version: str | None = None
 ) -> tuple[str, decisions.Delivery]:
     """The owner's answer (decisions.answer's `prepare`): the card's button, by its number or its
-    words, does it. Any other text cancels, and tells the lead what to do instead. Raises
+    words, does it; `version`: of the card they saw, when the app says it. Any other text cancels, and tells the lead what to do instead. Raises
     OrchestratorError, and the card stays, when it can't be done as the card says."""
     chosen = decisions.choose(decision.options, given)
     card = decision.candidate or {}
@@ -291,13 +302,14 @@ def prepare(
         if chosen != CANCEL:
             said += f"\nThe owner says: {chosen}"
         return chosen, decisions.Delivery(about + said)
+    if version is not None and version != card["version"]:
+        raise OrchestratorError(CHANGED)
     project = orch.project(agent.project or "")
     plan = quick_plans.plan_of(orch, project, Request.of(card["request"]))
     if plan.seen() != card["seen"]:
-        _show(orch.store, decision.id, card_of(plan, card["asks"]))
-        raise OrchestratorError(
-            "something changed since this was asked: the card shows it as it is now, look again"
-        )
+        now = {**card_of(plan, card["asks"]), "asked": card["asked"]}
+        _show(orch.store, decision.id, now)
+        raise OrchestratorError(CHANGED)
     delivery = decisions.Delivery("")
 
     def run() -> None:

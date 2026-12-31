@@ -112,6 +112,8 @@ export interface QuickAction {
   body: string | null;
   repos: QuickActionRepo[];
   commands: string[];
+  /** Goes with the answer, which is for the card as you saw it. */
+  version: string;
 }
 
 export interface QuickActionRepo {
