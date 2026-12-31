@@ -18,7 +18,7 @@ from .. import capabilities, config
 from .. import diagrams as engine
 from ..errors import OrchestratorError
 from ..models import Agent
-from . import access, availability, diagram_views, grants
+from . import access, availability, diagram_views, folders, grants
 from .grants import Facade
 
 DESCRIPTION_LIMIT = 1_000_000
@@ -93,7 +93,24 @@ def draw_diagram(orch: Facade, agent_id: str, file: str) -> dict[str, str]:
     agent = orch.agent(agent_id)
     if not draws_diagrams(orch, agent):
         raise OrchestratorError("only the lead of a chat with Diagrams on draws one")
-    root = Path(agent.cwd).resolve()
+    path, description = read_description(orch, agent, file)
+    config.private_dir()  # made with its mode before anything below it
+    page = diagram_views.chat_folder(agent.id) / f"{path.stem}.html"
+    try:
+        engine.draw(description, page)
+        diagram_views.keep(agent, path.stem, str(path), description)
+    except engine.DiagramsError as exc:
+        raise OrchestratorError(str(exc)) from None
+    except OSError as exc:
+        raise OrchestratorError(f"the diagram can't be saved: {exc.strerror or exc}") from None
+    return {"page": str(page)}
+
+
+def read_description(orch: Facade, agent: Agent, file: str) -> tuple[Path, dict[str, Any]]:
+    """The description at `file`, in the directory the agent works in, and its path from there."""
+    project = orch.project(agent.project) if agent.project else None
+    in_folder = project is not None and folders.on_checkouts(orch.store, agent, project)
+    root = Path(project.path if project and in_folder else agent.cwd).resolve()
     path = (root / file).resolve()
     if not path.is_relative_to(root) or path.suffix != ".json":
         raise OrchestratorError("name a .json file in your working directory")
@@ -107,13 +124,4 @@ def draw_diagram(orch: Facade, agent_id: str, file: str) -> dict[str, str]:
         raise OrchestratorError(f"{file} is not JSON: {exc}") from None
     if not isinstance(description, dict):
         raise OrchestratorError(f"{file} must hold one JSON object")
-    config.private_dir()  # made with its mode before anything below it
-    page = diagram_views.chat_folder(agent.id) / f"{path.stem}.html"
-    try:
-        engine.draw(description, page)
-        diagram_views.keep(agent, path.stem, str(path.relative_to(root)), description)
-    except engine.DiagramsError as exc:
-        raise OrchestratorError(str(exc)) from None
-    except OSError as exc:
-        raise OrchestratorError(f"the diagram can't be saved: {exc.strerror or exc}") from None
-    return {"page": str(page)}
+    return path.relative_to(root), description

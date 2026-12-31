@@ -622,6 +622,23 @@ def edited_files(store: Store, chat_id: str) -> list[Edited]:
     return [Edited(*row) for row in rows]
 
 
+def edited_in(store: Store, project: str, paths: Collection[str]) -> dict[str, list[str]]:
+    """The chats of the project whose agents wrote each of these files, the last to do so first."""
+    with store.connection() as conn:
+        rows = conn.execute(
+            "SELECT chat_id, json_extract(value, '$.path') AS file"
+            " FROM chat_record, json_each(chat_record.edits)"
+            " WHERE project = ? AND edits IS NOT NULL"
+            " AND file IN (SELECT value FROM json_each(?))"
+            " GROUP BY chat_id, file ORDER BY MAX(chat_record.id) DESC",
+            (project, json.dumps(sorted(paths))),
+        ).fetchall()
+    found: dict[str, list[str]] = {}
+    for row in rows:
+        found.setdefault(row["file"], []).append(row["chat_id"])
+    return found
+
+
 def answer_of(run: Run) -> dict[str, Any] | None:
     """The run's structured answer as Entry.answer; None for a run not asked for one."""
     if run.output_schema is None:

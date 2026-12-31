@@ -89,6 +89,12 @@ class Facade(Protocol):
 
     def tidy_worktrees(self) -> bool: ...
 
+    def refresh_map(self, project: Project) -> None: ...
+
+    def send(self, agent_id: str, message: str) -> Run: ...
+
+    def start_chat(self, project_name: str, message: str, **options: Any) -> dict[str, Any]: ...
+
     def _launch(self, run: Run) -> None: ...
 
 
@@ -312,7 +318,7 @@ def chat_list(
     changed, as of its last turn (repo_trees.measure): [{name, branch, base, added, removed,
     merged, edited_by, tests}] (repo_trees.Tree); else empty. `ports`
     ({first, last}) until something of it needed one; `servers`: what runs for it, on any port
-    (ports.server_view). First runs the idle rule and clear_worktrees when they are due."""
+    (ports.server_view). First runs the idle rule, clear_worktrees and the map's redraw (refresh_map) when they are due."""
     project = orch.project(project_name)
     orch.store.reconcile()
     auto_pick.resume(orch.store, orch._launch)  # a chat on Auto whose pick turn a crash left
@@ -320,6 +326,7 @@ def chat_list(
     lifecycle.resume_checks(orch.store, orch._launch)  # and of the checks of a chat's work
     orch.settle_chats()
     orch.tidy_worktrees()
+    orch.refresh_map(project)
     reader = _Reader(orch, project)
     views = [
         reader.view(lead)
@@ -422,7 +429,8 @@ def start_chat(
     the project's defaults for what is not given, titled from the message. `branch`: the
     local branch its worktrees start from, else the project's base branch; in a folder of several
     repositories, the one of `repo` that its worktree there starts from. `profile`: an
-    automation preset for this chat alone, else the project's profile. `trial`: the
+    automation preset for this chat alone, else the project's profile. `workflow`: `none` for a chat
+    that changes no file, whatever the project's own is. `trial`: the
     workflow editor's try of `workflow`, one with steps, on an issue: titled `Trial: …`, and
     its end checks the rules and delivers nothing (core/step_end.py). Returns {chat, run_id,
     note}; `note`: what choosing the provider had to tell, else null."""

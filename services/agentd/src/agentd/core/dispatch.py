@@ -221,12 +221,15 @@ def create_agent(
         )
     gates = task_workflow.Gates()
     chosen: workflows.Workflow | None = None
+    needs_none = False
     if role_def.lead:
-        asked = workflow
+        # A new chat that is known to need no workflow is on Auto, whatever the repo's config names.
+        needs_none = workflow == workflow_picks.NONE and parent is None and title is not None
+        asked = workflow = None if needs_none else workflow
         workflow = workflow or (task_workflow.workflow_name(orch.store, parent) if parent else None)
         inherited = workflow is not None and not asked  # from the task of the lead's parent
         repo_name = None
-        if not workflow:
+        if not workflow and not needs_none:
             try:
                 repo_name = workflow = workflows.repo_default(project.path)
             except workflows.WorkflowError as exc:
@@ -405,6 +408,8 @@ def create_agent(
         repo_trees.begin_at(orch.store, agent, repo, *begin)
     if role_def.lead and workflow_picks.on_auto(agent):  # created without a workflow (above)
         workflow_picks.open_pick(orch.store, agent.id)
+        if needs_none:  # also when its lead doesn't say so
+            workflow_picks.choose(orch.store, agent.id, workflow_picks.NONE, "")
     agent = _noted(agent, note)
     if unsupported := grants.unsupported_note(provider_name, own, orch.store):  # the runner too
         agent.provider_note = "; ".join(filter(None, (agent.provider_note, unsupported)))

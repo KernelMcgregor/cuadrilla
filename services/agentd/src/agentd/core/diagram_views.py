@@ -15,13 +15,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from .. import config
+from .. import config, maps
 from .. import diagrams as engine
 from ..errors import OrchestratorError
 from ..models import Agent, Project
 from .grants import Facade
 
-MAP_DIR = Path(".knowledge") / "map"
 MAPS = "maps"  # in config.private_dir(): each project's map pages
 SIZE_LIMIT = 1_000_000
 CHANGES = ("added", "modified", "removed", "unchanged")
@@ -80,13 +79,17 @@ def map_drawn_at(project: Project) -> str | None:
 
 
 def project_map(orch: Facade, name: str) -> list[dict[str, Any]]:
-    """The views of the project's map by name (see `_view`); a file that describes none is left
-    out."""
+    """The views of the project's map by name (see `map_views`)."""
+    return map_views(orch.project(name))
+
+
+def map_views(project: Project) -> list[dict[str, Any]]:
+    """The views of the map by name (see `_view`); a file that describes none is left out."""
     found = []
-    for path in _map_files(orch.project(name)):
+    for path in _map_files(project):
         description = _read(path)
         if description is not None and description.get("diagram_type") in engine.TYPES:
-            found.append(_view(path, str(MAP_DIR / path.name), description))
+            found.append(_view(path, str(maps.DIR / path.name), description))
     return found
 
 
@@ -98,14 +101,23 @@ def project_map_page(orch: Facade, name: str, view: str) -> dict[str, str]:
     description = None if path is None else _read(path)
     if path is None or description is None:
         raise OrchestratorError(f"the map of '{project.name}' has no '{view}'")
-    source = json.dumps(description, sort_keys=True)
-    digest = hashlib.sha256(f"{engine.VERSION}\n{source}".encode()).hexdigest()[:16]
-    folder = _map_pages(project)
-    page = folder / f"{path.stem}.{digest}.html"
+    page = _map_page(project, view, description)
     if page.is_file():
         return {"page": str(page)}
     if not engine.installed():
         raise OrchestratorError(OFF)
+    return {"page": str(draw_map_page(project, view, description))}
+
+
+def _map_page(project: Project, view: str, description: dict[str, Any]) -> Path:
+    source = json.dumps(description, sort_keys=True)
+    digest = hashlib.sha256(f"{engine.VERSION}\n{source}".encode()).hexdigest()[:16]
+    return _map_pages(project) / f"{view}.{digest}.html"
+
+
+def draw_map_page(project: Project, view: str, description: dict[str, Any]) -> Path:
+    """The page of the map's `view`, drawn as `description` says; older ones of it go."""
+    page = _map_page(project, view, description)
     config.private_dir()  # made with its mode before anything below it
     try:
         engine.draw(description, page)
@@ -113,10 +125,10 @@ def project_map_page(orch: Facade, name: str, view: str) -> dict[str, str]:
         raise OrchestratorError(str(exc)) from None
     except OSError as exc:
         raise OrchestratorError(f"the map can't be saved: {exc.strerror or exc}") from None
-    for old in folder.glob("*.html"):
-        if old != page and old.name.rsplit(".", 2)[0] == path.stem:
+    for old in page.parent.glob("*.html"):
+        if old != page and old.name.rsplit(".", 2)[0] == view:
             old.unlink(missing_ok=True)
-    return {"page": str(page)}
+    return page
 
 
 def forget_map(project: Project) -> None:
@@ -132,7 +144,11 @@ def _map_pages(project: Project) -> Path:
 def _map_files(project: Project) -> list[Path]:
     """Its descriptions, none of which leads out of the project."""
     root = Path(project.path).resolve()
-    return [path for path in _files(root / MAP_DIR) if path.resolve().is_relative_to(root)]
+    return [
+        path
+        for path in _files(root / maps.DIR)
+        if path.stem != maps.SOURCES and path.resolve().is_relative_to(root)
+    ]
 
 
 # -- both --------------------------------------------------------------------------------------
@@ -178,33 +194,36 @@ def _read(path: Path) -> dict[str, Any] | None:
 
 def _view(path: Path, file: str, description: dict[str, Any]) -> dict[str, Any]:
     """{name, title, file: its description, relative to the working directory or the project,
-    drawn_at, parts: [{id, label, sublabel, detail, change, group: the frame it is in}], links:
-    [{from, to: labels of parts, from_group, to_group, label, detail, change}]}. What an agent
+    drawn_at, parts: [{id, kind: what it is, label, sublabel, detail, change, group: the frame it is
+    in}], links: [{from, to: labels of parts, from_id, to_id, from_group, to_group, label, detail, change}]}. What an agent
     wrote is taken only as text, and only a change that is one."""
     groups: dict[str, str] = {}
-    for each in _dicts(description.get("boundaries")):
+    for each in dicts(description.get("boundaries")):
         for member in each.get("wraps") if isinstance(each.get("wraps"), list) else []:
             if isinstance(member, str) and (label := _text(each, "label")):
                 groups.setdefault(member, label)
     parts = [
         {
             "id": _text(each, "id") or "",
+            "kind": _text(each, "type"),
             "label": _text(each, "label") or _text(each, "id") or "",
             "sublabel": _text(each, "sublabel"),
             "detail": _text(each, "detail"),
             "change": _change(each),
             "group": groups.get(_text(each, "id") or ""),
         }
-        for each in _dicts(description.get("components"))
+        for each in dicts(description.get("components"))
     ]
     labels = {part["id"]: part["label"] for part in parts}
     links = []
-    for each in _dicts(description.get("connections")):
+    for each in dicts(description.get("connections")):
         source, target = _text(each, "from") or "", _text(each, "to") or ""
         links.append(
             {
                 "from": labels.get(source, source),
                 "to": labels.get(target, target),
+                "from_id": source,
+                "to_id": target,
                 "from_group": groups.get(source),
                 "to_group": groups.get(target),
                 "label": _text(each, "label"),
@@ -223,7 +242,7 @@ def _view(path: Path, file: str, description: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _dicts(value: Any) -> list[dict[str, Any]]:
+def dicts(value: Any) -> list[dict[str, Any]]:
     return [each for each in value if isinstance(each, dict)] if isinstance(value, list) else []
 
 

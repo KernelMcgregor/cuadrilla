@@ -1242,6 +1242,18 @@ def count_commits(worktree: str | Path, since: str, env: dict[str, str]) -> int:
     return int(out.strip())
 
 
+def commits_since(
+    repo: str | Path, since: str, tip: str, leaving: tuple[str, ...], env: dict[str, str]
+) -> int:
+    """How many commits `tip` has that `since` (both ids) does not, without merges and those that only
+    touch files below the folders `leaving`."""
+    if not _COMMIT.fullmatch(since) or not _COMMIT.fullmatch(tip):
+        raise GitError(f"not commit ids: {since!r}, {tip!r}")
+    paths = [".", *(f":(exclude){folder}" for folder in leaving)]
+    args = ("rev-list", "--count", "--no-merges", f"{since}..{tip}", "--", *paths)
+    return int(git(repo, *args, timeout=CHECK_TIMEOUT, env=env))
+
+
 @dataclass(frozen=True)
 class Commit:
     """One commit: its id, author's name, author date (ISO 8601), subject and the paths it
