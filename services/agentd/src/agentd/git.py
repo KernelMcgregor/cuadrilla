@@ -288,6 +288,35 @@ def merging(worktree: str | Path) -> str | None:
     return out.strip() if code == 0 else None
 
 
+UNFINISHED = {
+    "MERGE_HEAD": "merge",
+    "CHERRY_PICK_HEAD": "cherry-pick",
+    "REVERT_HEAD": "revert",
+}
+
+
+def unfinished(worktree: str | Path) -> tuple[str, str] | None:
+    """What Git left unfinished there, and the commit that it brings in: `merge`, `cherry-pick`,
+    `revert` or `rebase`. In a rebase the commit is the one being replayed. None: nothing is.
+    Raises GitError only when git gives no answer in time."""
+    env = own_env()
+    # A rebase first: what it replays may be a cherry-pick too.
+    for name in ("rebase-merge", "rebase-apply"):
+        path = ("rev-parse", "--path-format=absolute", "--git-path", name)
+        code, out, _ = _run(worktree, path, CHECK_TIMEOUT, env)
+        if code == 0 and Path(out.strip()).is_dir():
+            return "rebase", _ref(worktree, "REBASE_HEAD", env) or ""
+    for name, what in UNFINISHED.items():
+        if commit := _ref(worktree, name, env):
+            return what, commit
+    return None
+
+
+def _ref(worktree: str | Path, name: str, env: dict[str, str]) -> str | None:
+    code, out, _ = _run(worktree, ("rev-parse", "--quiet", "--verify", name), CHECK_TIMEOUT, env)
+    return out.strip() if code == 0 else None
+
+
 def unmerged(worktree: str | Path) -> list[str]:
     """The files in conflict that are not marked resolved (staged) yet. Raises GitError."""
     args = ("diff", "--name-only", "--diff-filter=U", "-z")
@@ -318,10 +347,14 @@ def abort_merge(worktree: str | Path) -> None:
     git(worktree, "merge", "--abort", timeout=CHECK_TIMEOUT, env=own_env())
 
 
-def merged_tree(repo: str | Path, base: str, head: str) -> tuple[str, list[str]]:
+def merged_tree(
+    repo: str | Path, base: str, head: str, since: str | None = None
+) -> tuple[str, list[str]]:
     """The files of the merge of the commit `head` into the commit `base`, as a tree, without a
-    checkout; and those both changed in ways git cannot join ([]: none). Raises GitError."""
-    args = ("merge-tree", "--write-tree", "-z", "--name-only", "--no-messages", base, head)
+    checkout; and those both changed in ways git cannot join ([]: none). `since`: the commit to
+    count both sides' changes from, in place of where they parted (git 2.40). Raises GitError."""
+    from_ = (f"--merge-base={since}",) if since else ()
+    args = ("merge-tree", "--write-tree", *from_, "-z", "--name-only", "--no-messages", base, head)
     found = feed(repo, own_env(), *args, timeout=MERGE_TIMEOUT).decode("utf-8", "replace")
     tree, *files = found.split("\0")
     return tree, [name for name in files if name]
@@ -332,10 +365,140 @@ def commit_merge(repo: str | Path, tree: str, base: str, head: str, message: str
     nothing points to it yet. It is signed where the owner signs commits; the repository's merge
     and commit hooks don't run. Raises GitError."""
     env = own_env()
-    signs = _run(repo, ("config", "--type=bool", "commit.gpgsign"), CHECK_TIMEOUT, env)[1].strip()
-    sign = ("-S",) if signs == "true" else ()
-    args = ("commit-tree", *sign, tree, "-p", base, "-p", head, "-m", message)
+    args = ("commit-tree", *_sign(repo, env), tree, "-p", base, "-p", head, "-m", message)
     return git(repo, *args, timeout=MERGE_TIMEOUT, env=env)
+
+
+def _sign(repo: str | Path, env: dict[str, str]) -> tuple[str, ...]:
+    signs = _run(repo, ("config", "--type=bool", "commit.gpgsign"), CHECK_TIMEOUT, env)[1].strip()
+    return ("-S",) if signs == "true" else ()
+
+
+@dataclass(frozen=True)
+class Replay:
+    """Commits made again on another one. `tip`: the last one made; `stopped`: the commit that
+    conflicts there, in `files`, after which none was made; `dropped`: those that would change
+    nothing there."""
+
+    tip: str
+    stopped: str | None = None
+    files: tuple[str, ...] = ()
+    dropped: tuple[str, ...] = ()
+
+
+def replay(repo: str | Path, onto: str, commits: list[str], sign: bool = False) -> Replay:
+    """Make `commits`, none of them a merge, again on the commit `onto`, in this order, as a
+    cherry-pick or a rebase would, without a checkout: nothing points to them yet. Each keeps its
+    author, date and message. One that changes nothing there is dropped, unless it was made empty.
+    `sign`: where the owner signs commits. The repository's hooks don't run. Raises GitError."""
+    env = own_env()
+    signs = _sign(repo, env) if sign else ()
+    tip, dropped = onto, []
+    for commit in commits:
+        parent = _ref(repo, f"{commit}^", env) or _nothing(repo, env)
+        tree, files = merged_tree(repo, tip, commit, parent)
+        if files:
+            return Replay(tip, commit, tuple(files), tuple(dropped))
+        before, own, since = git(
+            repo, "rev-parse", f"{tip}^{{tree}}", f"{commit}^{{tree}}", f"{parent}^{{tree}}",
+            timeout=CHECK_TIMEOUT, env=env,
+        ).splitlines()  # fmt: skip
+        if tree == before and own != since:
+            dropped.append(commit)
+            continue
+        said = git(
+            repo, "show", "--no-patch", "--no-show-signature", "--format=%an%x00%ae%x00%ad",
+            "--date=raw", commit, timeout=CHECK_TIMEOUT, env=env,
+        ).split("\0")  # fmt: skip
+        names = ("GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_AUTHOR_DATE")
+        by = env | dict(zip(names, (*said[:2], f"@{said[2]}"), strict=True))
+        message = feed(repo, env, "log", "-1", "--no-show-signature", "--format=%B", commit)
+        # git log ends what it prints with a line end of its own.
+        args = ("commit-tree", *signs, tree, "-p", tip, "-F", "-")
+        tip = feed(repo, by, *args, data=message.removesuffix(b"\n")).decode().strip()
+    return Replay(tip, dropped=tuple(dropped))
+
+
+def _nothing(repo: str | Path, env: dict[str, str]) -> str:
+    """A commit without files: what a first commit is counted from."""
+    tree = feed(repo, env, "hash-object", "-w", "-t", "tree", "--stdin").decode().strip()
+    who = {"GIT_AUTHOR_NAME": "x", "GIT_AUTHOR_EMAIL": "x", "GIT_COMMITTER_NAME": "x"}
+    by = env | who | {"GIT_COMMITTER_EMAIL": "x"}
+    return git(repo, "commit-tree", tree, "-m", "nothing", timeout=CHECK_TIMEOUT, env=by)
+
+
+def to_replay(repo: str | Path, onto: str, head: str) -> list[str]:
+    """The commits of `head` that a rebase onto the commit `onto` makes again, the oldest first:
+    no merges, and none whose change `onto` has already. Raises GitError."""
+    args = ("rev-list", "--reverse", "--topo-order", "--no-merges", "--right-only", "--cherry-pick")
+    return git(
+        repo, *args, f"{onto}...{head}", "--", timeout=MERGE_TIMEOUT, env=own_env()
+    ).splitlines()
+
+
+def begin(worktree: str | Path, what: str, *args: str) -> list[str]:
+    """Run `git merge`, `git rebase` or `git cherry-pick` (`what`) in the worktree and leave it
+    where it stops at a conflict: the files in conflict. Raises GitError, with everything put back,
+    when it stops for anything else; [] when it didn't stop."""
+    env = own_env() | {"GIT_EDITOR": "true"}
+    try:
+        code, out, err = _run(worktree, (what, *args), MERGE_TIMEOUT, env)
+    except GitError:  # it took too long, perhaps half-way
+        abort(worktree)
+        raise
+    if code == 0:
+        return []
+    if files := unmerged(worktree):
+        return files
+    abort(worktree)
+    raise GitError(f"git {what}: {err.strip() or out.strip()}")
+
+
+def abort(worktree: str | Path) -> None:
+    """Put back what an unfinished merge, rebase, cherry-pick or revert found there, if any."""
+    if found := unfinished(worktree):
+        git(worktree, found[0], "--abort", timeout=CHECK_TIMEOUT, env=own_env())
+
+
+def rebasing(repo: str | Path) -> dict[str, Path]:
+    """The branches that an unfinished rebase is of, each with its worktree. Git lists that one as
+    having none checked out, but the branch is not free to move. Raises GitError."""
+    listing = git(repo, "worktree", "list", "--porcelain", timeout=CHECK_TIMEOUT)
+    found: dict[str, Path] = {}
+    for block in listing.split("\n\n"):
+        lines = block.splitlines()
+        if "detached" not in lines or not lines[0].startswith("worktree "):
+            continue
+        path = Path(lines[0].removeprefix("worktree "))
+        if not path.is_dir():
+            continue
+        for name in ("rebase-merge", "rebase-apply"):
+            args = ("rev-parse", "--path-format=absolute", "--git-path", f"{name}/head-name")
+            with contextlib.suppress(OSError):
+                ref = Path(git(path, *args, timeout=CHECK_TIMEOUT)).read_text().strip()
+                found[ref.removeprefix("refs/heads/")] = path
+    return found
+
+
+def changed_files(worktree: str | Path) -> list[str]:
+    """The files git tracks there that have changes not committed. Raises GitError."""
+    args = ("status", "--porcelain=v1", "-z", "--untracked-files=no", "--no-renames")
+    found = feed(worktree, own_env(), *args, timeout=CHECK_TIMEOUT).decode("utf-8", "replace")
+    return [entry[3:] for entry in found.split("\0") if len(entry) > 3]
+
+
+def replace_branch(repo: str | Path, branch: str, old: str, new: str) -> bool:
+    """Have `branch` be at `new`, which need not have the commit `old` it is at: in the worktree
+    that has it checked out, whose files follow, else its ref alone. False when it is no longer at
+    `old`. Raises GitError when a file there is in the way, with nothing changed."""
+    where = checked_out(repo, branch)
+    if where is None:
+        args = ("update-ref", "-m", "rebase", f"refs/heads/{branch}", new, old)
+        return _run(repo, args, CHECK_TIMEOUT)[0] == 0
+    if git(where, "rev-parse", "HEAD", timeout=CHECK_TIMEOUT) != old:
+        return False
+    git(where, "reset", "--quiet", "--keep", new, timeout=MERGE_TIMEOUT)
+    return True
 
 
 def remote_tip(repo: str | Path, remote: str, branch: str, seconds: float) -> str | None:
@@ -350,17 +513,13 @@ def remote_tip(repo: str | Path, remote: str, branch: str, seconds: float) -> st
     return found[0]
 
 
-UNFINISHED = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD")
-
-
 def _ready(worktree: str | Path, branch: str, env: dict[str, str]) -> None:
     """Raises GitError unless the worktree has `branch` checked out and nothing unfinished."""
     found = head_branch(worktree)
     if found != branch:
         raise GitError(f"{worktree} has {f'`{found}`' if found else 'no branch'} checked out")
-    for name in UNFINISHED:
-        if _run(worktree, ("rev-parse", "--quiet", "--verify", name), CHECK_TIMEOUT, env)[0] == 0:
-            raise GitError("a merge, a cherry-pick or a revert is not finished there")
+    if left := unfinished(worktree):
+        raise GitError(f"a {left[0]} is not finished there")
 
 
 def new_secrets(root: str | Path, secrets: tuple[str, ...], env: dict[str, str]) -> list[str]:
@@ -535,7 +694,8 @@ def checked_out(repo: str | Path, branch: str) -> Path | None:
         if line.startswith("worktree "):
             path = Path(line.removeprefix("worktree "))
         elif line == f"branch refs/heads/{branch}":
-            return path
+            # One gone from the disk is listed until git prunes it.
+            return path if path and path.is_dir() else None
     return None
 
 

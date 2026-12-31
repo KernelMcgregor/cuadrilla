@@ -36,7 +36,8 @@ links. Paths are under `services/agentd/src/agentd/`; search for the symbol.
   `core/land.py` lands the work without one: a merge or a push into the base (`landing.py`: the base
   chosen and what landed, `chat_bases` and `chat_landings`). `core/conflicts.py` starts the merge of a
   base that conflicts in the chat's worktree and has an agent resolve it (`chat_resolutions`);
-  `core/unfinished.py` holds back what follows a turn meanwhile.
+  `core/unfinished.py` holds back what follows a turn meanwhile. `core/move.py` merges, rebases and
+  cherry-picks between any two branches, worked out on objects first (`git.replay`).
   `branch_flow.py` says where chats start and land and where releases go (`branch_flows`); `core/branch_flow.py`
   changes it and opens a release's pull requests.
   `core/outcome.py` sums a chat up: how it ended, its repositories, checks and next step.
