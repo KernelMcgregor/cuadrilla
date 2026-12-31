@@ -214,7 +214,7 @@ what that offered is the menu in the bar. What 54 doesn't draw: **By agent**, th
 **Find a commit**, as on 45; the **⋯** of a branch, with the pointer or the focus on its row; the other
 chat's branch, and `origin/…` chips. The rows of 45 have 54's grip. In the app's shot the menu in the bar
 reads *All branches*, as a chat picked there shows its own branch alone, without the release's commit. The
-menu says whose branch it is, where the image says how it opens. The lanes keep 45's colours, so the
+menu's **Land** has no arrow at its end, as it opens the panel of 46 and no menu. The menu says whose branch it is, where the image says how it opens. The lanes keep 45's colours, so the
 release is violet. Choosing a branch in the menu, or a drop, opens a dialog that says what will happen
 first, which the image leaves out. The dragged commit steps back in colour only, so that its text keeps
 its contrast. The line under **Branches** is a hint, which the app has nowhere else; it is here as

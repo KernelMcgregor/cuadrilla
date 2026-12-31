@@ -41,11 +41,13 @@ export function useCommitDrag(
   useEffect(() => {
     if (pressed === null) return;
     const { commit } = pressed;
+    let isOff = false;
     const end = () => {
       setPressed(null);
       setDrag(null);
     };
     const move = ({ clientX: x, clientY: y }: MouseEvent) => {
+      if (isOff) return;
       if (now.current.drag === null && Math.hypot(x - pressed.x, y - pressed.y) < FROM) return;
       const branch = branchAt(x, y);
       setDrag({ commit, x, y, onto: branch !== null && now.current.takes(commit, branch) ? branch : null });
@@ -53,18 +55,20 @@ export function useCommitDrag(
     const up = () => {
       const { drag, onDrop } = now.current;
       end();
-      if (drag === null) return;
+      if (drag === null && !isOff) return;
       // The press ends as a click on the row it began on, if it is still over it.
       const swallow = (event: MouseEvent) => event.stopPropagation();
       window.addEventListener("click", swallow, { capture: true, once: true });
       setTimeout(() => window.removeEventListener("click", swallow, { capture: true }));
-      if (drag.onto !== null) onDrop(commit, drag.onto);
+      if (drag !== null && drag.onto !== null) onDrop(commit, drag.onto);
     };
     const key = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || now.current.drag === null) return;
       event.preventDefault();
       event.stopPropagation();
-      end();
+      // The button is still down: its release opens nothing.
+      isOff = true;
+      setDrag(null);
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);

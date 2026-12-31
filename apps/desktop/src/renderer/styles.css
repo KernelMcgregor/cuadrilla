@@ -13044,6 +13044,7 @@ button.member-name:focus-visible {
   display: flex;
   height: 47px;
   isolation: isolate;
+  user-select: none;
 }
 
 /* Under its row, and under the lanes, which go on over it. */

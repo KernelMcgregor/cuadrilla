@@ -292,6 +292,7 @@ export class Conflicts {
         await this.act(["commit", "-q", "--no-edit", "--cleanup=strip"], found.top);
         return null;
       }
+      let at = found.incoming;
       for (let step = "--continue"; ; step = "--skip") {
         try {
           await this.act(["-c", "core.editor=true", found.operation, step], found.top);
@@ -301,7 +302,9 @@ export class Conflicts {
           if (next !== null && next.unmerged.size > 0) return null;
           // A pick stops too where nothing is left to commit, as when yours was kept: it goes on.
           const empty = next?.operation === "cherry-pick" && (await this.holdsNothing(found.top));
-          if (!empty) throw error;
+          // One that couldn't be skipped is still there.
+          if (!empty || (step === "--skip" && next.incoming === at)) throw error;
+          at = next.incoming;
         }
       }
     });

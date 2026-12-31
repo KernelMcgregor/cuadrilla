@@ -286,6 +286,21 @@ it("goes on with a cherry-pick where nothing of a commit is left, up to its next
   expect(git("log", "-1", "--format=%s")).toBe("another file");
 });
 
+it("says why when Git can't go on with a cherry-pick, and doesn't try for ever", async () => {
+  twice();
+  fails("cherry-pick", "main");
+  await conflicts.keep(repo, "a.txt", "yours");
+  let skips = 0;
+  const stuck: GitRunner = async (args, cwd) => {
+    if (!args.includes("--skip")) return act(args, cwd);
+    skips += 1;
+    throw new Error("fatal: Unable to create 'index.lock': File exists.");
+  };
+  const held = new Conflicts(new SourceControl(run, stuck, async () => {}), run, stuck);
+  expect(await held.finish(repo)).toMatchObject({ ok: false, error: expect.stringContaining("index.lock") });
+  expect(skips).toBe(1);
+});
+
 it("shows a stash that conflicts, with nothing to finish or abort", async () => {
   write("a.txt", "x\n");
   commit("first");

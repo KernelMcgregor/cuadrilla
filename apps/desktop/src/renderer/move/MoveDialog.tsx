@@ -73,7 +73,10 @@ export function MoveDialog({ project, ask, onClose }: { project: string; ask: As
   const able = none ? [] : (plan?.repos.filter(({ blocked }) => blocked === null) ?? []);
   const conflicts = able.some(({ files }) => files.length > 0);
 
+  const acting = useRef(false);
   const act = async () => {
+    if (acting.current) return;
+    acting.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -87,6 +90,7 @@ export function MoveDialog({ project, ask, onClose }: { project: string; ask: As
       await read(out.size > 0 ? kept(out) : undefined);
       setError(why);
       setBusy(false);
+      acting.current = false;
     } finally {
       gitChanged();
       chatsChanged();
