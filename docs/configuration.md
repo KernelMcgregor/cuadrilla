@@ -2,6 +2,7 @@
 
 - [Model and effort](#model-and-effort)
 - [Settings](#settings)
+- [Automation profile](#automation-profile)
 - [Budgets](#budgets)
 - [Loadout](#loadout)
 - [Roles](#roles)
@@ -341,6 +342,26 @@ The number of review rounds is not a setting. The packaged `lead` role prompt al
 two review rounds per branch (the review and one re-review of the fixes); after that the lead
 reports the findings still open, with their severity, instead of sending them back. To change
 this, override the `lead` role (see [Roles](#roles)).
+
+## Automation profile
+
+How far agents go without you, from what they may run to who merges, is a project's automation
+profile. It is set in the desktop app, and no command sets it. Its presets, every setting and
+the levels it holds at are in [automation.md](automation.md).
+
+### How work lands
+
+Whether a chat's work reaches its base with a pull request or without one. It is a row of
+Settings › **Automation** for a project, and of Settings › **Automation defaults** for all of them.
+
+| value | in the `dials` of `POST /api/automation` | what it does |
+|---|---|---|
+| **Pull request** (every preset) | `"land": "pull_request"` | **Land** starts on **Open a pull request**, and cuadrilla opens one by itself where the profile's *Pull request* says so |
+| **Merge into the base** | `"land": "merge"` | **Land** starts on the merge, and cuadrilla opens no pull request by itself, whatever *Pull request* says |
+
+It is only where **Land** starts: you can pick [another way](usage.md#landing-work) each time. Nor does
+it let cuadrilla merge by itself. That is the profile's *Merge*, with
+[all it needs](automation.md#letting-it-merge). No skill can change it.
 
 ## Budgets
 

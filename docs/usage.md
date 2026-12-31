@@ -3,6 +3,7 @@
 - [Commands at a glance](#commands-at-a-glance)
 - [Command reference](#command-reference)
 - [Dashboard](#dashboard)
+- [The desktop app](#the-desktop-app)
 - [Upgrading](#upgrading)
 - [Upgrading from `openfleet`](#upgrading-from-openfleet)
 - [Upgrading from `orch`](#upgrading-from-orch)
@@ -1088,6 +1089,83 @@ convenient from scripts:
   `{commit, branch, repo, files}`. The files are of one repository; the rest stays in the worktree,
   and what was staged of other files stays staged. The project's hooks run. A file that changed since its
   `version` was read is refused, and then nothing is committed.
+
+## The desktop app
+
+In the desktop app a chat is one task: you say what you want, agents do it, and you land the result.
+This section is how to follow a chat and bring its work in. Every view and button is in
+[apps/desktop](../apps/desktop/README.md), and the app's words are in the
+[glossary](concepts.md#glossary).
+
+### Reading a chat
+
+The header says how the chat stands: *Working*, *Waiting on you*, *Ready to test*, *In review* or
+*Done*.
+
+- **What happened** comes first once the chat is in review or done: how the work ended, what changed in
+  each repository, the checks that passed, failed or didn't run, and what is still open. Its button is
+  the one next step, such as **Test it in the Preview**, **Commit the changes** or **Land**. To have
+  something done differently, **Ask for changes**.
+- **Each agent's turn is a group**, headed by the agent's name, what it is for, how long it took and
+  when. It is open while the agent works, then folds to its last message; click its head to open
+  it. A worker's result is a card with its summary, commits and tests.
+- **Showing**, over the conversation, picks whose you read: **Everyone**, **Lead only** or one agent.
+  **Fold all** folds every turn.
+- **Team**, a tab once the chat has more than one agent, has a card for each: what it is for, what it
+  changed, how long it worked and what that cost. Click one for its result, commits, files and
+  messages, and the brief it was given. **All messages** has what the agents told each other.
+- **When it waits for you**, a bar over the conversation leads to the plan to read or the question to
+  answer.
+
+More: [the Chat tab](../apps/desktop/README.md#the-chat-tab) and
+[the Team tab](../apps/desktop/README.md#the-team-tab).
+
+### Landing work
+
+A chat's work stays on a branch of its own until you land it. **Land** is in the chat's header, in What
+happened, in the Pull request tab and in Source control. It lands commits only: files that aren't
+committed stay in the chat, and the panel says how many. Pick a way; each says first what it will do:
+
+| Way | What it does | Pick it when |
+|---|---|---|
+| **Open a pull request** | pushes the chat's branch and opens a pull request, or a merge request on GitLab, with a drafted title and description | someone reviews the work, or the base is protected |
+| **Merge into `main`** | merges the branch with a merge commit and pushes `main`; no pull request | you work straight on `main` |
+| **Push to `main`** | moves `main` on to the branch, with no merge commit | the same, and `main` hasn't moved since |
+
+`main` stands for the chat's base. The panel starts on the way your
+[profile](configuration.md#how-work-lands) names. In a folder of several repositories, a merge or a push
+lands every changed one in one go, and you tick those that get a pull request.
+
+Once a pull request is open, the **Pull request** tab has its comments and checks, and **Merge into
+`main`** there merges it on GitHub or GitLab. On a draft the button is **Mark ready and merge**.
+
+**Stacks.** To build one chat's work on another's, pick the other chat's branch as the base in the Land
+panel. When the chat below lands, the one on top goes where that went.
+
+Nothing is ever forced, and a protected base refuses a merge or a push. All the rules:
+[automation.md](automation.md#landing-work-yourself).
+
+In a [folder without Git](concepts.md#folders-without-git) there is nothing to merge: **Apply to
+folder**, in the Changes tab, writes the chat's changes into your files.
+
+### Resolving conflicts
+
+When the chat and its base changed the same lines, the Land panel says how many files conflict.
+
+1. Press **Resolve the conflicts**. The base is merged into the chat's branch, in the chat's own
+   worktree, and the **Conflicts** tab opens. Your checkout isn't touched.
+2. For each conflict, **Keep yours** (the chat's side), **Keep theirs** (the base's), **Keep both** or
+   **Edit the result**. Or press **Let an agent resolve them** and review what it wrote; **Undo what it
+   did** puts the conflicts back.
+3. **Mark this file resolved**, for each file.
+4. **Finish the merge** commits it on the chat's branch. That lands nothing yet: press **Land** again.
+
+**Abort the merge**, in the chat's header, puts everything back as it was before. Until you finish or
+abort, cuadrilla checks, commits, pushes and merges nothing of the chat.
+
+Source control shows the same view for a merge, a pull or a rebase that conflicts in your own checkout.
+No agent is offered there, as agents don't work in your checkout. More:
+[Conflicts](../apps/desktop/README.md#conflicts).
 
 ## Upgrading
 
