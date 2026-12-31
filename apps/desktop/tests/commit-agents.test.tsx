@@ -62,7 +62,11 @@ beforeEach(() => {
   }));
   readGraph = vi.fn(async () => graph());
   window.openfleet = {
-    agentd: { call },
+    // The branches come from a call of their own: `call` has those about the chats alone.
+    agentd: {
+      call: (method: string, path: string) =>
+        path.endsWith("/branches") ? Promise.resolve({ repos: [] }) : call(method, path),
+    },
     git: { ...noGit(), graph: readGraph },
   } as unknown as typeof window.openfleet;
 });
