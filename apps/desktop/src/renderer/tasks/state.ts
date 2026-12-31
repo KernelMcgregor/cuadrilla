@@ -83,6 +83,53 @@ export interface ProjectView {
 export const childRepos = (project: ProjectView | null | undefined) =>
   project?.git === false ? (project.repos ?? []).filter((repo) => repo.path !== project.path) : [];
 
+/** The entry a memory card proposes. */
+export interface MemoryEntry {
+  title?: string;
+  body?: string;
+  type?: string;
+  topic?: string;
+  /** From the owner's corrections (core/corrections.py). */
+  learned?: boolean;
+  /** The curator's run it is from (memories.propose_curated). */
+  run?: number;
+}
+
+/** The entry of a memory card; null: the decision is of another kind. */
+export const memoryEntry = (decision: DecisionView): MemoryEntry | null =>
+  decision.kind === "memory" ? ((decision.candidate ?? null) as MemoryEntry | null) : null;
+
+/** A quick action's card (`card_of` in services/agentd/src/agentd/core/quick_actions.py). */
+export interface QuickAction {
+  action: string;
+  heading: string;
+  /** Its button, and the answer that does it. */
+  confirm: string;
+  /** Why it asks: "Your profile asks before pull requests." */
+  asks: string;
+  /** The pull requests' or the commits'; null: it has none. */
+  title: string | null;
+  body: string | null;
+  repos: QuickActionRepo[];
+  commands: string[];
+}
+
+export interface QuickActionRepo {
+  /** Null: the project's only one. */
+  name: string | null;
+  source: string | null;
+  target: string | null;
+  commits: number | null;
+  files: number | null;
+  /** The files, commits or pull request it is about. */
+  names: string[];
+  notes: string[];
+  /** Your checkout, where its files change. */
+  checkout: string | null;
+  /** Why there is nothing to do here; the rest is null then. */
+  skipped: string | null;
+}
+
 export interface DecisionView {
   id: number;
   agent_id: string;
@@ -94,23 +141,15 @@ export interface DecisionView {
   options?: string[];
   recommendation?: string | null;
   created_at?: string;
-  /** `plan`: a plan review; `memory`: a memory card; null: a question or a question card. */
+  /** `plan`: a plan review; `memory`: a memory card; `quick_action`: what a lead asks to do on your
+   *  checkouts (chat/QuickActionCard.tsx); null: a question or a question card. */
   kind?: string | null;
   /** A plan review: the plan file it is about. */
   plan_path?: string | null;
   /** Every question, the first one included; several for a question card. */
   questions?: { question: string; options: string[]; recommendation: string | null }[];
-  /** A memory card: the entry proposed. */
-  candidate?: {
-    title?: string;
-    body?: string;
-    type?: string;
-    topic?: string;
-    /** From the owner's corrections (core/corrections.py). */
-    learned?: boolean;
-    /** The curator's run it is from (memories.propose_curated). */
-    run?: number;
-  } | null;
+  /** A memory card: the entry proposed; a quick action: its card. */
+  candidate?: MemoryEntry | QuickAction | null;
   agent_name?: string;
   /** `archived` (an answer restores it), `gone`, or null. */
   agent_state?: string | null;

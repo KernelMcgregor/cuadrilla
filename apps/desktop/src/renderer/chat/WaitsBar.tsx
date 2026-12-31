@@ -13,6 +13,7 @@ const WAITS = {
   plan: { title: "Plan ready for review", step: "Read the plan" },
   question: { title: "Question for you", step: "Answer it" },
   memory: { title: "A memory waits for your OK", step: "Review it" },
+  action: { title: "Waiting for your OK", step: "Review it" },
 };
 
 export function WaitsBar({ decision, onShow }: { decision: DecisionView; onShow(tab: TabId): void }) {

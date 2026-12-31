@@ -3,6 +3,7 @@ each on the chat's branch, and a copy of the folder's other files."""
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import shutil
 import subprocess
@@ -10,7 +11,16 @@ from pathlib import Path
 
 import pytest
 
-from agentd import chat_state, config, copies, edits, git, repo_trees, runner
+from agentd import (
+    chat_state,
+    config,
+    copies,
+    edits,
+    git,
+    repo_trees,
+    runner,
+    workflow_picks,
+)
 from agentd.core import chats, folders, step_parallel, worktrees
 from agentd.models import Agent, FileEdit
 from agentd.service import NeedsConfirmation, Orchestrator, OrchestratorError
@@ -467,3 +477,37 @@ def test_a_cleanup_names_only_repositories_the_chat_has(orch: Orchestrator, fold
     lead, _ = chat(orch)
     with pytest.raises(OrchestratorError, match="no repository 'fronted'"):
         orch.clean_up_task(lead.id, {"fronted": "a" * 40})
+
+
+def test_a_chat_that_changes_no_file_works_on_the_checkouts(
+    orch: Orchestrator, folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Until its lead picks a workflow there is no workspace (ADR 0035)."""
+    launch = orch._launch
+    monkeypatch.setattr(orch, "_launch", lambda run: None)
+    started = orch.start_chat("my-app", "What changed?", provider="fake")
+    lead = orch.agent(started["chat"]["id"])
+    workflow_picks.open_pick(orch.store, lead.id)
+    workflow_picks.choose(orch.store, lead.id, workflow_picks.NONE, "")
+    project = orch.project("my-app")
+    assert folders.on_checkouts(orch.store, lead, project)
+
+    run = orch.store.get_run(started["run_id"])
+    assert run
+    launch(run)
+    assert orch.wait([lead.id], timeout=60)[0]
+
+    ended = orch.store.get_run(run.id)
+    assert ended and ended.status == "done", ended and ended.error
+    assert not Path(lead.cwd).exists()
+    assert repo_trees.read(orch.store, lead) == []
+    assert git.branches_under(folder / "frontend", "orch/") == []
+    chat = orch.chat_list("my-app")[0]
+    assert chat["worktree"] == str(folder) and chat["repos"] == []
+    told = folders.context(
+        dataclasses.replace(lead, cwd=str(folder), branch=None), project, lead=True
+    )
+    assert "the user's own checkouts" in told and "`quick_action`" in told
+
+    workflow_picks.done(orch.store, lead.id)  # it has picked one: now files are written
+    assert not folders.on_checkouts(orch.store, lead, project)

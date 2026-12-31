@@ -2,11 +2,11 @@
 the top of its project's tree and every agent below it. The project's long-lived lead
 (dispatch.lead) is no chat, nor is a lead that works inside another one's task.
 
-A chat starts without a worktree: its lead reads the main checkout and answers a question
-there. When a change is asked for, the first worker it starts creates the task's worktree
+A chat starts without a worktree: its lead reads the main checkout and answers a question, or
+does a quick action (quick_actions.py), there. When a change is asked for, the first worker it starts creates the task's worktree
 (task_workflow.shared_worktree), which is then the chat's. In a folder without Git nothing would
 hold what an agent changed there, so the lead gets a copy of the folder at once (folders.py), and
-its agents work in that.
+its agents work in that; one that holds repositories waits until a workflow is picked.
 
 A chat's state (ADR 0015) is `waiting` while an agent of it asks the owner something, else
 `working` while a turn of it is queued or running, or its workflow runs a check, else what is set
@@ -138,7 +138,7 @@ class _Reader:
         self.project = project
         # Before the agents: a pick that ends in between then shows the workflow recorded on its
         # lead, not `default`.
-        self.unpicked = {pick.chat_id for pick in workflow_picks.unstarted(self.store)}
+        self.unpicked = {pick.chat_id: pick for pick in workflow_picks.unstarted(self.store)}
         self.agents = self.store.list_agents(project.name)
         self.archived = self.store.archived(project.name)
         self.activity = self.store.last_activity()
@@ -188,7 +188,9 @@ class _Reader:
         host = self._host(lead, team)
         given = self.is_set(lead)
         done = {"at": given.marked_at, "how": given.how}
-        picking = lead.workflow is None and lead.id in self.unpicked  # on Auto
+        pick = self.unpicked.get(lead.id) if lead.workflow is None else None  # on Auto
+        picking = pick is not None
+        in_folder = host is not None and folders.on_checkouts(self.store, host, self.project)
         return {
             "id": lead.id,
             "title": lead.title or lead.name,
@@ -202,9 +204,10 @@ class _Reader:
                 "status": AgentRuns.read(self.store, lead.id).state()[0],
             },
             "workflow": None if picking else lead.workflow or task_workflow.DEFAULT,
+            "needs_no_workflow": pick is not None and pick.workflow == workflow_picks.NONE,
             "plans": not picking and self._plans(lead),
             "branch": (host.branch or None) if host else None,
-            "worktree": host.cwd if host else None,
+            "worktree": self.project.path if in_folder else host.cwd if host else None,
             "worktree_agent": host.id if host else None,
             "copy": folders.view(host),
             "repos": [
@@ -287,7 +290,9 @@ def chat_list(
     `marked_done`: {at, how} once the owner (`manual`) or the idle rule (`auto`) marked it
     done, also while its agents still finish, else null. `lead.status` tells how the lead's
     last turn ended.
-    `workflow` is null while the lead of a chat on Auto picks it (core/auto_pick.py).
+    `workflow` is null while the lead of a chat on Auto picks it (core/auto_pick.py), and while what
+    you ask needs none, `needs_no_workflow`. `worktree` is then the folder itself in one of several
+    repositories.
     `plans`: its lead is in plan review, or its workflow has a plan gate. `branch`, `worktree` and `worktree_agent` (whose it is,
     maybe archived) are null while the chat has none; `copy` (folders.view), in a folder without
     Git, is what `worktree` is then. `repos`: in a folder of several repositories, those the chat

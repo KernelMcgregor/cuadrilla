@@ -215,6 +215,9 @@ services/agentd/src/agentd/
     ready.py         the chats whose change waits for the owner to try it (Ready to test)
     open_pr.py       a chat's pull requests, opened by the owner: the draft, opening one
     new_pull.py      a pull request between any two branches, with no chat: what it would bring
+    quick_actions.py  a lead's Git and pull request work on your checkouts: the card, the answer
+    quick_plans.py   what each quick action would do in a repository, and what does it
+    repo_reads.py    the status, log and diff that a lead reads there
     quick_ask.py     a small question to a cheap model: a chat's title, a pull request's draft
     land.py          a chat's work into its base without one: a merge or a push, by the owner
     outcome.py       what happened in a chat: how it ended, repos, checks, the next step
@@ -291,6 +294,7 @@ services/agentd/src/agentd/
   desktop.py       desktop notifications: the one route of a notice (cuadrilla's window, its
                    launcher's app, a page, notify-send, `osascript`), its helper and trace
   git.py           worktree handling
+  git_moves.py     commits moved onto another branch, without a checkout
   config.py        paths under `~/.orchestrator/` (or `$ORCH_HOME`)
 ```
 

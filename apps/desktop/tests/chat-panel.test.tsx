@@ -929,6 +929,62 @@ describe("ChatPanel", () => {
     });
   });
 
+  describe("a quick action that waits for your OK", () => {
+    const repo = { commits: 2, files: 3, names: [], notes: [], checkout: null, skipped: null };
+    const card = {
+      action: "open_pull_request",
+      heading: "Open a pull request",
+      confirm: "Open it",
+      asks: "Your profile asks before pull requests.",
+      title: "Release 2.5",
+      body: null,
+      repos: [
+        { ...repo, name: "backend", source: "develop", target: "main" },
+        { ...repo, name: "admin", source: null, target: null, commits: null, files: null, skipped: "develop and main are the same" },
+      ],
+      commands: ["gh pr create --base main --head develop (backend)"],
+    };
+    const asked = async () => {
+      const plain = call.getMockImplementation() as (method: string, path: string) => unknown;
+      call.mockImplementation(async (method: string, path: string) => {
+        if (path.startsWith("/api/decisions/")) return {};
+        const reply = (await plain(method, path)) as { chats?: { state: string }[] };
+        if (path === "/api/projects/my-app/chats") reply.chats![0].state = "waiting";
+        return reply;
+      });
+      await open();
+      const decision = { id: 8, agent_id: "lead-1a2b", kind: "quick_action", question: "?", candidate: card };
+      act(() => pushState({ ...STATE, decisions: [decision] }));
+      return screen.findByRole("region", { name: "Open a pull request" });
+    };
+
+    it("says what runs where, in the turn that asks, with no bar over the chat", async () => {
+      const shown = await asked();
+      expect(shown.textContent).toContain("backenddevelop → main2 commits · 3 files");
+      expect(shown.textContent).toContain("admin is skipped: develop and main are the same.");
+      expect(shown.textContent).toContain("gh pr create --base main --head develop (backend)");
+      expect(screen.queryByRole("region", { name: "Waiting on you" })).toBeNull();
+    });
+
+    it("does it once you confirm, or nothing", async () => {
+      const shown = await asked();
+      await userEvent.click(within(shown).getByRole("button", { name: "Open it" }));
+      expect(call).toHaveBeenCalledWith("POST", "/api/decisions/8/answer", { answer: "Open it" });
+      // Answered once: it leaves with the next live state.
+      expect((within(shown).getByRole("button", { name: "Cancel" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it("takes another title first", async () => {
+      const shown = await asked();
+      await userEvent.click(within(shown).getByRole("button", { name: "Change the title" }));
+      const title = within(shown).getByRole("textbox", { name: "Title" });
+      expect((within(shown).getByRole("button", { name: "Open it" }) as HTMLButtonElement).disabled).toBe(true);
+      await userEvent.clear(title);
+      await userEvent.type(title, "Release 2.6{Enter}");
+      expect(call).toHaveBeenCalledWith("POST", "/api/decisions/8/title", { title: "Release 2.6" });
+    });
+  });
+
   it("says that the change is ready to test while the chat waits for your answer", async () => {
     const plain = call.getMockImplementation() as (method: string, path: string) => unknown;
     call.mockImplementation(async (method: string, path: string) => {

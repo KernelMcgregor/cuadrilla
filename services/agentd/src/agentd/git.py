@@ -327,15 +327,28 @@ def merged_tree(repo: str | Path, base: str, head: str) -> tuple[str, list[str]]
     return tree, [name for name in files if name]
 
 
-def commit_merge(repo: str | Path, tree: str, base: str, head: str, message: str) -> str:
-    """The commit of a merge with the files `tree` (merged_tree), as `git merge --no-ff` makes it:
-    nothing points to it yet. It is signed where the owner signs commits; the repository's merge
-    and commit hooks don't run. Raises GitError."""
-    env = own_env()
+def new_commit(
+    repo: str | Path,
+    tree: str,
+    parents: list[str],
+    message: str,
+    author: dict[str, str] | None = None,
+) -> str:
+    """A commit of the files `tree` that nothing points to yet. It is signed where the owner signs
+    commits; no hook runs. `author`: git's GIT_AUTHOR_* variables, when it isn't the owner. Raises
+    GitError."""
+    env = own_env() | (author or {})
     signs = _run(repo, ("config", "--type=bool", "commit.gpgsign"), CHECK_TIMEOUT, env)[1].strip()
     sign = ("-S",) if signs == "true" else ()
-    args = ("commit-tree", *sign, tree, "-p", base, "-p", head, "-m", message)
+    over = [arg for parent in parents for arg in ("-p", parent)]
+    args = ("commit-tree", *sign, tree, *over, "-m", message)
     return git(repo, *args, timeout=MERGE_TIMEOUT, env=env)
+
+
+def commit_merge(repo: str | Path, tree: str, base: str, head: str, message: str) -> str:
+    """The commit of a merge with the files `tree` (merged_tree), as `git merge --no-ff` makes it
+    (`new_commit`: the repository's merge and commit hooks don't run). Raises GitError."""
+    return new_commit(repo, tree, [base, head], message)
 
 
 def remote_tip(repo: str | Path, remote: str, branch: str, seconds: float) -> str | None:
@@ -353,7 +366,7 @@ def remote_tip(repo: str | Path, remote: str, branch: str, seconds: float) -> st
 UNFINISHED = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD")
 
 
-def _ready(worktree: str | Path, branch: str, env: dict[str, str]) -> None:
+def ready(worktree: str | Path, branch: str, env: dict[str, str]) -> None:
     """Raises GitError unless the worktree has `branch` checked out and nothing unfinished."""
     found = head_branch(worktree)
     if found != branch:
@@ -387,7 +400,7 @@ def commit_all(
     commit, how many files it has and the secret ones left out; None: nothing to commit. The project's own hooks run. Raises GitError, also when another branch or none is
     checked out there, or a merge is not finished: its conflicts would be committed."""
     env = own_env()
-    _ready(worktree, branch, env)
+    ready(worktree, branch, env)
     # Mostly nothing is left: seen without the index's lock, which others may want.
     if not _changes(worktree, CHECK_TIMEOUT, env):
         return None
@@ -465,7 +478,7 @@ def commit_chosen(
         ) from None
     held = True
     try:
-        _ready(worktree, branch, env)
+        ready(worktree, branch, env)
         with head_index(worktree, env) as scratch:
             own = env | {"GIT_INDEX_FILE": scratch}
             before = git(worktree, "rev-parse", "HEAD", timeout=CHECK_TIMEOUT, env=env)
@@ -994,7 +1007,7 @@ def _run_capped(
         proc.stderr.close()
 
 
-def _view(worktree: str | Path, env: dict[str, str], *args: str, cap: int = VIEW_CAP) -> Output:
+def view(worktree: str | Path, env: dict[str, str], *args: str, cap: int = VIEW_CAP) -> Output:
     """git with VIEW_FLAGS in `worktree`, at most `cap` bytes of its output."""
     code, out, err, cut = _run_capped(worktree, (*VIEW_FLAGS, *args), CHECK_TIMEOUT, env, cap)
     if not cut and code != 0:
@@ -1121,7 +1134,7 @@ def landed_commits(
         return []
     found, _ = _log(repo, env, "--no-walk", *dict.fromkeys(whole), cap=cap)
     args = ("rev-list", *(commit.sha for commit in found), "--not", *known, "--")
-    output = _view(repo, env, *args, cap=cap)
+    output = view(repo, env, *args, cap=cap)
     if output.cut:
         raise GitError("git rev-list: too many commits")
     elsewhere = set(output.text.split())
@@ -1135,7 +1148,7 @@ def _log(
     # Each commit is a header entry starting with RS, then its paths, the first after a newline.
     log = ("log", "-z", "--name-only", "--no-renames", "--no-color")
     head = "--format=%x1e%H%x1f%an%x1f%aI%x1f%s"
-    output = _view(worktree, env, *log, head, *revisions, "--", cap=cap)
+    output = view(worktree, env, *log, head, *revisions, "--", cap=cap)
     commits: list[Commit] = []
     first = False
     for entry in _entries(output):
@@ -1210,7 +1223,7 @@ def listed_files(
     the listing was cut at `cap` bytes."""
     kinds = ("-o",) if untracked else ("-c", "-o")
     args = ("ls-files", *kinds, "--exclude-standard", "-z", "--", *([path] if path else []))
-    output = _view(worktree, env, *args, cap=cap)
+    output = view(worktree, env, *args, cap=cap)
     return sorted(set(_paths(output))), output.cut
 
 
@@ -1219,7 +1232,7 @@ def tracked_files(
 ) -> tuple[list[tuple[str, bool]], bool]:
     """The files in the index: (path, whether it is a submodule); with whether the listing
     was cut at `cap` bytes."""
-    output = _view(worktree, env, "ls-files", "-c", "-s", "-z", cap=cap)
+    output = view(worktree, env, "ls-files", "-c", "-s", "-z", cap=cap)
     found = []
     for entry in _entries(output):
         info, tab, name = entry.partition("\t")
@@ -1253,14 +1266,14 @@ def diff_stat(
     if not _COMMIT.fullmatch(commit):
         raise GitError(f"not a commit id: {commit!r}")
     spec = ("--", *([path] if path else []))
-    raw = _view(worktree, env, "diff", *DIFF_FLAGS, "--raw", "-z", commit, *spec, cap=cap)
+    raw = view(worktree, env, "diff", *DIFF_FLAGS, "--raw", "-z", commit, *spec, cap=cap)
     fields = _entries(raw)
     kinds: dict[str, tuple[str, bool]] = {}
     for i in range(0, len(fields) - 1, 2):
         info = fields[i].lstrip(":").split(" ")
         if len(info) >= 5:
             kinds[fields[i + 1]] = (info[4][:1], SUBMODULE in info[:2])
-    counts = _view(worktree, env, "diff", *DIFF_FLAGS, "--numstat", "-z", commit, *spec, cap=cap)
+    counts = view(worktree, env, "diff", *DIFF_FLAGS, "--numstat", "-z", commit, *spec, cap=cap)
     found = []
     for entry in _entries(counts):
         added, _, rest = entry.partition("\t")
@@ -1279,7 +1292,7 @@ def status_paths(worktree: str | Path, env: dict[str, str]) -> list[str]:
     """The paths, from the repository's top, whose worktree file may differ from HEAD's: changed,
     staged, deleted or untracked, not ignored. Raises GitError when there are too many to list."""
     args = ("status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames")
-    output = _view(worktree, env, *args, "--ignore-submodules=all")
+    output = view(worktree, env, *args, "--ignore-submodules=all")
     if output.cut:
         raise GitError("git status: too many changed files")
     return [entry[3:] for entry in _entries(output) if len(entry) > 3]
@@ -1331,7 +1344,7 @@ def diff_patch(
     bytes of it (a submodule: its commit change only)."""
     if not _COMMIT.fullmatch(commit):
         raise GitError(f"not a commit id: {commit!r}")
-    return _view(worktree, env, "diff", *DIFF_FLAGS, "--patch", commit, "--", path, cap=cap)
+    return view(worktree, env, "diff", *DIFF_FLAGS, "--patch", commit, "--", path, cap=cap)
 
 
 def patch_bytes(
@@ -1422,7 +1435,7 @@ def tree_entry(
     """How `commit` has `path`: (mode, object id); None when it has no such entry."""
     if not _COMMIT.fullmatch(commit):
         raise GitError(f"not a commit id: {commit!r}")
-    output = _view(worktree, env, "ls-tree", "-z", "--full-tree", commit, "--", path)
+    output = view(worktree, env, "ls-tree", "-z", "--full-tree", commit, "--", path)
     for entry in _entries(output):
         info, _, name = entry.partition("\t")
         fields = info.split(" ")

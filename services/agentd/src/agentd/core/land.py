@@ -176,7 +176,7 @@ def set_land_base(
     return land_options(orch, project_name, chat_id)
 
 
-def _base(each: Delivery, name: str) -> Base:
+def base_now(each: Delivery, name: str) -> Base:
     """The base as it is now, the remote asked. Raises Refused or GitError."""
     remote = git.remote_of(each.repo)
     env = git.own_env()
@@ -198,7 +198,7 @@ def _base(each: Delivery, name: str) -> Base:
     )
 
 
-def _protected(each: Delivery, base: Base) -> str | None:
+def protected(each: Delivery, base: Base) -> str | None:
     """Why the branch takes no direct merge or push; None: it does."""
     said = f"`{base.name}`{each.where} is protected"
     try:
@@ -243,7 +243,7 @@ def _busy(store: Store, lead: Agent, others: list[Other], name: str) -> str | No
     return None
 
 
-def _merge_tree(each: Delivery, base: Base, head: str) -> str:
+def merge_tree(each: Delivery, base: Base, head: str) -> str:
     """The merge's files. Raises Refused where they conflict."""
     tree, files = git.merged_tree(each.repo, base.tip, head)
     if files:
@@ -313,19 +313,19 @@ def _view(
     if name is None:
         return both(f"no base is known{each.where}: pick one")
     try:
-        base = _base(each, name)
+        base = base_now(each, name)
         view |= {"tip": base.tip, "pushes": base.there is not None, "unpushed": base.unpushed}
         if git.is_ancestor(each.repo, head, base.tip):
             return both(f"`{name}`{each.where} has all of `{each.branch}` already")
         view["moved"] = _moved(each, base, head)
         merge = None
         try:
-            _merge_tree(each, base, head)
+            merge_tree(each, base, head)
         except Conflicts as exc:
             merge, view["conflicts"] = str(exc), exc.files
         except (git.GitError, OSError) as exc:  # a push may still do
             merge = str(exc)
-        if why := busy(name) or _protected(each, base):
+        if why := busy(name) or protected(each, base):
             return both(why)
     except (Refused, git.GitError, OSError) as exc:
         return both(str(exc))
@@ -495,7 +495,7 @@ def seen_base(each: Delivery, name: str, tip: str, head: str) -> Base:
         raise Refused(
             f"`{each.branch}`{each.where} has commits you haven't seen: look at them, then land"
         )
-    base = _base(each, name)
+    base = base_now(each, name)
     if git.is_ancestor(each.repo, head, base.tip):
         raise Refused(f"`{name}`{each.where} has all of `{each.branch}` already")
     if base.tip != tip:  # commits here, not pushed, would go along unseen
@@ -517,13 +517,13 @@ def _prepared(
     if git.merging(each.tree):
         raise Refused(UNFINISHED.format(each.branch) + each.where)
     base = seen_base(each, name, tip, head)
-    if why := _busy(store, lead, others, name) or _protected(each, base):
+    if why := _busy(store, lead, others, name) or protected(each, base):
         raise Refused(why)
     if way == PUSH:
         if _moved(each, base, head):
             raise Refused(f"{_MOVED.format(name)}{each.where}")
         return _Ready(each, base, head, head)
-    tree = _merge_tree(each, base, head)
+    tree = merge_tree(each, base, head)
     message = f"Merge branch '{each.branch}' into {name}"
     return _Ready(each, base, head, git.commit_merge(each.repo, tree, base.tip, head, message))
 

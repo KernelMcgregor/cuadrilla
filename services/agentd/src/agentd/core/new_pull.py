@@ -98,11 +98,11 @@ def new_pull_options(
     `release`: it is the repository's work branch into its release branch (branch_flow.py)."""
     for name in (head, base):
         if name is not None:
-            _branch(name)
-    repos = _repos(orch, project_name)
-    unfetched = _fetch(repos) if fetch else []
+            check_branch(name)
+    repos = repos_of(orch, project_name)
+    unfetched = fetch_all(repos) if fetch else []
     try:
-        refs = {repo.path: _branches(repo) for repo in repos}
+        refs = {repo.path: branches_in(repo) for repo in repos}
         project = orch.project(project_name)
         flows = {each.name: each for each in branch_flow.flows(orch.store, project)}
         head, base = _pair(repos, list(flows.values()), head, base)
@@ -145,16 +145,22 @@ def open_new_pull(
     in a folder of several; `proof`: the owner's secret (owner.py)."""
     open_pr.owner_only(proof)
     title = open_pr.checked_title(title)
-    _branch(head)
-    _branch(base)
+    check_branch(head)
+    check_branch(base)
     if head == base:
         raise OrchestratorError(f"`{base}` cannot be merged into itself: pick another branch")
-    each = _chosen(_repos(orch, project_name), repo)
+    return open_in(chosen(repos_of(orch, project_name), repo), head, base, title, body, draft)
+
+
+def open_in(
+    each: Repo, head: str, base: str, title: str, body: str, draft: bool = False
+) -> dict[str, Any]:
+    """`open_new_pull`, in the repository, once who asks may (core/quick_actions.py)."""
     remote = each.remote
     if remote is None:
         raise OrchestratorError(f"the repository{each.where} has no remote to open one on")
     try:
-        here, there = _branches(each)
+        here, there = branches_in(each)
         into = git.remote_tip(each.path, remote, base, hosts.PUSH_SECONDS)
         if into is None:
             raise OrchestratorError(f"`{remote}`{each.where} has no branch `{base}`")
@@ -163,7 +169,7 @@ def open_new_pull(
             raise OrchestratorError(f"`{head}`{each.where} is no longer on `{remote}`")
         if tip is None and head not in here:
             raise OrchestratorError(f"there is no branch `{head}`{each.where}")
-        span = _span(each, into, tip or f"refs/heads/{head}")
+        span = span_between(each, into, tip or f"refs/heads/{head}")
         if not span.files:
             raise OrchestratorError(f"`{head}` has nothing to bring into `{base}`{each.where}")
         if tip is None:
@@ -182,18 +188,18 @@ def draft_new_pull(
     """{title, body}, written from the commits by the cheap model of the program that the project's
     leads run on. `repos`: which, in a folder of several (all: null). Not the owner's only, unlike
     `open_new_pull`: it reads, and changes nothing. Raises OrchestratorError when it gives none."""
-    _branch(head)
-    _branch(base)
+    check_branch(head)
+    check_branch(base)
     project = orch.project(project_name)
-    every = _repos(orch, project_name)
-    chosen = every if repos is None else [_chosen(every, name) for name in repos]
+    every = repos_of(orch, project_name)
+    picked = every if repos is None else [chosen(every, name) for name in repos]
     provider = project.default_provider
     if quick_ask.turn_of(provider) is None:
         raise OrchestratorError(
             f"{provider} has no quick model to draft it with: write it yourself"
         )
     try:
-        listed = "\n\n".join(filter(None, (_listed(each, head, base) for each in chosen)))
+        listed = "\n\n".join(filter(None, (_listed(each, head, base) for each in picked)))
     except (git.GitError, OSError) as exc:
         raise OrchestratorError(str(exc)) from None
     if not listed:
@@ -233,7 +239,7 @@ def split(answer: str) -> tuple[str, str]:
 # -- the repositories and their branches ----------------------------------------------------------
 
 
-def _repos(orch: Facade, project_name: str) -> list[Repo]:
+def repos_of(orch: Facade, project_name: str) -> list[Repo]:
     project: Project = orch.project(project_name)
     found = folders.repositories(project)
     if not found:
@@ -249,7 +255,7 @@ def _repos(orch: Facade, project_name: str) -> list[Repo]:
         raise OrchestratorError(str(exc)) from None
 
 
-def _chosen(repos: list[Repo], name: str | None) -> Repo:
+def chosen(repos: list[Repo], name: str | None) -> Repo:
     found = next((each for each in repos if each.name == name), None)
     if found is not None:
         return found
@@ -258,12 +264,26 @@ def _chosen(repos: list[Repo], name: str | None) -> Repo:
     raise OrchestratorError(f"the folder has no repository `{name}`")
 
 
-def _branch(name: str) -> None:
+def name_of(repo: Repo) -> str:
+    """What a lead calls the repository, also a project's only one."""
+    return repo.name or repo.path.name
+
+
+def named(repos: list[Repo], name: str) -> Repo:
+    """The repository of that name. Raises OrchestratorError."""
+    found = next((each for each in repos if name in (each.name, name_of(each))), None)
+    if found is None:
+        names = ", ".join(f"`{name_of(each)}`" for each in repos)
+        raise OrchestratorError(f"the project has no repository `{name}` (it has: {names})")
+    return found
+
+
+def check_branch(name: str) -> None:
     if not git.valid_branch(name):
         raise OrchestratorError(f"`{name}` is not a branch's name")
 
 
-def _fetch(repos: list[Repo]) -> list[str | None]:
+def fetch_all(repos: list[Repo]) -> list[str | None]:
     """Fetches each one's remote, side by side: the names of those that gave no answer."""
 
     def one(repo: Repo) -> bool:
@@ -282,7 +302,7 @@ def _fetch(repos: list[Repo]) -> list[str | None]:
         return [repo.name for repo, ok in zip(repos, pool.map(one, repos), strict=True) if not ok]
 
 
-def _branches(repo: Repo) -> tuple[set[str], set[str]]:
+def branches_in(repo: Repo) -> tuple[set[str], set[str]]:
     """The branches here, and the remote's as last fetched, without its name."""
     tops = ["refs/heads/", *([f"refs/remotes/{repo.remote}/"] if repo.remote else [])]
     found: list[set[str]] = []
@@ -327,6 +347,12 @@ def _most(names: Any) -> str | None:
 # -- what one would bring -------------------------------------------------------------------------
 
 
+def row_of(repo: Repo, head: str, base: str) -> dict[str, Any]:
+    """What a pull request of `head` into `base` would bring, as last fetched: a row of
+    new_pull_options. Raises GitError."""
+    return _row(repo, *branches_in(repo), head, base)
+
+
 def _row(
     repo: Repo, here: set[str], there: set[str], head: str | None, base: str | None
 ) -> dict[str, Any]:
@@ -352,7 +378,7 @@ def _row(
     try:
         span = _span_of(repo, there, head, base)
         if head in here and head in there:
-            row["unpushed"] = _count(
+            row["unpushed"] = count_between(
                 repo, f"refs/remotes/{repo.remote}/{head}", f"refs/heads/{head}"
             )
         if not span.files:
@@ -372,13 +398,15 @@ def _row(
 
 
 def _span_of(repo: Repo, there: set[str], head: str, base: str) -> Span:
-    """`_span`, by the branches as they are known here."""
+    """`span`, by the branches as they are known here."""
     top = f"refs/remotes/{repo.remote}/"
-    return _span(repo, f"{top}{base}", f"{top}{head}" if head in there else f"refs/heads/{head}")
+    return span_between(
+        repo, f"{top}{base}", f"{top}{head}" if head in there else f"refs/heads/{head}"
+    )
 
 
-def _span(repo: Repo, base: str, head: str) -> Span:
-    count = _count(repo, base, head)
+def span_between(repo: Repo, base: str, head: str) -> Span:
+    count = count_between(repo, base, head)
     if not count:
         return Span(base, head, 0, 0)
     # As a pull request shows it: what `head` changed since the two parted.
@@ -387,7 +415,7 @@ def _span(repo: Repo, base: str, head: str) -> Span:
     return Span(base, head, count, len(files))
 
 
-def _count(repo: Repo, base: str, head: str) -> int:
+def count_between(repo: Repo, base: str, head: str) -> int:
     args = ("rev-list", "--count", f"{base}..{head}", "--")
     return int(git.git(repo.path, *args, timeout=git.CHECK_TIMEOUT))
 
@@ -401,7 +429,7 @@ def _subjects(repo: Repo, span: Span, limit: int, *flags: str) -> list[tuple[str
 
 def _listed(repo: Repo, head: str, base: str) -> str:
     """The commits as the model reads them; "": the repository would bring none."""
-    here, there = _branches(repo)
+    here, there = branches_in(repo)
     if repo.remote is None or head not in here | there or base not in there:
         return ""
     span = _span_of(repo, there, head, base)

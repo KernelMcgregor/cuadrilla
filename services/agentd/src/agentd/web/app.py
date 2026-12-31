@@ -639,6 +639,15 @@ def save_decision_plan(orch: Orchestrator, request: Request, body: dict) -> dict
     return orch.save_decision_plan(request.path_params["decision_id"], body.get("text"))
 
 
+def retitle_quick_action(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """Give the pull requests or the commits of an open quick action's card another `title`."""
+    title = body.get("title")
+    if not isinstance(title, str):
+        raise OrchestratorError("'title' is a text")
+    proof = request.headers.get(owner.HEADER)
+    return orch.retitle_quick_action(request.path_params["decision_id"], title, proof)
+
+
 SQLITE_MAX_INT = 2**63 - 1  # a larger id makes sqlite3 raise OverflowError
 
 
@@ -950,6 +959,9 @@ app = Starlette(
         Route("/api/runs/{run_id:int}/edit", api(edit_run), methods=["POST"]),
         Route("/api/decisions", api(list_decisions)),
         Route("/api/decisions/{decision_id:int}/answer", api(answer_decision), methods=["POST"]),
+        Route(
+            "/api/decisions/{decision_id:int}/title", api(retitle_quick_action), methods=["POST"]
+        ),
         Route("/api/decisions/{decision_id:int}/plan", api(decision_plan)),
         Route("/api/decisions/{decision_id:int}/plan", api(save_decision_plan), methods=["POST"]),
         Route("/api/notices/poll", api(poll_notices), methods=["POST"]),

@@ -18,8 +18,8 @@ import { wider } from "./sideways";
  *  (`easy`), that chat while one of them still works (`easy-working`), `easy` with files not
  *  committed in every place (`by-task`), `easy` with your checkout on other branches, to commit
  *  and push (`commit-to`), `easy` while main is merged into the chat's branch
- *  (`conflicts`), Ethera with a third repo and a develop ahead of main (`release`), or no folder at
- *  all (`welcome`). */
+ *  (`conflicts`), Ethera with a third repo and a develop ahead of main (`release`), the same where a
+ *  chat asks to open its pull requests (`quick-action`), or no folder at all (`welcome`). */
 export type Scene =
   | "main"
   | "later"
@@ -33,6 +33,7 @@ export type Scene =
   | "commit-to"
   | "conflicts"
   | "release"
+  | "quick-action"
   | "welcome";
 
 export interface Screen {
@@ -994,7 +995,19 @@ SCREENS.push(
     },
     changes: true,
   },
-  nearest("56-quick-action", "15-chat-in-review", ["chat", "chats"], 785),
+  {
+    name: "56-quick-action",
+    scene: "quick-action",
+    uses: ["chat", "chats"],
+    show: async (page, { app }) => {
+      await chat(page, "Open a PR from develop into main");
+      const card = page.getByRole("region", { name: "Open 2 pull requests" });
+      await expect(card).toContainText("9 commits · 15 files");
+      await expect(card.getByRole("button", { name: "Open them" })).toBeEnabled();
+      await fitsEveryWidth(page, app, ".quick-action");
+      await page.mouse.move(0, 0);
+    },
+  },
   nearest("57-diagram-plan", "15-chat-in-review", ["chat"], 790),
   nearest("58-diagram-what-changed", "15-chat-in-review", ["chat"], 790),
   nearest("59-project-map", "16-view-source-control", ["layout"], 791),

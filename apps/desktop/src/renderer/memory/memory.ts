@@ -3,7 +3,7 @@
 // memory, with the flags that need a look. The Memory view sorts it into kinds, and shows the
 // memory cards that wait for the owner's OK beside it (ADR 0017).
 
-import type { DecisionView, LiveState } from "../tasks/state";
+import { memoryEntry, type DecisionView, type LiveState } from "../tasks/state";
 
 export type MemoryScope = "user" | "project" | "learned" | "private";
 
@@ -214,9 +214,9 @@ export function waitingCards(state: LiveState | null, project: string): Decision
 /** What waits for your OK, by where it came from: "1 from your corrections, 2 from the curator". */
 export function waitingWords(cards: readonly DecisionView[]): string {
   const from = (card: DecisionView) =>
-    card.candidate?.learned
+    memoryEntry(card)?.learned
       ? "your corrections"
-      : card.candidate?.run !== undefined
+      : memoryEntry(card)?.run !== undefined
         ? "the curator"
         : "your agents";
   return ["your corrections", "the curator", "your agents"]

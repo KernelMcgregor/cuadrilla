@@ -50,8 +50,10 @@ from .core import (
     new_pull,
     open_pr,
     outcome,
+    quick_actions,
     reads,
     ready,
+    repo_reads,
     role_editor,
     run_view,
     skill_editor,
@@ -462,6 +464,16 @@ class Orchestrator:
 
             def prepare(decision: decisions.Decision, _: Agent, given: Any) -> Any:
                 return approvals.prepare(decision, given, overnight=by == overnight.BY)
+
+        elif asked is not None and asked.kind == quick_actions.KIND:
+            open_pr.owner_only(proof)
+            if isinstance(answer, list):  # the command line gives a list of answers
+                if len(answer) != 1:
+                    raise OrchestratorError("a quick action takes one answer")
+                answer = answer[0]
+
+            def prepare(decision: decisions.Decision, agent: Agent, given: Any) -> Any:
+                return quick_actions.prepare(self, decision, agent, given)
 
         elif asked is not None and asked.kind == plans.KIND:
             if isinstance(answer, list):  # the command line gives a list of answers
@@ -1002,6 +1014,10 @@ class Orchestrator:
     new_pull_options = new_pull.new_pull_options
     open_new_pull = new_pull.open_new_pull
     draft_new_pull = new_pull.draft_new_pull
+    # what a chat's lead does and reads in the owner's checkouts (core/quick_actions.py, repo_reads.py)
+    quick_action = quick_actions.act
+    retitle_quick_action = quick_actions.retitle
+    read_git = repo_reads.read_git
     # and where its work lands, by a merge or a push of the owner's (core/land.py)
     land_options = land_ops.land_options
     set_land_base = land_ops.set_land_base

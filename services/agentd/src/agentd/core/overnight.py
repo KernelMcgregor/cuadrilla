@@ -59,8 +59,10 @@ def answer(orch: Facade, decision: decisions.Decision) -> bool:
     """Answer one open decision as overnight mode, when it is one it answers: a plan review
     (approved), a request for approval (refused) or a question (overnight.guess). False when it
     leaves it to the owner."""
-    if decision.kind in (memories.KIND, step_runs.KIND):
-        return False  # a memory card; a gate passes in core/steps.py, other waits stay
+    if decision.kind in (memories.KIND, step_runs.KIND, decisions.QUICK_ACTION):
+        # A memory card; a gate passes in core/steps.py, other waits stay; only the owner confirms
+        # what changes their own checkouts and pull requests (ADR 0035).
+        return False
     if decision.kind == plans.KIND:
         given: Any = plans.APPROVE
     elif decision.kind == approvals.KIND:
