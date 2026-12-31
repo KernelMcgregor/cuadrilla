@@ -599,7 +599,8 @@ def step_result(result: str) -> dict[str, Any]:
 @server.tool(structured_output=False)
 def pick_workflow(workflow: str, why: str) -> dict[str, Any]:
     """Pick the workflow your chat runs, when your brief says it is on Auto: one of the names
-    it lists, and why, in a sentence. Its first step starts once your turn ends."""
+    it lists, and why, in a sentence. Its first step starts once your turn ends. `none`: no file has
+    to change, so you answer or act yourself."""
     orch = _orch()
     caller = Caller.from_env(orch).agent()
     if caller is None:
@@ -658,6 +659,64 @@ def request_decision(
 
 
 _lean("request_decision", "item", "more", "for_message")
+
+
+CARD_NEXT = (
+    "a card in the chat asks the user first, and nothing is done yet: say in one line what waits,"
+    " then end your turn. When they answer, you get what was done as a message"
+)
+
+
+@server.tool(structured_output=False)
+def quick_action(
+    action: str,
+    branch: str = "",
+    base: str = "",
+    repos: list[str] | None = None,
+    title: str = "",
+    body: str = "",
+    commits: list[str] | None = None,
+    files: list[str] | None = None,
+    number: int = 0,
+    draft: bool = False,
+    method: str = "merge",
+) -> dict[str, Any]:
+    """Git and pull requests on the user's own checkouts, with no worker; cuadrilla runs it, after a
+    card where their profile asks. `repos`: names; none: every one, those with nothing to do are
+    skipped. action:
+    create_branch branch from base (else the current); switch_branch branch (made from base if new);
+    commit files (paths from the project folder), title, body; merge branch into base; rebase branch
+    onto base; cherry_pick commits onto base (else the current); push branch (else the current);
+    open_pull_request branch into base, title, body, draft; merge_pull_request, close_pull_request
+    number, or branch for its open one (method: merge, squash, rebase).
+    Merges and picks stay local until pushed. Protected branches take pull requests only."""
+    orch = _orch()
+    asked = {
+        **{"branch": branch, "base": base, "repos": repos, "title": title, "body": body},
+        **{"commits": commits, "files": files, "number": number, "draft": draft},
+        "method": method,
+    }
+    done = orch.quick_action(Caller.from_env(orch).id, action, **asked)
+    return {**done, "next": CARD_NEXT} if "decision_id" in done else done
+
+
+@server.tool(structured_output=False)
+def read_git(
+    what: str,
+    repos: list[str] | None = None,
+    ref: str = "",
+    base: str = "",
+    path: str = "",
+    since: str = "",
+    limit: int = 30,
+) -> dict[str, Any]:
+    """Read the user's checkouts, never asking; `repos` as in quick_action. what: status (branch,
+    changes, ahead and behind); log (commits of `ref`, else the current branch: those `base` lacks,
+    `since` a date or "1 week ago", at most `limit`); diff (what `ref` changed since `base`; without
+    them, what is not committed). `path`: only below it."""
+    orch = _orch()
+    caller = Caller.from_env(orch).id
+    return orch.read_git(caller, what, repos, ref, base, path, since, limit)
 
 
 @server.tool(structured_output=False)
@@ -1003,6 +1062,10 @@ _lean("add_project", "default_provider")
 _lean("spawn_agent", "capabilities", "plan", "workflow", "purpose")
 _without_titles("make_agent")
 _lean("make_agent", "name", "model", "effort", "after", "owned_paths", "notify", "purpose")
+for _tool, _first in (("quick_action", "action"), ("read_git", "what")):
+    _properties = server._tool_manager.get_tool(_tool).parameters["properties"]
+    _lean(_tool, *(name for name in _properties if name != _first))
+    _without_titles(_tool)
 _without_titles("review_plan")
 _lean("review_plan", "comments")
 _lean("send_message", "capabilities")
@@ -1020,6 +1083,8 @@ ORCHESTRATOR_TOOLS = (
 )
 
 
+# Only a lead of a project: they act in its repositories, for its chat.
+LEAD_TOOLS = ("quick_action", "read_git")
 STEP_TOOL = "step_result"  # only a step's lead, while its step declares results
 MAKE_TOOL = "make_agent"  # only a step's lead, while its step lets it make agents
 PICK_TOOL = "pick_workflow"  # only the lead of a chat on Auto, until it has picked
@@ -1041,12 +1106,13 @@ def removed_tools(caller: str | None) -> list[str]:
     """The tools a caller does not get: the orchestrator's tools for any agent but the
     orchestrator, step_result for any but the lead of a workflow step that declares results,
     make_agent for any but the lead of one whose sub-agents may be its own, pick_workflow for
-    any but the lead of a chat on Auto that has yet to pick, and every tool but the messaging
+    any but the lead of a chat on Auto that has yet to pick, LEAD_TOOLS for the orchestrator and the
+    interactive session, and every tool but the messaging
     ones (and that one) for an agent that is not a lead (or that cannot be found: fail closed),
     but those that run agents (STEP_TEAM_TOOLS) for the agent of a parallel step that may start
     them."""
     if not caller or caller == ORCHESTRATOR_ID:
-        return [STEP_TOOL, MAKE_TOOL, PICK_TOOL]
+        return [STEP_TOOL, MAKE_TOOL, PICK_TOOL, *LEAD_TOOLS]
     orch = _orch()
     try:
         lead = orch.gets_lead_tools(orch.agent(caller))

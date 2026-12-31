@@ -17,7 +17,7 @@ import { Field } from "../design/Field";
 import { Icon } from "../design/Icon";
 import { List, ListRow, Rows } from "../design/List";
 import { Markdown } from "../design/Markdown";
-import type { DecisionView } from "../tasks/state";
+import { memoryEntry, type DecisionView } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { AddNote } from "./AddNote";
 import {
@@ -379,7 +379,7 @@ function Reasons({ entry }: { entry: MemoryEntry }) {
 function WaitingCard({ card }: { card: DecisionView }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const entry = card.candidate ?? {};
+  const entry = memoryEntry(card) ?? {};
 
   async function answer(option: string) {
     setBusy(true);

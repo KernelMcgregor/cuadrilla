@@ -7466,6 +7466,156 @@ div.chat-settings-row {
   margin: 10px 0 0;
 }
 
+/* What a lead asks to do on your checkouts, in a chat and in the Inbox (docs/design/56). */
+.quick-action {
+  box-sizing: border-box;
+  max-width: 642px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  overflow: clip;
+  overflow-wrap: anywhere;
+}
+
+.quick-action > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 39px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-bar);
+}
+
+.quick-action > header .ui-badge {
+  margin-left: auto;
+  padding: 1px 7px;
+  border: 0;
+  background: var(--surface-waiting-strong);
+}
+
+.quick-action-body {
+  display: grid;
+  gap: 9px;
+  padding: 12px 14px 11px;
+}
+
+.quick-action-body ul {
+  display: grid;
+  gap: 9px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.quick-action-body > ul > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+}
+
+.quick-action-body li > .ui-icon {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.quick-action-body li[data-skipped],
+.quick-action .about {
+  color: var(--text-muted);
+}
+
+.quick-action-body li[data-skipped] strong {
+  color: var(--text);
+}
+
+.quick-action-body strong {
+  font-weight: var(--weight-medium);
+}
+
+.quick-action-body .repo {
+  min-width: 70px;
+}
+
+.quick-action-body li > ul {
+  flex-basis: 100%;
+  gap: 2px;
+  padding-left: 22px;
+  font-size: var(--text-sm);
+}
+
+.quick-action-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.quick-action-title label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+}
+
+.quick-action-title input {
+  flex: 1;
+  min-width: 0;
+}
+
+.quick-action-title span {
+  flex: none;
+  width: 78px;
+  color: var(--text-muted);
+}
+
+.quick-action details > summary {
+  color: var(--text-muted);
+}
+
+.quick-action pre {
+  margin: 0;
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+}
+
+.quick-action .quick-action-commands {
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-bar);
+  color: var(--text-muted);
+}
+
+.quick-action > footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+}
+
+.quick-action > footer > .about {
+  flex: 1;
+  min-width: 160px;
+  font-size: var(--text-sm);
+}
+
+.chat .turn-asks {
+  display: grid;
+  gap: 8px;
+}
+
+.chat .turn-last .turn-asks {
+  margin-top: 7px;
+}
+
+.chat .no-workers {
+  padding-left: 12px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
 /* A file handed over for your approval, and its text once it is opened. */
 .chat .file-chip {
   margin-top: 7px;

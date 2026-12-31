@@ -1386,6 +1386,11 @@ The list is every workflow the lookup finds (the repo's, yours and the built-in 
 steps the chat can run here; one that runs Fable is left out without your consent
 ([Fable](#fable)). The tool refuses any other name, and says which ones the chat can run.
 
+A message that asks for no change to the files, such as a question or a
+[quick action](agents.md#quick-actions), needs no workflow: the lead picks `none` and answers, or acts,
+in that same turn. Your next message is a pick turn again, and becomes the task of the workflow it
+picks. Meanwhile a chat in a folder of several repositories has no worktrees.
+
 When that turn has ended, the chat records the workflow, notes `Auto picked <name>: <why>`, and
 its first step starts in a new session with your first message, as in a chat that named the
 workflow. A turn that picked nothing, or a workflow that can no longer run by then, runs

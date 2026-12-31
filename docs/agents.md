@@ -48,8 +48,10 @@ can act on every project.
 | `propose_memory(title, body, type, source, topic, paths, recommendation, provenance)` | propose a memory entry; the owner picks where it goes (headless lead roles only); see [Writing memory](#writing-memory) |
 | `archive_agent(agent_id, confirm, restore)` | archive (unmerged work only with `confirm`), or restore |
 | `set_task_estimate(usd)` | record the estimated cost of your task in USD; the token ledger flags it once spent past that |
+| `quick_action(action, branch, base, repos, title, body, commits, files, number, draft, method)` | Git and pull requests on your checkouts, run by cuadrilla after a card or as your profile allows (a project's leads only); see [Quick actions](#quick-actions) |
+| `read_git(what, repos, ref, base, path, since, limit)` | the status, log or diff of your checkouts; never asks (a project's leads only) |
 | `step_result(result)` | give the result of the workflow step you lead, one of those the step declares; read as data, never from your text (only a step's lead or a parallel step's agent, while the step declares results); see [workflows.md](workflows.md#running) |
-| `pick_workflow(workflow, why)` | pick the workflow your chat runs, one of those your brief lists, and why; its first step starts when your turn ends (only the lead of a new chat on Auto, until it picks); see [workflows.md](workflows.md#auto) |
+| `pick_workflow(workflow, why)` | pick the workflow your chat runs, one of those your brief lists, and why; its first step starts when your turn ends; `none` when no file has to change (only the lead of a new chat on Auto, until it picks); see [workflows.md](workflows.md#auto) |
 | `request_decision(question, options, recommendation, item, more)` | ask the owner (headless lead roles only); `item`: the board item it blocks; `more`: up to 5 more questions on the same card |
 | `review_plan(agent_id, choice, comments)` | answer the plan of a worker you started with `plan`: `Approve`, `Approve with my edits` or `Keep planning` ([plans.md](plans.md#answering)) |
 | `withdraw_decision(decision_id)` | close an open decision: your own; a lead also its project's, the orchestrator any |
@@ -583,6 +585,44 @@ Your message 7 went to the owner as decision #12, which was withdrawn: no answer
 With the lead removed, that comes as a plain message; an archived agent is not woken for it.
 A forwarded question you answered before records no decision: the lead gets your earlier
 answer in `already_answered` and passes it on itself.
+
+## Quick actions
+
+Ask a chat for a Git command or a pull request, and its lead does it with `quick_action`, on your own
+checkouts, with no worker and no worktree ([ADR 0039](adr/0039-quick-actions.md)). cuadrilla runs it, not
+the agent. In a folder of several repositories it acts in each one, or in those you name; one with
+nothing to do is skipped.
+
+| `action` | What it does |
+| --- | --- |
+| `create_branch` | makes `branch` from `base`, else from the branch checked out; checks nothing out |
+| `switch_branch` | checks `branch` out, made from `base` when it is new; uncommitted changes come along, or refuse it |
+| `commit` | commits the `files` you chose, on the branch checked out |
+| `merge` | merges `branch` into `base`, on your machine |
+| `rebase` | moves `branch` onto `base` |
+| `cherry_pick` | puts `commits` onto `base`, which need not be checked out |
+| `push` | pushes `branch`, never by force |
+| `open_pull_request` | opens one of `branch` into `base`, with `title` and `body` |
+| `merge_pull_request`, `close_pull_request` | the pull request `number`, or the open one of `branch` |
+
+**The card.** Before anything changes, a card in the chat shows what will run, in which repositories, and
+what is skipped. You confirm it, cancel it, or change the title first. It is worked out again as you
+confirm: when a branch or a file to commit changed since, the card shows it as it is now and nothing runs. Only you confirm;
+[overnight mode](overnight.md) leaves it for you. The card is in the Inbox too, and
+`cuadrilla decisions` lists it.
+
+**Without a card.** Your [automation profile](configuration.md#automation-profile) can allow an action,
+each by the dial it is about: branches when agents may do everything but the deny list; commits,
+rebases and cherry-picks when the agent also commits; pushes when every commit is pushed; pull
+requests when they open ready by themselves; merges into the branches on your list, where the
+repository's `allow_merge` is on.
+
+**Protected branches** take pull requests only, whatever you confirm, and you merge those yourself: those of `protected_branches` in
+the project's `.agents/config.yaml`, those the host protects, and the release branch of the
+[branch flow](adr/0037-branch-flow.md).
+
+A conflict refuses a merge, a rebase or a cherry-pick before a branch moves. New files named as
+if they hold a secret, such as `.env`, are yours to commit; the content of others is not searched.
 
 ## Archiving
 

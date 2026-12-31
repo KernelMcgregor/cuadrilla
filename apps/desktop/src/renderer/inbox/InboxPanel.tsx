@@ -8,6 +8,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 
+import { QuickActionCard, quickActionOf } from "../chat/QuickActionCard";
 import { agentsOf, chatOf } from "../chat/record";
 import { ago, type ListedChat } from "../chats/list";
 import { pullsOf, useBranchPulls } from "../chats/pulls";
@@ -23,7 +24,7 @@ import { SummaryCard } from "../overnight/SummaryCard";
 import { APPROVE, asPlanView, planPath } from "../plan/plan";
 import { answeringPlan, isWritingPlan, selectPlan } from "../plan/selection";
 import { selectAgent } from "../session/selection";
-import { childRepos, type DecisionView } from "../tasks/state";
+import { childRepos, type DecisionView, memoryEntry } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import {
   answerBody,
@@ -241,6 +242,7 @@ function Waiting({
   const [error, setError] = useState<string | null>(null);
   const openChat = useOpenChat();
   const kind = kindOf(decision);
+  const action = quickActionOf(decision);
 
   async function send(body: object) {
     setSending(true);
@@ -283,6 +285,15 @@ function Waiting({
       {kind === "question" && <Questions {...answering} />}
       {kind === "memory" && <Memory {...answering} />}
       {kind === "plan" && <Plan {...answering} />}
+      {kind === "action" &&
+        (action ? (
+          <>
+            <QuickActionCard decision={decision} card={action} onAnswer={onRead} />
+            <div className="options">{see}</div>
+          </>
+        ) : (
+          <Questions {...answering} />
+        ))}
       {error !== null && (
         <p className="error" role="alert">
           {error}
@@ -424,7 +435,7 @@ function Questions({ decision, busy, send, onRead, see }: Answering) {
 
 /** A memory card: the entry proposed, and its scopes; a scope answers it at once. */
 function Memory({ decision, busy, send }: Answering) {
-  const entry = decision.candidate ?? {};
+  const entry = memoryEntry(decision) ?? {};
   return (
     <>
       {entry.title && <p className="body entry">{entry.title}</p>}

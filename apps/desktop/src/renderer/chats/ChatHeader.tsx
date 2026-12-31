@@ -12,6 +12,7 @@ import { LEAD } from "../design/Avatar";
 import { Dot } from "../design/Badge";
 import { Button } from "../design/Button";
 import { Menu, type MenuItem } from "../design/Menu";
+import { openDecisions } from "../inbox/inbox";
 import { useOpenWorkflow } from "../layout/reveal";
 import { useNarrow } from "../layout/width";
 import { readyOf } from "../preview/ReadyBar";
@@ -53,13 +54,17 @@ export function ChatHeader({
   const running = showsRun(chat) && active;
   const about = [
     running && `Workflow: ${workflowTitle(chat.workflow as string)}`,
-    chat.workflow === null && PICKING,
+    chat.workflow === null && !chat.needs_no_workflow && PICKING,
   ].filter(Boolean);
   // In several repositories it is mostly the same in each; the chips say it where it isn't.
   const branches = new Set((chat.repos ?? []).map((repo) => repo.branch));
   const branch = chat.branch ?? (branches.size === 1 ? [...branches][0] : null);
   const { label, dot } = stateOf(chat);
   const toTest = chat.state === "waiting" && readyOf(state, chat.id) !== null;
+  const family = new Set(team.map((agent) => agent.id));
+  const toConfirm =
+    chat.state === "waiting" &&
+    openDecisions(state).some((each) => each.kind === "quick_action" && family.has(each.agent_id));
   // The open chat's, which a header with its title is of.
   const { unfinished } = useConflicts();
   const merging = titled && unfinished.some(({ place }) => place.chat === chat.id) ? doing(unfinished) : null;
@@ -73,7 +78,7 @@ export function ChatHeader({
         <span className="chat-stands">
           <Dot tone={merging === null ? dot : "waiting"} />
           {merging ??
-            (toTest ? "Ready to test" : label)}
+            (toTest ? "Ready to test" : toConfirm ? "Waiting for your OK" : label)}
         </span>
         <RepoChips chat={chat} team={team} folded={narrow} />
         {branch && <code title={branch}>{shortBranch(branch)}</code>}

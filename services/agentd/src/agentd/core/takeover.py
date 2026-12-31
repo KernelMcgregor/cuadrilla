@@ -14,7 +14,7 @@ from .. import git, providers
 from ..errors import OrchestratorError
 from ..models import Agent
 from ..store import Store
-from . import worktrees
+from . import folders, worktrees
 
 
 class Facade(Protocol):
@@ -41,7 +41,10 @@ def take_over(orch: Facade, agent_id: str, by: str) -> Takeover:
     if not agent.session_id:
         raise OrchestratorError(f"{agent.id} has no session yet")
     # Before the pause: a provider that cannot build its command leaves nothing paused.
-    taken = Takeover(providers.get(agent.provider).attach_command(agent), agent.cwd)
+    project = orch.store.get_project(agent.project) if agent.project else None
+    in_folder = project is not None and folders.on_checkouts(orch.store, agent, project)
+    cwd = project.path if project and in_folder else agent.cwd  # where its session is
+    taken = Takeover(providers.get(agent.provider).attach_command(agent), cwd)
     refusal = orch.store.pause_for_user(agent.id, by)
     if refusal:
         raise OrchestratorError(f"cannot take over {agent.id}: {refusal}")

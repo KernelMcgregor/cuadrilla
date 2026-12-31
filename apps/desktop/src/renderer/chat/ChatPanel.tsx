@@ -29,6 +29,7 @@ import { Button } from "../design/Button";
 import { Icon } from "../design/Icon";
 import { repoOfCommit } from "../graph/asked";
 import { openDecisions } from "../inbox/inbox";
+import { QuickActionCard, quickActionOf } from "./QuickActionCard";
 import type { TabId } from "../layout/model";
 import { useOpenCommit, useReveal, useTry } from "../layout/reveal";
 import { opensOver, useNarrow, useOver, useRoom } from "../layout/width";
@@ -369,7 +370,21 @@ function Conversation({
   const grouped = showing === null || showing === chat.id;
   const rows = grouped ? turns(shown, entries, seen, record?.more) : shown;
   const groups = rows.filter((row): row is Turn => row.type === "turn");
-  const isOpen = (turn: Turn) => folds.get(turn.key) ?? turn.running;
+  // A quick action's card is in the conversation, under the latest turn of who asks for it.
+  const family = new Set(teamOf(chat.id, agents).map((each) => each.id));
+  const waiting =
+    chat.state === "waiting" && !chat.archived
+      ? openDecisions(state).filter((each) => family.has(each.agent_id))
+      : [];
+  const actions = waiting.flatMap((decision) => {
+    const card = quickActionOf(decision);
+    return card ? [{ decision, card }] : [];
+  });
+  const lastTurn = new Map(groups.map((turn) => [turn.agentId, turn.key]));
+  const asking = (turn: Turn) =>
+    lastTurn.get(turn.agentId) === turn.key &&
+    actions.some(({ decision }) => decision.agent_id === turn.agentId);
+  const isOpen = (turn: Turn) => folds.get(turn.key) ?? (turn.running || asking(turn));
   const inPlace = new Set(shown.flatMap((line) => (line.type === "live" ? [line.agentId] : [])));
 
   const lead = byId.get(chat.id);
@@ -400,11 +415,12 @@ function Conversation({
       : null;
   const reviewing = chat.state === "in_review" && !chat.archived;
   const ready = chat.archived ? null : readyOf(state, chat.id);
-  const family = new Set(teamOf(chat.id, agents).map((each) => each.id));
-  const asked =
-    chat.state === "waiting" && !chat.archived
-      ? openDecisions(state).find((each) => family.has(each.agent_id))
-      : undefined;
+  const asked = waiting.find((each) => !actions.some(({ decision }) => decision === each));
+  const cardsOf = (these: typeof actions) =>
+    these.map(({ decision, card }) => (
+      <QuickActionCard key={decision.id} decision={decision} card={card} />
+    ));
+  const loose = actions.filter(({ decision }) => !lastTurn.has(decision.agent_id));
   const inRepos = chat.repos ?? [];
   // A file may be in a repository the chat did not change when its list was read.
   const places = lead?.repos ?? inRepos;
@@ -541,7 +557,7 @@ function Conversation({
     (chat.state === "working" || chat.state === "waiting") &&
     !chat.archived &&
     (team.length > 1 ||
-      chat.workflow === null ||
+      (chat.workflow === null && !chat.needs_no_workflow) ||
       run !== null ||
       checks !== null ||
       checklists.some(({ total }) => total > 0));
@@ -746,9 +762,13 @@ function Conversation({
                     key={row.key}
                     turn={row}
                     who={who}
-                    job={who.job(row.agentId) ?? (several && row.agentId === chat.id ? LEADS : null)}
+                    job={who.job(row.agentId) ?? ((several || asking(row)) && row.agentId === chat.id ? LEADS : null)}
                     open={isOpen(row)}
                     kept={row.lines.map(under)}
+                    asks={
+                      asking(row) &&
+                      cardsOf(actions.filter(({ decision }) => decision.agent_id === row.agentId))
+                    }
                     onFold={(open) => setFolds((was) => new Map(was).set(row.key, open))}
                   >
                     {(line, open) => draw(line, true, open)}
@@ -771,6 +791,12 @@ function Conversation({
                     </span>
                   </li>
                 ))}
+              {loose.length > 0 && <li className="turn-asks">{cardsOf(loose)}</li>}
+              {chat.needs_no_workflow && actions.length > 0 && showing === null && (
+                <li className="no-workers">
+                  No workers, no worktree: {who.name(chat.id)} did this on your checkouts.
+                </li>
+              )}
               {opened !== null && outside.length > 0 && showing === null && (
                 <ChatFolderFiles
                   chat={{ id: chat.id, project }}

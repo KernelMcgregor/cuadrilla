@@ -169,6 +169,9 @@ class PullRequest:
     draft: bool
     state: str  # as `gh` says it: OPEN, CLOSED, MERGED (GitLab's are mapped to these)
     base: str | None = None  # the branch it goes into; None: not said
+    branch: str | None = None  # the one it brings, `head` its commit and `title`: of `pull_request`
+    head: str | None = None
+    title: str = ""
 
     @property
     def number(self) -> int | None:
@@ -253,3 +256,54 @@ def new_pull_request(
         out = _gh(worktree, *args, "--body-file", "-", text=body)
     lines = [line.strip() for line in out.splitlines() if line.strip().startswith("http")]
     return lines[-1] if lines else out.strip()
+
+
+MERGE_METHODS = ("merge", "squash", "rebase")
+
+
+def pull_request(worktree: str | Path, number: int) -> PullRequest:
+    """The pull request of that number. Raises HostError, also when there is none."""
+    try:
+        if on_gitlab(worktree):
+            found = _glab_json(worktree, "mr", "view", str(number), "--output", "json")
+            return PullRequest(
+                str(found["web_url"]),
+                bool(found.get("draft") or found.get("work_in_progress")),
+                _GITLAB_STATES.get(str(found["state"]), "CLOSED"),
+                str(found["target_branch"]),
+                str(found["source_branch"]),
+                str(found["sha"]),
+                str(found["title"]),
+            )
+        fields = "url,isDraft,state,baseRefName,headRefName,headRefOid,title"
+        found = json.loads(_gh(worktree, "pr", "view", str(number), "--json", fields))
+        return PullRequest(
+            str(found["url"]),
+            bool(found["isDraft"]),
+            str(found["state"]),
+            str(found["baseRefName"]),
+            str(found["headRefName"]),
+            str(found["headRefOid"]),
+            str(found["title"]),
+        )
+    except ValueError, KeyError, TypeError, AttributeError:
+        raise HostError(f"the host's answer about #{number} cannot be read") from None
+
+
+def merge_pull_request(worktree: str | Path, number: int, method: str, head: str) -> None:
+    """Merge it by `method`, one of MERGE_METHODS, while `head` is still its last commit: the host
+    refuses it otherwise, and when its own rules do. Its branch stays. Raises HostError."""
+    if on_gitlab(worktree):
+        how = () if method == "merge" else (f"--{method}",)
+        args = ("mr", "merge", str(number), "--yes", "--auto-merge=false", "--sha", head)
+        _glab(worktree, *args, *how)
+    else:
+        _gh(worktree, "pr", "merge", str(number), f"--{method}", "--match-head-commit", head)
+
+
+def close_pull_request(worktree: str | Path, number: int) -> None:
+    """Close it without merging; its branch stays. Raises HostError."""
+    if on_gitlab(worktree):
+        _glab(worktree, "mr", "close", str(number))
+    else:
+        _gh(worktree, "pr", "close", str(number))
