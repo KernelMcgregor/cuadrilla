@@ -1,9 +1,9 @@
 """The repository's host, for the ending of a workflow that opens a pull request
 (core/step_end.py), the Git steps of an automation profile (core/git_deliver.py), Open PR
 (core/open_pr.py) and New pull request (core/new_pull.py): push a branch to the remote, and find or
-open its pull request with the host's CLI, signed in as you: the GitHub CLI (`gh`), or the GitLab CLI (`glab`) when the remote is on
-GitLab (a merge request there). Nothing here holds a token: git, `gh` and `glab` use your own
-sign-ins, as the desktop app's pull requests do.
+open its pull request with the host's CLI, signed in as you: the GitHub CLI (`gh`), or the GitLab
+CLI (`glab`) when the remote is on GitLab (a merge request there). Nothing here holds a token: git,
+`gh` and `glab` use your own sign-ins, as the desktop app's pull requests do.
 
 Every failure raises HostError with git's or the CLI's reason.
 """

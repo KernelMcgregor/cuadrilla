@@ -92,8 +92,8 @@ def new_pull_options(
     and the default one, or null when they are the same; `branches`: to open one from, and `bases`:
     into, by name, the chats' own last; `unfetched`: the repositories (null: the only one) whose
     remote gave no answer. Of each repository: `commits`, [{commit, subject}], the oldest first and
-    the last COMMITS of `count`; `unpushed`: commits of `head` here that stay out; `push`: the remote
-    lacks `head`, which is pushed first; `pull_request`: the open one there is; `blocked`: in a few
+    the last COMMITS of `count`; `unpushed`: commits of `head` here that stay out; `push`: the
+    remote lacks `head`, which is pushed first; `pull_request`: the open one there is; `blocked`: in a few
     words, why there is nothing to open; `error`: why that can't be told. Null, both: it can be."""
     for name in (head, base):
         if name is not None:
@@ -173,8 +173,8 @@ def draft_new_pull(
     orch: Facade, project_name: str, head: str, base: str, repos: list[str] | None = None
 ) -> dict[str, str]:
     """{title, body}, written from the commits by the cheap model of the program that the project's
-    leads run on. `repos`: which, in a folder of several (all: null). Raises OrchestratorError when it
-    gives none."""
+    leads run on. `repos`: which, in a folder of several (all: null). Raises OrchestratorError when
+    it gives none."""
     _branch(head)
     _branch(base)
     project = orch.project(project_name)

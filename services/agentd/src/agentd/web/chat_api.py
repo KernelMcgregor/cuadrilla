@@ -3,8 +3,9 @@ or working, snooze, archive, delete, and read a chat's record, its agents' check
 workflow run; and a workflow's runs in the folder (core/run_view.py). In a folder without Git
 (core/folders.py) also a chat's snapshots, undoing a file and applying its changes; the changes
 themselves are the code view's, of the chat's lead (code_api.py). And its pull requests, opened by
-the owner (core/open_pr.py), and how else its work lands (core/land.py). And the pull requests of the
-folder between any two branches (core/new_pull.py). `ROUTES` is mounted by app.py, its LocalOnly middleware like every route. Following up in a chat is a message to its lead
+the owner (core/open_pr.py), and how else its work lands (core/land.py). And the pull requests of
+the folder between any two branches (core/new_pull.py). `ROUTES` is mounted by app.py, behind its
+LocalOnly middleware like every route. Following up in a chat is a message to its lead
 (`POST /api/agents/{id}/messages`).
 
 The listing holds the paths of the owner's worktrees, so, like the code view's reads, these
