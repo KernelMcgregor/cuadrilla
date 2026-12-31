@@ -410,7 +410,7 @@ def brief(store: Store, project: Project) -> str:
         "It was written by hand, so how old it is isn't known: check it against the code."
     ]  # fmt: skip
     sources = kept[first["name"]].parts if first["name"] in kept else {}
-    told = [f"\n{_line(first['title'])}:"]
+    told = [f"\nThe view {_line(first['title'])}:"]
     for part in first["parts"]:
         about = [part["group"], f"`{_line(sources[part['id']])}`" if part["id"] in sources else part["sublabel"]]  # fmt: skip
         what = ", ".join(_line(each) for each in about if each)
@@ -433,7 +433,8 @@ def brief(store: Store, project: Project) -> str:
 
 
 def _line(text: str) -> str:
-    return " ".join(text.split())
+    """One line of what the map says. Each is told after words of ours, so it begins no section."""
+    return " ".join("".join(c if c.isprintable() else " " for c in text).split())
 
 
 def _age_lines(project: Project, aged: list[dict[str, Any]]) -> list[str]:
