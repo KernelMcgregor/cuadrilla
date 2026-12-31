@@ -1129,7 +1129,7 @@ committed stay in the chat, and the panel says how many. Pick a way; each says f
 | Way | What it does | Pick it when |
 |---|---|---|
 | **Open a pull request** | pushes the chat's branch and opens a pull request, or a merge request on GitLab, with a drafted title and description | someone reviews the work, or the base is protected |
-| **Merge into `main`** | merges the branch with a merge commit and pushes `main`; no pull request | you work straight on `main` |
+| **Merge into `main`** | merges the branch with a merge commit and pushes `main`, where there is a remote; no pull request | you work straight on `main` |
 | **Push to `main`** | moves `main` on to the branch, with no merge commit | the same, and `main` hasn't moved since |
 
 `main` stands for the chat's base. The panel starts on the way your
