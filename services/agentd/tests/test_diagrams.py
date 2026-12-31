@@ -361,7 +361,7 @@ def test_a_lead_has_its_description_drawn(
 
     assert page.read_text() == "<h1>Checkout</h1>"
     assert page == config.agent_files_dir(lead.id) / "diagrams" / "plan.html"
-    assert [path.name for path in page.parent.iterdir()] == ["plan.html"]
+    assert sorted(path.name for path in page.parent.iterdir()) == ["plan.html", "plan.json"]
     (call,) = calls(bin_)
     assert call["argv"][:2] == ["deliver", "architecture"]
     assert call["meta"]["feedback_links"] is False and call["meta"]["title"] == "Checkout"

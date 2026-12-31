@@ -35,7 +35,7 @@ from .. import (
 from ..errors import ConfirmAgents, NeedsConfirmation, OrchestratorError
 from ..models import Agent, Project, Run, RunStatus
 from ..store import ARCHIVE_AUTO, ARCHIVE_MANUAL, Store
-from . import bus, memories, steps, usage, worktrees
+from . import bus, diagram_views, memories, steps, usage, worktrees
 from .dispatch import LEAD_ROLE
 
 
@@ -644,6 +644,7 @@ def remove_project(
         config.worktrees_dir(project.name).rmdir()
     with contextlib.suppress(OSError):
         config.snapshots_dir(project.name).rmdir()
+    diagram_views.forget_map(project)
     return {
         "removed": project.name,
         "agents": removed,

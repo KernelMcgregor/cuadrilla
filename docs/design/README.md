@@ -220,6 +220,16 @@ first, which the image leaves out. The dragged commit steps back in colour only,
 its contrast. The line under **Branches** is a hint, which the app has nowhere else; it is here as
 approved, since nothing else says that a commit can be dragged.
 
+Screens 57 and 58 are the app's around the drawing (#789). The drawing itself is the page that the
+capability draws, in a frame, in the app's colours: its boxes, icons, badges for *new* and *changed*,
+labels, frames and routes are its own, and so is how it scales. **What changed** is off until it is
+drawn. What isn't there yet: the lead that draws both by itself, *planned* on the repositories' chips, the
+lines a part changed and the commit it started from (#790). As everywhere in the app, the header has its
+menu and *Waiting on you*, and the tabs are Chat, Team, Changes, Terminal, Plan, Diagram, in that
+order. The shots draw with the real program, which they download. **Map** (59) shows its views and the
+picked one; the rest of 59 comes with #791. It is on the left bar once the project has a map, which no
+image shows.
+
 Screen 60 is built a part at a time: the **Diagrams** card with #788, without **Plan diagrams**, which
 comes with the drawing of plans (#790). **Code graph** waits for #792. What 60 doesn't draw: what stands
 where *Installed* is while it installs, when it is off, and when Node is missing, where the switch
@@ -281,7 +291,7 @@ screens: OpenTicker (most of them, 31 and 39 too), OpenTicker once Number roll h
 (9), OpenTicker with nothing learned, spent or tracked (26 to 28), a folder without Git (10),
 AlphaLox, a folder of two repos (29, 30, 35), Ethera, one worked hands-on, with skills, hooks and
 MCP servers (32 to 34, 36 to 38), the same folder with a chat that four agents worked on and
-committed (for 41 to 47, as they are built), and no folder at all (21). What the demo can't give is said in the
+committed (for 41 to 47, as they are built) or had its diagrams drawn for (57, 58), and no folder at all (21). What the demo can't give is said in the
 report:
 
 - The service reads its own clock, so the Usage view's week runs from the demo's Monday to the

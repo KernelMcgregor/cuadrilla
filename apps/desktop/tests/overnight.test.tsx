@@ -15,6 +15,7 @@ import {
 } from "../src/renderer/overnight/overnight";
 import { OvernightButton } from "../src/renderer/overnight/OvernightButton";
 import { asLiveState } from "../src/renderer/tasks/state";
+import { fakeDiagram } from "./fixtures/diagram";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
 import { noGit, noIssues } from "./fixtures/git";
@@ -69,6 +70,7 @@ beforeEach(() => {
     release: noRelease(),
     forge: noForge(),
     dictation: fakeDictation().api,
+    diagram: fakeDiagram(),
     issues: noIssues(),
     service: { status: async () => RUNNING, onStatus: () => () => {} },
     appearance: { load: async () => null, save: async () => {}, onChanged: () => () => {} },

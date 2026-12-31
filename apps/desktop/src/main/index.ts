@@ -4,8 +4,10 @@
 
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import {
   app,
@@ -17,6 +19,7 @@ import {
   type MessageBoxOptions,
   net,
   type OpenDialogOptions,
+  protocol,
   safeStorage,
   screen,
   session,
@@ -28,6 +31,18 @@ import {
 import { AgentdClient, OWNER_SECRET_ENV } from "./agentd";
 import { ABOUT_CREDITS, bundleLayout, forgeBinDir, setupService } from "./bundle";
 import { serveChatWatches } from "./chatWatches";
+import { exportDiagram } from "./diagramExport";
+import {
+  addressOf,
+  asDiagramRef,
+  DIAGRAM_SCHEME,
+  type DiagramDeps,
+  type DiagramRef,
+  exportName,
+  FORMATS,
+  isDiagramAddress,
+  servePage,
+} from "./diagrams";
 import { describeCliTool, installCliTool } from "./cliTool";
 import { listFiles, readText } from "./files";
 import { type BranchChecks, cliForge, PullReader, type PullsResult } from "./forge";
@@ -145,6 +160,11 @@ import { serveLinearKey, serveTrackers } from "./trackersIpc";
 // start has no fallback.
 if (process.env.OPENFLEET_E2E === "1") app.disableHardwareAcceleration();
 
+// Said before the app is ready, as Electron asks: the diagrams' pages have addresses of their own.
+protocol.registerSchemesAsPrivileged([
+  { scheme: DIAGRAM_SCHEME, privileges: { standard: true, secure: true } },
+]);
+
 function createWindow(): BrowserWindow {
   // As wide as the app is designed at, where the screen has it; under 800 its top bar has no room.
   const room = screen.getPrimaryDisplay().workAreaSize;
@@ -176,6 +196,10 @@ function createWindow(): BrowserWindow {
   });
   window.webContents.on("will-navigate", (event) => {
     if (event.url !== window.webContents.getURL()) event.preventDefault();
+  });
+  // The only frames are the diagrams' (diagrams.ts), and nothing leads one of them elsewhere.
+  window.webContents.on("will-frame-navigate", (event) => {
+    if (!event.isMainFrame && !isDiagramAddress(event.url)) event.preventDefault();
   });
   if (process.env.ELECTRON_RENDERER_URL) window.loadURL(process.env.ELECTRON_RENDERER_URL);
   else window.loadFile(join(__dirname, "../renderer/index.html"));
@@ -317,6 +341,40 @@ async function main(): Promise<void> {
     if (page !== null) await shell.openExternal(page);
   });
   ipcMain.handle("forge:signInCancel", () => signIns.cancel());
+  // The diagrams' pages (diagrams.ts), which the service names the file of, their exports and the
+  // way to open one in the browser.
+  const diagramDeps: DiagramDeps = {
+    page: (ref) => agentd.diagramPage(ref),
+    read: (path) => readFile(path, "utf8"),
+  };
+  protocol.handle(DIAGRAM_SCHEME, ({ url }) => servePage(url, diagramDeps, true));
+  const diagram = (channel: string, run: (sender: WebContents, ref: DiagramRef, ...args: unknown[]) => Promise<unknown>) =>
+    ipcMain.handle(`diagram:${channel}`, async (event, ref: unknown, ...args: unknown[]) => {
+      try {
+        return { ok: true, data: (await run(event.sender, asDiagramRef(ref), ...args)) ?? null };
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) };
+      }
+    });
+  diagram("prepare", async (_sender, ref) => void (await agentd.diagramPage(ref)));
+  diagram("open", async (_sender, ref) =>
+    shell.openExternal(pathToFileURL(await agentd.diagramPage(ref)).href),
+  );
+  diagram("export", async (sender, ref, format, title, dark) => {
+    const as = FORMATS.find((each) => each === format);
+    if (as === undefined || !isText(title)) throw new Error("Not a format to export to.");
+    await agentd.diagramPage(ref); // says why there is none before it asks where to save it
+    const from = BrowserWindow.fromWebContents(sender);
+    const options = { defaultPath: exportName(title, as), filters: [{ name: as.toUpperCase(), extensions: [as] }] };
+    const { canceled, filePath } = from
+      ? await dialog.showSaveDialog(from, options)
+      : await dialog.showSaveDialog(options);
+    if (canceled || !filePath) return false;
+    // A sheet of paper is white.
+    const theme = as === "png" && dark === true ? "dark" : "light";
+    await exportDiagram(`${addressOf(ref)}?theme=${theme}`, as, filePath, diagramDeps);
+    return true;
+  });
   // A new agent may open a tab before the live state names it: it goes to the folder used last.
   const bridge = await startBridge(
     previews.agentHost(({ agent }) => {

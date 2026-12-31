@@ -29,7 +29,8 @@ with commits to push in the other (screen 52); `conflicts`, `easy` once main has
 branch stopped (screen 47); `release`, Ethera with a third repo and a develop that is ahead of main
 (screen 53); `quick-action`, that folder where you asked a chat for its pull requests (screen 56);
 `move`, `easy` with a develop that chats start from and a release/2.5, so that there are branches to
-move work between (screen 54); `welcome`, no folder open (screen 21).
+move work between (screen 54); `diagram-plan` and `diagram-changed`, the chat of `easy` while its plan
+waits for you and once it is done, with their diagrams (screens 57 and 58, diagram.py); `welcome`, no folder open (screen 21).
 """
 
 from __future__ import annotations
@@ -42,7 +43,7 @@ from typing import Any
 from agentd import branch_flow
 from agentd.models import Project
 
-from . import agents, desktop, ethera, forge, repo, scenes
+from . import agents, desktop, diagram, ethera, forge, repo, scenes
 from .state import Seed, database
 
 
@@ -69,6 +70,8 @@ SCENES = (
     "release",
     "move",
     "quick-action",
+    "diagram-plan",
+    "diagram-changed",
     "welcome",
 )
 
@@ -80,7 +83,16 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
     now = now or moment()
     if scene == "two-repos":  # that design's own moment: a Friday morning
         now = now.replace(hour=9, minute=33) - timedelta(days=3)
-    is_easy = scene in ("easy", "easy-working", "by-task", "commit-to", "conflicts", "move")
+    is_easy = scene in (
+        "easy",
+        "easy-working",
+        "by-task",
+        "commit-to",
+        "conflicts",
+        "move",
+        "diagram-plan",
+        "diagram-changed",
+    )
     if is_easy:  # a Friday, an hour after the chat's work ended at 13:40
         now = now.replace(hour=14, minute=45) - timedelta(days=3)
     if scene == "easy-working":  # the same day, before it ended
@@ -107,7 +119,8 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
     desktop.shell(user)
     page = desktop.site(dir_ / "site")
     desktop.programs(bin_, page)
-    desktop.capabilities(home)
+    if not scene.startswith("diagram-"):  # they draw
+        desktop.capabilities(home)
 
     store = database(home)
     # Finished workers stay, whatever the real clock says; and no notice reaches the desktop,
@@ -153,7 +166,12 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
         project = Project("Ethera", str(hands_on), "", "claude", ts_ago(now, 60 * 24 * 12))
         store.add_project(project)
         seed = Seed(store, project, now)
-        scenes.easy(seed, hands_on, working=scene == "easy-working")
+        if scene == "diagram-plan":
+            diagram.plan(seed, hands_on)
+        elif scene == "diagram-changed":
+            diagram.changed(seed, hands_on)
+        else:
+            scenes.easy(seed, hands_on, working=scene == "easy-working")
         if scene == "by-task":
             scenes.by_task(seed, hands_on)
         if scene == "commit-to":

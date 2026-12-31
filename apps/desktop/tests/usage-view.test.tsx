@@ -27,6 +27,7 @@ import {
 } from "../src/renderer/usage/usage";
 import { UsageView } from "../src/renderer/usage/UsageView";
 import { REFRESH_MS } from "../src/renderer/usage/useRefresh";
+import { fakeDiagram } from "./fixtures/diagram";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
 import { noGit, noIssues } from "./fixtures/git";
@@ -164,6 +165,7 @@ beforeEach(() => {
     release: noRelease(),
     forge: noForge(),
     dictation: fakeDictation().api,
+    diagram: fakeDiagram(),
     issues: noIssues(),
     service: {
       status: async () => RUNNING,

@@ -59,10 +59,11 @@ and the build order is [build-plan.md](build-plan.md).
     Conflicts, and a worktree whose agents are at work refuses it
     ([ADR 0038](adr/0038-move-work.md)). A
     message in the folder's message bar starts a chat: a lead and its team in their own worktree.
-    A chat holds its conversation, its team's messages, its terminal, changes, preview, plan and
-    pull request; the folder holds source control, issues, memory, workflows, the inbox and usage.
+    A chat holds its conversation, its team's messages, its terminal, changes, preview, plan,
+    diagrams and pull request; the folder holds source control, issues, memory, workflows, the project
+    map, the inbox and usage.
     The window has fixed parts: a top bar, a left bar (Chats, Source control, Issues, Memory,
-    Workflows, Usage, and Settings at the bottom), a sidebar, the open chat and a status bar
+    Workflows, Map once the project has one, Usage, and Settings at the bottom), a sidebar, the open chat and a status bar
     ([ADR 0015](adr/0015-reviewed-design.md)). ⌘K searches chats, files, commands, workflows and
     memory in one box; `>` keeps only the commands, and ⌘↵ opens a result beside what is open.
 14. **Any agent, any model, one history** ([ADR 0014](adr/0014-any-agent-one-history.md)). Each

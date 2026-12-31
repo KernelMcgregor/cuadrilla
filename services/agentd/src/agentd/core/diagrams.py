@@ -18,7 +18,7 @@ from .. import capabilities, config
 from .. import diagrams as engine
 from ..errors import OrchestratorError
 from ..models import Agent
-from . import access, availability, grants
+from . import access, availability, diagram_views, grants
 from .grants import Facade
 
 DESCRIPTION_LIMIT = 1_000_000
@@ -88,7 +88,8 @@ def draws_diagrams(orch: Facade, agent: Agent) -> bool:
 
 def draw_diagram(orch: Facade, agent_id: str, file: str) -> dict[str, str]:
     """Draw the description at `file`, in the agent's working directory; returns the {page},
-    among the agent's own files (config.agent_files_dir), which go with it."""
+    among the agent's own files (config.agent_files_dir), which go with it. The desktop app shows it
+    in the chat's Diagram tab (diagram_views.py)."""
     agent = orch.agent(agent_id)
     if not draws_diagrams(orch, agent):
         raise OrchestratorError("only the lead of a chat with Diagrams on draws one")
@@ -107,9 +108,10 @@ def draw_diagram(orch: Facade, agent_id: str, file: str) -> dict[str, str]:
     if not isinstance(description, dict):
         raise OrchestratorError(f"{file} must hold one JSON object")
     config.private_dir()  # made with its mode before anything below it
-    page = config.agent_files_dir(agent.id) / engine.NAME / f"{path.stem}.html"
+    page = diagram_views.chat_folder(agent.id) / f"{path.stem}.html"
     try:
         engine.draw(description, page)
+        diagram_views.keep(agent, path.stem, str(path.relative_to(root)), description)
     except engine.DiagramsError as exc:
         raise OrchestratorError(str(exc)) from None
     except OSError as exc:

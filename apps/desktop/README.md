@@ -207,10 +207,11 @@ The window has fixed parts ([ADR 0013](../../docs/adr/0013-folder-window-chat-ta
   against the branch's upstream; a branch without one shows no number. In a narrow window the
   search field shrinks first, then the branch is cut short. On macOS the window's buttons sit at
   the bar's left, except in full screen, where macOS hides them (`layout/platform.ts`).
-- **Left bar:** the views (Chats, Source control, Issues, Memory, Workflows, Usage), and
+- **Left bar:** the views (Chats, Source control, Issues, Memory, Workflows, [Map](#diagrams) once
+  the project has one, Usage), and
   Settings at the bottom. The number on Chats is how many chats wait on you.
 - **Sidebar and tabs**, in Chats: the [chats](#the-chat-list), then the open
-  chat's header and its tabs: Chat, Team, Changes, Terminal, Preview, Plan and Pull request. Each shows that chat
+  chat's header and its tabs: Chat, Team, Changes, Terminal, Preview, Plan, [Diagram](#diagrams) and Pull request. Each shows that chat
   and nothing of another ([the chat's tabs](#the-chats-tabs)). A file opened from the command
   palette has a tab of its own until you close it.
 - **Status bar:** the service (its address on hover), how many agents are working, the
@@ -1577,6 +1578,28 @@ who does it and how long it takes in columns of their own.
 
 A closed review is read only and marked Closed. When the agent has submitted a newer plan,
 **Open the newer plan** shows it.
+
+## Diagrams
+
+The **Diagram** tab (`src/renderer/diagram/`) is there once the chat's lead drew one
+([docs/capabilities.md](../../docs/capabilities.md#diagrams-diagrams)): **Plan** and **What changed**
+(the diagrams named `plan` and `delta`), then any other by its title, the last one drawn first. Beside
+the drawing are the parts and named links that are new or change; clicking a box traces what it calls.
+While the lead's plan waits, the header has **Approve the plan**. **Map** shows the views of the
+project's map, which `.knowledge/map/*.json` describe. It is on the left bar once there is one, and
+`> Go to Map` in the command palette always opens it.
+
+A page is made from what an agent or a repository wrote, so it is shut in (`src/main/diagrams.ts`):
+
+- The frame loads `diagram://page/<chat or map>/<whose>/<name>`. The main process asks the service
+  which file that is; the renderer never names a file.
+- The page's policy lets it run its own scripts in an origin of its own (`sandbox allow-scripts`) and
+  load nothing: no request, window, form or navigation gets out (`e2e/diagram.spec.ts` tries each).
+- A link in it is told to the app, which asks before your browser opens it.
+
+**Export** saves it (`src/main/diagramExport.ts`): the page opens in a hidden window whose session has
+no network. A PNG is the page's own export, in the app's theme; it has none for PDF, so that is the
+page printed on one sheet. **Open in browser** opens the page itself, outside the frame.
 
 ## The Memory view
 

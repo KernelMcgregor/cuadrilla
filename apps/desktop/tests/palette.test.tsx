@@ -12,6 +12,7 @@ import { DEFAULT_LAYOUT } from "../src/renderer/layout/model";
 import { FileView } from "../src/renderer/palette/FileView";
 import { selectAgent } from "../src/renderer/session/selection";
 import "./fixtures/resize";
+import { fakeDiagram } from "./fixtures/diagram";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
 import { noGit, noIssues } from "./fixtures/git";
@@ -70,6 +71,7 @@ beforeEach(() => {
   });
   window.openfleet = {
     dictation: fakeDictation().api,
+    diagram: fakeDiagram(),
     issues: noIssues(),
     folder: {
       ...fakeFolder(),
@@ -386,6 +388,7 @@ describe("commands", () => {
       "Go to Issues",
       "Go to Memory",
       "Go to Workflows",
+      "Go to Map",
       "Go to Usage",
       "Show Chat",
       "Show Changes",

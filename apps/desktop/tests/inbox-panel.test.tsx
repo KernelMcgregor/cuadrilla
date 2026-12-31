@@ -20,6 +20,7 @@ import { RevealContext } from "../src/renderer/layout/reveal";
 import { selectedPlan, writingPlan } from "../src/renderer/plan/selection";
 import { selectedAgent } from "../src/renderer/session/selection";
 import type { DecisionView } from "../src/renderer/tasks/state";
+import { fakeDiagram } from "./fixtures/diagram";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
 import { noGit, noIssues } from "./fixtures/git";
@@ -107,6 +108,7 @@ beforeEach(() => {
     release: noRelease(),
     forge: noForge(),
     dictation: fakeDictation().api,
+    diagram: fakeDiagram(),
     issues: noIssues(),
     service: { status: async () => RUNNING, onStatus: () => () => {} },
     appearance: { load: async () => null, save: async () => {}, onChanged: () => () => {} },

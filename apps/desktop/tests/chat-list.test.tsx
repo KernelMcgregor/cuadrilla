@@ -21,6 +21,7 @@ import { newChatShown } from "../src/renderer/chats/newChatStore";
 import { asResults, foundLine, type Found } from "../src/renderer/chats/search";
 import { RevealContext } from "../src/renderer/layout/reveal";
 import { selectAgent, selectedAgent } from "../src/renderer/session/selection";
+import { fakeDiagram } from "./fixtures/diagram";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
 import { noGit, noIssues } from "./fixtures/git";
@@ -235,6 +236,7 @@ describe("ChatList", () => {
       release: noRelease(),
       forge: noForge(),
       dictation: fakeDictation().api,
+    diagram: fakeDiagram(),
       issues: noIssues(),
       service: {
         status: async () => RUNNING,

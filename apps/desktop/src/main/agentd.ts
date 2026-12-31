@@ -3,6 +3,7 @@
 // and reads the live state (`/api/live`) for every window. Fetch and sleep are injected, so
 // the tests run without a service.
 
+import { type DiagramRef, pageRoute } from "./diagrams";
 import type { RunCommand } from "./terminals";
 
 export interface AgentdDeps {
@@ -40,6 +41,9 @@ const ROUTES: [Method, RegExp][] = [
   ["POST", /^\/api\/inventory\/skill\/(save|copy)$/],
   ["GET", /^\/api\/diagrams$/],
   ["POST", /^\/api\/diagrams$/],
+  // The pages' files are for the main process alone (diagramPage).
+  ["GET", new RegExp(`^/api/agents/${AGENT}/diagrams$`)],
+  ["GET", new RegExp(`^/api/projects/${PROJECT}/map$`)],
   ["GET", new RegExp(`^/api/automation${QUERY}$`)],
   ["POST", /^\/api\/automation$/],
   ["GET", new RegExp(`^/api/workflows${QUERY}$`)],
@@ -156,6 +160,8 @@ const failed = (status: number) =>
     : "The service had an error. Try again.";
 
 const CALL_TIMEOUT_MS = 30_000;
+/** A map is drawn when its page is first asked for (agentd's diagrams.DRAW_SECONDS). */
+const DRAW_TIMEOUT_MS = 70_000;
 const RETRY_MS = 2000;
 const MAX_RETRY_MS = 30_000;
 
@@ -181,6 +187,14 @@ export class AgentdClient {
       throw new Error(`not allowed: ${method} ${path}`);
     }
     return this.request(method, path, body);
+  }
+
+  /** The file of a diagram's page, drawn first when it has to be. The main process only: the
+   *  renderer names a diagram, never a file. */
+  async diagramPage(ref: DiagramRef): Promise<string> {
+    const reply = (await this.request("GET", pageRoute(ref), undefined, DRAW_TIMEOUT_MS)) as { page?: unknown } | null;
+    if (typeof reply?.page !== "string") throw new Error("The service gave no page");
+    return reply.page;
   }
 
   /** Pause the agent's turns for a take-over; the command to run, and where. The main process
@@ -233,14 +247,19 @@ export class AgentdClient {
     await this.request("POST", agentPath(agentId, "handback"));
   }
 
-  private async request(method: Method, path: string, body?: unknown): Promise<unknown> {
+  private async request(
+    method: Method,
+    path: string,
+    body?: unknown,
+    timeout = CALL_TIMEOUT_MS,
+  ): Promise<unknown> {
     // LocalOnly wants JSON and an Origin that matches the Host for anything but a GET.
     const headers: Record<string, string> = { "Content-Type": "application/json", Origin: this.baseUrl };
     if (this.ownerSecret) headers[OWNER_HEADER] = this.ownerSecret;
     const init: RequestInit = {
       method,
       headers,
-      signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeout),
     };
     if (method === "POST") init.body = JSON.stringify(body ?? {});
     let response: Response;

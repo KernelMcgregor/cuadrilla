@@ -74,6 +74,8 @@ export interface ProjectView {
   refused?: boolean;
   /** The program its chats run on unless they name one; older agentd: none. */
   default_provider?: string;
+  /** When its map last changed (.knowledge/map/); null or missing: it has none, or an older agentd. */
+  map?: string | null;
   agents: AgentView[];
 }
 

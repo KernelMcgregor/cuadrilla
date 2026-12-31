@@ -397,6 +397,11 @@ own files. When something is wrong with the description, the lead gets the reaso
 So it works with every program, also where the program's sandbox could not draw. If the release is
 missing, after an update of cuadrilla for example, the first drawing installs it.
 
+**Where you see it.** In the desktop app, a chat with a drawing has a **Diagram** tab, and the **Map**
+view shows the project's map: each `.knowledge/map/<name>.json` of the folder is a view of it, in the
+same form as a chat's description, drawn when you open it. Both can be saved as PNG or PDF
+([apps/desktop](../apps/desktop/README.md#diagrams)).
+
 While it is on, **Skills and tools** lists the `diagrams` skill under *Added in the app*, with the
 programs that get it. The spike behind these choices: [research/archify.md](research/archify.md).
 

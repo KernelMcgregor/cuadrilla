@@ -45,7 +45,18 @@ from ..errors import NeedsConfirmation, OrchestratorError
 from ..models import Agent, Project, Run
 from ..store import Store
 from ..timeline import AgentRuns
-from . import access, auto_pick, folders, launcher, lifecycle, memories, ports, steps, worktrees
+from . import (
+    access,
+    auto_pick,
+    diagram_views,
+    folders,
+    launcher,
+    lifecycle,
+    memories,
+    ports,
+    steps,
+    worktrees,
+)
 from .archive import due
 from .chat_titles import TRIAL_TITLE
 from .dispatch import LEAD_ROLE
@@ -206,6 +217,7 @@ class _Reader:
             "workflow": None if picking else lead.workflow or task_workflow.DEFAULT,
             "needs_no_workflow": pick is not None and pick.workflow == workflow_picks.NONE,
             "plans": not picking and self._plans(lead),
+            "diagrams": diagram_views.chat_drawn_at(lead.id),
             "branch": (host.branch or None) if host else None,
             "worktree": self.project.path if in_folder else host.cwd if host else None,
             "worktree_agent": host.id if host else None,
@@ -284,7 +296,7 @@ def chat_list(
     """The project's chats, the last active first, without the archived and the snoozed ones;
     with `archived` only the archived ones, with `snoozed` only the snoozed ones: {id, title,
     state, marked_done, snoozed_until, archived, lead: {id, provider, status}, workflow, plans,
-    branch, worktree, worktree_agent, copy, repos, agents, ports, servers, created_at,
+    diagrams, branch, worktree, worktree_agent, copy, repos, agents, ports, servers, created_at,
     last_activity}.
     `id` is the lead's. `state`: see the module; a plan review counts as a question.
     `marked_done`: {at, how} once the owner (`manual`) or the idle rule (`auto`) marked it
@@ -293,7 +305,8 @@ def chat_list(
     `workflow` is null while the lead of a chat on Auto picks it (core/auto_pick.py), and while what
     you ask needs none, `needs_no_workflow`. `worktree` is then the folder itself in one of several
     repositories.
-    `plans`: its lead is in plan review, or its workflow has a plan gate. `branch`, `worktree` and `worktree_agent` (whose it is,
+    `plans`: its lead is in plan review, or its workflow has a plan gate. `diagrams`: when its last diagram
+    was drawn, null while it has none. `branch`, `worktree` and `worktree_agent` (whose it is,
     maybe archived) are null while the chat has none; `copy` (folders.view), in a folder without
     Git, is what `worktree` is then. `repos`: in a folder of several repositories, those the chat
     changed, as of its last turn (repo_trees.measure): [{name, branch, base, added, removed,

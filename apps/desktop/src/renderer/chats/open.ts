@@ -30,6 +30,8 @@ export interface OpenChat {
   repos: readonly RepoView[];
   /** Its workflow has the lead plan for your review first. */
   plans: boolean;
+  /** When its last diagram was drawn; null: it has none. */
+  diagrams: string | null;
   /** What runs on its ports. */
   servers: ServerView[];
 }
@@ -60,6 +62,7 @@ export function openChat(
     git,
     repos: lead.repos ?? [],
     plans: row?.plans === true,
+    diagrams: row?.diagrams ?? null,
     servers: state.servers.filter((server) => server.chat === id),
   };
 }
