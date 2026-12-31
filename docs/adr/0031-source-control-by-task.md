@@ -1,6 +1,6 @@
 # ADR 0031: Source control by task
 
-**Status:** accepted, 2026-12-29. Changes one point of
+**Status:** accepted, 2026-12-29; extended by [ADR 0036](0036-commit-to-any-branch.md). Changes one point of
 [ADR 0019](0019-folder-with-several-repos.md): Source control shows every repository's changes at
 once, not one picked repository's.
 

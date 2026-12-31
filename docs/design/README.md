@@ -198,6 +198,15 @@ repository's notices, not on screen.
 | 59 | The project map: both repos, how they connect, the picked part (#791) | [59-project-map.png](59-project-map.png) |
 | 60 | Settings › Capabilities: Diagrams and Code graph (#788, #792) | [60-capabilities.png](60-capabilities.png) |
 
+Screen 52 is Source control with *Your checkout* picked in its menu (#781); *All tasks* stays screen 44, and
+has, once a file of your checkout is staged, a line under the message that leads to 52. The menu shows in a
+folder without chats too. What 52 doesn't draw: **History** beside the menu; the files in Git's order,
+by path; the open file's row, selected; the diff with its **Unstage** and the hunk's own, as since
+#703, and *Inline* as its menu's name; **A message for each repository**, once two are in the commit; and
+**Discard**, with the pointer on a row. A repository left out of the commit steps back in colour only, so
+that its text keeps its contrast. Fetch, Pull, the stashes and the pull requests stay under *All tasks*.
+The line at the foot is covered in the image: the app's words are its own there.
+
 ## What they settle
 
 - **Chats.** A window is a folder and a chat is a task. A chat is Working, Waiting on you, In

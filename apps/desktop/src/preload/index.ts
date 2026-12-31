@@ -16,6 +16,7 @@ import type {
 
 import type { ChatPush, Method } from "../main/agentd";
 import type { BranchList } from "../main/branches";
+import type { NewPull, NewPullResult } from "../main/branchPull";
 import type { ConflictedFileResult, ConflictState, WhichSide } from "../main/conflicts";
 import type { DictationSetup, Engine, Fix, Started } from "../main/dictation";
 import type { PickedElement } from "../main/elementPick";
@@ -258,6 +259,16 @@ const api = {
     /** Commits what is staged. */
     commit: (message: string, repo?: string, chat?: string): Promise<SyncResult> =>
       ipcRenderer.invoke("git:commit", message, repo, chat),
+    /** Commits what is staged in your checkout and pushes it: to the branch's remote or, with `to`,
+     *  to another branch there, one of `remoteBranches` or a new one. */
+    commitPush: (message: string, to?: string, repo?: string): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:commitPush", message, to, repo),
+    /** Every branch of the remotes (`origin/main`), as last fetched. */
+    remoteBranches: (repo?: string): Promise<string[]> =>
+      ipcRenderer.invoke("git:remoteBranches", repo),
+    /** Opens a pull request of the branch checked out, already pushed, into `base`. */
+    openBranchPull: (pull: NewPull, repo?: string): Promise<NewPullResult> =>
+      ipcRenderer.invoke("git:openBranchPull", pull, repo),
     /** What a merge, a rebase, a cherry-pick or a revert left in conflict; null: none is unfinished
      *  and nothing conflicts. */
     conflicts: (repo?: string, chat?: string): Promise<ConflictState | null> =>
@@ -294,12 +305,14 @@ const api = {
     /** The local branches and those only a remote has; null without Git. */
     branches: (repo?: string): Promise<BranchList | null> =>
       ipcRenderer.invoke("git:branches", repo),
-    /** Checks out one of `branches`; git's reason when your changes are in the way. */
-    switchBranch: (name: string, repo?: string): Promise<SyncResult> =>
-      ipcRenderer.invoke("git:switchBranch", name, repo),
-    /** A new branch from the commit checked out, switched to. */
-    createBranch: (name: string, repo?: string): Promise<SyncResult> =>
-      ipcRenderer.invoke("git:createBranch", name, repo),
+    /** Checks out one of `branches` with your uncommitted changes; refused, with nothing changed,
+     *  when they conflict there, and always in a chat's worktree. */
+    switchBranch: (name: string, repo?: string, chat?: string): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:switchBranch", name, repo, chat),
+    /** A new branch from a branch or a commit, else from the commit checked out, switched to. The
+     *  same in each of `repos`, in a folder that holds several. */
+    createBranch: (name: string, from?: string, repos?: string[]): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:createBranch", name, from, repos),
     renameBranch: (name: string, to: string, repo?: string): Promise<SyncResult> =>
       ipcRenderer.invoke("git:renameBranch", name, to, repo),
     /** How many commits a delete of the branch would lose; null when there is no such branch. */

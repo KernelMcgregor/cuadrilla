@@ -123,10 +123,12 @@ export function Branch({
   source,
   state,
   repo,
+  repos,
   run,
   onRun,
 }: Yours & {
   state: LiveState | null;
+  repos: readonly (string | undefined)[];
   run: Run;
   onRun: RunIn;
 }) {
@@ -145,6 +147,7 @@ export function Branch({
           text={source.branch ?? `Detached at ${source.head ?? "no commit"}`}
           state={state}
           repo={repo}
+          repos={repos}
           run={run}
           onRun={onRun}
         />

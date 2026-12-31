@@ -108,7 +108,8 @@ import {
   type StartReviewResult,
 } from "./reviews";
 import { type ServiceStatus, ServiceSupervisor } from "./service";
-import { type BranchList, Branches, chatBranches, worktreeOf } from "./branches";
+import { type BranchList, Branches, chatBranches, chatSwitchRefusal, remoteBranches, worktreeOf } from "./branches";
+import { type NewPullResult, openBranchPull } from "./branchPull";
 import {
   SourceControl,
   type SourceState,
@@ -633,6 +634,22 @@ async function main(): Promise<void> {
       return { ok: false, error: "git:sync needs fetch, pull or push" };
     return source.sync(path, action as SyncAction);
   });
+  // Commit, then push: to the branch's remote, or to another branch there. Your checkout alone: a
+  // chat's work leaves its worktree by Land.
+  ipcMain.handle(
+    "git:commitPush",
+    async (event, message: unknown, to: unknown, repo: unknown): Promise<SyncResult> => {
+      const path = await windowRepo(event.sender, repo);
+      if (path === null) return { ok: false, error: "This window has no such repository." };
+      if (typeof message !== "string" || !(to === undefined || typeof to === "string"))
+        return { ok: false, error: "git:commitPush needs a message" };
+      return source.commitPush(path, message, to);
+    },
+  );
+  ipcMain.handle("git:remoteBranches", async (event, repo: unknown): Promise<string[]> => {
+    const path = await windowRepo(event.sender, repo);
+    return path === null ? [] : remoteBranches(runGit, path);
+  });
   ipcMain.handle("git:addRemote", async (event, url: unknown, repo: unknown): Promise<SyncResult> => {
     const path = await windowRepo(event.sender, repo);
     if (path === null) return { ok: false, error: "This window has no such repository." };
@@ -789,18 +806,39 @@ async function main(): Promise<void> {
     const path = await windowRepo(event.sender, repo);
     return path === null ? null : branches.read(path);
   });
-  ipcMain.handle("git:switchBranch", async (event, name: unknown, repo: unknown): Promise<SyncResult> => {
+  ipcMain.handle("git:switchBranch", async (event, name: unknown, repo: unknown, chat: unknown): Promise<SyncResult> => {
+    if (chat !== undefined) {
+      const folder = folderOf(event.sender)?.path ?? "";
+      return { ok: false, error: chatSwitchRefusal(liveState, folder, String(chat)) };
+    }
     const path = await windowRepo(event.sender, repo);
     if (path === null) return { ok: false, error: "This window has no such repository." };
     if (!isText(name)) return { ok: false, error: "git:switchBranch needs a branch" };
     return branches.switch(path, name, owned(event.sender));
   });
-  ipcMain.handle("git:createBranch", async (event, name: unknown, repo: unknown): Promise<SyncResult> => {
-    const path = await windowRepo(event.sender, repo);
-    if (path === null) return { ok: false, error: "This window has no such repository." };
-    if (typeof name !== "string") return { ok: false, error: "git:createBranch needs a name" };
-    return branches.create(path, name);
-  });
+  ipcMain.handle(
+    "git:createBranch",
+    async (event, name: unknown, from: unknown, repos: unknown): Promise<SyncResult> => {
+      if (typeof name !== "string" || !(from === undefined || typeof from === "string"))
+        return { ok: false, error: "git:createBranch needs a name" };
+      if (repos === undefined) {
+        const path = await windowRepo(event.sender, undefined);
+        if (path === null) return { ok: false, error: "This window has no such repository." };
+        return branches.create(path, name, from);
+      }
+      if (!isPaths(repos) || repos.length === 0)
+        return { ok: false, error: "Pick a repository for the branch." };
+      const places: { name: string; path: string }[] = [];
+      for (const repo of repos) {
+        const path = await windowRepo(event.sender, repo);
+        if (path === null) return { ok: false, error: "This window has no such repository." };
+        places.push({ name: repo, path });
+      }
+      return places.length === 1
+        ? branches.create(places[0].path, name, from)
+        : branches.createIn(places, name, from);
+    },
+  );
   ipcMain.handle(
     "git:renameBranch",
     async (event, name: unknown, to: unknown, repo: unknown): Promise<SyncResult> => {
@@ -860,6 +898,20 @@ async function main(): Promise<void> {
       const found = await projectRepo(project, repo);
       if (found === null) return { ok: false, error: noRepo(project, repo) };
       return pulls.read(found.path);
+    },
+  );
+  // One of the branch just pushed from your checkout.
+  ipcMain.handle(
+    "git:openBranchPull",
+    async (event, pull: unknown, repo: unknown): Promise<NewPullResult> => {
+      const path = await windowRepo(event.sender, repo);
+      if (path === null) return { ok: false, error: "This window has no such repository." };
+      const { base, title, body } = (pull ?? {}) as Record<string, unknown>;
+      if (!isText(base) || !isText(title) || typeof body !== "string")
+        return { ok: false, error: "git:openBranchPull needs a base and a title" };
+      const result = await openBranchPull({ run: runGit, forge }, path, { base, title, body });
+      if (result.ok) pulls.forget(path);
+      return result;
     },
   );
   // The checks of its other pushed branches.

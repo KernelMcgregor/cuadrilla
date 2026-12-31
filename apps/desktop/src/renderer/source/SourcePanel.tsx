@@ -1,4 +1,5 @@
 // The Source control view (ADR 0013, ADR 0031): the folder's Git by task, on two pages (Side.tsx).
+// Your checkout alone is where you commit to any branch and push (CommitView.tsx, screen 52).
 // Changes, as docs/design/44-source-by-task.png draws it: Fetch, Pull and Push, a section for your
 // checkout (Checkout.tsx) and one for each chat that has a worktree (ChatSection.tsx), all of them or
 // the one you pick, and the open pull requests (Pulls.tsx); beside them, the diff of the file you
@@ -32,6 +33,7 @@ import { SyncBar } from "./Branch";
 import type { Picked } from "./Changes";
 import { ChangedBy, ChatSection, showWorktree, type Task } from "./ChatSection";
 import { Checkout, type Seen, YOURS } from "./Checkout";
+import { CommitView } from "./CommitView";
 import { DiffView, type Look } from "./DiffView";
 import { NoGit, Refused, withoutGit } from "./NoGit";
 import { usePolled } from "./polled";
@@ -258,6 +260,12 @@ function ChangesPage({
     chats.find((chat) => chat.id === id)?.title ??
     agents.filter((agent) => agent.id === id).map(chatName)[0];
 
+  const fromChat = (path: string) => {
+    const chat = applied.get(path);
+    return chat === undefined ? undefined : titleOf(chat);
+  };
+  const hasGit = seen[""] !== undefined || several !== null;
+
   const openConflicts = (place: Place, path?: string) => {
     setPicked(null);
     setResolving({ place, path, key: (resolving?.key ?? 0) + 1 });
@@ -339,32 +347,47 @@ function ChangesPage({
       <Side
         action={
           <>
-            {tasks.length > 0 && <Filter tasks={tasks} only={only} onPick={setShown} />}
             {/* Not before it is known that there is Git. */}
-            {(seen[""] !== undefined || several !== null) && history}
+            {hasGit && <Filter tasks={tasks} only={only} onPick={setShown} />}
+            {hasGit && history}
           </>
         }
       >
-        <SyncBar
-          // Of all of them or of none: a Fetch of those read so far would pass over the rest.
-          repos={
-            names.some((repo) => seen[repo ?? ""] === undefined)
-              ? []
-              : names.flatMap((repo) => {
-                  const source = seen[repo ?? ""];
-                  return source ? [{ repo, source }] : [];
-                })
-          }
-          runs={runs}
-          onRun={run}
-        />
-        {tasks.length > 0 && (
+        {only !== MINE && (
+          <SyncBar
+            // Of all of them or of none: a Fetch of those read so far would pass over the rest.
+            repos={
+              names.some((repo) => seen[repo ?? ""] === undefined)
+                ? []
+                : names.flatMap((repo) => {
+                    const source = seen[repo ?? ""];
+                    return source ? [{ repo, source }] : [];
+                  })
+            }
+            runs={runs}
+            onRun={run}
+          />
+        )}
+        {only === MINE && (
+          <CommitView
+            state={state}
+            repos={names}
+            seen={seen}
+            runs={runs}
+            onRun={run}
+            picked={mine}
+            onPick={(next, repo) => pick({ ...next, repo })}
+            onConflicts={(repo, path) => openConflicts({ repo }, path)}
+            from={fromChat}
+          />
+        )}
+        {only !== MINE && tasks.length > 0 && (
           <p className="source-by-task">
             Changes grouped by task. Each chat works in its own <Term word="worktree">worktree</Term>.
           </p>
         )}
-        {/* It reads your checkout for the buttons above, also while a chat alone is shown. */}
-        <div className="source-tasks" hidden={only !== ALL && only !== MINE}>
+        {/* It reads your checkout for what is above, also while it isn't shown itself. */}
+        <div className="source-tasks" hidden={only !== ALL}>
           <Checkout
             state={state}
             repos={names}
@@ -375,10 +398,8 @@ function ChangesPage({
             picked={mine}
             onPick={(next, repo) => pick({ ...next, repo })}
             onConflicts={(repo, path) => openConflicts({ repo }, path)}
-            from={(path) => {
-              const chat = applied.get(path);
-              return chat === undefined ? undefined : titleOf(chat);
-            }}
+            from={fromChat}
+            onCommitTo={() => setShown(MINE)}
             unreadable={unreadable(state)}
           />
         </div>
@@ -407,7 +428,9 @@ function ChangesPage({
               })}
           </div>
         )}
-        <Pulls state={state} repos={names} pulls={pulls} onRead={readPulls} onStartChat={onStartChat} />
+        {only !== MINE && (
+          <Pulls state={state} repos={names} pulls={pulls} onRead={readPulls} onStartChat={onStartChat} />
+        )}
       </Side>
       {main()}
     </div>

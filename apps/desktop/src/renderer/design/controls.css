@@ -669,6 +669,12 @@
   width: var(--icon-sm);
 }
 
+.ui-menu-footer {
+  margin-top: 5px;
+  padding: 10px 9px 9px;
+  border-top: 1px solid var(--line);
+}
+
 /* Empty: a page with nothing in it. */
 .ui-empty {
   display: grid;

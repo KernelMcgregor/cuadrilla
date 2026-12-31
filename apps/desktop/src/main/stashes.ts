@@ -5,6 +5,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
+import { dropStash } from "./carry";
 import type { GitRunner } from "./git";
 import {
   conflicted,
@@ -72,14 +73,9 @@ export class Stashes {
 
   drop(folder: string, hash: string): Promise<SyncResult> {
     return this.source.alone(folder, async () => {
-      const place = (await readStashes(this.run, folder)).findIndex((each) => each.hash === hash);
-      if (place === -1) return GONE;
-      const said = await this.act(["stash", "drop", `stash@{${place}}`], folder);
-      const dropped = /\(([0-9a-f]{40,})\)/.exec(said)?.[1];
-      if (dropped === undefined || dropped === hash) return null;
-      // Another was stashed since the look above, from a worktree: the one dropped goes back.
-      const subject = (await this.run(["log", "-1", "--format=%s", dropped], folder)).trim();
-      await this.act(["stash", "store", "-m", subject, dropped], folder);
+      const dropped = await dropStash(this.run, this.act, folder, hash);
+      if (dropped === null) return GONE;
+      if (dropped) return null;
       return "The stashes have changed: look at them again.";
     });
   }
