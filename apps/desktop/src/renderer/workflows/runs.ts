@@ -2,6 +2,10 @@
 // run_view.py): a chat's latest run (`/api/projects/<p>/chats/<id>/steps`) and a workflow's
 // runs in a project (`/api/projects/<p>/workflows/<name>/runs`).
 
+import { modelName, programLabel } from "../chats/models";
+import type { ProviderView } from "../tasks/state";
+import { roleTitle } from "./roles";
+
 /** A step of the workflow: `state` is its latest row's status, or pending. */
 export interface RunStep {
   id: string;
@@ -127,13 +131,15 @@ export function took(start: string, end: string | null, now: number = Date.now()
 
 /** What a row came to, in words: its status, then its result or outcome and why. */
 export function outcomeOf(row: RunRow): string {
-  const said = row.result ?? row.outcome?.replace("_", " ") ?? null;
+  const said = (row.result ?? row.outcome)?.replaceAll("_", " ") ?? null;
   const why = row.status === "waiting" ? row.why : row.note;
   return [row.status, said].filter(Boolean).join(": ") + (why ? ` (${why})` : "");
 }
 
-/** Who ran a row: its role on its program and model. */
-export function agentOf(agent: RunAgent | null): string {
+/** Who ran a row: its role and its model, or its program when that picks the model. */
+export function agentOf(agent: RunAgent | null, providers: readonly ProviderView[]): string {
   if (agent === null) return "";
-  return `${agent.role} · ${agent.model ? `${agent.program} ${agent.model}` : agent.program}`;
+  const provider = providers.find((each) => each.name === agent.program);
+  const on = agent.model ? modelName(provider, agent.model) : programLabel(provider, agent.program);
+  return `${roleTitle(agent.role)} · ${on}`;
 }

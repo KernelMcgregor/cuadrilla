@@ -93,6 +93,7 @@ function reportBody(): { report: Report } {
         row("sonnet", "sonnet", 4),
         row("opus", "opus", 20),
         row("haiku", "haiku", 1),
+        row("claude-opus-5-5", "claude-opus-5-5", 3),
         row("gpt-5", "gpt-5", 2),
         row("old", "old", 50, { removed: true }),
       ],
@@ -456,7 +457,11 @@ describe("UsageView", () => {
     expect(within(rows[0]).getByTitle("2 turns without a reported cost")).toBeTruthy();
     expect(within(rows[1]).getByText("3")).toBeTruthy();
     await user.click(within(periods).getByRole("button", { name: "By model" }));
-    expect(await screen.findByRole("table", { name: "Spend by model" })).toBeTruthy();
+    const models = await screen.findByRole("table", { name: "Spend by model" });
+    // By the name people know, the id on its hover.
+    expect(within(models).getByRole("rowheader", { name: "Opus 5.5" }).title).toBe("claude-opus-5-5");
+    expect(within(models).getByRole("rowheader", { name: "GPT-5" })).toBeTruthy();
+    expect(within(models).queryByText("claude-opus-5-5")).toBeNull();
     expect(paths().at(-1)).toBe("/api/cost?by=model");
     await user.click(within(periods).getByRole("button", { name: "By workflow" }));
     const workflows = await screen.findByRole("table", { name: "Spend by workflow" });
