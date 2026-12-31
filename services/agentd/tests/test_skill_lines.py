@@ -18,8 +18,11 @@ def said(body: str, **front: object) -> dict[str, object]:
 @pytest.mark.parametrize(
     ("text", "dials"),
     [
-        ("When the tests pass, open a pull request into `next`.", {"pull_request": "ready"}),
-        ("3. **Open the PR** into next.", {"pull_request": "draft"}),
+        (
+            "When the tests pass, open a pull request into `next`.",
+            {"pull_request": "ready", "work_branch": "next"},
+        ),
+        ("3. **Open the PR** into next.", {"pull_request": "draft", "work_branch": "next"}),
         ("- [ ] Bump the version, then create a draft pull request.", {"pull_request": "draft"}),
         ("Open a PR that is ready for review.", {"pull_request": "ready"}),
         ("Mark the PR as ready.", {"pull_request": "ready"}),
@@ -102,8 +105,10 @@ def test_what_is_no_plain_instruction_sets_nothing(text: str) -> None:
 
 def test_the_first_line_on_a_dial_has_it_and_is_quoted_without_its_marks() -> None:
     body = "Intro.\n\n1. Test it. When **the tests** pass, open a [PR](x) into `next`.\n2. Open a draft PR.\n"
+    line = "When the tests pass, open a PR into next."
     assert skill_lines.read({}, body) == [
-        ("pull_request", "ready", frozenset(), "When the tests pass, open a PR into next.")
+        ("work_branch", "next", frozenset(), line),
+        ("pull_request", "ready", frozenset(), line),
     ]
 
 

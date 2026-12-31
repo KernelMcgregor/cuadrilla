@@ -180,7 +180,7 @@ def rule(decision: str, words: list[str], number: int) -> dict[str, Any]:
 def turn_rules(ctx: RunContext) -> list[dict[str, Any]]:
     """The turn's rules: the deny list as far as prefixes reach, and the commands the owner
     allowed in the chat."""
-    blocked = [found for each in permissions.DENIED if (found := prefix(each))]
+    blocked = [found for each in ctx.denied if (found := prefix(each))]
     allowed = []
     for command in ctx.allowed_commands:
         try:

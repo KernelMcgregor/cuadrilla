@@ -101,7 +101,7 @@ def turn_settings(ctx: RunContext, notes: list[str]) -> dict[str, Any]:
         return DEFAULT_SETTINGS
     rules = user_rules(notes)
     own = rules.get("deny") if isinstance(rules.get("deny"), list) else []
-    denied = [f"command(regex:^{permissions.expression(each)}$)" for each in permissions.DENIED]
+    denied = [f"command(regex:^{permissions.expression(each)}$)" for each in ctx.denied]
     chosen = EDIT_SETTINGS if ctx.may == permissions.EDIT else DEFAULT_SETTINGS
     return {**chosen, "permissions": {**rules, "deny": [*own, *denied]}}
 

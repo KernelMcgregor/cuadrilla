@@ -1,6 +1,10 @@
 // The screens of docs/design/, how a shot reaches each one in the demo project, and the
 // renderer folders each one draws on, so CI shoots only the screens a pull request changes.
 
+import { execFileSync } from "node:child_process";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+
 import { expect, type ElectronApplication, type Locator, type Page } from "@playwright/test";
 
 import { size } from "./capture";
@@ -889,7 +893,36 @@ SCREENS.push(
   nearest("52-commit-and-push", "16-view-source-control", ["source"], 781),
   nearest("53-new-pull-request", "16-view-source-control", ["source", "pr"], 782),
   nearest("54-move-work", "16-view-source-control", ["source", "graph"], 783),
-  nearest("55-branch-flow", "31-automation", ["settings", "automation"], 784),
+  {
+    name: "55-branch-flow",
+    scene: "hands-on",
+    uses: ["settings", "flow"],
+    show: async (page) => {
+      // The design's third repository, and develop in the two that work on it.
+      const folder = (await page.evaluate(() => window.openfleet.folder.current()))!.path;
+      const git = (repo: string, ...args: string[]) =>
+        execFileSync("git", ["-c", "user.name=you", "-c", "user.email=you@example.com", ...args], {
+          cwd: join(folder, repo),
+        });
+      mkdirSync(join(folder, "admin"));
+      git("admin", "init", "-q", "-b", "main");
+      git("admin", "commit", "-q", "--allow-empty", "-m", "Start");
+      for (const repo of ["backend", "frontend"]) {
+        git(repo, "branch", "-f", "develop", "main");
+        await page.evaluate(
+          ([path, repo]) =>
+            window.openfleet.agentd.call("POST", path, { repo, work: "develop", release: "main" }),
+          ["/api/projects/Ethera/branch-flow", repo] as const,
+        );
+      }
+      await views(page).getByRole("button", { name: "Settings" }).click();
+      const dialog = page.getByRole("dialog", { name: "Settings" });
+      await dialog.getByRole("button", { name: "Branch flow", exact: true }).click();
+      await expect(dialog.getByText("no develop: lands straight into main")).toBeVisible();
+      await page.mouse.move(0, 0);
+    },
+    changes: true,
+  },
   nearest("56-quick-action", "15-chat-in-review", ["chat", "chats"], 785),
   nearest("57-diagram-plan", "15-chat-in-review", ["chat"], 790),
   nearest("58-diagram-what-changed", "15-chat-in-review", ["chat"], 790),

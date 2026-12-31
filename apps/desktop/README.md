@@ -448,6 +448,9 @@ projects; everything but the run commands is saved as you go, as `docs/design/22
 - **Appearance:** [below](#appearance).
 - **Agents and models:** the folder's program, model and effort ([New chat](#new-chat)), and
   **Open Skills and tools**, the way to [that page](#skills-and-tools) of the Workflows view.
+- **Branch flow:** for each repository, the branch chats start from and land in and the one
+  releases go into, the **Release** button, and what chats' branches begin with
+  ([docs/automation.md](../../docs/automation.md#where-chats-start-and-land)).
 - **Run commands:** what the project runs to be tried ([Run commands](#run-commands)), kept only with **Confirm** or **Save**.
 - **Automation defaults:** your own [automation profile](#automation), which every project
   without one of its own follows.

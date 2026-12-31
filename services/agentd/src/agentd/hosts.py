@@ -194,9 +194,11 @@ def _merge_requests(worktree: str | Path, branch: str, every: bool) -> list[Pull
         raise HostError("`glab mr list` gave an answer that cannot be read") from None
 
 
-def last_pull_request(worktree: str | Path, branch: str) -> PullRequest | None:
-    """The branch's open pull request, else its newest one; None: it never had one. Raises
-    HostError."""
+def last_pull_request(
+    worktree: str | Path, branch: str, base: str | None = None
+) -> PullRequest | None:
+    """The branch's open pull request, else its newest one; None: it never had one. `base`: only of
+    those into this branch. Raises HostError."""
     if on_gitlab(worktree):
         found = _merge_requests(worktree, branch, every=True)
     else:
@@ -214,6 +216,8 @@ def last_pull_request(worktree: str | Path, branch: str) -> PullRequest | None:
             ]
         except ValueError, KeyError, TypeError, AttributeError:
             raise HostError("`gh pr list` gave an answer that cannot be read") from None
+    if base is not None:
+        found = [each for each in found if each.base == base]
     return next((each for each in found if each.state == "OPEN"), found[0] if found else None)
 
 

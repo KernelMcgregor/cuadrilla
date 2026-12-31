@@ -15,6 +15,7 @@ from typing import Any, Protocol
 from .. import (
     agent_names,
     automation,
+    branch_flow,
     branch_names,
     config,
     git,
@@ -327,7 +328,7 @@ def create_agent(
             if parent and not base:
                 task_base = task_workflow.worker_base(orch.store, parent, project.path) or task_base
             base_ref = (base_agent.branch if base_agent else base) or task_base
-            base_ref = base_ref or project.base_branch
+            base_ref = base_ref or _start(orch, project)
         elif base and not (
             base_agent and base_agent.owns_copy and base_agent.project == project.name
         ):
@@ -339,8 +340,13 @@ def create_agent(
             base_ref = (base_agent or lead).id if base_agent or lead else None
     elif base and project.git and role_def.lead and not share_with:
         base_ref = base  # the branch its task's worktrees start from (above)
+    elif project.git and role_def.lead and not share_with and not parent:
+        # So that its work goes there too, when that is not where the project was added.
+        begins = _start(orch, project)
+        base_ref = begins if begins != project.base_branch else None
     # Another process may be naming an agent of the same chat.
     with branch_names.lock() if own_tree else contextlib.nullcontext():
+        prefix = branch_names.prefix_of(orch.store, project)
         for _ in range(ID_DRAWS):  # four hex digits per name: a drawn id may be taken
             agent_id = f"{slug(name or role)}-{uuid.uuid4().hex[:4]}"
             if orch.store.get_agent(agent_id):  # archived agents keep their ids too
@@ -365,9 +371,7 @@ def create_agent(
                     parent_id=parent_id,
                     model=model or None,
                     effort=effort,
-                    branch=(branch_names.PREFIX + tree if project.git else "")
-                    if own_tree
-                    else None,
+                    branch=(prefix + tree if project.git else "") if own_tree else None,
                     base_ref=base_ref,
                     permission=permission,
                     capabilities=json.dumps(own) if own else None,
@@ -410,6 +414,11 @@ def create_agent(
         )
         agent.provider_note = "; ".join(filter(None, (agent.provider_note, dropped)))
     return agent
+
+
+def _start(orch: Facade, project: Project) -> str:
+    """What a new branch of the project starts from when nobody says: its work branch."""
+    return branch_flow.start_ref(orch.store, project, project.path) or project.base_branch
 
 
 def _beginning(project: Project, repo: str, base: str | None) -> tuple[str, str]:

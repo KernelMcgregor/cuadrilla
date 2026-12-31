@@ -391,6 +391,7 @@ describe("commands", () => {
       // No chat is open: no Plan.
       "Show Pull request",
       "Settings: automation",
+      "Settings: branch flow",
       "Settings: run commands",
       "Settings: general",
       "Settings: appearanceCtrl+,",
@@ -407,6 +408,7 @@ describe("commands", () => {
       "Settings: overnight mode",
       "Settings: accent colourCtrl+,",
       "Settings: skills",
+      "Settings: release branch",
     ]);
   });
 

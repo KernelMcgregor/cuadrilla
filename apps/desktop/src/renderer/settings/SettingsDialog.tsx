@@ -9,6 +9,7 @@ import { AppearanceSettings } from "../design/AppearanceSettings";
 import { Button, IconButton } from "../design/Button";
 import { Dialog } from "../design/Dialog";
 import { List, ListRow } from "../design/List";
+import { BranchFlowSettings } from "../flow/BranchFlowSettings";
 import { useLiveState } from "../tasks/useLiveState";
 import { RunCommandSettings } from "../runs/RunCommandSettings";
 import { AdvancedSettings, ChatsSettings } from "./ChatsSettings";
@@ -20,7 +21,7 @@ import { KeyboardSettings } from "./KeyboardSettings";
 import { LimitSettings } from "./LimitSettings";
 
 /** The sections about the window's project, under its name. */
-const PROJECT_SECTIONS = ["Automation", "Run commands"] as const;
+const PROJECT_SECTIONS = ["Automation", "Branch flow", "Run commands"] as const;
 
 const EVERY_PROJECT = [
   "General",
@@ -48,6 +49,7 @@ export const FIRST_SECTION: SectionTitle = "Appearance";
  *  true to show. */
 const FROM_SERVICE: readonly SectionTitle[] = [
   "Automation",
+  "Branch flow",
   "Run commands",
   "General",
   "Agents and models",
@@ -64,6 +66,7 @@ export const SETTINGS_FOUND: readonly (readonly [name: string, section: SectionT
   ["Overnight mode", "General"],
   ["Accent colour", "Appearance"],
   ["Skills", "Agents and models"],
+  ["Release branch", "Branch flow"],
 ];
 
 /** What Settings may ask of the window. */
@@ -83,6 +86,8 @@ interface SectionProps extends SettingsActions {
 const SECTIONS: Record<SectionTitle, (props: SectionProps) => ReactNode> = {
   Automation: ({ project }) =>
     project === undefined ? null : <AutomationSettings key={project} project={project} />,
+  "Branch flow": ({ project }) =>
+    project === undefined ? null : <BranchFlowSettings key={project} project={project} />,
   "Run commands": ({ project }) =>
     project === undefined ? null : <RunCommandSettings key={project} project={project} />,
   "Automation defaults": () => <AutomationSettings />,
