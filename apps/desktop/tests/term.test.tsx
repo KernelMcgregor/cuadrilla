@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 // The app's own words and their tooltip (design/glossary.ts, design/Term.tsx).
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
@@ -19,6 +22,13 @@ describe("the glossary", () => {
     expect(wordOf("Worker")).toBe("worker");
     expect(wordOf("reviewer")).toBeNull();
     expect(wordOf("constructor")).toBeNull();
+  });
+
+  it("is the one in docs/concepts.md, word for word", () => {
+    const concepts = readFileSync(join(__dirname, "../../../docs/concepts.md"), "utf8");
+    const section = concepts.split(/^## /m).find((each) => each.startsWith("Glossary\n")) ?? "";
+    const rows = [...section.matchAll(/^\| \*\*(.+?)\*\* \| (.+?) \|$/gm)];
+    expect(Object.fromEntries(rows.map(([, word, meaning]) => [word.toLowerCase(), meaning]))).toEqual(GLOSSARY);
   });
 });
 

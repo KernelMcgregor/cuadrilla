@@ -7,6 +7,7 @@
 - [Turns](#turns)
 - [Results and notifications](#results-and-notifications)
 - [Decisions and the task board](#decisions-and-the-task-board)
+- [Glossary](#glossary)
 
 ```
 you ── orchestrator (Maestro)
@@ -199,3 +200,21 @@ conversation; the agent carries on with what does not depend on it. Each project
 persistent task board of ideas and tasks that you and the agents keep up to date. See
 [agents.md](agents.md#decisions), [agents.md](agents.md#task-board) and
 [board.md](board.md).
+
+## Glossary
+
+The desktop app's own words, as its tooltips explain them. The list is the app's
+(`apps/desktop/src/renderer/design/glossary.ts`), and a test keeps the two the same.
+
+| word | what it means |
+|---|---|
+| **Lead** | The agent you talk to. It plans the task, gives parts of it to workers and checks the result. |
+| **Worker** | An agent the lead starts to do one part of the task. |
+| **Worktree** | A separate copy of the repository's files, in a folder of its own. Agents edit there, so your own files stay as they are until you land the work. |
+| **Branch** | A line of commits with a name, in Git. A chat's work stays on a branch of its own until it is merged. |
+| **Review** | The agents are finished and it is your turn: look at the changes, test them, then land the work or ask for more. |
+| **Apply to folder** | Writes the chat's changes from the agents' copy into your own folder. |
+| **Profile** | How much agents do without asking you: when they stop for your OK, and what must pass before they are done. |
+
+How a chat uses them, from its first message to landed work:
+[usage.md](usage.md#the-desktop-app).
