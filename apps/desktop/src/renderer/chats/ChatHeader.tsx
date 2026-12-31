@@ -14,6 +14,8 @@ import { Button } from "../design/Button";
 import { Menu, type MenuItem } from "../design/Menu";
 import { useOpenWorkflow } from "../layout/reveal";
 import { useNarrow } from "../layout/width";
+import { type Ask, branchItems, useTargets } from "../move/move";
+import { useMove } from "../move/MoveDialog";
 import { readyOf } from "../preview/ReadyBar";
 import type { AgentView, LiveState } from "../tasks/state";
 import { AgentMarks, useAgentActions } from "../team/AgentActions";
@@ -42,7 +44,11 @@ export function ChatHeader({
   const team = teamOf(chat.id, agentsOf(state));
   const lead = team.find((agent) => agent.id === chat.id);
   const { act, rename, failed, dialog } = useChatActions(project);
-  const items = chatItems(chat, (action, body) => void act(chat, action, body), () => rename(chat));
+  const move = useMove(project);
+  const items = [
+    ...useChatMoves(chat, project, state, move.ask),
+    ...chatItems(chat, (action, body) => void act(chat, action, body), () => rename(chat)),
+  ];
   const stop = useStop(chat.id, team);
   const workers = Math.max(team.length, chat.agents ?? 1) - 1;
   const alone = team.length === 1 && workers === 0 && lead !== undefined;
@@ -110,8 +116,28 @@ export function ChatHeader({
         </p>
       )}
       {dialog}
+      {move.dialog}
     </header>
   );
+}
+
+/** Merge, Rebase and Cherry-pick of the chat's branch, in each repository it changed; none while it
+ *  has no branch of its own. */
+function useChatMoves(
+  chat: ListedChat,
+  project: string,
+  state: LiveState | null,
+  ask: (ask: Ask) => void,
+): MenuItem[] {
+  const targets = useTargets(project, state);
+  const repos = chat.repos ?? [];
+  const branch = chat.branch ?? repos[0]?.branch;
+  if (chat.archived || targets === undefined || !branch || repos.some((repo) => repo.branch !== branch)) return [];
+  const names = chat.branch ? [""] : repos.map(({ name }) => name);
+  const all = new Map(names.flatMap((name) => targets.get(name) ?? []).map((each) => [each.name, each]));
+  // Before its first commit in a folder of several, or with an older service.
+  if (!all.has(branch)) return [];
+  return branchItems(branch, [...all.values()], ask, { repos: chat.branch ? undefined : names });
 }
 
 /** What its agent's menu has that the chat's own says already, or its Stop button does. */

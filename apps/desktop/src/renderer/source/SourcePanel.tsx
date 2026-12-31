@@ -21,6 +21,7 @@ import { Menu, type MenuItem } from "../design/Menu";
 import { Term } from "../design/Term";
 import { useAskedCommit } from "../graph/asked";
 import { GraphPanel } from "../graph/GraphPanel";
+import { askConflicts, useAskedConflicts } from "../conflicts/asked";
 import { readResolution, usePlaceConflicts } from "../conflicts/conflicts";
 import { ConflictsView } from "../conflicts/ConflictsView";
 import { useDraft } from "../layout/drafts";
@@ -116,6 +117,14 @@ export function SourcePanel({ onStartChat }: { onStartChat(branch: string, repo?
     keepPage("history");
     setPage("history");
   }, [asked]);
+
+  const conflicting = useAskedConflicts();
+  useEffect(() => {
+    if (conflicting === null) return;
+    setPicked(null);
+    keepPage("changes");
+    setPage("changes");
+  }, [conflicting]);
 
   // Until they are read, the live state says whether there are several.
   const isReading =
@@ -224,6 +233,12 @@ function ChangesPage({
   );
   /** The place whose conflicts show in place of a diff. */
   const [resolving, setResolving] = useState<{ place: Place; path?: string; key: number } | null>(null);
+  const conflicting = useAskedConflicts();
+  useEffect(() => {
+    if (conflicting === null) return;
+    askConflicts(null);
+    setResolving((now) => ({ place: conflicting, key: (now?.key ?? 0) + 1 }));
+  }, [conflicting]);
   const [shown, setShown] = useDraft("source:shown", ALL);
   const [open, setOpen] = useDraft<Readonly<Record<string, boolean>>>("source:open", {});
 

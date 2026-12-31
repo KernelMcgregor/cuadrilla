@@ -1342,3 +1342,11 @@ def conflicts(seed: Seed, folder: Path) -> None:
         raise AssertionError(f"nothing conflicts in {name}")
     repo.write(tree / "backend", {"app/csv.py": files.EASY_ROUTE["app/csv.py"]})
     repo.git(tree / "backend", "add", "app/csv.py")
+
+
+def move(seed: Seed, folder: Path) -> None:
+    """What screen 54 shows of Ethera (repo.move made its branches): it is worked hands-on, and Team seats
+    on the billing page has made no commit yet."""
+    automation.change(seed.store, seed.project.name, preset="hands-on")
+    tree = Path(seed.store.path).parent / "worktrees" / seed.project.name / "billing-seats"
+    repo.git(tree / "backend", "reset", "-q", "--hard", "main")

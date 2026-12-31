@@ -265,6 +265,27 @@ it("shows a rebase with your commit as yours, and goes on to its next conflict",
   expect(git("log", "-1", "--format=%s")).toBe("my second");
 });
 
+it("goes on with a cherry-pick where nothing of a commit is left, up to its next conflict", async () => {
+  twice();
+  git("switch", "-q", "main");
+  write("b.txt", "of main\n");
+  commit("another file");
+  write("a.txt", TWICE("theirs again", "theirs end"));
+  commit("their second");
+  git("switch", "-q", "mine");
+  fails("cherry-pick", "main~2", "main~1", "main");
+  expect(await conflicts.read(repo)).toMatchObject({ operation: "cherry-pick", yours: "mine" });
+  // Yours is kept, so the first one changes nothing.
+  await conflicts.keep(repo, "a.txt", "yours");
+  expect(await conflicts.finish(repo)).toEqual({ ok: true });
+  expect(git("log", "-1", "--format=%s")).toBe("another file");
+  expect(await conflicts.read(repo)).toMatchObject({ operation: "cherry-pick", files: [{ resolved: false }] });
+  await conflicts.keep(repo, "a.txt", "yours");
+  expect(await conflicts.finish(repo)).toEqual({ ok: true });
+  expect(await conflicts.read(repo)).toBeNull();
+  expect(git("log", "-1", "--format=%s")).toBe("another file");
+});
+
 it("shows a stash that conflicts, with nothing to finish or abort", async () => {
   write("a.txt", "x\n");
   commit("first");

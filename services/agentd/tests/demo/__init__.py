@@ -27,7 +27,8 @@ committed it (screens 41 to 47); `easy-working`, that chat while one of them sti
 (screen 44); `commit-to`, `easy` with your checkout on other branches, staged in one repository and
 with commits to push in the other (screen 52); `conflicts`, `easy` once main has changed the same lines and its merge into the chat's
 branch stopped (screen 47); `release`, Ethera with a third repo and a develop that is ahead of main
-(screen 53); `welcome`, no folder open (screen 21).
+(screen 53); `move`, `easy` with a develop that chats start from and a release/2.5, so that there are
+branches to move work between (screen 54); `welcome`, no folder open (screen 21).
 """
 
 from __future__ import annotations
@@ -65,6 +66,7 @@ SCENES = (
     "commit-to",
     "conflicts",
     "release",
+    "move",
     "welcome",
 )
 
@@ -76,7 +78,7 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
     now = now or moment()
     if scene == "two-repos":  # that design's own moment: a Friday morning
         now = now.replace(hour=9, minute=33) - timedelta(days=3)
-    is_easy = scene in ("easy", "easy-working", "by-task", "commit-to", "conflicts")
+    is_easy = scene in ("easy", "easy-working", "by-task", "commit-to", "conflicts", "move")
     if is_easy:  # a Friday, an hour after the chat's work ended at 13:40
         now = now.replace(hour=14, minute=45) - timedelta(days=3)
     if scene == "easy-working":  # the same day, before it ended
@@ -93,6 +95,8 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
         ethera.write_files(hands_on, user)
     if scene == "release":
         repo.release(hands_on, now)
+    if scene == "move":  # first: its chats start from develop
+        repo.move(hands_on, now)
     for other in ("my-app", "openfleet"):
         (src / other).mkdir(parents=True)
     agents.user(user / ".agents")
@@ -144,6 +148,8 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
             scenes.by_task(seed, hands_on)
         if scene == "commit-to":
             scenes.commit_to(seed, hands_on)
+        if scene == "move":
+            scenes.move(seed, hands_on)
         if scene == "conflicts":
             scenes.conflicts(seed, hands_on)
         folder = hands_on

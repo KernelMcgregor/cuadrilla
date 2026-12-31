@@ -12,7 +12,7 @@ import { Button, IconButton } from "../design/Button";
 import { Counts } from "../design/Counts";
 import { Icon } from "../design/Icon";
 import { Markdown } from "../design/Markdown";
-import { Menu } from "../design/Menu";
+import { Menu, type MenuItem } from "../design/Menu";
 import { BranchFacts } from "../source/BranchFacts";
 import { KIND, SHOWN } from "../source/Changes";
 import { usePulls } from "../source/Pulls";
@@ -38,6 +38,7 @@ export function Details({
   repo,
   known,
   returned,
+  items,
   onPick,
   onOpenChat,
   onClose,
@@ -52,6 +53,8 @@ export function Details({
   known: Known;
   /** The file whose diff was just closed: it gets the focus back. */
   returned: string | null;
+  /** What its menu has besides copying. */
+  items: MenuItem[];
   onPick(file: CommitFile, details: CommitDetails): void;
   onOpenChat(chatId: string): void;
   onClose(): void;
@@ -175,6 +178,7 @@ export function Details({
           <Menu
             label="More for this commit"
             items={[
+              ...items,
               ["Copy hash", () => copy(commit.hash)],
               ["Copy message", () => copy(details?.message ?? commit.message)],
             ]}

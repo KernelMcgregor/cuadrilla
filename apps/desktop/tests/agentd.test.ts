@@ -86,7 +86,13 @@ describe("allowed", () => {
     expect(allowed("POST", "/api/projects/my-app/new-pull-request")).toBe(true);
     expect(allowed("POST", "/api/projects/my-app/new-pull-request/draft")).toBe(true);
     expect(allowed("POST", "/api/projects/my-app/new-pull-request/other")).toBe(false);
-    for (const action of ["land", "land-base", "pull-request-ready"]) {
+    // Work moved between branches, and what conflicts.
+    expect(allowed("GET", "/api/projects/my%20app/branches")).toBe(true);
+    expect(allowed("POST", "/api/projects/my-app/move/plan")).toBe(true);
+    expect(allowed("POST", "/api/projects/my-app/move")).toBe(true);
+    expect(allowed("GET", "/api/projects/my-app/move")).toBe(false);
+    expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/conflicts")).toBe(true);
+    for (const action of ["land", "land-base", "pull-request-ready", "merge", "conflicts", "merge-over"]) {
       expect(allowed("POST", `/api/projects/my-app/chats/fix-login-3f2a/${action}`)).toBe(true);
     }
     expect(allowed("GET", "/api/projects/my%20app/workflows/spec-first/runs")).toBe(true);

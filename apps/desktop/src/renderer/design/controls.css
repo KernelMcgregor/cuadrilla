@@ -669,6 +669,61 @@
   width: var(--icon-sm);
 }
 
+/* What a menu is about, over its items. */
+.ui-menu-head {
+  padding: 6px 9px 8px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 17px;
+}
+
+.ui-menu-head code {
+  display: block;
+  overflow: hidden;
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-menu-item > code {
+  overflow: hidden;
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-menu-item[aria-haspopup="menu"] > .ui-icon:last-child {
+  margin-left: auto;
+  color: var(--text-faint);
+}
+
+.ui-menu-item[aria-expanded="true"] {
+  background: var(--surface-selected);
+}
+
+.ui-menu-head ~ .ui-menu-item,
+.ui-menu-sub > .ui-menu-item {
+  gap: 8px;
+}
+
+/* Beside the menu it is of; Menu.tsx says where. */
+.ui-menu-sub {
+  right: auto;
+  z-index: 6;
+  width: max-content;
+  max-width: 360px;
+  max-height: min(420px, calc(100vh - 16px));
+  margin: 0;
+  overflow-y: auto;
+}
+
+.ui-menu-none {
+  margin: 0;
+  padding: 8px 10px;
+  color: var(--text-muted);
+  font-size: var(--text-small);
+}
+
 .ui-menu-footer {
   margin-top: 5px;
   padding: 10px 9px 9px;

@@ -209,6 +209,17 @@ Its carets are the app's, as in every menu. The line at the foot is covered in t
 
 Screen 53 is shot on Ethera with a third repository, admin, as its dialog has.
 
+Where 45 and 54 differ on History's sidebar, 54 wins (#783): **Branches** has the place of *Show*, and
+what that offered is the menu in the bar. What 54 doesn't draw: **By agent**, the count of tasks and
+**Find a commit**, as on 45; the **⋯** of a branch, with the pointer or the focus on its row; the other
+chat's branch, and `origin/…` chips. The rows of 45 have 54's grip. In the app's shot the menu in the bar
+reads *All branches*, as a chat picked there shows its own branch alone, without the release's commit. The
+menu says whose branch it is, where the image says how it opens. The lanes keep 45's colours, so the
+release is violet. Choosing a branch in the menu, or a drop, opens a dialog that says what will happen
+first, which the image leaves out. The dragged commit steps back in colour only, so that its text keeps
+its contrast. The line under **Branches** is a hint, which the app has nowhere else; it is here as
+approved, since nothing else says that a commit can be dragged.
+
 ## What they settle
 
 - **Chats.** A window is a folder and a chat is a task. A chat is Working, Waiting on you, In

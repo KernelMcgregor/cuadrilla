@@ -292,13 +292,18 @@ export class Conflicts {
         await this.act(["commit", "-q", "--no-edit", "--cleanup=strip"], found.top);
         return null;
       }
-      try {
-        await this.act(["-c", "core.editor=true", found.operation, "--continue"], found.top);
-      } catch (error) {
-        const next = await this.find(folder);
-        if (next === null || next.unmerged.size === 0) throw error;
+      for (let step = "--continue"; ; step = "--skip") {
+        try {
+          await this.act(["-c", "core.editor=true", found.operation, step], found.top);
+          return null;
+        } catch (error) {
+          const next = await this.find(folder);
+          if (next !== null && next.unmerged.size > 0) return null;
+          // A pick stops too where nothing is left to commit, as when yours was kept: it goes on.
+          const empty = next?.operation === "cherry-pick" && (await this.holdsNothing(found.top));
+          if (!empty) throw error;
+        }
       }
-      return null;
     });
   }
 
@@ -320,6 +325,13 @@ export class Conflicts {
       return null;
     });
   }
+
+  /** Whether a commit now would change nothing. */
+  private holdsNothing = (top: string) =>
+    this.run(["diff", "--cached", "--quiet"], top).then(
+      () => true,
+      () => false,
+    );
 
   private async find(folder: string): Promise<Found | null> {
     const top = await topOf(this.run, folder).catch(() => null);

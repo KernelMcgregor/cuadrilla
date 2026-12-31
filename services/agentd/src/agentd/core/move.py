@@ -102,8 +102,8 @@ class Plan:
 
 def branches(orch: Facade, project_name: str) -> dict[str, Any]:
     """{repos: [{name, branches: [{name, is, chat, title}]}]}, `name` null for the only one. The
-    branches of each repository here: the work branch first, then the owner's by name, then the
-    chats'. `is`: `work`, `release`, `chat` or null; `chat` and `title`: of the chat it is of."""
+    branches of each repository here: the work branch first, then the owner's by name, the release
+    branch, and the chats'. `is`: `work`, `release`, `chat` or null; `chat` and `title`: of the chat it is of."""
     project = orch.project(project_name)
     repos = new_pull.repos_of(orch, project_name)
     chats = _chats(orch.store, project)
@@ -116,6 +116,9 @@ def branches(orch: Facade, project_name: str) -> dict[str, Any]:
     except (git.GitError, OSError) as exc:
         raise OrchestratorError(str(exc)) from None
     return {"repos": rows}
+
+
+_ORDER = ("work", None, "release", "chat")
 
 
 def _listed(
@@ -135,7 +138,7 @@ def _listed(
             is_ = "release"
         title = (lead.title or lead.name) if lead else None
         rows.append({"name": name, "is": is_, "chat": lead and lead.id, "title": title})
-    return sorted(rows, key=lambda row: (row["is"] == "chat", row["is"] != "work", row["name"]))
+    return sorted(rows, key=lambda row: (_ORDER.index(row["is"]), row["name"]))
 
 
 def _chats(store: Store, project: Project) -> dict[tuple[str | None, str], Agent]:
@@ -168,7 +171,7 @@ def move_plan(
     where, chat, title, pushed, lands, ahead, blocked}]}. `source`: the branch it comes from;
     `target`: the one merged into, rebased onto or picked onto; `repos`: which, in a folder of
     several (default: each that has the branches); `commits`: those to pick (default: those of
-    `source` that `target` has not). `changes`: the branch that changes. Of each repository:
+    `source` that neither `target` nor the work branch has). `changes`: the branch that changes. Of each repository:
     `commits`, [{commit, subject}], the oldest first and the last LISTED of `count`; `merges`: merge
     commits that a rebase leaves out; `files`: those that conflict; `where` it is done: `branch`
     (checked out nowhere), `checkout` (yours), `switch` (yours, which goes to the branch first),
@@ -250,7 +253,7 @@ def _row(
         if place.lead:
             row |= {"chat": place.lead.id, "title": place.lead.title or place.lead.name}
         row["where"] = _where(place)
-        commits = _commits(repo, asked, tip, head)
+        commits = _commits(repo, asked, tip, head, _work(store, project, repo))
         row |= {"count": len(commits), "commits": _subjects(repo, commits[-LISTED:])}
         if asked.action == REBASE and head:
             row["merges"] = _count(repo, "--merges", f"{head}..{tip}")
@@ -308,15 +311,27 @@ def _pushed(repo: Repo, branch: str, onto: str, tip: str) -> bool:
     return there is not None and _count(repo, there, f"^{onto}") > 0
 
 
-def _commits(repo: Repo, asked: Asked, tip: str, head: str | None) -> list[str]:
-    """What the action brings, the oldest first. Raises Refused."""
+def _work(store: Store, project: Project, repo: Repo) -> str | None:
+    return branch_flow.flow_of(store, project, repo.path).work.branch
+
+
+def _commits(repo: Repo, asked: Asked, tip: str, head: str | None, work: str | None) -> list[str]:
+    """What the action brings, the oldest first. `work`: the project's work branch, whose commits
+    are no other branch's own. Raises Refused."""
     if asked.action == REBASE and head:
         return git.to_replay(repo.path, head, tip)
     if asked.action == MERGE:
         args = ("rev-list", "--reverse", "--topo-order", f"{tip}..{head}", "--")
         return git.git(repo.path, *args, timeout=git.CHECK_TIMEOUT).splitlines()
     if not asked.commits:
-        return git.to_replay(repo.path, tip, head or tip)
+        lacks = git.to_replay(repo.path, tip, head or tip)
+        if not lacks or work in (None, asked.source) or not git.branch_exists(repo.path, str(work)):
+            return lacks
+        args = ("rev-list", str(head), f"^refs/heads/{work}", "--")
+        own = set(git.git(repo.path, *args, timeout=git.CHECK_TIMEOUT).splitlines())
+        if not own.intersection(lacks):
+            raise Refused(f"`{asked.source}`{repo.where} has no commit of its own to pick")
+        return [commit for commit in lacks if commit in own]
     for commit in asked.commits:
         if git.resolve_commit(repo.path, commit, git.own_env()) is None:
             raise Refused(f"there is no commit `{commit[:7]}`{repo.where}")
@@ -507,7 +522,7 @@ def move(
         with contextlib.ExitStack() as held:
             for id_ in sorted(leads):  # no delivery of theirs meanwhile
                 held.enter_context(git_deliver.alone(id_, wait=False))
-            plans = [_again(orch.store, repo, asked, chats, *ends) for repo, *ends in seen]
+            plans = [_again(orch.store, project, repo, asked, chats, *ends) for repo, *ends in seen]
             for plan in plans:
                 if why := _in_use(orch.store, plan):  # again: signing may take its time
                     raise Refused(why)
@@ -539,6 +554,7 @@ def _seen(repos: Any) -> list[tuple[str | None, str, str | None]]:
 
 def _again(
     store: Store,
+    project: Project,
     repo: Repo,
     asked: Asked,
     chats: dict[tuple[str | None, str], Agent],
@@ -551,7 +567,7 @@ def _again(
         moved = asked.changes if now[0] != tip else _other(asked)
         raise Refused(f"`{moved}`{repo.where} has moved since you looked: look again")
     place = _place(repo, asked.changes, chats)
-    commits = _commits(repo, asked, tip, head)
+    commits = _commits(repo, asked, tip, head, _work(store, project, repo))
     plan = _worked_out(repo, asked, place, tip, head, commits, sign=True)
     _check(store, plan)
     return plan

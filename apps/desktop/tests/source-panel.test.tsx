@@ -16,6 +16,7 @@ import type { TabId } from "../src/renderer/layout/model";
 import { RevealContext } from "../src/renderer/layout/reveal";
 import { TopBar } from "../src/renderer/layout/TopBar";
 import { useHead } from "../src/renderer/layout/useHead";
+import { askConflicts } from "../src/renderer/conflicts/asked";
 import { askCommit } from "../src/renderer/graph/asked";
 import { keepPage } from "../src/renderer/source/Side";
 import { SourcePanel } from "../src/renderer/source/SourcePanel";
@@ -310,6 +311,21 @@ describe("SourcePanel", () => {
     expect((await screen.findByRole("alert")).textContent).toBe(
       "fatal: Not possible to fast-forward, aborting.",
     );
+  });
+
+  it("shows the conflicts another view asked for, from History too", async () => {
+    window.openfleet.git.conflicts = async () => ({
+      operation: "cherry-pick",
+      yours: "main",
+      theirs: "4e1c9a0",
+      files: [{ path: "a.txt", resolved: false, total: 1, left: 1 }],
+    });
+    show();
+    await screen.findByTestId("source-branch");
+    await userEvent.click(await screen.findByRole("button", { name: "History" }));
+    act(() => askConflicts({}));
+    expect(await screen.findByRole("region", { name: "Conflicts" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "History" })).toBeNull();
   });
 
   it("offers to publish a branch that isn't on the remote, and can't pull it", async () => {

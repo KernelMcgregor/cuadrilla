@@ -3,7 +3,8 @@
 // changes; New branch from… starts one where you are or at any branch or commit, in several
 // repositories at once. Each shows its pull request, review and checks (BranchFacts.tsx). Rename and
 // Delete show on a row with the pointer or the focus on it, and Delete asks first. A chat's branch
-// opens the chat instead: its agents work on it in a worktree.
+// opens the chat instead: its agents work on it in a worktree. Each one's menu, also with a
+// right-click, moves its work to another branch (../move).
 
 import {
   type FormEvent,
@@ -21,6 +22,10 @@ import { Button, IconButton } from "../design/Button";
 import { Dialog } from "../design/Dialog";
 import { Field } from "../design/Field";
 import { Icon } from "../design/Icon";
+import { Menu } from "../design/Menu";
+import { BranchHead } from "../graph/Filters";
+import { type Ask as MoveAsk, branchItems, useTargets } from "../move/move";
+import { useMove } from "../move/MoveDialog";
 import { useReveal } from "../layout/reveal";
 import { selectAgent } from "../session/selection";
 import type { AgentView, LiveState } from "../tasks/state";
@@ -83,6 +88,7 @@ export function BranchMenu({
     setAt(null);
   };
   const failed = run.failed?.doing === "branch" ? run.failed.error : null;
+  const move = useMove(state?.projects[0]?.name ?? null);
   return (
     <>
       <button
@@ -124,8 +130,13 @@ export function BranchMenu({
             close();
             void runs(() => git.switchBranch(name, repo));
           }}
+          onMove={(asked) => {
+            close();
+            move.ask(asked);
+          }}
         />
       )}
+      {move.dialog}
       {ask !== null && (
         <AskDialog
           ask={ask}
@@ -156,6 +167,7 @@ function Branches({
   onLeave,
   onAsk,
   onSwitch,
+  onMove,
 }: {
   at: { left: number; top: number };
   opener: { current: HTMLElement | null };
@@ -167,7 +179,9 @@ function Branches({
   onLeave(): void;
   onAsk(ask: Ask): void;
   onSwitch(name: string): void;
+  onMove(asked: MoveAsk): void;
 }) {
+  const targets = useTargets(state?.projects[0]?.name ?? null, state)?.get(repo ?? "") ?? [];
   const list = usePolled(state, () => window.openfleet.git.branches(repo));
   const project = state?.projects[0]?.name ?? null;
   const [pulls] = usePulls(project, repo);
@@ -195,6 +209,8 @@ function Branches({
   const matches = chats.length + local.length + remote.length;
 
   const onKeyDown = (event: KeyboardEvent) => {
+    // Its own menus' keys are theirs.
+    if ((event.target as Element).closest(".ui-menu")) return;
     if (event.key === "Escape") {
       event.preventDefault(); // or it would close the diff beside it too
       return onClose();
@@ -242,9 +258,20 @@ function Branches({
           worktree && agent === undefined ? "worktree" : null,
         )}
         onPick={pick}
+        more={(at) =>
+          targets.length > 0 && (
+            <Menu
+              label={`Actions for ${name}`}
+              at={at}
+              over
+              head={<BranchHead name={name} chat={agent === undefined ? null : chatName(agent)} />}
+              items={branchItems(name, targets, onMove, { repos: repo === undefined ? undefined : [repo] })}
+            />
+          )
+        }
       >
         {agent === undefined && !worktree && (
-          <span className="row-actions">
+          <>
             <IconButton
               icon="rename"
               label={`Rename ${name}`}
@@ -259,7 +286,7 @@ function Branches({
                 onClick={() => onAsk({ kind: "delete", branch })}
               />
             )}
-          </span>
+          </>
         )}
       </Row>
     );
@@ -363,6 +390,7 @@ function Row({
   disabled,
   facts,
   onPick,
+  more,
   children,
 }: {
   name: string;
@@ -371,10 +399,21 @@ function Row({
   disabled: boolean;
   facts: ReactNode;
   onPick(): void;
+  /** Its menu, at the pointer after a right-click. */
+  more?(at: { x: number; y: number } | null): ReactNode;
   children?: ReactNode;
 }) {
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  const actions = more?.(at);
   return (
-    <li className="branch-row with-actions">
+    <li
+      className="branch-row with-actions"
+      onContextMenu={(event) => {
+        if (!actions) return;
+        event.preventDefault();
+        setAt({ x: event.clientX, y: event.clientY });
+      }}
+    >
       <button
         type="button"
         className="branch-pick"
@@ -387,7 +426,12 @@ function Row({
         <span className="branch-name">{name}</span>
         {facts}
       </button>
-      {children}
+      {(actions || children) && (
+        <span className="row-actions">
+          {children}
+          {actions}
+        </span>
+      )}
     </li>
   );
 }
