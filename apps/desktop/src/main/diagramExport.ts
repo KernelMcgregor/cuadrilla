@@ -12,6 +12,8 @@ const EXPORT_MS = 30_000;
 const PX_PER_INCH = 96;
 /** Around the drawing on its sheet, in pixels. */
 const MARGIN = 24;
+/** The largest drawing to print, in pixels: the size is what the page says. */
+const LARGEST = 19_000;
 
 let prepared: Session | null = null;
 /** One at a time: a download is the session's, not a window's. */
@@ -42,6 +44,10 @@ export function exportDiagram(
 
 async function write(address: string, format: DiagramFormat, target: string, deps: DiagramDeps) {
   const ses = exportSession(deps);
+  // Outside the frame's sandbox, which would refuse the page its download, so there is nothing here for
+  // it to reach: no preload, so no way to the app or the service; a session of its own, with no network,
+  // permission or cookie; no other window. The scripts run in it below only read its size and click its
+  // button, and what they return is used as numbers or as a yes.
   const window = new BrowserWindow({
     show: false,
     width: 1200,
@@ -66,7 +72,8 @@ async function write(address: string, format: DiagramFormat, target: string, dep
   }
 }
 
-/** The page's own export, which it offers as a download. */
+/** The page's own export, which it offers as a download. What is in the picture is up to the page, as it
+ *  is on screen; where it is saved is up to you. */
 function png(window: BrowserWindow, ses: Session, target: string): Promise<void> {
   return new Promise((done, fail) => {
     ses.once("will-download", (event, item) => {
@@ -92,6 +99,9 @@ async function pdf(window: BrowserWindow, target: string): Promise<void> {
     `(() => { const box = document.querySelector(".diagram-container svg")?.viewBox?.baseVal; return box ? [box.width, box.height] : null; })()`,
   )) as [number, number] | null;
   if (size === null) throw new Error("This diagram has nothing to print.");
+  if (!size.every((px) => typeof px === "number" && px > 0 && px < LARGEST)) {
+    throw new Error("This diagram has no size to print at.");
+  }
   const [width, height] = size.map((px) => (px + 2 * MARGIN) / PX_PER_INCH);
   await window.webContents.insertCSS(`
     @page { margin: 0; }

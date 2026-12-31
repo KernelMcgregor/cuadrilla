@@ -37,5 +37,7 @@ allows no inline script, and its scripts can reach your files and the service.
 
 - The drawing looks as its program draws it, in the app's colours, and not exactly as screens 57 and 58.
 - A page that leads itself elsewhere shows an error in its frame until it is opened again.
+- What an exported picture shows is up to the page, as what the frame shows is: a page that means harm can
+  save a picture of something else, under the name and in the folder you chose, and nothing more.
 - A new version of the program has to keep what the app relies on: `?embed`, `?theme`, its PNG button and
   the class names of its drawing (`src/main/diagrams.ts`, `src/main/diagramExport.ts`).

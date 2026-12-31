@@ -115,6 +115,11 @@ describe("ChatHeader", () => {
       expect(screen.getByRole("button", { name: /^web/ }).title).toBe("web · chat/login");
     });
 
+    it("shows their branch before any of them has changed", () => {
+      show(across, [{ ...LEAD, repos: [repo("backend"), repo("web")] }]);
+      expect(screen.getByTitle("chat/login").tagName).toBe("CODE");
+    });
+
     it("counts what a worker changed in a workspace of its own", () => {
       const lead = { ...LEAD, repos: [repo("backend"), repo("web")] };
       show(across, [lead, { ...CORE, repos: [repo("backend"), repo("web", 3, 2)] }]);

@@ -63,7 +63,9 @@ export function ChatHeader({
     chat.workflow === null && !chat.needs_no_workflow && PICKING,
   ].filter(Boolean);
   // In several repositories it is mostly the same in each; the chips say it where it isn't.
-  const branches = new Set((chat.repos ?? []).map((repo) => repo.branch));
+  // Its row has those it changed; before that, its workspace has the branch already.
+  const inRepos = chat.repos?.length ? chat.repos : (lead?.repos ?? []);
+  const branches = new Set(inRepos.map((repo) => repo.branch));
   const branch = chat.branch ?? (branches.size === 1 ? [...branches][0] : null);
   const { label, dot } = stateOf(chat);
   const toTest = chat.state === "waiting" && readyOf(state, chat.id) !== null;
