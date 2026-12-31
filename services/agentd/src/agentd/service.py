@@ -65,6 +65,7 @@ from .core import (
 )
 from .core import archive as archiving
 from .core import automation as automation_ops
+from .core import branch_flow as flow_ops
 from .core import code_view as code_views
 from .core import commit_files as commit_ops
 from .core import devservers as dev_server_ops
@@ -878,6 +879,12 @@ class Orchestrator:
 
     automation_profile = automation_ops.automation_profile
     set_automation_profile = automation_ops.set_automation_profile
+
+    # -- where chats start and land, and releases (core/branch_flow.py) --
+
+    project_branch_flow = flow_ops.project_branch_flow
+    set_branch_flow = flow_ops.set_branch_flow
+    release = flow_ops.release
 
     # -- plain reads (core/reads.py) --------------------------------------
 

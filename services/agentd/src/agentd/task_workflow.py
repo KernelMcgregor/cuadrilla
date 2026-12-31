@@ -17,6 +17,7 @@ from typing import Any
 
 from . import (
     automation,
+    branch_flow,
     commit_guard,
     config,
     done_rounds,
@@ -451,6 +452,8 @@ def brief(store: Store, agent: Agent) -> str:
         for each in automation.resolve(store, chat.project, chat.id).conflicts
         if each.profile_wins
     ]
+    if project := store.get_project(chat.project or ""):
+        lines += branch_flow.overruled_lines(store, project)
     return "\n".join([text, *lines])
 
 

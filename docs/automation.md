@@ -223,8 +223,8 @@ action, and if one can't, none does. A push that fails half-way says what landed
 - The merge is made outside any checkout, so the hooks that run before a merge or a commit don't run.
   `pre-push` does.
 
-**Another base.** A chat's work goes into the branch it started from, or, with a remote that has one,
-into `next`. You can pick any other branch, also another chat's, to stack one chat's work on another's.
+**Another base.** A chat's work goes into the project's [work branch](#where-chats-start-and-land), or
+into the chat's branch it was started from. You can pick any other branch, also another chat's, to stack one chat's work on another's.
 When the chat below lands, the one stacked on it goes where that went. The base you pick is also the one
 your profile uses, but it adds nothing to the branches Autopilot may merge into.
 
@@ -237,6 +237,36 @@ Over HTTP it is `GET` and `POST /api/projects/<project>/chats/<chat>/land`. A se
 app started takes the second only from the app, so that no agent lands work by itself. A service
 started without the app can't tell the two apart.
 
+## Where chats start and land
+
+Settings › **Branch flow** has two branches for each repository of the project:
+
+- the **work branch**: new chats start from it, and Land and pull requests offer it first;
+- the **release branch**: **Release** opens a pull request into it from the work branch.
+
+With nothing chosen, the work branch is `next` where there is one, else the default branch, and the
+release branch is `main` or `master`. A repository without the branch you chose goes on with its
+default one, and the page says so.
+
+**Release** is in the top bar and over the pull requests while a work branch is ahead. It lists the
+repositories with something to release and opens one pull request in each. It pushes nothing: commits
+you haven't pushed are counted, and stay out. *Show a Release button* turns it off.
+
+**The release branch is protected** where it isn't also the work branch: agents can't push to it, and
+cuadrilla merges nothing into it by itself, even if it is on your merge list. The first is a rule for the
+agent's program, which not every program can hold ([what each supports](#what-each-program-supports)),
+so protect it on GitHub or GitLab too. You can still land there yourself.
+
+**Chat branches** begin with `orch/`, or with `feature/` if you prefer. Those that exist keep their name.
+
+**A skill can say otherwise:** "Branch from develop", or "open a pull request from develop into main".
+It wins and shows as **Set by skill**, until you turn on **Profile wins**. It can't lift the
+protection of your release branch.
+
+Over HTTP: `GET` and `POST /api/projects/<project>/branch-flow`, with
+`{"repo": "backend", "work": "develop", "release": "main"}` (`null` takes one back), and
+`POST /api/projects/<project>/release`.
+
 ## Letting it merge
 
 Autopilot merges nothing until all of these hold:
@@ -245,7 +275,8 @@ Autopilot merges nothing until all of these hold:
   empty and takes names, not patterns;
 - the project has `allow_merge: true` in its `.agents/config.yaml`
   ([workflows.md](workflows.md#the-projects-part));
-- the branch isn't protected, by the project or by its host;
+- the branch isn't protected, by the project or by its host, and isn't its
+  [release branch](#where-chats-start-and-land);
 - every check of *done means* has passed on the very files that are merged. *Go on anyway* and
   overnight mode's OK don't count.
 

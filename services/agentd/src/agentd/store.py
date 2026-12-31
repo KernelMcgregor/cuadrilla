@@ -649,6 +649,24 @@ CREATE TABLE IF NOT EXISTS chat_bases (
     chat_id TEXT PRIMARY KEY,
     branch TEXT NOT NULL
 );
+-- The branches the owner chose for a project's repository (branch_flow.py): work, where chats start
+-- and land; release, where releases go. repo: '' for a project's only one; NULL: not chosen. A table
+-- of its own, unknown to older code.
+CREATE TABLE IF NOT EXISTS branch_flows (
+    project TEXT NOT NULL,
+    repo TEXT NOT NULL,
+    work TEXT,
+    release TEXT,
+    PRIMARY KEY (project, repo)
+);
+-- The rest of a project's branch flow. release_button: 0 hides Release; prefix: what the chats'
+-- branches begin with (repo_trees.PREFIXES). NULL: the default. A table of its own, unknown to older
+-- code.
+CREATE TABLE IF NOT EXISTS branch_flow_options (
+    project TEXT PRIMARY KEY,
+    release_button INTEGER,
+    prefix TEXT
+);
 -- What the owner landed last of a chat in each repository, without a pull request (core/land.py).
 -- repo: '' for a project's only one; branch, head: the chat's branch and its commit then; base: the
 -- branch it went into; since: that one's commit before; made: after; way: merge | push. A table of

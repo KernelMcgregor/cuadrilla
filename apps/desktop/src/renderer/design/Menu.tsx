@@ -31,6 +31,7 @@ export function Menu({
   label,
   items,
   text,
+  name,
   icon = "more",
   disabled = false,
   at = null,
@@ -43,6 +44,8 @@ export function Menu({
   items: MenuItem[];
   /** The button's text; `icon` when there is none. */
   text?: ReactNode;
+  /** What the button is called, when its text alone does not say what it is for. */
+  name?: string;
   icon?: IconName;
   disabled?: boolean;
   /** Where a right-click asked for the menu: a new point opens it there. */
@@ -111,7 +114,7 @@ export function Menu({
       {text === undefined ? (
         <IconButton icon={icon} label={label} {...opener} />
       ) : (
-        <Button {...opener} variant={variant} title={title}>
+        <Button aria-label={name} {...opener} variant={variant} title={title}>
           {text}
         </Button>
       )}

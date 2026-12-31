@@ -7,10 +7,12 @@
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 
 import type { PullSummary, PullsResult } from "../../main/forge";
+import { ReleaseButton } from "../flow/ReleaseButton";
 import { ForgeProblem } from "../forge/SignIn";
 import { useReveal } from "../layout/reveal";
 import { selectAgent } from "../session/selection";
 import { type AgentView, childRepos, type LiveState } from "../tasks/state";
+import { useLiveState } from "../tasks/useLiveState";
 import { CHECKS, reviewOf } from "./BranchFacts";
 import { useGitChanges } from "./changed";
 import { failure } from "./runs";
@@ -33,11 +35,12 @@ export function Pulls({
   onStartChat(branch: string, repo?: string): void;
 }) {
   const project = state?.projects[0] ?? null;
+  const { starts } = useLiveState();
   const reveal = useReveal();
   if (project === null || (project.git === false && childRepos(project).length === 0)) return null;
   const archived = new Set(state?.archived ?? []);
   const leads = project.agents.filter((agent) => agent.parent_id === null && !archived.has(agent.id));
-  return repos.map((repo) => (
+  const lists = repos.map((repo) => (
     <PullList
       key={repo ?? ""}
       title={repos.length > 1 ? `Pull requests of ${repo}` : "Pull requests"}
@@ -60,6 +63,12 @@ export function Pulls({
       )}
     />
   ));
+  return (
+    <>
+      <ReleaseButton project={project.name} starts={starts} />
+      {lists}
+    </>
+  );
 }
 
 /** The chat's branch in the repository; null: it changed nothing there. */

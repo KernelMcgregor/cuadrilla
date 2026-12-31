@@ -37,6 +37,7 @@ import sqlite3
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from .. import automation, git, hosts, landing, repo_trees, rules
@@ -116,9 +117,18 @@ def _started_from(store: Store, project: Project, chat_id: str) -> str | None:
     if chat is None:
         return None
     if project.git:
-        return chat.base_ref or project.base_branch
+        return _named(project.path, chat.base_ref or project.base_branch)
     trees = repo_trees.read(store, chat)
-    return trees[0].base_ref if trees else None
+    return _named(trees[0].repo, trees[0].base_ref) if trees else None
+
+
+def _named(repo: str | Path, ref: str) -> str:
+    """The branch of a base that may be the remote's, `origin/develop`."""
+    try:
+        remote = git.remote_of(repo)
+    except git.GitError:
+        return ref
+    return ref.removeprefix(f"{remote}/") if remote else ref
 
 
 def _stack(
@@ -251,25 +261,36 @@ def _moved(each: Delivery, base: Base, head: str) -> bool:
     return not git.is_ancestor(each.repo, base.tip, head)
 
 
-def _branches(each: Delivery, there: list[str]) -> list[str]:
+def _branches(each: Delivery, there: list[str], chats: set[str]) -> list[str]:
     """The branches to pick a base from: the remote's (`there`) and this machine's, without the
     chats', which land_options names by their titles."""
     args = ("for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads/")
     here = git.git(each.repo, *args, timeout=git.CHECK_TIMEOUT).splitlines()
     names = {*there, *here} - {each.branch}
-    return sorted(name for name in names if not name.startswith(repo_trees.BRANCH_PREFIX))
+    return sorted(name for name in names if name not in chats and not repo_trees.is_agents(name))
 
 
-def _view(each: Delivery, draft: dict[str, Any], busy: Callable[[str], str | None]) -> dict:
+def _view(
+    each: Delivery,
+    draft: dict[str, Any],
+    busy: Callable[[str], str | None],
+    chosen: str | None,
+    chats: set[str],
+) -> dict:
     own = each.base
     if remote := git.remote_of(each.repo):
         own = own.removeprefix(f"{remote}/")
-    name = draft["base"] or (None if git.is_commit(own) else own)
+    name = draft["base"]
+    if name is None:  # no remote says
+        name = None if git.is_commit(own) else own
+        flow = draft["flow"]
+        if name != chosen and name not in chats and flow and git.branch_exists(each.repo, flow):
+            name = flow
     head = git_deliver.head_of(each)
     view = {
         **draft,
         "base": name,
-        "branches": _branches(each, draft["branches"]),
+        "branches": _branches(each, draft["branches"], chats),
         "head": head,
         "tip": None,
         "remote": remote,
@@ -330,13 +351,20 @@ def land_options(orch: Facade, project_name: str, chat_id: str) -> dict[str, Any
     project = orch.project(lead.project or "")
     others = _others(orch, project, lead)
     drafts = open_pr.pull_request_drafts(orch, project_name, chat_id)
+    chosen = landing.base_of(orch.store, lead.id)
+    branches = repo_trees.chat_branches(orch.store, project.name)
     try:
         work = {each.name: each for each in open_pr.deliveries(orch, lead)}
         pairs = [(work[each["name"]], each) for each in drafts["repos"] if each["name"] in work]
         with ThreadPoolExecutor(max_workers=4) as pool:
             views = list(
                 pool.map(
-                    lambda pair: _view(*pair, lambda name: _busy(orch.store, lead, others, name)),
+                    lambda pair: _view(
+                        *pair,
+                        lambda name: _busy(orch.store, lead, others, name),
+                        chosen,
+                        branches,
+                    ),
                     pairs,
                 )
             )
@@ -346,7 +374,7 @@ def land_options(orch: Facade, project_name: str, chat_id: str) -> dict[str, Any
     return {
         **drafts,
         "how": automation.resolve(orch.store, lead.project, lead.id).value(automation.LAND),
-        "chosen": landing.base_of(orch.store, lead.id),
+        "chosen": chosen,
         "stack": _stack(orch.store, project, first, others),
         "chats": [{"id": each.id, "title": each.title, "branch": each.branch} for each in others],
         "repos": views,

@@ -31,7 +31,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from .. import config, permissions
+from .. import config
 from . import kit
 from .base import (
     TOOL_DONE,
@@ -122,7 +122,7 @@ def turn_settings(ctx: RunContext, permission: str) -> dict[str, Any]:
     if ctx.may:
         # Cursor's rules name a command, not its arguments: the rest of the deny list is out of
         # their reach, so no level leaves the sandbox.
-        bare = (each.removesuffix(" *") for each in permissions.DENIED)
+        bare = (each.removesuffix(" *") for each in ctx.denied)
         deny += [f"Shell({command})" for command in bare if not re.search(r"[\s*]", command)]
     settings["permissions"] = {**rules, "allow": allow, "deny": deny}
     if permission == DEFAULT_PERMISSION:

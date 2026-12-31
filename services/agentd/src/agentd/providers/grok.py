@@ -301,7 +301,7 @@ class GrokProvider:
             for rule in allow_rules(ctx):
                 argv += ["--allow", rule]
         if ctx.may:
-            for denied in permissions.DENIED:
+            for denied in ctx.denied:
                 for form in permissions.forms(denied):
                     argv += ["--deny", f"Bash({form})"]
         if ctx.model:

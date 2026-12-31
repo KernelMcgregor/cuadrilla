@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
+from .. import permissions
 from ..loadout import Loadout
 from ..models import (  # noqa: F401 (for the providers)
     ASK,
@@ -184,6 +185,14 @@ class RunContext:
     # The shell commands the owner allowed in the chat, for a program that cannot ask in mid-turn
     # (it refuses, and the runner asks): allowed beside the level.
     allowed_commands: tuple[str, ...] = ()
+    # The project's release branches (branch_flow.py), which no agent pushes to.
+    protected_branches: tuple[str, ...] = ()
+
+    @property
+    def denied(self) -> tuple[str, ...]:
+        """The turn's deny list: everyone's, and the pushes to a protected branch."""
+        own = [each for name in self.protected_branches for each in permissions.pushes_to(name)]
+        return (*permissions.DENIED, *own)
 
 
 @dataclass(frozen=True)

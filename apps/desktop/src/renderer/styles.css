@@ -2924,6 +2924,268 @@ div.chat-settings-row {
   font-size: var(--text-sm);
 }
 
+/* Settings > Branch flow (docs/design/55): the flow drawn, then a row per repository. */
+.flow {
+  display: flex;
+  box-sizing: border-box;
+  min-height: 100%;
+  flex-direction: column;
+  padding-top: 13px;
+}
+
+.flow > .error {
+  margin: 0 0 12px;
+}
+
+.flow-about {
+  margin: 0;
+  color: var(--text-muted);
+  line-height: 19px;
+}
+
+.flow-about > strong {
+  color: var(--text);
+}
+
+.flow-steps {
+  display: flex;
+  gap: 91px;
+  margin: 35px 0 34px;
+  padding: 0;
+  list-style: none;
+}
+
+.flow-steps > li {
+  position: relative;
+  display: grid;
+  box-sizing: border-box;
+  min-width: 121px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-row);
+  background: var(--surface-hover);
+  font-size: var(--text-sm);
+  place-items: center;
+}
+
+.flow-steps > li[data-kind="chat"] {
+  border-color: var(--line-review);
+  background: var(--surface-review);
+  color: var(--on-review);
+}
+
+.flow-steps > li[data-kind="release"] {
+  border-color: var(--line-waiting);
+  background: var(--surface-waiting);
+  color: var(--waiting);
+}
+
+/* The arrow into a step, with what takes the work there over it. */
+.flow-steps > li[data-by]::before {
+  position: absolute;
+  top: -3px;
+  right: calc(100% + 3px);
+  width: 85px;
+  height: 18px;
+  border-bottom: 1px solid var(--dot-idle);
+  color: var(--text-faint);
+  content: attr(data-by);
+  font-size: var(--text-xs);
+  line-height: 14px;
+  text-align: center;
+}
+
+.flow-steps > li[data-by]::after {
+  position: absolute;
+  top: 10px;
+  right: calc(100% + 1px);
+  border: 5px solid transparent;
+  border-right: 0;
+  border-left: 10px solid var(--dot-idle);
+  content: "";
+}
+
+.flow-repos {
+  width: 100%;
+  margin-bottom: 8px;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+
+.flow-repos thead > tr > * {
+  height: 36px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-bar);
+}
+
+.flow-repos thead > tr > :first-child {
+  width: 107px;
+  border-radius: var(--radius-row) 0 0 0;
+}
+
+.flow-repos thead > tr > :nth-child(2),
+.flow-repos thead > tr > :nth-child(3) {
+  width: 139px;
+}
+
+.flow-repos thead > tr > :last-child {
+  border-radius: 0 var(--radius-row) 0 0;
+}
+
+.flow-repos tbody > tr > * {
+  height: 48px;
+}
+
+.flow-repos tbody > tr:not(:last-child) > * {
+  border-bottom: 1px solid var(--line);
+}
+
+.flow-repos :is(th, td) {
+  padding: 0 0 0 12px;
+  text-align: left;
+}
+
+.flow-repos th {
+  font-weight: var(--weight-strong);
+}
+
+.flow-repos th > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  overflow-wrap: anywhere;
+}
+
+.flow-repos td:last-child {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.flow-repos .ui-menu > .ui-button {
+  gap: 7px;
+  height: 28px;
+  min-height: 0;
+  max-width: 128px;
+  padding: 0 9px;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-normal);
+}
+
+.flow-caret {
+  color: var(--text-faint);
+  font-size: var(--text-lg);
+  line-height: 1;
+}
+
+.flow-repos .ui-menu code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.flow-repos .ui-menu-items {
+  right: auto;
+  left: 0;
+  max-height: 260px;
+  overflow: auto;
+}
+
+.flow > .automation-skill {
+  margin-bottom: 10px;
+}
+
+.flow-line {
+  display: grid;
+  min-height: 32px;
+  grid-template-columns: 232px minmax(0, 1fr);
+  align-items: center;
+}
+
+.flow-line > h3 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-normal);
+}
+
+.flow-line > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.flow-line .ui-segmented > button {
+  height: 28px;
+  min-height: 0;
+  padding: 0 12px;
+  font-size: var(--text-sm);
+}
+
+.flow-line code {
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.flow-foot {
+  margin: auto 0 0;
+  padding-top: 20px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+/* Release: in the top bar, over the pull requests, and what it opens. */
+.release-button {
+  flex: none;
+}
+
+.topbar .release-button {
+  box-sizing: border-box;
+  height: 20px;
+  min-height: 0;
+  padding: 0 7px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+}
+
+.source-side .release-button {
+  align-self: flex-start;
+  margin: var(--space-4) 12px 0;
+}
+
+.release {
+  display: grid;
+  gap: var(--space-6);
+}
+
+.release > ul {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.release small {
+  display: block;
+  color: var(--text-muted);
+}
+
+.release > .error {
+  margin: 0;
+}
+
+.release-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-4);
+}
+
 /* Settings > Run commands: a row per command. */
 .run-commands {
   padding-top: 14px;

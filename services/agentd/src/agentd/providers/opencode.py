@@ -234,7 +234,7 @@ def turn_rules(
         for command in ctx.allowed_commands:
             rules += [rule("shell", literal(each), "allow") for each in permissions.parts(command)]
     if ctx.may:
-        for pattern in permissions.DENIED:
+        for pattern in ctx.denied:
             for form in permissions.forms(pattern):
                 deny("shell", form)
     denied: list[str] = []

@@ -38,10 +38,11 @@ import sqlite3
 import sys
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
-from .. import board, config, git
+from .. import board, branch_flow, config, git
 from ..models import Agent, Project
 from ..store import Store, now
 from .archive import due
@@ -141,6 +142,8 @@ def _check(store: Store, deadline: float, record: Recorder | None) -> dict[str, 
     items = [item for item in board.listing(store) if item.branch]
     projects = {project.name: project for project in store.list_projects()}
     items = [item for item in items if item.project not in projects or projects[item.project].git]
+    for name in {item.project for item in items} & projects.keys():
+        projects[name] = _onto_work(store, projects[name])
     cached = store.board_git([item.id for item in items])
     rows = {
         item.id: row
@@ -174,6 +177,13 @@ def _check(store: Store, deadline: float, record: Recorder | None) -> dict[str, 
         except Exception as exc:  # this item only: the next one may well work
             print(f"board git check of #{item.id} failed: {exc!r}", file=sys.stderr)
     return {"checked": checked, "done": done}
+
+
+def _onto_work(store: Store, project: Project) -> Project:
+    """The project with the work branch the owner chose as the base: its chats land there
+    (branch_flow.py). Only that one, which takes no git call: a pass has few."""
+    work, _ = branch_flow.chosen(store, project.name).get("", (None, None))
+    return replace(project, base_branch=work) if work else project
 
 
 def _check_item(

@@ -5,7 +5,8 @@ A chat's branch says what the chat is about, in up to WORDS words of its title:
 `orch/show-odds-every-source--home-strip`. The mark between them is `--`, which no name made here
 holds by itself: with a `/`, git could not hold both branches, as a branch cannot also be the
 folder of another one. The worktree's folder has the branch's name without `orch/`. A name that
-is taken gets `-2`, `-3`.
+is taken gets `-2`, `-3`. The owner can have new branches begin with `feature/` instead of `orch/`
+(branch_flow.py); a name is free only when it is under both.
 
 An agent outside a chat keeps `orch/<agent id>`, and so does every agent from before there were
 such names: a branch and a folder are stored with the agent, never worked out again."""
@@ -26,7 +27,6 @@ from .agent_names import JOINING
 from .models import Agent, Project
 from .store import Store
 
-PREFIX = repo_trees.BRANCH_PREFIX
 WORDS, CHARS = 5, 40  # of a title or an agent's name
 OWN = "--"  # between the chat's name and an agent's own
 NO_WORDS = "chat"  # a title without a letter or digit that a branch can have
@@ -40,6 +40,11 @@ def lock() -> Iterator[None]:
     with open(config.runtime_dir() / "branch-names.lock", "w") as file:
         fcntl.flock(file, fcntl.LOCK_EX)
         yield
+
+
+def prefix_of(store: Store, project: Project) -> str:
+    """What the names of the project's new branches begin with: `orch/`, or the owner's choice."""
+    return repo_trees.prefix_of(store, project.name)
 
 
 def words(text: str) -> str:
@@ -131,12 +136,13 @@ def _taken(store: Store, project: Project) -> set[str]:
     taken = set()
     for agent in store.list_agents(project.name):
         if agent.owns_worktree:
-            taken |= {(agent.branch or "").removeprefix(PREFIX), Path(agent.cwd).name}
+            taken |= {repo_trees.bare(agent.branch or ""), Path(agent.cwd).name}
     for trees in repo_trees.of_project(store, project.name).values():
-        taken |= {tree.branch.removeprefix(PREFIX) for tree in trees}
+        taken |= {repo_trees.bare(tree.branch) for tree in trees}
     for repo in [Path(project.path)] if project.git else repo_trees.sources(project):
         with contextlib.suppress(git.GitError, OSError):  # one that can't be read has no say
-            taken |= {name.removeprefix(PREFIX) for name in git.branches_under(repo, PREFIX)}
+            for prefix in repo_trees.PREFIXES:
+                taken |= {repo_trees.bare(name) for name in git.branches_under(repo, prefix)}
     with contextlib.suppress(OSError):
         taken |= set(os.listdir(config.worktrees_dir(project.name)))
     return {name.lower() for name in taken if name}  # a disk may not tell `A` from `a`
@@ -145,10 +151,15 @@ def _taken(store: Store, project: Project) -> set[str]:
 def name_of(store: Store, owner: Agent) -> str:
     """The name of the agent's branch, without the prefix: of a copy, that of its branch in the
     folder's repositories, else its folder's."""
+    return repo_trees.bare(branch_of(store, owner))
+
+
+def branch_of(store: Store, owner: Agent) -> str:
+    """The agent's branch: of a copy, the one it has in the folder's repositories."""
     if owner.branch:
-        return owner.branch.removeprefix(PREFIX)
+        return owner.branch
     trees = repo_trees.of_project(store, owner.project or "").get(owner.id)
-    return (trees[0].branch if trees else repo_trees.branch_of(owner)).removeprefix(PREFIX)
+    return trees[0].branch if trees else repo_trees.branch_of(owner)
 
 
 def for_new(
@@ -183,17 +194,18 @@ def follow_title(store: Store, chat_id: str) -> str | None:
     copy = copies.of(project.name, owner.id, owner.cwd)
     if not copy.made:
         return None  # its first turn calls this
-    made_as = repo_trees.branch_of(owner)
+    made_as = Path(owner.cwd).name
     with copies.locked(copy), lock():
         trees = repo_trees.read(store, owner)
-        if not trees or any(tree.branch != made_as for tree in trees):
+        if not trees or any(repo_trees.bare(tree.branch) != made_as for tree in trees):
             return None
         wanted = words(owner.title) or NO_WORDS
-        if re.fullmatch(rf"{re.escape(wanted)}(-\d+)?", made_as.removeprefix(PREFIX)):
+        if re.fullmatch(rf"{re.escape(wanted)}(-\d+)?", made_as):
             return None
         if any(not tree.path.is_dir() or repo_trees.touched(tree) for tree in trees):
             return None
-        branch = PREFIX + Names(store, project).of_chat(owner.title)
+        old = trees[0].branch
+        branch = old.removesuffix(repo_trees.bare(old)) + Names(store, project).of_chat(owner.title)
         repo_trees.rename(store, owner, trees, branch)
     return branch
 

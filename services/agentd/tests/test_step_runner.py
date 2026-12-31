@@ -14,6 +14,7 @@ import yaml
 
 from agentd import (
     approvals,
+    branch_flow,
     decisions,
     git,
     mcp_server,
@@ -737,8 +738,9 @@ def test_a_read_only_steps_turn_runs_without_file_writing_tools(
 
 
 def test_a_read_only_step_on_a_base_that_names_no_commit_is_refused(
-    orch: Orchestrator, project: str
+    orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(branch_flow, "start_ref", lambda *args: None)  # nor is another known
     with orch.store.connection() as conn:
         conn.execute("UPDATE projects SET base_branch = 'gone' WHERE name = ?", (project,))
     with pytest.raises(OrchestratorError, match="the base branch 'gone' names no commit"):

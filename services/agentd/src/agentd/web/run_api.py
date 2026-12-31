@@ -1,5 +1,5 @@
-"""The run commands' JSON API (core/run_commands.py): read a project's, confirm them, and what a
-chat runs. `routes` is mounted by app.py, which also refuses another site's page (own_site)."""
+"""The JSON API of what a project keeps beside its profile: its run commands (core/run_commands.py),
+read and confirmed, and what a chat runs; its branch flow (core/branch_flow.py), and Release. `routes` is mounted by app.py, which also refuses another site's page (own_site)."""
 
 from __future__ import annotations
 
@@ -12,6 +12,8 @@ from starlette.routing import Route
 from .. import owner
 from ..service import Orchestrator, OrchestratorError
 from .board_api import api
+
+TEXTS = ("repo", "work", "release", "prefix")
 
 
 def read(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
@@ -35,10 +37,34 @@ def to_run(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[s
     return {"commands": orch.commands_to_run(request.path_params["agent_id"], name)}
 
 
+def flow(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """The project's branch flow (project_branch_flow)."""
+    return orch.project_branch_flow(request.path_params["name"])
+
+
+def change_flow(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """`repo` with `work` and `release` (null: the default), `release_button`, `prefix`: what is
+    absent stays. Returns the flow. The owner's (owner.py)."""
+    if not isinstance(body, dict) or not body:
+        raise OrchestratorError("give what to change")
+    if any(body.get(k) is not None and not isinstance(body[k], str) for k in TEXTS):
+        raise OrchestratorError(f"{', '.join(TEXTS)} must be texts")
+    proof = request.headers.get(owner.HEADER)
+    return orch.set_branch_flow(request.path_params["name"], body, proof)
+
+
+def release(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """{repos}: the pull request of each repository with something to release (release)."""
+    return orch.release(request.path_params["name"])
+
+
 def routes(guard: Callable[[Any], Any]) -> list[Route]:
     """The routes, each behind `guard`: they read the owner's files."""
     return [
         Route("/api/projects/{name}/run-commands", guard(api(read))),
         Route("/api/projects/{name}/run-commands", guard(api(confirm)), methods=["POST"]),
         Route("/api/agents/{agent_id}/run-commands", guard(api(to_run)), methods=["POST"]),
+        Route("/api/projects/{name}/branch-flow", guard(api(flow))),
+        Route("/api/projects/{name}/branch-flow", guard(api(change_flow)), methods=["POST"]),
+        Route("/api/projects/{name}/release", guard(api(release)), methods=["POST"]),
     ]

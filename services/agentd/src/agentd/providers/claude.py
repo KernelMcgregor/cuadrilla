@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -361,9 +361,9 @@ def skill_settings(hidden: Sequence[str]) -> dict:
     }
 
 
-def deny_rules(planning: bool) -> list[str]:
-    """The turn's deny rules: the deny list (permissions.py) and the tools nobody answers."""
-    listed = [f"Bash({form})" for each in permissions.DENIED for form in permissions.forms(each)]
+def deny_rules(planning: bool, denied: Iterable[str] = permissions.DENIED) -> list[str]:
+    """The turn's deny rules: `denied`, its deny list (RunContext.denied), and the tools nobody answers."""
+    listed = [f"Bash({form})" for each in denied for form in permissions.forms(each)]
     return [*listed, QUESTION_TOOL, *(() if planning else PLAN_TOOLS)]
 
 
@@ -570,7 +570,7 @@ class ClaudeProvider:
             ctx.no_commit,
             memory_rules=False,
             task_list=True,
-            denied=deny_rules(bool(ctx.planning)) if ctx.may else (),
+            denied=deny_rules(bool(ctx.planning), ctx.denied) if ctx.may else (),
             on_stop=() if ctx.planning else ctx.stop_hook,
             warn_subjects=not ctx.planning,
             attribution=ctx.attribution,
