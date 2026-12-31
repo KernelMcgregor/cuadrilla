@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { Badge, type Tone } from "../design/Badge";
 import { money } from "../ledger/ledger";
-import type { LiveState } from "../tasks/state";
+import type { LiveState, ProviderView } from "../tasks/state";
 import { titled } from "./library";
 import { agentOf, asRuns, outcomeOf, took, type RunRow, type WorkflowRun } from "./runs";
 
@@ -75,7 +75,7 @@ export function RunHistory({
       ) : (
         <ul>
           {runs.map((run, n) => (
-            <Run key={run.id} run={run} open={n === 0} />
+            <Run key={run.id} run={run} open={n === 0} providers={state?.providers ?? []} />
           ))}
         </ul>
       )}
@@ -83,7 +83,15 @@ export function RunHistory({
   );
 }
 
-function Run({ run, open }: { run: WorkflowRun; open: boolean }) {
+function Run({
+  run,
+  open,
+  providers,
+}: {
+  run: WorkflowRun;
+  open: boolean;
+  providers: readonly ProviderView[];
+}) {
   return (
     <li className="run" aria-label={run.chat.title}>
       <details open={open}>
@@ -99,7 +107,7 @@ function Run({ run, open }: { run: WorkflowRun; open: boolean }) {
         </summary>
         <ol aria-label="Steps it ran">
           {run.rows.map((row) => (
-            <Row key={row.id} row={row} />
+            <Row key={row.id} row={row} providers={providers} />
           ))}
         </ol>
       </details>
@@ -107,8 +115,8 @@ function Run({ run, open }: { run: WorkflowRun; open: boolean }) {
   );
 }
 
-function Row({ row }: { row: RunRow }) {
-  const agent = agentOf(row.agent);
+function Row({ row, providers }: { row: RunRow; providers: readonly ProviderView[] }) {
+  const agent = agentOf(row.agent, providers);
   return (
     <li data-status={row.status} data-inner={row.block !== null || undefined}>
       <strong>{titled(row.step)}</strong>

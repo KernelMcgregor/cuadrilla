@@ -237,7 +237,18 @@ export type SyncAction = "fetch" | "pull" | "push";
 
 export const SYNC_ACTIONS: readonly SyncAction[] = ["fetch", "pull", "push"];
 
-export type SyncResult = { ok: true } | { ok: false; error: string };
+/** `committed`: the commit was made, and what came after it failed. */
+export type SyncResult = { ok: true } | { ok: false; error: string; committed?: true };
+
+/** A name `git` takes for a branch. */
+export async function isBranchName(run: GitRunner, folder: string, name: string): Promise<boolean> {
+  // `check-ref-format --branch` would take `@{-1}` for the last branch: the ref says it whole.
+  if (name.startsWith("-") || name === "HEAD") return false;
+  return run(["check-ref-format", `refs/heads/${name}`], folder).then(
+    () => true,
+    () => false,
+  );
+}
 
 /** Removes the user and password a remote URL may carry (`https://user:token@host/…`). */
 export const withoutCredentials = (text: string) =>
@@ -270,6 +281,10 @@ export function gitReason(stderr: string, count = 1): string {
 
 /** A commit's hook says why it refused in words of its own, on several lines. */
 export const reasonLines = (args: readonly string[]) => (args.includes("commit") ? 8 : 1);
+
+/** The remote a branch without one is pushed to; null when there are several to choose from. */
+const firstRemote = (remotes: readonly string[]): string | null =>
+  remotes.includes("origin") ? "origin" : remotes.length === 1 ? remotes[0] : null;
 
 /** How many files one `git` takes, as a command line has its limit. */
 const FILES_AT_ONCE = 200;
@@ -364,19 +379,84 @@ export class SourceControl {
     });
   }
 
-  /** Commits what is staged, with the repository's hooks. */
-  commit(folder: string, message: string): Promise<SyncResult> {
+  /** Commits what is staged, with the repository's hooks. `seen`: the branch it was asked for on
+   *  (null: a detached head), refused once another is checked out. */
+  commit(folder: string, message: string, seen?: string | null): Promise<SyncResult> {
+    return this.alone(folder, () => this.commitStaged(folder, message, seen));
+  }
+
+  /** Pushes the branch to its remote, or to another branch there: one of `remoteBranches`, or a
+   *  new name. */
+  push(folder: string, to?: string): Promise<SyncResult> {
     return this.alone(folder, async () => {
-      const text = await statusOf(this.run, folder).catch(() => null);
-      if (text === null) return "This folder has no Git.";
-      const { changes } = parseStatus(text);
-      const conflict = changes.find((change) => change.unstaged === "conflicted");
-      if (conflict) return conflicted(conflict.path);
-      if (!changes.some((change) => change.staged !== null)) return "Nothing is staged.";
-      if (message.trim() === "") return "Write a message for the commit.";
-      await this.act(["commit", "-q", `--message=${message.trim()}`], folder);
+      const args = await this.pushArgs(folder, to);
+      if (typeof args === "string") return args;
+      await this.act(args, folder);
       return null;
     });
+  }
+
+  /** Commits what is staged, then pushes it as `push` does. What can be known to stop the push
+   *  stops the commit too. */
+  async commitPush(folder: string, message: string, to?: string, seen?: string | null): Promise<SyncResult> {
+    let committed = false;
+    const result = await this.alone(folder, async () => {
+      const args = await this.pushArgs(folder, to, true);
+      if (typeof args === "string") return args;
+      const refused = await this.commitStaged(folder, message, seen);
+      if (refused !== null) return refused;
+      committed = true;
+      await this.act(args, folder);
+      return null;
+    });
+    if (result.ok || !committed) return result;
+    return { ok: false, error: `Committed, but not pushed:\n${result.error}`, committed: true };
+  }
+
+  private async commitStaged(folder: string, message: string, seen?: string | null): Promise<string | null> {
+    const text = await statusOf(this.run, folder).catch(() => null);
+    if (text === null) return "This folder has no Git.";
+    const { branch, changes } = parseStatus(text);
+    if (seen !== undefined && seen !== branch)
+      return `${branch ?? "No branch"} is checked out now, not ${seen ?? "the commit you saw"}. Nothing was committed.`;
+    const conflict = changes.find((change) => change.unstaged === "conflicted");
+    if (conflict) return conflicted(conflict.path);
+    if (!changes.some((change) => change.staged !== null)) return "Nothing is staged.";
+    if (message.trim() === "") return "Write a message for the commit.";
+    await this.act(["commit", "-q", `--message=${message.trim()}`], folder);
+    return null;
+  }
+
+  /** The push, or why it can't run. `committing`: a commit comes before it. */
+  private async pushArgs(folder: string, to?: string, committing = false): Promise<string[] | string> {
+    const source = await this.read(folder);
+    if (source === null) return "This folder has no Git.";
+    if (source.remotes.length === 0) return "This folder has no remote to push to.";
+    const { branch, remotes } = source;
+    if (branch === null) return "No branch is checked out, so there is nothing to push.";
+    const isEmpty = source.head === null && !committing;
+    const wanted = to?.trim();
+    if (wanted === undefined || wanted === source.upstream) {
+      if (source.upstream !== null) return ["push"];
+      if (isEmpty) return `${branch} has no commits to push yet.`;
+      const remote = firstRemote(remotes);
+      if (remote === null)
+        return (
+          `${branch} isn't on a remote yet, and this folder has several remotes, none of them ` +
+          `origin: push it once with git push -u <remote> ${branch}.`
+        );
+      return ["push", "--set-upstream", remote, "HEAD"];
+    }
+    if (isEmpty) return `${branch} has no commits to push yet.`;
+    const own = remotes.find((each) => wanted.startsWith(`${each}/`));
+    const remote = own ?? firstRemote(remotes);
+    const name = own === undefined ? wanted : wanted.slice(own.length + 1);
+    if (name === "") return "Give the remote branch a name.";
+    if (remote === null) return `Start it with the remote's name: ${remotes[0]}/${name}.`;
+    if (!(await isBranchName(this.run, folder, name))) return `${name} can't be a branch's name.`;
+    // Its upstream only under its own name: a plain push refuses one of another name.
+    const tracks = source.upstream === null && name === branch ? ["--set-upstream"] : [];
+    return ["push", ...tracks, remote, `HEAD:refs/heads/${name}`];
   }
 
   /** Runs `work` on the changes of these paths, each with something on that side. They are read
@@ -434,31 +514,16 @@ export class SourceControl {
 
   /** The command for the action, or why it can't run. */
   private async argsFor(folder: string, action: SyncAction): Promise<string[] | string> {
+    if (action === "push") return this.pushArgs(folder);
     const source = await this.read(folder);
     if (source === null) return "This folder has no Git.";
     const { branch } = source;
-    if (source.remotes.length === 0)
-      return `This folder has no remote to ${action} ${action === "push" ? "to" : "from"}.`;
+    if (source.remotes.length === 0) return `This folder has no remote to ${action} from.`;
     if (action === "fetch") return ["fetch", "--prune"];
-    if (branch === null) return `No branch is checked out, so there is nothing to ${action}.`;
-    if (action === "pull") {
-      if (source.upstream === null)
-        return `${branch} isn't on a remote yet, so there is nothing to pull. Push it first.`;
-      // Only a fast-forward: a merge or a rebase is yours to choose.
-      return ["pull", "--ff-only"];
-    }
-    if (source.upstream !== null) return ["push"];
-    if (source.head === null) return `${branch} has no commits to push yet.`;
-    const remote = source.remotes.includes("origin")
-      ? "origin"
-      : source.remotes.length === 1
-        ? source.remotes[0]
-        : null;
-    if (remote === null)
-      return (
-        `${branch} isn't on a remote yet, and this folder has several remotes, none of them ` +
-        `origin: push it once with git push -u <remote> ${branch}.`
-      );
-    return ["push", "--set-upstream", remote, "HEAD"];
+    if (branch === null) return "No branch is checked out, so there is nothing to pull.";
+    if (source.upstream === null)
+      return `${branch} isn't on a remote yet, so there is nothing to pull. Push it first.`;
+    // Only a fast-forward: a merge or a rebase is yours to choose.
+    return ["pull", "--ff-only"];
   }
 }

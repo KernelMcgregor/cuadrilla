@@ -198,8 +198,17 @@ repository's notices, not on screen.
 | 59 | The project map: both repos, how they connect, the picked part (#791) | [59-project-map.png](59-project-map.png) |
 | 60 | Settings › Capabilities: Diagrams and Code graph (#788, #792) | [60-capabilities.png](60-capabilities.png) |
 
+Screen 52 is Source control with *Your checkout* picked in its menu (#781); *All tasks* stays screen 44, and
+has, once a file of your checkout is staged, a line under the message that leads to 52. The menu shows in a
+folder without chats too. What 52 doesn't draw: **History** beside the menu; the files in Git's order,
+by path; the open file's row, selected; the diff with its **Unstage** and the hunk's own, as since
+#703, and *Inline* as its menu's name; **A message for each repository**, once two are in the commit; and
+**Discard**, with the pointer on a row. A repository left out of the commit steps back in colour only, so
+that its text keeps its contrast. Fetch, Pull, the stashes and the pull requests stay under *All tasks*.
+Its carets are the app's, as in every menu. The line at the foot is covered in the image: the app's words are its own there.
+
 Screen 53 is shot on Ethera with a third repository, admin, as its dialog has. Its label "Release: your
-branch flow" comes with the branch flow (#784), and what is behind the dialog with #781.
+branch flow" comes with the branch flow (#784).
 
 ## What they settle
 
@@ -230,6 +239,7 @@ their own sizes), in light and dark, into `shots/` beside these images (it is gi
   theme here (light, except 24, which is dark);
 - `shots/NN-name.1280.png`, `.1600.png` and `.2560.png`, for the screens that use the room in
   other ways at other widths (`widths` in `apps/desktop/shots/screens.ts`), with no image to match;
+  the run fails when one of them scrolls sideways;
 - `shots/report.json`, per screen: how much of it differs from the image (`differs`, the share
   of pixels whose colour changed by more than a little), and why a screen could not be shot as
   the design shows it (`missing`, `error`).

@@ -346,6 +346,20 @@ def test_the_easy_scene_has_what_each_agent_did(
     assert nothing_starts == []
 
 
+def test_the_commit_to_scene_has_a_commit_to_push_in_each_repository(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, nothing_starts: list[int]
+) -> None:
+    """Screen 52: staged on frontend's release/2.5, and two commits of backend's develop to push."""
+    made = demo(tmp_path, monkeypatch, "commit-to")
+    front, back = (Path(made["user"]) / "src" / "Ethera" / name for name in ("frontend", "backend"))
+    assert repo.git(front, "branch", "--show-current") == "release/2.5"
+    staged = repo.git(front, "diff", "--cached", "--name-only").splitlines()
+    assert staged == ["src/TrialBanner.test.tsx", "src/TrialBanner.tsx"]
+    assert repo.git(back, "status", "--porcelain").strip() == "M app/settings.py"
+    assert repo.git(back, "rev-list", "--count", "origin/develop..develop") == "2"
+    assert nothing_starts == []
+
+
 def test_the_by_task_scene_has_work_in_every_place(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, nothing_starts: list[int]
 ) -> None:

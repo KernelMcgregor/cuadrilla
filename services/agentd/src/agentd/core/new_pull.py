@@ -173,8 +173,8 @@ def draft_new_pull(
     orch: Facade, project_name: str, head: str, base: str, repos: list[str] | None = None
 ) -> dict[str, str]:
     """{title, body}, written from the commits by the cheap model of the program that the project's
-    leads run on. `repos`: which, in a folder of several (all: null). Raises OrchestratorError when
-    it gives none."""
+    leads run on. `repos`: which, in a folder of several (all: null). Not the owner's only, unlike
+    `open_new_pull`: it reads, and changes nothing. Raises OrchestratorError when it gives none."""
     _branch(head)
     _branch(base)
     project = orch.project(project_name)

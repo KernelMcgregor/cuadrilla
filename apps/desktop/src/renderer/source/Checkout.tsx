@@ -33,6 +33,7 @@ export function Checkout({
   onPick,
   onConflicts,
   from,
+  onCommitTo,
   unreadable,
 }: {
   state: LiveState | null;
@@ -49,6 +50,8 @@ export function Checkout({
   onConflicts(repo?: string, path?: string): void;
   /** The chat a file of the folder came from, by its path from the folder. */
   from(path: string): string | undefined;
+  /** Shows your checkout alone, to push a commit or make it on another branch. */
+  onCommitTo(): void;
   /** Git can't read the folder's own repository, though there is one. */
   unreadable: boolean;
 }) {
@@ -76,6 +79,8 @@ export function Checkout({
           key={repo ?? ""}
           state={state}
           repo={repo}
+          repos={repos}
+          onCommitTo={onCommitTo}
           onSeen={onSeen}
           run={runs[repo ?? ""] ?? IDLE}
           onRun={onRun}
@@ -93,6 +98,8 @@ export function Checkout({
 function Repo({
   state,
   repo,
+  repos,
+  onCommitTo,
   onSeen,
   run,
   onRun,
@@ -104,6 +111,8 @@ function Repo({
 }: {
   state: LiveState | null;
   repo?: string;
+  repos: readonly (string | undefined)[];
+  onCommitTo(): void;
   onSeen(repo: string, source: SourceState | null): void;
   run: Run;
   onRun: RunIn;
@@ -137,7 +146,7 @@ function Repo({
   return (
     <RepoGroup
       repo={repo}
-      branch={<Branch source={source} state={state} repo={repo} run={run} onRun={onRun} />}
+      branch={<Branch source={source} state={state} repo={repo} repos={repos} run={run} onRun={onRun} />}
     >
       <Changes
         place={{ repo }}
@@ -148,6 +157,7 @@ function Repo({
         onPick={onPick}
         onConflicts={onConflicts}
         from={from}
+        onCommitTo={onCommitTo}
       />
       {source.changes.length === 0 && !several && (
         <p className="source-line placeholder">No uncommitted changes</p>

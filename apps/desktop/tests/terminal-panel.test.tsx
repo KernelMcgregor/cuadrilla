@@ -133,6 +133,14 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("TerminalPanel", () => {
+  it("names the worktree without the folder cuadrilla keeps it in", async () => {
+    const cwd = "/srv/state/worktrees/my-app/fix-login-3f2a";
+    const state = live([agent("fix-login-3f2a", { name: "fix login", role: "lead", cwd })]);
+    bridge(fakeTerminal(), state);
+    render(inChat(<TerminalPanel />));
+    await waitFor(() => expect(screen.getByTitle(cwd).textContent).toBe("my-app"));
+  });
+
   it("opens a shell in the chat's worktree when none is open", async () => {
     render(inChat(<TerminalPanel />));
     expect(

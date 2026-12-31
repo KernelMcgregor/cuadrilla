@@ -270,3 +270,4 @@ def release(root: Path, now: datetime) -> None:
         _served(each, "ethera")
     for name, tree in files.RELEASE_CHANGED.items():
         write(root / name, tree)
+    git(root / "frontend", "add", "-A")

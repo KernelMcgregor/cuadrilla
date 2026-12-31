@@ -210,7 +210,7 @@ function ChatPreview({ chat }: { chat: OpenChat }) {
       const element = await preview.pick(active.id);
       if (element === null) return;
       const to = owningAgent(active, element.source, state);
-      if (to === null) throw new Error(`No agent works in ${active.worktree} to send it to.`);
+      if (to === null) throw new Error("No agent works on this page, so there is nobody to send it to.");
       const still = await preview.still(active.id);
       setPick({ tab: active.id, url: element.url, of: { element, still, to: { id: to, name: agentName(to) } } });
     } catch (failure) {

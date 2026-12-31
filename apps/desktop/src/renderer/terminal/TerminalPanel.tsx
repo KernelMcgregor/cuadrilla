@@ -9,6 +9,7 @@
 import { useEffect, useState } from "react";
 
 import type { TerminalInfo } from "../../main/terminals";
+import { useShortener } from "../chat/paths";
 import { NoChat } from "../chats/NoChat";
 import { useOpenChat, type OpenChat } from "../chats/open";
 import { serverName } from "../chats/servers";
@@ -113,7 +114,9 @@ function ChatTerminals({
   running: boolean;
   shown: TerminalInfo | null;
 }) {
-  const { starts } = useLiveState();
+  const { starts, state } = useLiveState();
+  const shorten = useShortener(state);
+  const where = shown?.where ?? chat.worktree;
   const { runs, error: unread } = useRunCommands(chat.project, starts);
   const openSettings = useOpenSettings();
   // What failed, and the terminal in front then: it goes with it.
@@ -237,7 +240,8 @@ function ChatTerminals({
           <Servers chat={chat} />
           <footer className="tab-foot">
             <span>
-              Opens in the <Term word="worktree">worktree</Term>: {shown?.where ?? chat.worktree}
+              Opens in the <Term word="worktree">worktree</Term>:{" "}
+              {state !== null && <span title={where}>{shorten(where)}</span>}
             </span>
             <span className="tab-foot-end">⌃` toggles a terminal from any tab</span>
           </footer>

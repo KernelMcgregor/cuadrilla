@@ -51,7 +51,9 @@ and the build order is [build-plan.md](build-plan.md).
     is in none, the repositories one level down in it ([ADR 0019](adr/0019-folder-with-several-repos.md)):
     a project is a folder with zero, one or more repositories. Source control groups their changes by
     task, your checkout and then each chat's worktree ([ADR 0031](adr/0031-source-control-by-task.md)),
-    and Issues and pull requests take in every one. A
+    and Issues and pull requests take in every one. From your checkout you commit to any branch, in
+    the repositories you tick, and push where you choose
+    ([ADR 0036](adr/0036-commit-to-any-branch.md)). A
     message in the folder's message bar starts a chat: a lead and its team in their own worktree.
     A chat holds its conversation, its team's messages, its terminal, changes, preview, plan and
     pull request; the folder holds source control, issues, memory, workflows, the inbox and usage.

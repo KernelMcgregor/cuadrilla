@@ -12,7 +12,8 @@ import { wider } from "./sideways";
  *  (`no-git`), the folder of two repos (`two-repos`), one worked hands-on, with skills, hooks
  *  and MCP servers (`hands-on`), the same folder with a chat four agents worked on and committed
  *  (`easy`), that chat while one of them still works (`easy-working`), `easy` with files not
- *  committed in every place (`by-task`), `easy` while main is merged into the chat's branch
+ *  committed in every place (`by-task`), `easy` with your checkout on other branches, to commit
+ *  and push (`commit-to`), `easy` while main is merged into the chat's branch
  *  (`conflicts`), Ethera with a third repo and a develop ahead of main (`release`), or no folder at
  *  all (`welcome`). */
 export type Scene =
@@ -25,6 +26,7 @@ export type Scene =
   | "easy"
   | "easy-working"
   | "by-task"
+  | "commit-to"
   | "conflicts"
   | "release"
   | "welcome";
@@ -41,7 +43,8 @@ export interface Screen {
   missing?: string;
   /** The screen it is shot as, meanwhile: its shot of the same run is this one's too. */
   like?: string;
-  /** Shot at 1280, 1600 and 2560 wide too, as `<name>.<width>.png`: how it uses the room. */
+  /** Shot at 1280, 1600 and 2560 wide too, as `<name>.<width>.png`: how it uses the room, and
+   *  that nothing in it scrolls sideways. */
   widths?: true;
   /** It changes the project, so it is shot after the scene's screens that show it as it was. */
   changes?: true;
@@ -226,6 +229,7 @@ export const SCREENS: Screen[] = [
     name: "06-tab-terminal",
     scene: "main",
     uses: ["terminal", "chats"],
+    widths: true,
     show: async (page) => {
       const terminal = await devServer(page);
       const pills = page.getByRole("tablist", { name: "Terminals" }).locator("..");
@@ -285,6 +289,7 @@ export const SCREENS: Screen[] = [
     name: "11-workflow-run",
     scene: "main",
     uses: ["chat", "workflows", "chats"],
+    widths: true,
     show: async (page) => {
       await everyTab(page, "Fix ESPN adapter");
       await expect(page.getByRole("region", { name: "Run of Spec, build, approve" })).toBeVisible();
@@ -294,6 +299,7 @@ export const SCREENS: Screen[] = [
     name: "12-workflows-library",
     scene: "main",
     uses: ["workflows"],
+    widths: true,
     show: async (page) => {
       await view(page, "Workflows");
       // The design has the pointer on this card.
@@ -304,6 +310,7 @@ export const SCREENS: Screen[] = [
     name: "13-workflow-editor",
     scene: "main",
     uses: ["workflows"],
+    widths: true,
     show: async (page) => {
       await view(page, "Workflows");
       await page
@@ -320,6 +327,7 @@ export const SCREENS: Screen[] = [
     name: "14-workflow-roles",
     scene: "main",
     uses: ["workflows"],
+    widths: true,
     show: async (page) => {
       await view(page, "Workflows");
       await page.getByRole("button", { name: "Roles", exact: true }).click();
@@ -354,6 +362,7 @@ export const SCREENS: Screen[] = [
     name: "17-view-issues",
     scene: "main",
     uses: ["issues"],
+    widths: true,
     show: async (page) => {
       await view(page, "Issues");
       await page.getByRole("group", { name: "Layout" }).getByRole("button", { name: "List" }).click();
@@ -383,18 +392,21 @@ export const SCREENS: Screen[] = [
     name: "19-view-memory",
     scene: "main",
     uses: ["memory"],
+    widths: true,
     show: (page) => view(page, "Memory"),
   },
   {
     name: "20-view-usage",
     scene: "main",
     uses: ["usage", "ledger"],
+    widths: true,
     show: (page) => view(page, "Usage"),
   },
   {
     name: "21-app-welcome",
     scene: "welcome",
     uses: ["welcome"],
+    widths: true,
     show: async (page) => {
       await expect(page.getByRole("button", { name: "Open folder…" })).toBeVisible();
     },
@@ -403,6 +415,7 @@ export const SCREENS: Screen[] = [
     name: "22-app-settings",
     scene: "main",
     uses: ["settings", "chat", "chats"],
+    widths: true,
     show: async (page) => {
       await busyChat(page);
       await views(page).getByRole("button", { name: "Settings" }).click();
@@ -415,6 +428,7 @@ export const SCREENS: Screen[] = [
     name: "23-app-command-palette",
     scene: "main",
     uses: ["palette", "chat", "chats"],
+    widths: true,
     show: async (page) => {
       await busyChat(page);
       await page.keyboard.press("Meta+k");
@@ -428,6 +442,7 @@ export const SCREENS: Screen[] = [
     name: "24-app-dark-inbox",
     scene: "main",
     uses: ["inbox", "chat", "chats"],
+    widths: true,
     show: async (page) => {
       await busyChat(page);
       await page.getByRole("button", { name: /^Inbox/ }).click();
@@ -457,18 +472,21 @@ SCREENS.push(
     name: "26-empty-memory",
     scene: "empty",
     uses: ["memory"],
+    widths: true,
     show: (page) => view(page, "Memory"),
   },
   {
     name: "27-empty-issues",
     scene: "empty",
     uses: ["issues"],
+    widths: true,
     show: (page) => view(page, "Issues"),
   },
   {
     name: "28-empty-usage",
     scene: "empty",
     uses: ["usage", "ledger"],
+    widths: true,
     show: (page) => view(page, "Usage"),
   },
   {
@@ -513,6 +531,7 @@ SCREENS.push(
     name: "31-automation",
     scene: "main",
     uses: ["settings", "automation"],
+    widths: true,
     // On OpenTicker, whose profile it changes: Ethera is Hands-on already.
     show: async (page) => {
       await views(page).getByRole("button", { name: "Settings" }).click();
@@ -547,10 +566,16 @@ SCREENS.push(
     name: "33-run-commands",
     scene: "hands-on",
     uses: ["terminal", "runs"],
+    widths: true,
     show: async (page) => {
+      // They start as the chat opens, as it is ready to test.
+      await tab(page, "Invoice export to CSV", /^Chat$/);
+      await expect(page.getByRole("region", { name: "Ready to test" })).toContainText(
+        /backend :\d+ · frontend :\d+/,
+        { timeout: 30_000 },
+      );
       await tab(page, "Invoice export to CSV", /^Terminal$/);
       await page.getByRole("tab", { name: "Run commands" }).click();
-      // They run since the chat was opened: it is ready to test.
       const pills = page.getByRole("tablist", { name: "Terminals" }).locator("..");
       for (const [at, repo] of ["backend", "frontend"].entries()) {
         await expect(page.getByRole("region", { name: repo }).locator(".xterm")).toContainText("localhost:");
@@ -888,7 +913,26 @@ SCREENS.push(
 
 // Your codebase's agent (M13), approved 2026-12-30.
 SCREENS.push(
-  nearest("52-commit-and-push", "16-view-source-control", ["source"], 781),
+  {
+    name: "52-commit-and-push",
+    scene: "commit-to",
+    uses: ["source", "changes"],
+    show: async (page) => {
+      await view(page, "Source control");
+      await page.getByRole("button", { name: /^All tasks/ }).click();
+      await page.getByRole("menuitemcheckbox", { name: "Your checkout" }).click();
+      const commit = page.getByRole("group", { name: "Commit your checkout" });
+      await commit.getByRole("textbox", { name: "Commit message" }).fill("Fix the trial banner on small screens");
+      await commit.getByRole("button", { name: /^TrialBanner\.tsx/ }).click();
+      const diff = page.getByRole("region", { name: "Diff of src/TrialBanner.tsx" });
+      await diff.getByRole("button", { name: "Split" }).click();
+      await page.getByRole("menuitemcheckbox", { name: "Inline" }).click();
+      await expect(diff.locator(".diff-editor")).toContainText("banner--wrap");
+      await page.mouse.move(700, 20);
+      await commit.getByRole("button", { name: /^Commit and push/ }).click();
+      await expect(page.getByRole("menu", { name: "Commit and push" })).toContainText("Also push backend’s 2 commits");
+    },
+  },
   {
     name: "53-new-pull-request",
     scene: "release",
@@ -898,8 +942,13 @@ SCREENS.push(
       await view(page, "Source control");
       await page.getByRole("button", { name: /^All tasks/ }).click();
       await page.getByRole("menuitemcheckbox", { name: "Your checkout" }).click();
-      await page.getByRole("button", { name: /^TrialBanner\.tsx/ }).click();
-      await expect(page.locator(".diff-editor")).toContainText("banner--wrap");
+      const commit = page.getByRole("group", { name: "Commit your checkout" });
+      await commit.getByRole("textbox", { name: "Commit message" }).fill("Fix the trial banner on small screens");
+      await commit.getByRole("button", { name: /^TrialBanner\.tsx/ }).click();
+      const diff = page.getByRole("region", { name: "Diff of src/TrialBanner.tsx" });
+      await diff.getByRole("button", { name: "Split" }).click();
+      await page.getByRole("menuitemcheckbox", { name: "Inline" }).click();
+      await expect(diff.locator(".diff-editor")).toContainText("banner--wrap");
       await page.getByRole("button", { name: "New pull request", exact: true }).first().click();
       const dialog = page.getByRole("dialog", { name: "New pull request" });
       await expect(dialog.getByRole("group", { name: "backend" })).toContainText("12 files");
