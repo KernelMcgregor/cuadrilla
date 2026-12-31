@@ -19,6 +19,7 @@ import { DiagramFrame } from "./DiagramFrame";
 import { useDiagramActions } from "./DiagramActions";
 import {
   aboutOf,
+  basesOf,
   chatDiagramsPath,
   choicesOf,
   type Diagram,
@@ -78,7 +79,9 @@ function ChatDiagrams({ chat }: { chat: OpenChat }) {
             </button>
           ))}
         </div>
-        <p>{shown !== null && aboutOf(shown, bases.size === 1 ? [...bases][0] : null)}</p>
+        <p title={shown === null ? undefined : basesOf(shown)}>
+          {shown !== null && aboutOf(shown, bases.size === 1 ? [...bases][0] : null)}
+        </p>
         {actions.open}
         {actions.save}
       </div>

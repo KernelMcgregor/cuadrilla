@@ -17,6 +17,7 @@ import {
 } from "../src/main/diagrams";
 import {
   aboutOf,
+  basesOf,
   choicesOf,
   countsOf,
   type Diagram,
@@ -153,8 +154,11 @@ describe("beside a drawing", () => {
     const base = (name: string, commit: string, branch = "develop") => ({ name, branch, commit });
     const about = (...bases: ReturnType<typeof base>[]) => aboutOf(diagram({ name: "delta", bases }), "main");
     expect(about(base("api", "7a1c2e0"))).toContain("before (develop at 7a1c2e0) and after");
-    expect(about(base("api", "7a1c2e0"), base("web", "4e9d0b3"))).toContain("(develop at 7a1c2e0 and 4e9d0b3)");
-    expect(about(base("api", "7a1c2e0"), base("web", "4e9d0b3", "next"))).toContain("(develop at 7a1c2e0, next at 4e9d0b3)");
+    expect(about(base("api", "7a1c2e0"), base("web", "4e9d0b3"))).toContain("before (develop) and after");
+    expect(about(base("api", "7a1c2e0"), base("web", "4e9d0b3", "next"))).toContain("before (develop and next) and after");
+    const both = diagram({ bases: [base("api", "7a1c2e0"), base("web", "4e9d0b3")] });
+    expect(basesOf(both)).toBe("api: develop at 7a1c2e0\nweb: develop at 4e9d0b3");
+    expect(basesOf(diagram())).toBeUndefined();
     expect(about()).toContain("before (main) and after");
     expect(aboutOf(other, null)).toBe("How login works");
   });

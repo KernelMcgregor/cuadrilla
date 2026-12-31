@@ -91,13 +91,19 @@ export const newest = (diagrams: readonly Diagram[]): Diagram | null =>
     null,
   );
 
-/** "develop at 7a1c2e0", with a commit for each repository; null where it isn't known. */
+/** "develop at 7a1c2e0"; of several repositories, whose commits differ, the branches alone: the bar
+ *  has no room for more, and `basesOf` has them. Null where it isn't known. */
 function comparedWith({ bases = [] }: Diagram): string | null {
-  const commits = new Map<string, string[]>();
-  for (const { branch, commit } of bases) commits.set(branch, [...(commits.get(branch) ?? []), commit]);
-  const said = [...commits].map(([branch, of]) => `${branch} at ${and(of)}`);
-  return said.length > 0 ? said.join(", ") : null;
+  if (bases.length === 0) return null;
+  if (bases.length === 1) return `${bases[0].branch} at ${bases[0].commit}`;
+  return and([...new Set(bases.map(({ branch }) => branch))]);
 }
+
+/** "backend: develop at 7a1c2e0", a line for each of several repositories. */
+export const basesOf = ({ bases = [] }: Diagram): string | undefined =>
+  bases.length < 2
+    ? undefined
+    : bases.map(({ name, branch, commit }) => `${name}: ${branch} at ${commit}`).join("\n");
 
 /** What the bar says of it. `base`: the branch the chat started from, where its repositories agree. */
 export function aboutOf(diagram: Diagram, base: string | null): string {
