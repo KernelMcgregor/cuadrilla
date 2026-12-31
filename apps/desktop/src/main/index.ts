@@ -634,16 +634,18 @@ async function main(): Promise<void> {
       return { ok: false, error: "git:sync needs fetch, pull or push" };
     return source.sync(path, action as SyncAction);
   });
+  /** The branch the page showed; null for a detached head. */
+  const isSeen = (value: unknown): value is string | null => value === null || isText(value);
   // Commit, then push: to the branch's remote, or to another branch there. Your checkout alone: a
   // chat's work leaves its worktree by Land.
   ipcMain.handle(
     "git:commitPush",
-    async (event, message: unknown, to: unknown, repo: unknown): Promise<SyncResult> => {
+    async (event, message: unknown, to: unknown, repo: unknown, seen: unknown): Promise<SyncResult> => {
       const path = await windowRepo(event.sender, repo);
       if (path === null) return { ok: false, error: "This window has no such repository." };
       if (typeof message !== "string" || !(to === undefined || typeof to === "string"))
         return { ok: false, error: "git:commitPush needs a message" };
-      return source.commitPush(path, message, to);
+      return source.commitPush(path, message, to, isSeen(seen) ? seen : undefined);
     },
   );
   ipcMain.handle("git:remoteBranches", async (event, repo: unknown): Promise<string[]> => {
@@ -725,11 +727,11 @@ async function main(): Promise<void> {
   );
   ipcMain.handle(
     "git:commit",
-    async (event, message: unknown, repo: unknown, chat: unknown): Promise<SyncResult> => {
+    async (event, message: unknown, repo: unknown, chat: unknown, seen: unknown): Promise<SyncResult> => {
       const at = await placeOf(event.sender, repo, chat);
       if (at === null) return { ok: false, error: noPlace(chat) };
       if (typeof message !== "string") return { ok: false, error: "git:commit needs a message" };
-      return at.source.commit(at.path, message);
+      return at.source.commit(at.path, message, isSeen(seen) ? seen : undefined);
     },
   );
   // What a merge or a rebase left in conflict there, and each way out of it.

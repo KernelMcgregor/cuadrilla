@@ -379,9 +379,10 @@ export class SourceControl {
     });
   }
 
-  /** Commits what is staged, with the repository's hooks. */
-  commit(folder: string, message: string): Promise<SyncResult> {
-    return this.alone(folder, () => this.commitStaged(folder, message));
+  /** Commits what is staged, with the repository's hooks. `seen`: the branch it was asked for on
+   *  (null: a detached head), refused once another is checked out. */
+  commit(folder: string, message: string, seen?: string | null): Promise<SyncResult> {
+    return this.alone(folder, () => this.commitStaged(folder, message, seen));
   }
 
   /** Pushes the branch to its remote, or to another branch there: one of `remoteBranches`, or a
@@ -397,12 +398,12 @@ export class SourceControl {
 
   /** Commits what is staged, then pushes it as `push` does. What can be known to stop the push
    *  stops the commit too. */
-  async commitPush(folder: string, message: string, to?: string): Promise<SyncResult> {
+  async commitPush(folder: string, message: string, to?: string, seen?: string | null): Promise<SyncResult> {
     let committed = false;
     const result = await this.alone(folder, async () => {
       const args = await this.pushArgs(folder, to, true);
       if (typeof args === "string") return args;
-      const refused = await this.commitStaged(folder, message);
+      const refused = await this.commitStaged(folder, message, seen);
       if (refused !== null) return refused;
       committed = true;
       await this.act(args, folder);
@@ -412,10 +413,12 @@ export class SourceControl {
     return { ok: false, error: `Committed, but not pushed:\n${result.error}`, committed: true };
   }
 
-  private async commitStaged(folder: string, message: string): Promise<string | null> {
+  private async commitStaged(folder: string, message: string, seen?: string | null): Promise<string | null> {
     const text = await statusOf(this.run, folder).catch(() => null);
     if (text === null) return "This folder has no Git.";
-    const { changes } = parseStatus(text);
+    const { branch, changes } = parseStatus(text);
+    if (seen !== undefined && seen !== branch)
+      return `${branch ?? "No branch"} is checked out now, not ${seen ?? "the commit you saw"}. Nothing was committed.`;
     const conflict = changes.find((change) => change.unstaged === "conflicted");
     if (conflict) return conflicted(conflict.path);
     if (!changes.some((change) => change.staged !== null)) return "Nothing is staged.";

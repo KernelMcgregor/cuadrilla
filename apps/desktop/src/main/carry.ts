@@ -98,8 +98,13 @@ async function throughStash(run: GitRunner, act: GitRunner, top: string, move: M
     try {
       if (moved) await goBack(run, act, top, move, stash, branch, head);
       await act(["stash", "apply", "--index", stash], top);
-    } catch {
-      return `${said}\nYour changes are in the stash "${label}": apply it to have them back.`;
+    } catch (second) {
+      const then = second instanceof Error ? second.message : String(second);
+      const now = (await run(["branch", "--show-current"], top).catch(() => "")).trim();
+      return (
+        `${said}\nPutting them back failed too: ${then}\n` +
+        `You are on ${now || "no branch"}, and your changes are in the stash "${label}".`
+      );
     }
     await dropStash(run, act, top, stash).catch(() => {});
     return `${said}\nYour changes are as they were, on ${branch || head.slice(0, 7)}.`;

@@ -167,7 +167,7 @@ describe("what is in the commit", () => {
     expect(mocks.unstage).not.toHaveBeenCalled();
     await write(view, "Fix");
     await userEvent.click(view.getByRole("button", { name: "Commit" }));
-    expect(mocks.commit.mock.calls).toEqual([["Fix", "frontend"]]);
+    expect(mocks.commit.mock.calls).toEqual([["Fix", "frontend", undefined, "release/2.5"]]);
   });
 
   it("commits nothing without a file or a message, and says which", async () => {
@@ -189,8 +189,8 @@ describe("the message", () => {
     await write(view, "Fix the banner{Control>}{Enter}{/Control}");
     await waitFor(() =>
       expect(mocks.commit.mock.calls).toEqual([
-        ["Fix the banner", "frontend"],
-        ["Fix the banner", "backend"],
+        ["Fix the banner", "frontend", undefined, "release/2.5"],
+        ["Fix the banner", "backend", undefined, "develop"],
       ]),
     );
     await waitFor(() =>
@@ -215,8 +215,8 @@ describe("the message", () => {
     await userEvent.click(view.getByRole("button", { name: "Commit" }));
     await waitFor(() =>
       expect(mocks.commit.mock.calls).toEqual([
-        ["Wrap", "frontend"],
-        ["Raise", "backend"],
+        ["Wrap", "frontend", undefined, "release/2.5"],
+        ["Raise", "backend", undefined, "develop"],
       ]),
     );
   });
@@ -229,7 +229,7 @@ describe("pushing", () => {
     let menu = await pushMenu(view);
     expect(menu.getByText("to origin/release/2.5")).toBeTruthy();
     await userEvent.click(menu.getByRole("menuitem", { name: /^Commit and push ?to origin/ }));
-    expect(mocks.commitPush.mock.calls).toEqual([["Fix", undefined, "frontend"]]);
+    expect(mocks.commitPush.mock.calls).toEqual([["Fix", undefined, "frontend", "release/2.5"]]);
     await waitFor(() => expect(mocks.sync.mock.calls).toEqual([["push", "backend"]]));
 
     await write(view, "Again");
@@ -247,7 +247,7 @@ describe("pushing", () => {
     const dialog = within(screen.getByRole("dialog"));
     await userEvent.type(dialog.getByRole("combobox", { name: "Remote branch in frontend" }), "try/banner");
     await userEvent.click(dialog.getByRole("button", { name: "Commit and push" }));
-    expect(mocks.commitPush).toHaveBeenCalledWith("Fix", "try/banner", "frontend");
+    expect(mocks.commitPush).toHaveBeenCalledWith("Fix", "try/banner", "frontend", "release/2.5");
   });
 
   it("opens a pull request into the branch you pick, once pushed", async () => {
@@ -279,6 +279,15 @@ describe("pushing", () => {
     expect((await card(view, "frontend").findByRole("alert")).textContent).toContain("not pushed");
     expect(mocks.openBranchPull).not.toHaveBeenCalled();
     expect((view.getByRole("textbox", { name: "Commit message" }) as HTMLInputElement).value).toBe("");
+  });
+
+  it("pushes nothing else once a commit failed", async () => {
+    mocks.commitPush.mockResolvedValue({ ok: false, error: "lint failed" });
+    const view = await show();
+    await write(view, "Fix");
+    await userEvent.click((await pushMenu(view)).getByRole("menuitem", { name: /^Commit and push ?to origin/ }));
+    await card(view, "frontend").findByRole("alert");
+    expect(mocks.sync).not.toHaveBeenCalled();
   });
 
   it("has a row for what isn't pushed, a branch the remote doesn't have too", async () => {
@@ -334,6 +343,6 @@ it("has the one repository of a folder under the project's name", async () => {
   expect(view.getByText("1 file")).toBeTruthy();
   await write(view, "Fix");
   await userEvent.click(view.getByRole("button", { name: "Commit" }));
-  expect(mocks.commit).toHaveBeenCalledWith("Fix", undefined);
+  expect(mocks.commit).toHaveBeenCalledWith("Fix", undefined, undefined, "main");
   expect(card(view, "my-app").getByRole("checkbox", { name: "Commit my-app" })).toBeTruthy();
 });

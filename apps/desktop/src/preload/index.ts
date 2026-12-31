@@ -256,13 +256,13 @@ const api = {
     /** Undoes what isn't staged of a file; a new file goes to the Trash. */
     discard: (path: string, repo?: string, chat?: string): Promise<SyncResult> =>
       ipcRenderer.invoke("git:discard", path, repo, chat),
-    /** Commits what is staged. */
-    commit: (message: string, repo?: string, chat?: string): Promise<SyncResult> =>
-      ipcRenderer.invoke("git:commit", message, repo, chat),
+    /** Commits what is staged. `seen`: the branch it is meant for, refused on another. */
+    commit: (message: string, repo?: string, chat?: string, seen?: string | null): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:commit", message, repo, chat, seen),
     /** Commits what is staged in your checkout and pushes it: to the branch's remote or, with `to`,
      *  to another branch there, one of `remoteBranches` or a new one. */
-    commitPush: (message: string, to?: string, repo?: string): Promise<SyncResult> =>
-      ipcRenderer.invoke("git:commitPush", message, to, repo),
+    commitPush: (message: string, to?: string, repo?: string, seen?: string | null): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:commitPush", message, to, repo, seen),
     /** Every branch of the remotes (`origin/main`), as last fetched. */
     remoteBranches: (repo?: string): Promise<string[]> =>
       ipcRenderer.invoke("git:remoteBranches", repo),

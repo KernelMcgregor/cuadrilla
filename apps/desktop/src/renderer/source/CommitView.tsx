@@ -96,14 +96,14 @@ export function CommitView({
     const wrong: string[] = [];
     let every = true;
     for (const each of taken) {
-      const { repo } = each;
+      const { repo, source } = each;
       const key = repo ?? "";
       const message = messageOf(each);
       let committed = false;
       const done = await onRun(key, "commit", async (): Promise<SyncResult> => {
         const result = after.push
-          ? await git.commitPush(message, after.to?.[key], repo)
-          : await git.commit(message, repo);
+          ? await git.commitPush(message, after.to?.[key], repo, source.branch)
+          : await git.commit(message, repo, undefined, source.branch);
         committed = result.ok || result.committed === true;
         return result;
       });
@@ -121,7 +121,7 @@ export function CommitView({
     }
     // What you wrote meanwhile is the next one's.
     if (every && !apart) setShared((now) => (now === sent.shared ? NO_MESSAGE : now));
-    if (after.push && alsoPush) for (const { repo } of others) await push(repo);
+    if (every && after.push && alsoPush) for (const { repo } of others) await push(repo);
     // The pull requests that show are read again.
     if (pulled) gitChanged();
     if (wrong.length > 0) setFailed(wrong.join("\n"));
@@ -441,7 +441,9 @@ function Card({
               </li>
             );
           })}
-          {changes.length > SHOWN && <li className="placeholder">and {changes.length - SHOWN} more</li>}
+          {changes.length > SHOWN && <li className="placeholder">
+              and {changes.length - SHOWN} more, {stagedOf(changes.slice(SHOWN)).length} of them ticked
+            </li>}
         </Rows>
       )}
       {failed !== null && SHOWS.includes(failed.doing) && (

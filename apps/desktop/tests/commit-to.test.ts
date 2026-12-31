@@ -148,6 +148,17 @@ describe("your changes, carried to another branch", () => {
     expect(git(repo, "stash", "list")).toBe("");
   });
 
+  it("names the stash that has them when they can't be put back either", async () => {
+    write("a.txt", text({ 20: "mine" }));
+    const failing: GitRunner = (args, cwd) =>
+      args[0] === "stash" && args[1] === "apply" ? Promise.reject(new Error("error: no")) : act(args, cwd);
+    const result = await new Branches(source, run, failing).switch(repo, "release", NONE);
+    const label = git(repo, "stash", "list", "--format=%gs").replace("On main: ", "");
+    expect((result as { error: string }).error).toContain(`You are on main, and your changes are in the stash "${label}".`);
+    git(repo, "stash", "pop", "-q");
+    expect(read("a.txt")).toBe(text({ 20: "mine" }));
+  });
+
   it("leaves your own stashes alone", async () => {
     write("b.txt", "stashed\n");
     git(repo, "stash", "push", "-q", "-m", "mine");
@@ -273,6 +284,17 @@ describe("commit and push", () => {
       error: "This folder has no remote to push to.",
     });
     expect(git(repo, "rev-parse", "HEAD")).toBe(head);
+  });
+
+  it("commits nothing once another branch is checked out than the one you saw", async () => {
+    stage("b.txt", "two\n");
+    const refused = { ok: false, error: "main is checked out now, not release. Nothing was committed." };
+    expect(await source.commit(repo, "Two", undefined)).toEqual(OK);
+    stage("b.txt", "three\n");
+    expect(await source.commit(repo, "Three", "release")).toEqual(refused);
+    expect(await source.commitPush(repo, "Three", undefined, "release")).toEqual(refused);
+    expect(git(repo, "log", "-1", "--format=%s")).toBe("Two");
+    expect(await source.commitPush(repo, "Three", undefined, "main")).toEqual(OK);
   });
 
   it("says that it committed when the push is refused", async () => {

@@ -11474,8 +11474,8 @@ button.member-name:focus-visible {
 
 /* One left out of the commit steps back until you go to it: in colour, not in opacity, which would
    cost its text the contrast. */
-.commit-repo[data-taken="false"]:not(:hover, :focus-within) :is(h3, .name, .branch-opener, .ui-button, header > .ui-icon) {
-  color: var(--text-muted);
+.commit-repo[data-taken="false"]:not(:hover, :focus-within) :is(h3, .to, .name, .words, .branch-opener, .ui-button, .ui-icon) {
+  color: var(--text-faint);
 }
 
 .commit-repo > header {

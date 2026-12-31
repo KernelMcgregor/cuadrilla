@@ -205,7 +205,7 @@ by path; the open file's row, selected; the diff with its **Unstage** and the hu
 #703, and *Inline* as its menu's name; **A message for each repository**, once two are in the commit; and
 **Discard**, with the pointer on a row. A repository left out of the commit steps back in colour only, so
 that its text keeps its contrast. Fetch, Pull, the stashes and the pull requests stay under *All tasks*.
-The line at the foot is covered in the image: the app's words are its own there.
+Its carets are the app's, as in every menu. The line at the foot is covered in the image: the app's words are its own there.
 
 ## What they settle
 
