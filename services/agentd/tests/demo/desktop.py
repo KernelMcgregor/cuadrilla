@@ -272,9 +272,24 @@ def site(root: Path) -> Path:
     return root
 
 
+# The pull request that the quick model drafts (screen 53).
+DRAFT = """\
+Release 2.5: invoice CSV export, trial banner fix
+
+**Added**
+- Export the invoice list to CSV, with its filters
+
+**Fixed**
+- The trial banner wraps on small screens
+"""
+
+
 def programs(bin_: Path, page: Path) -> None:
     bin_.mkdir(parents=True)
+    said = {"type": "result", "subtype": "success", "is_error": False, "result": DRAFT}
     models = (
+        'case "$*" in *"--model haiku"*) cat >/dev/null\n'
+        f"cat <<'OUT'\n{json.dumps(said)}\nOUT\n  exit 0;; esac\n"
         'case "$*" in *--no-session-persistence*) cat >/dev/null\n'
         f"cat <<'OUT'\n{json.dumps(MODELS)}\nOUT\n  exit 0;; esac\n"
     )

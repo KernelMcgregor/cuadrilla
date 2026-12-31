@@ -32,7 +32,7 @@ links. Paths are under `services/agentd/src/agentd/`; search for the symbol.
   pushes, opens the pull request and merges. Both only once `core/done_means.py` says that the
   work is done: `core/done_check.py` runs the checks, `done_rounds` (`done_rounds.py`) keeps each
   result with the Git tree it was made on. `core/ready.py` says which chats are ready to test, whose
-  Preview the desktop app starts (`main/readyPreviews.ts`). `core/open_pr.py` opens one when the owner asks, and
+  Preview the desktop app starts (`main/readyPreviews.ts`). `core/open_pr.py` opens one when the owner asks (`core/new_pull.py`: between any two branches, with no chat), and
   `core/land.py` lands the work without one: a merge or a push into the base (`landing.py`: the base
   chosen and what landed, `chat_bases` and `chat_landings`). `core/conflicts.py` starts the merge of a
   base that conflicts in the chat's worktree and has an agent resolve it (`chat_resolutions`);

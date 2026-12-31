@@ -98,6 +98,9 @@ and the build order is [build-plan.md](build-plan.md).
     choose a side for each conflict, edit the result, or let an agent resolve them and review it,
     then finish or abort the merge ([ADR 0033](adr/0033-resolve-conflicts-in-the-worktree.md)). The app polls while it is
     open; changes made in cuadrilla show at once.
+    **New pull request**, in Source control, needs no chat: from any branch into any other, in each
+    repository you tick, with a title and description that the lead drafts if you ask. It shows the
+    commits and files each would bring, and one that brings nothing is refused.
 20. **Ports per chat.** Each chat has its own port range and `PORT`, so chats can run the same
     dev server side by side; servers are detected and offered in Preview. What a project runs to be
     tried is found once in each repository's files, and you confirm or edit it

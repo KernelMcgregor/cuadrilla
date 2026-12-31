@@ -759,3 +759,33 @@ BY_TASK_AUDIT = (
     "List the log for admins",
     "Test the audit log",
 )
+
+# What the last commit of develop writes in each repo before a release, and what is changed since and
+# not committed (screen 53).
+_BANNER = [*(f"// {n}" for n in range(1, 12)), "export function TrialBanner({ daysLeft }: Props) {"]
+RELEASE_LAST = {
+    "backend": {"app/settings.py": lines('EXPORT_LIMIT = "10_000"')},
+    "frontend": {
+        "src/TrialBanner.tsx": lines(
+            *_BANNER,
+            '  return <div className="banner">',
+            "    {daysLeft} days left in your trial",
+            "  </div>;",
+            "}",
+        )
+    },
+}
+RELEASE_CHANGED = {
+    "backend": {"app/settings.py": lines('EXPORT_LIMIT = "50_000"')},
+    "frontend": {
+        "src/TrialBanner.tsx": lines(
+            *_BANNER,
+            '  return <div className="banner banner--wrap">',
+            "    {daysLeft} days left in your trial",
+            '    <a href="/billing">Choose a plan</a>',
+            "  </div>;",
+            "}",
+        ),
+        "src/TrialBanner.test.tsx": lines('test("it wraps", () => {});'),
+    },
+}

@@ -77,6 +77,11 @@ describe("allowed", () => {
     expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/pull-request")).toBe(true);
     expect(allowed("POST", "/api/projects/my-app/chats/fix-login-3f2a/pull-request")).toBe(true);
     expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/land")).toBe(true);
+    expect(allowed("GET", "/api/projects/my-app/new-pull-request")).toBe(true);
+    expect(allowed("GET", "/api/projects/my-app/new-pull-request?head=release%2F1&base=main&fetch=1")).toBe(true);
+    expect(allowed("POST", "/api/projects/my-app/new-pull-request")).toBe(true);
+    expect(allowed("POST", "/api/projects/my-app/new-pull-request/draft")).toBe(true);
+    expect(allowed("POST", "/api/projects/my-app/new-pull-request/other")).toBe(false);
     for (const action of ["land", "land-base", "pull-request-ready"]) {
       expect(allowed("POST", `/api/projects/my-app/chats/fix-login-3f2a/${action}`)).toBe(true);
     }

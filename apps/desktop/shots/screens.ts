@@ -13,7 +13,8 @@ import { wider } from "./sideways";
  *  and MCP servers (`hands-on`), the same folder with a chat four agents worked on and committed
  *  (`easy`), that chat while one of them still works (`easy-working`), `easy` with files not
  *  committed in every place (`by-task`), `easy` while main is merged into the chat's branch
- *  (`conflicts`), or no folder at all (`welcome`). */
+ *  (`conflicts`), Ethera with a third repo and a develop ahead of main (`release`), or no folder at
+ *  all (`welcome`). */
 export type Scene =
   | "main"
   | "later"
@@ -25,6 +26,7 @@ export type Scene =
   | "easy-working"
   | "by-task"
   | "conflicts"
+  | "release"
   | "welcome";
 
 export interface Screen {
@@ -887,7 +889,27 @@ SCREENS.push(
 // Your codebase's agent (M13), approved 2026-12-30.
 SCREENS.push(
   nearest("52-commit-and-push", "16-view-source-control", ["source"], 781),
-  nearest("53-new-pull-request", "16-view-source-control", ["source", "pr"], 782),
+  {
+    name: "53-new-pull-request",
+    scene: "release",
+    uses: ["source", "chats"],
+    changes: true, // it fetches
+    show: async (page, { app }) => {
+      await view(page, "Source control");
+      await page.getByRole("button", { name: /^All tasks/ }).click();
+      await page.getByRole("menuitemcheckbox", { name: "Your checkout" }).click();
+      await page.getByRole("button", { name: /^TrialBanner\.tsx/ }).click();
+      await expect(page.locator(".diff-editor")).toContainText("banner--wrap");
+      await page.getByRole("button", { name: "New pull request", exact: true }).first().click();
+      const dialog = page.getByRole("dialog", { name: "New pull request" });
+      await expect(dialog.getByRole("group", { name: "backend" })).toContainText("12 files");
+      await dialog.getByRole("button", { name: "Draft with Lead" }).click();
+      await expect(dialog.getByText("Drafted by Lead from the commits")).toBeVisible();
+      await expect(dialog.getByRole("button", { name: "Open 2 pull requests" })).toBeEnabled();
+      await fitsEveryWidth(page, app, ".new-pull");
+      await page.mouse.move(0, 0);
+    },
+  },
   nearest("54-move-work", "16-view-source-control", ["source", "graph"], 783),
   nearest("55-branch-flow", "31-automation", ["settings", "automation"], 784),
   nearest("56-quick-action", "15-chat-in-review", ["chat", "chats"], 785),

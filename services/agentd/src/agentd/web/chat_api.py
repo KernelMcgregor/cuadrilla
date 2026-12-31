@@ -3,8 +3,8 @@ or working, snooze, archive, delete, and read a chat's record, its agents' check
 workflow run; and a workflow's runs in the folder (core/run_view.py). In a folder without Git
 (core/folders.py) also a chat's snapshots, undoing a file and applying its changes; the changes
 themselves are the code view's, of the chat's lead (code_api.py). And its pull requests, opened by
-the owner (core/open_pr.py), and how else its work lands (core/land.py). `ROUTES` is mounted by app.py,
-behind its LocalOnly middleware like every route. Following up in a chat is a message to its lead
+the owner (core/open_pr.py), and how else its work lands (core/land.py). And the pull requests of the
+folder between any two branches (core/new_pull.py). `ROUTES` is mounted by app.py, its LocalOnly middleware like every route. Following up in a chat is a message to its lead
 (`POST /api/agents/{id}/messages`).
 
 The listing holds the paths of the owner's worktrees, so, like the code view's reads, these
@@ -52,6 +52,13 @@ def _text(body: dict[str, Any], key: str) -> str | None:
     if value is not None and not isinstance(value, str):
         raise OrchestratorError(f"'{key}' must be a text")
     return (value or "").strip() or None
+
+
+def _draft(body: dict[str, Any]) -> bool:
+    draft = body.get("draft", False)
+    if not isinstance(draft, bool):
+        raise OrchestratorError("'draft' is true or false")
+    return draft
 
 
 @route("/api/projects/{name}/chats")
@@ -239,12 +246,47 @@ def open_pull_request(orch: Orchestrator, request: Request, body: dict[str, Any]
     if not isinstance(text, str):
         raise OrchestratorError("'body' must be a text")
     base, title = _text(body, "base") or "", _text(body, "title") or ""
-    repo = _text(body, "repo")
-    draft = body.get("draft", False)
-    if not isinstance(draft, bool):
-        raise OrchestratorError("'draft' is true or false")
+    repo, draft = _text(body, "repo"), _draft(body)
     opened = orch.open_pull_request(path["name"], path["chat_id"], base, title, text, repo, draft)
     return {"pull_request": opened}
+
+
+@route("/api/projects/{name}/new-pull-request")
+def new_pull_options(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """`?head=` and `&base=`, two branches (default: the one checked out, and the default one);
+    `&fetch=1` fetches first: {head, base, branches, bases, unfetched, repos}, what a pull request
+    would bring in each repository (core/new_pull.py). Asks the host."""
+    query = request.query_params
+    head, base = query.get("head") or None, query.get("base") or None
+    fetch = query.get("fetch") in ("1", "true")
+    return orch.new_pull_options(request.path_params["name"], head, base, fetch)
+
+
+@route("/api/projects/{name}/new-pull-request", post=True)
+def open_new_pull(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """`head`, `base`, `title`, optionally `body`, `draft`, and `repo` in a folder of several:
+    {pull_request: {number, url, state, draft, base, opened}}. The owner's (owner.py)."""
+    text = body.get("body") or ""
+    if not isinstance(text, str):
+        raise OrchestratorError("'body' must be a text")
+    head, base, title = (_text(body, key) or "" for key in ("head", "base", "title"))
+    name, proof = request.path_params["name"], request.headers.get(owner.HEADER)
+    repo, draft = _text(body, "repo"), _draft(body)
+    opened = orch.open_new_pull(name, head, base, title, text, repo, draft, proof)
+    return {"pull_request": opened}
+
+
+@route("/api/projects/{name}/new-pull-request/draft", post=True)
+def draft_new_pull(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """`head`, `base`, and `repos`, the names of those to open in (default: all): {title, body},
+    written from the commits by a quick model of the lead's program."""
+    repos = body.get("repos")
+    if repos is not None and not (
+        isinstance(repos, list) and all(isinstance(r, str) for r in repos)
+    ):
+        raise OrchestratorError("'repos' is a list of names")
+    head, base = _text(body, "head") or "", _text(body, "base") or ""
+    return orch.draft_new_pull(request.path_params["name"], head, base, repos)
 
 
 @route("/api/projects/{name}/chats/{chat_id}/pull-request-ready", post=True)

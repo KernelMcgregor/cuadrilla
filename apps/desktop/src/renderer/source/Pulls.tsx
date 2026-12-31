@@ -7,6 +7,7 @@
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 
 import type { PullSummary, PullsResult } from "../../main/forge";
+import { IconButton } from "../design/Button";
 import { ForgeProblem } from "../forge/SignIn";
 import { useReveal } from "../layout/reveal";
 import { selectAgent } from "../session/selection";
@@ -21,6 +22,7 @@ export function Pulls({
   repos,
   pulls,
   onRead,
+  onNew,
   onStartChat,
 }: {
   state: LiveState | null;
@@ -29,6 +31,8 @@ export function Pulls({
   pulls: AllPulls;
   /** Reads them again, after a sign-in. */
   onRead(): void;
+  /** Opens New pull request (NewPull.tsx), in the repository. */
+  onNew(repo?: string): void;
   /** `repo`: the repository the branch is in, in a folder that only holds some. */
   onStartChat(branch: string, repo?: string): void;
 }) {
@@ -43,6 +47,8 @@ export function Pulls({
       title={repos.length > 1 ? `Pull requests of ${repo}` : "Pull requests"}
       pulls={pulls[repo ?? ""] ?? null}
       onRead={onRead}
+      onNew={() => onNew(repo)}
+      newLabel={repo === undefined ? "New pull request" : `New pull request in ${repo}`}
       quiet={repo !== undefined}
       row={(pull) => (
         <PullRow
@@ -72,12 +78,16 @@ function PullList({
   title,
   pulls,
   onRead,
+  onNew,
+  newLabel,
   row,
   quiet = false,
 }: {
   title: string;
   pulls: PullsResult | null;
   onRead(): void;
+  onNew(): void;
+  newLabel: string;
   row(pull: PullSummary): ReactNode;
   /** Nothing while there are none. */
   quiet?: boolean;
@@ -87,7 +97,10 @@ function PullList({
   if (quiet && (pulls === null || pulls.ok) && list.length === 0) return null;
   return (
     <section className="source-list" aria-label={title}>
-      <h3>{title}</h3>
+      <div className="source-pulls-head">
+        <h3>{title}</h3>
+        <IconButton icon="add" label={newLabel} onClick={onNew} />
+      </div>
       {pulls === null ? (
         <p className="source-line placeholder">Reading the pull requests…</p>
       ) : !pulls.ok ? (

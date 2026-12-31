@@ -318,9 +318,10 @@ const api = {
       ipcRenderer.invoke("git:applyStash", hash, repo),
     dropStash: (hash: string, repo?: string): Promise<SyncResult> =>
       ipcRenderer.invoke("git:dropStash", hash, repo),
-    /** The project's open pull requests, or why they can't be read (no remote, no sign-in). */
-    pulls: (project: string, repo?: string): Promise<PullsResult> =>
-      ipcRenderer.invoke("git:pulls", project, repo),
+    /** The project's open pull requests, or why they can't be read (no remote, no sign-in).
+     *  `fresh`: the host is asked now, as one was just opened. */
+    pulls: (project: string, repo?: string, fresh?: boolean): Promise<PullsResult> =>
+      ipcRenderer.invoke("git:pulls", project, repo, fresh),
     /** The checks of the pushed branches that no open pull request is from, by name. */
     branchChecks: (project: string, repo?: string): Promise<BranchChecks> =>
       ipcRenderer.invoke("git:branchChecks", project, repo),

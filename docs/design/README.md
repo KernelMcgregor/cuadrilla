@@ -198,6 +198,9 @@ repository's notices, not on screen.
 | 59 | The project map: both repos, how they connect, the picked part (#791) | [59-project-map.png](59-project-map.png) |
 | 60 | Settings › Capabilities: Diagrams and Code graph (#788, #792) | [60-capabilities.png](60-capabilities.png) |
 
+Screen 53 is shot on Ethera with a third repository, admin, as its dialog has. Its label "Release: your
+branch flow" comes with the branch flow (#784), and what is behind the dialog with #781.
+
 ## What they settle
 
 - **Chats.** A window is a folder and a chat is a task. A chat is Working, Waiting on you, In

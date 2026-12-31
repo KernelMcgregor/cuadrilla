@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from agentd import providers
-from agentd.core import chat_titles, chats, launcher
+from agentd.core import chat_titles, chats, launcher, quick_ask
 from agentd.models import Agent
 from agentd.providers.claude import ClaudeProvider
 from agentd.providers.codex import CodexProvider
@@ -61,7 +61,7 @@ class Cli:
 @pytest.fixture
 def cli(monkeypatch: pytest.MonkeyPatch) -> Cli:
     fake = Cli()
-    monkeypatch.setattr(chat_titles, "run_cli", fake)
+    monkeypatch.setattr(quick_ask, "run_cli", fake)
     monkeypatch.setattr(launcher, "launch", lambda store, run: None)
     monkeypatch.setattr("agentd.store.Store.reconcile", lambda self: None)
     return fake

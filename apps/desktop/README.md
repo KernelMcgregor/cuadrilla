@@ -1022,6 +1022,16 @@ Changes has:
   head and moved forward when it is behind; one with commits of its own is never rewritten, and
   the row says why it can't open. When the pull requests can't be read, this section says why, with
   **Sign in** when that is what is missing.
+- **New pull request** (`NewPull.tsx`), the button beside the view's name, and the **+** of a list of
+  pull requests, which starts with only that repository ticked: from any branch into any other, with
+  no chat. It starts from the branch checked out, into the default one. Each repository of the folder
+  says how many commits and files it would bring, or why there is nothing to open: nothing to bring,
+  no such branch, no remote, or one that is open already. Untick one to leave it out. A branch is
+  taken as the remote has it: commits you haven't pushed stay out, and the row says how many. Only a
+  branch the remote has never had is pushed first. **Draft with Lead** has the quick model of the
+  project's program write the title and the description from the commits; what you wrote yourself
+  stays. The service reads the branches and opens them, with `gh` or `glab`, like
+  [Land](#the-chats-header).
 
 **The diff** (`DiffView.tsx`, `monaco.ts`; [ADR 0022](../../docs/adr/0022-monaco-diff.md)). A click
 on a file shows it before and after in Monaco's diff editor, read-only, opened at its first change:

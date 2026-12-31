@@ -856,9 +856,10 @@ async function main(): Promise<void> {
   const pulls = new PullReader({ run: runGit, forge, now: Date.now });
   ipcMain.handle(
     "git:pulls",
-    async (_event, project: unknown, repo: unknown): Promise<PullsResult> => {
+    async (_event, project: unknown, repo: unknown, fresh: unknown): Promise<PullsResult> => {
       const found = await projectRepo(project, repo);
       if (found === null) return { ok: false, error: noRepo(project, repo) };
+      if (fresh === true) pulls.forget(found.path);
       return pulls.read(found.path);
     },
   );

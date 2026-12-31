@@ -25,7 +25,8 @@ two repos that you run and commit yourself (screens 33 and 34), with skills, hoo
 committed it (screens 41 to 47); `easy-working`, that chat while one of them still works (screen
 42); `by-task`, `easy` with files not committed, in your checkout and in the chats' worktrees
 (screen 44); `conflicts`, `easy` once main has changed the same lines and its merge into the chat's
-branch stopped (screen 47); `welcome`, no folder open (screen 21).
+branch stopped (screen 47); `release`, Ethera with a third repo and a develop that is ahead of main
+(screen 53); `welcome`, no folder open (screen 21).
 """
 
 from __future__ import annotations
@@ -60,6 +61,7 @@ SCENES = (
     "easy-working",
     "by-task",
     "conflicts",
+    "release",
     "welcome",
 )
 
@@ -86,6 +88,8 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
     hands_on = repo.ethera(src / "Ethera", now, easy=is_easy)
     if scene == "hands-on":
         ethera.write_files(hands_on, user)
+    if scene == "release":
+        repo.release(hands_on, now)
     for other in ("my-app", "openfleet"):
         (src / other).mkdir(parents=True)
     agents.user(user / ".agents")
@@ -117,7 +121,7 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
         store.add_project(project)
         scenes.two_repos(Seed(store, project, now), alphalox)
         folder = alphalox
-    elif scene == "hands-on":
+    elif scene in ("hands-on", "release"):
         project = Project("Ethera", str(hands_on), "", "claude", ts_ago(now, 60 * 24 * 12))
         store.add_project(project)
         scenes.hands_on(Seed(store, project, now), hands_on)

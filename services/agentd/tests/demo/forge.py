@@ -426,7 +426,7 @@ def github(now: datetime, pulls: dict[str, tuple[str, str, str]]) -> list[dict[s
                 "query": {"state": "open", **PAGE},
                 "response": [],
             }
-            for name in ("backend", "frontend")
+            for name in ("backend", "frontend", "admin")
         ),
         {
             "method": "GET",
