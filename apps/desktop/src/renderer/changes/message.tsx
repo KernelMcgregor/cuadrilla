@@ -23,11 +23,14 @@ export function MessageBox({
   message,
   onChange,
   placeholder = "Message",
+  about = "Description",
   disabled = false,
 }: {
   message: Message;
   onChange(message: Message): void;
   placeholder?: string;
+  /** What the description's box says while it is empty. */
+  about?: string;
   disabled?: boolean;
 }) {
   const { subject, body } = message;
@@ -58,7 +61,7 @@ export function MessageBox({
       />
       <textarea
         aria-label="Commit description"
-        placeholder="Description"
+        placeholder={about}
         rows={1}
         value={body}
         disabled={disabled}

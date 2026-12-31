@@ -1,4 +1,4 @@
-# ADR 0036: A project's branch flow
+# ADR 0037: A project's branch flow
 
 **Status:** accepted, 2026-12-30; extends [ADR 0026](0026-automation-profiles.md) and
 [ADR 0032](0032-land-without-a-pull-request.md)

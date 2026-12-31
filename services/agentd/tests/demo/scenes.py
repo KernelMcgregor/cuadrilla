@@ -1308,6 +1308,25 @@ def by_task(seed: Seed, folder: Path) -> None:
     seed.repos("audit-log", branch, backend={"start": start, "added": 5, "removed": 0})
 
 
+def commit_to(seed: Seed, folder: Path) -> None:
+    """What screen 52 shows of your checkout: two files of frontend staged on release/2.5, and in
+    backend a file changed on develop, which has two commits to push."""
+    automation.change(seed.store, seed.project.name, preset="hands-on")
+    when = seed.now - timedelta(hours=2)
+    for name, branch in (("frontend", "release/2.5"), ("backend", "develop")):
+        at = folder / name
+        repo.git(at, "switch", "-q", "-c", branch)
+        if name == "frontend":
+            repo.commit(at, "Show the days left", files.COMMIT_TO_FRONTEND, when, author="you")
+        repo.track(at, branch)
+    for n, subject in enumerate(files.COMMIT_TO_BACKEND):
+        change = {f"app/slow{n}.py": f"STEP = {n}\n"}
+        repo.commit(folder / "backend", subject, change, when + timedelta(minutes=n), author="you")
+    repo.write(folder / "frontend", files.COMMIT_TO_BANNER)
+    repo.git(folder / "frontend", "add", *files.COMMIT_TO_BANNER)
+    repo.write(folder / "backend", {"app/settings.py": files.BY_TASK_YOURS["app/settings.py"]})
+
+
 def conflicts(seed: Seed, folder: Path) -> None:
     """What screen 47 has besides `easy`: main changed the same lines in both repositories, and is
     being merged into the branch of Invoice export to CSV; one file is resolved."""

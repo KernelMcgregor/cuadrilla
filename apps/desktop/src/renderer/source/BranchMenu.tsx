@@ -1,6 +1,7 @@
 // The branch checked out, at the top of Source control's sidebar: a button that opens the
-// repository's branches, with a box to filter them. A click switches to one; New branch… starts one
-// where you are. Each shows its pull request, review and checks (BranchFacts.tsx). Rename and
+// repository's branches, with a box to filter them. A click switches to one, with your uncommitted
+// changes; New branch from… starts one where you are or at any branch or commit, in several
+// repositories at once. Each shows its pull request, review and checks (BranchFacts.tsx). Rename and
 // Delete show on a row with the pointer or the focus on it, and Delete asks first. A chat's branch
 // opens the chat instead: its agents work on it in a worktree.
 
@@ -9,6 +10,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
   useEffect,
+  useId,
   useRef,
   useState,
 } from "react";
@@ -34,7 +36,7 @@ const SHOWN = 200;
 
 /** What a dialog over the view asks for. */
 type Ask =
-  | { kind: "create"; name: string }
+  | { kind: "create"; name: string; branches: readonly string[] }
   | { kind: "rename"; branch: LocalBranch }
   | { kind: "delete"; branch: LocalBranch };
 
@@ -51,18 +53,25 @@ function agentOf(state: LiveState | null, name: string, repo?: string): AgentVie
 
 export function BranchMenu({
   text,
+  label,
   state,
   repo,
+  repos,
   run,
   onRun,
 }: {
   /** The branch checked out, or where a detached head is. */
-  text: string;
+  text: ReactNode;
+  /** What picking one does, before its name; none: it switches. */
+  label?: string;
   state: LiveState | null;
   repo?: string;
+  /** All of the folder's, where a new branch can be made at once. */
+  repos: readonly (string | undefined)[];
   run: Run;
   onRun: RunIn;
 }) {
+  const id = useId();
   const opener = useRef<HTMLButtonElement>(null);
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -81,7 +90,9 @@ export function BranchMenu({
         type="button"
         className="branch branch-opener"
         data-testid="source-branch"
-        title="Switch branch"
+        title={label === undefined ? "Switch branch" : "Commit to another branch"}
+        aria-labelledby={label === undefined ? undefined : `${id}-label ${id}`}
+        id={id}
         aria-haspopup="dialog"
         aria-expanded={at !== null}
         onClick={() => {
@@ -91,6 +102,11 @@ export function BranchMenu({
       >
         {text}
       </button>
+      {label !== undefined && (
+        <span id={`${id}-label`} hidden>
+          {label}
+        </span>
+      )}
       {at !== null && (
         <Branches
           at={at}
@@ -114,6 +130,7 @@ export function BranchMenu({
         <AskDialog
           ask={ask}
           repo={repo}
+          repos={repos.filter((each) => each !== undefined)}
           busy={run.busy !== null}
           failed={failed}
           onClose={() => setAsk(null)}
@@ -278,10 +295,16 @@ function Branches({
           type="button"
           className="branch-pick branch-new"
           disabled={busy}
-          onClick={() => onAsk({ kind: "create", name: matches === 0 ? filter.trim() : "" })}
+          onClick={() => 
+            onAsk({
+              kind: "create",
+              name: matches === 0 ? filter.trim() : "",
+              branches: [...(list?.local ?? []), ...(list?.remote ?? [])].map(({ name }) => name),
+            })
+          }
         >
           <Icon name="add" size="sm" />
-          New branch…
+          New branch from…
         </button>
         {list === undefined && <p className="placeholder">Reading the branches…</p>}
         {list === null && (
@@ -369,11 +392,70 @@ function Row({
   );
 }
 
+/** Where a new branch starts, and the repositories it is made in. */
+function NewBranch({
+  branches,
+  from,
+  onFrom,
+  repos,
+  picked,
+  onPicked,
+}: {
+  branches: readonly string[];
+  from: string;
+  onFrom(from: string): void;
+  repos: readonly string[];
+  picked: readonly string[];
+  onPicked(picked: string[]): void;
+}) {
+  const id = useId();
+  return (
+    <>
+      <div>
+        <Field label="From">
+          <input
+            type="text"
+            list={id}
+            value={from}
+            placeholder="Where you are, or any branch or commit"
+            spellCheck={false}
+            autoComplete="off"
+            onChange={(event) => onFrom(event.target.value)}
+          />
+        </Field>
+        <datalist id={id}>
+          {branches.map((name) => (
+            <option key={name} value={name} />
+          ))}
+        </datalist>
+      </div>
+      {repos.length > 1 && (
+        <fieldset className="branch-repos">
+          <legend>In</legend>
+          {repos.map((repo) => (
+            <label key={repo}>
+              <input
+                type="checkbox"
+                checked={picked.includes(repo)}
+                onChange={() =>
+                  onPicked(repos.filter((each) => (each === repo) !== picked.includes(each)))
+                }
+              />
+              {repo}
+            </label>
+          ))}
+        </fieldset>
+      )}
+    </>
+  );
+}
+
 const TITLES = { create: "New branch", rename: "Rename branch" } as const;
 
 function AskDialog({
   ask,
   repo,
+  repos,
   busy,
   failed,
   onClose,
@@ -381,6 +463,7 @@ function AskDialog({
 }: {
   ask: Ask;
   repo?: string;
+  repos: readonly string[];
   busy: boolean;
   /** Why the view's last action on a branch failed. */
   failed: string | null;
@@ -389,6 +472,8 @@ function AskDialog({
 }) {
   const git = window.openfleet.git;
   const [name, setName] = useState(ask.kind === "create" ? ask.name : ask.branch.name);
+  const [from, setFrom] = useState("");
+  const [picked, setPicked] = useState<readonly string[]>(repo === undefined ? [] : [repo]);
   // An earlier failure is not this dialog's to show.
   const [tried, setTried] = useState(false);
   const act = async (event: FormEvent) => {
@@ -396,7 +481,7 @@ function AskDialog({
     setTried(true);
     const done = await onRun(() =>
       ask.kind === "create"
-        ? git.createBranch(name, repo)
+        ? git.createBranch(name, from.trim() || undefined, repo === undefined ? undefined : [...picked])
         : ask.kind === "rename"
           ? git.renameBranch(ask.branch.name, name, repo)
           : git.deleteBranch(ask.branch.name, ask.branch.head, repo),
@@ -433,12 +518,24 @@ function AskDialog({
             onChange={(event) => setName(event.target.value)}
           />
         </Field>
+        {ask.kind === "create" && (
+          <NewBranch
+            branches={ask.branches}
+            from={from}
+            onFrom={setFrom}
+            repos={repos}
+            picked={picked}
+            onPicked={setPicked}
+          />
+        )}
         <div className="source-discard-actions">
           <Button onClick={onClose}>Cancel</Button>
           <Button
             variant="primary"
             type="submit"
-            disabled={busy || name.trim() === "" || isSame}
+            disabled={
+              busy || name.trim() === "" || isSame || (repo !== undefined && picked.length === 0)
+            }
           >
             {ask.kind === "create" ? "Create" : "Rename"}
           </Button>

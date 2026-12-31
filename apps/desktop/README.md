@@ -966,7 +966,8 @@ view's name goes from one to the other (`Side.tsx`), and the view opens on the o
 Changes has:
 
 - **Sections:** each has its changes and a count, and folds with a click on its head. The menu at the
-  top shows **All tasks**, **Your checkout** or one chat. In a folder with several repositories, each
+  top shows **All tasks**, **Your checkout** alone, which is where you
+  [commit and push](#commit-and-push), or one chat. In a folder with several repositories, each
   section lists its own inside it. What you folded and picked stays while the window is open.
 - **A chat's section** (`ChatSection.tsx`) is headed by the chat's title, its branch, and where it is
   (working, in review, its pull request). It has the changes in the chat's worktree, to stage,
@@ -987,11 +988,14 @@ Changes has:
 - **Branches:** a click on the branch opens the repository's branches (`BranchMenu.tsx`,
   `src/main/branches.ts`): the local ones and those only a remote has, the newest commit first,
   with a box to filter them. A click on one switches to it; one of a remote's gets a local branch
-  that tracks it. **New branch…** starts one from the commit checked out and switches to it. With
+  that tracks it. **New branch from…** starts one at any branch or commit, else where you are,
+  and switches to it; in a folder with several repositories, in each you tick, or in none when one
+  of them can't have it. With
   the pointer or the focus on a row, **Rename** and **Delete** show. Delete asks first, says how
   many commits are only on that branch, and leaves the remote's branch alone. A renamed branch that
-  was on a remote reads Publish again, under its new name. When your changes are in the way of a
-  switch, git's reason names the files and nothing changes. A chat's branch opens the chat: it
+  was on a remote reads Publish again, under its new name. A switch takes your uncommitted changes along,
+  what is staged as staged (`src/main/carry.ts`); when they conflict with what the branch has, it names
+  the files and nothing changes. A chat's branch opens the chat: it
   can't be switched to, renamed or deleted here, as its agents work on it in a worktree. Nor can
   another branch checked out in a worktree.
 - **What the host says of a branch** (`BranchFacts.tsx`) is beside it in that list and at its last commit in History:
@@ -1025,6 +1029,29 @@ Changes has:
   head and moved forward when it is behind; one with commits of its own is never rewritten, and
   the row says why it can't open. When the pull requests can't be read, this section says why, with
   **Sign in** when that is what is missing.
+
+### Commit and push
+
+**Your checkout**, picked in the menu at the top (`CommitView.tsx`, `docs/design/52`,
+[ADR 0036](../../docs/adr/0036-commit-to-any-branch.md)), or **Push it, or commit to another branch…**
+under a message:
+
+- **A card for each repository.** Its files have a tick, which is Git's index: ticking one stages it. The
+  repository's own tick takes it into the commit, with all its files when none is ticked, or leaves it
+  out and keeps its ticks.
+- **Commit to** is the branch checked out, and opens the same branches as above: picking another
+  switches there with your changes.
+- **The message** is one for every repository in the commit, or one for each with **A message for each
+  repository**. ⌘Enter commits.
+- **Commit** commits. **Commit and push** opens the ways to push: to the branch's remote, which a new
+  branch gets the first time; to another remote branch, one there or a new one; and with a pull request
+  into the branch you pick, titled and described by the commit's message (`src/main/branchPull.ts`).
+  **Also push** takes along the commits of the repositories that aren't in this one. What is known to
+  stop the push stops the commit too; when the push fails after it, the card says that it committed.
+- **A row with Push** for each repository with commits not pushed, or whose branch isn't on the remote.
+
+Fetch, Pull, the stashes and the pull requests are under **All tasks**. A chat's worktree stays on the
+chat's branch, and says so under its message.
 
 **The diff** (`DiffView.tsx`, `monaco.ts`; [ADR 0022](../../docs/adr/0022-monaco-diff.md)). A click
 on a file shows it before and after in Monaco's diff editor, read-only, opened at its first change:

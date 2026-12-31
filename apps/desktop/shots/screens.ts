@@ -16,7 +16,8 @@ import { wider } from "./sideways";
  *  (`no-git`), the folder of two repos (`two-repos`), one worked hands-on, with skills, hooks
  *  and MCP servers (`hands-on`), the same folder with a chat four agents worked on and committed
  *  (`easy`), that chat while one of them still works (`easy-working`), `easy` with files not
- *  committed in every place (`by-task`), `easy` while main is merged into the chat's branch
+ *  committed in every place (`by-task`), `easy` with your checkout on other branches, to commit
+ *  and push (`commit-to`), `easy` while main is merged into the chat's branch
  *  (`conflicts`), or no folder at all (`welcome`). */
 export type Scene =
   | "main"
@@ -28,6 +29,7 @@ export type Scene =
   | "easy"
   | "easy-working"
   | "by-task"
+  | "commit-to"
   | "conflicts"
   | "welcome";
 
@@ -913,7 +915,26 @@ SCREENS.push(
 
 // Your codebase's agent (M13), approved 2026-12-30.
 SCREENS.push(
-  nearest("52-commit-and-push", "16-view-source-control", ["source"], 781),
+  {
+    name: "52-commit-and-push",
+    scene: "commit-to",
+    uses: ["source", "changes"],
+    show: async (page) => {
+      await view(page, "Source control");
+      await page.getByRole("button", { name: /^All tasks/ }).click();
+      await page.getByRole("menuitemcheckbox", { name: "Your checkout" }).click();
+      const commit = page.getByRole("group", { name: "Commit your checkout" });
+      await commit.getByRole("textbox", { name: "Commit message" }).fill("Fix the trial banner on small screens");
+      await commit.getByRole("button", { name: /^TrialBanner\.tsx/ }).click();
+      const diff = page.getByRole("region", { name: "Diff of src/TrialBanner.tsx" });
+      await diff.getByRole("button", { name: "Split" }).click();
+      await page.getByRole("menuitemcheckbox", { name: "Inline" }).click();
+      await expect(diff.locator(".diff-editor")).toContainText("banner--wrap");
+      await page.mouse.move(700, 20);
+      await commit.getByRole("button", { name: /^Commit and push/ }).click();
+      await expect(page.getByRole("menu", { name: "Commit and push" })).toContainText("Also push backend’s 2 commits");
+    },
+  },
   nearest("53-new-pull-request", "16-view-source-control", ["source", "pr"], 782),
   nearest("54-move-work", "16-view-source-control", ["source", "graph"], 783),
   {

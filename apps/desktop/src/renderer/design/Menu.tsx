@@ -12,7 +12,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { Button, IconButton } from "./Button";
+import { Button, type ButtonVariant, IconButton } from "./Button";
 import { Icon, type IconName } from "./Icon";
 
 export type MenuItem = [
@@ -21,8 +21,11 @@ export type MenuItem = [
   checked?: boolean,
   /** `keys`: its keyboard shortcut, shown beside it. `danger`: it destroys something.
    *  `detail`: a line under it, saying what it does. `note`: a short fact beside it. */
-  look?: { keys?: string; danger?: boolean; detail?: string; note?: string },
+  look?: { keys?: string; danger?: boolean; detail?: string; note?: string; icon?: IconName },
 ];
+
+/** Where one that opens `over` starts: left of its button's end, and under it. */
+const OVER = { left: 296, below: 14 };
 
 export function Menu({
   label,
@@ -32,6 +35,10 @@ export function Menu({
   icon = "more",
   disabled = false,
   at = null,
+  variant,
+  title,
+  over = false,
+  footer,
 }: {
   label: string;
   items: MenuItem[];
@@ -43,6 +50,13 @@ export function Menu({
   disabled?: boolean;
   /** Where a right-click asked for the menu: a new point opens it there. */
   at?: { x: number; y: number } | null;
+  /** The text button's look, and what its hover says. */
+  variant?: ButtonVariant;
+  title?: string;
+  /** It opens over what is around it, past the edge of a pane that scrolls. */
+  over?: boolean;
+  /** Under the items, after a line: a choice that leaves the menu open. */
+  footer?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [point, setPoint] = useState(at);
@@ -72,10 +86,10 @@ export function Menu({
   function onKeyDown(event: KeyboardEvent) {
     if (event.key === "Escape" && open) return close();
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-    const buttons = [...(menu.current?.querySelectorAll("button") ?? [])];
+    const buttons = [...(menu.current?.querySelectorAll<HTMLElement>("button, input") ?? [])];
     if (step === undefined || buttons.length === 0) return;
     event.preventDefault();
-    const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    const at = buttons.indexOf(document.activeElement as HTMLElement);
     buttons[(at + step + buttons.length) % buttons.length].focus();
   }
   const opener = {
@@ -83,7 +97,8 @@ export function Menu({
     "aria-expanded": open,
     disabled,
     onClick: () => {
-      setPoint(null);
+      const box = root.current!.getBoundingClientRect();
+      setPoint(over ? { x: box.right - OVER.left, y: box.bottom + OVER.below } : null);
       setOpen(!open);
     },
   } as const;
@@ -99,7 +114,7 @@ export function Menu({
       {text === undefined ? (
         <IconButton icon={icon} label={label} {...opener} />
       ) : (
-        <Button aria-label={name} {...opener}>
+        <Button aria-label={name} {...opener} variant={variant} title={title}>
           {text}
         </Button>
       )}
@@ -121,6 +136,7 @@ export function Menu({
               {checked !== undefined && (
                 <span className="ui-menu-check">{checked && <Icon name="check" size="sm" />}</span>
               )}
+              {look?.icon !== undefined && <Icon name={look.icon} size="sm" />}
               {look?.detail === undefined ? (
                 itemText
               ) : (
@@ -137,6 +153,7 @@ export function Menu({
               )}
             </button>
           ))}
+          {footer && <div className="ui-menu-footer">{footer}</div>}
         </div>
       )}
     </div>
