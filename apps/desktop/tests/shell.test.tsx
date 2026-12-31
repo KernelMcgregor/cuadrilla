@@ -399,6 +399,7 @@ describe("the window", () => {
     await userEvent.click(view("Settings"));
     const settings = screen.getByRole("dialog", { name: "Settings" });
     await userEvent.click(within(settings).getByRole("button", { name: "Workflows" }));
+    expect(within(settings).getByText("Who works on a chat, and in what order")).toBeTruthy();
     await userEvent.click(within(settings).getByRole("button", { name: "Open Workflows" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(view("Workflows").getAttribute("aria-current")).toBe("page");

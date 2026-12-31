@@ -5,7 +5,7 @@
 import { useState, type ReactNode } from "react";
 
 import { AutomationSettings } from "../automation/AutomationSettings";
-import { AppearanceSettings } from "../design/AppearanceSettings";
+import { AppearanceSettings, Setting } from "../design/AppearanceSettings";
 import { Button, IconButton } from "../design/Button";
 import { Dialog } from "../design/Dialog";
 import { List, ListRow } from "../design/List";
@@ -98,9 +98,9 @@ const SECTIONS: Record<SectionTitle, (props: SectionProps) => ReactNode> = {
     </>
   ),
   Workflows: ({ openWorkflows }) => (
-    <div className="settings-workflows">
+    <Setting title="Workflows" about="Who works on a chat, and in what order">
       <Button onClick={openWorkflows}>Open Workflows</Button>
-    </div>
+    </Setting>
   ),
   Chats: () => <ChatsSettings />,
   "Git and GitHub": () => <GitSettings />,

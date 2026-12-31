@@ -14,6 +14,7 @@ import { expect, test } from "@playwright/test";
 import { capture, size } from "./capture";
 import { open, reset, seed, type Theme } from "./demo";
 import { compare, type Score } from "./score";
+import { wider } from "./sideways";
 import { changedScreens, SCREENS, WIDTHS, type Context, type Screen } from "./screens";
 
 const ROOT = resolve(__dirname, "../../..");
@@ -111,6 +112,8 @@ for (const scene of scenes) {
           for (const width of screen.widths && error === undefined ? WIDTHS : []) {
             await size(app, width, 900);
             await page.waitForTimeout(700);
+            const sideways = await wider(page, "body", true);
+            if (sideways.length > 0) failed.push(`${screen.name}: scrolls sideways at ${width}: ${sideways.join(", ")}`);
             await capture(app, page, file.replace(/\.png$/, `.${width}.png`));
           }
         }

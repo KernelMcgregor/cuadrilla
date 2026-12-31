@@ -618,8 +618,8 @@ describe("a workflow's runs", () => {
       .getAllByRole("listitem")
       .map((each) => [...each.children].map((cell) => cell.textContent));
     expect(cells).toEqual([
-      ["Spec", "4 min · $0.50", "done", "lead · claude opus"],
-      ["Build", "12 min · $0.25", "done", "lead · claude haiku"],
+      ["Spec", "4 min · $0.50", "done", "lead · Opus"],
+      ["Build", "12 min · $0.25", "done", "lead · Haiku"],
       ["Review", expect.stringContaining("$0.00"), "waiting (your approval)"],
     ]);
 

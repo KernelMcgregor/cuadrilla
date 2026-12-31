@@ -188,7 +188,11 @@ export function MemoryView({ show }: { show?: { project: string; title: string }
           <h3 id="memory-list-title">
             {at === "waiting" ? "Waiting for your OK" : at === "all" ? "Memory" : kindTitle(at)}
           </h3>
-          {listed.length > 0 && <p>What agents learned in {project}, mostly from you</p>}
+          {listed.length > 0 && (
+            <p title={`What agents learned in ${project}, mostly from you`}>
+              What agents learned in {project}, mostly from you
+            </p>
+          )}
           <Button onClick={() => setAdding(true)}>
             <Icon name="add" size="sm" />
             Add note

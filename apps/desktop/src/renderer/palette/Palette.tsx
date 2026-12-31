@@ -149,7 +149,7 @@ export function Palette({
           ))}
         </div>
         <div className="palette-notes" role="status">
-          {shown.length === 0 && <p>{reading ? "Reading…" : "Nothing found."}</p>}
+          {shown.length === 0 && <p>{reading ? "Reading…" : "Nothing found. Try fewer letters, or type > to see every command."}</p>}
           {notes.map((note) => (
             <p key={note}>{note}</p>
           ))}

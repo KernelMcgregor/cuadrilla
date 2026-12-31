@@ -227,6 +227,7 @@ their own sizes), in light and dark, into `shots/` beside these images (it is gi
   theme here (light, except 24, which is dark);
 - `shots/NN-name.1280.png`, `.1600.png` and `.2560.png`, for the screens that use the room in
   other ways at other widths (`widths` in `apps/desktop/shots/screens.ts`), with no image to match;
+  the run fails when one of them scrolls sideways;
 - `shots/report.json`, per screen: how much of it differs from the image (`differs`, the share
   of pixels whose colour changed by more than a little), and why a screen could not be shot as
   the design shows it (`missing`, `error`).

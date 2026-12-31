@@ -230,7 +230,9 @@ describe("the keyboard in the palette", () => {
   it("does nothing on Enter when nothing is found", async () => {
     await open();
     await userEvent.type(box(), "nowhere{ArrowDown}{Enter}");
-    expect(screen.getByText("Nothing found.")).toBeTruthy();
+    expect(
+      screen.getByText("Nothing found. Try fewer letters, or type > to see every command."),
+    ).toBeTruthy();
     expect(dialog()).not.toBeNull();
   });
 

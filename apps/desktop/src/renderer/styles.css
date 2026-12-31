@@ -906,14 +906,6 @@ body {
   font-size: var(--text-md);
 }
 
-.settings-workflows {
-  display: grid;
-  justify-items: start;
-  gap: var(--space-4);
-  padding-top: 14px;
-  border-top: 1px solid var(--line-soft);
-}
-
 /* Settings > Automation (docs/design/31): the presets as cards, then a row per dial. */
 .automation {
   padding-top: 12px;
@@ -2477,6 +2469,13 @@ div.chat-settings-row {
   width: 80px;
   color: var(--text);
   text-align: right;
+}
+
+/* A workflow's name on one line, where there is the room. */
+@media (min-width: 1600px) {
+  .usage-top td:not(:last-child) {
+    width: 180px;
+  }
 }
 
 .usage-budgets {
@@ -4392,8 +4391,12 @@ div.chat-settings-row {
   overflow: auto;
 }
 
+/* No wider than a line that reads well. */
 .role > * {
   flex: none;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 860px;
 }
 
 .role > header {
@@ -9741,8 +9744,7 @@ button.member-name:focus-visible {
 }
 
 .board-card-progress .bar {
-  flex: none;
-  width: 60px;
+  flex: 0 1 60px;
   height: 4px;
   overflow: hidden;
   border-radius: var(--radius-full);
@@ -9755,13 +9757,18 @@ button.member-name:focus-visible {
   background: var(--accent);
 }
 
+.board-card-progress {
+  white-space: nowrap;
+}
+
 .board-card-foot {
   color: var(--text-muted);
 }
 
 .board-card-foot .moved {
   flex: none;
-  max-width: 66px;
+  /* On one line where the card is wide. */
+  max-width: max(66px, 40%);
   margin-left: auto;
   color: var(--working);
 }
