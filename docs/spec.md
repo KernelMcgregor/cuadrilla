@@ -177,7 +177,8 @@ and the build order is [build-plan.md](build-plan.md).
     terminal output, logs, and what you typed in a chat. HTML in a text shows as written, a link
     opens in your browser, and images load only from https. A view that shows Markdown's source
     where it should be drawn is a bug that blocks its pull request.
-28. **Your codebase's agent** ([ADR 0035](adr/0035-codebase-agent.md), [ADR 0039](adr/0039-quick-actions.md)). A chat is not only a coding
+28. **Your codebase's agent** ([ADR 0035](adr/0035-codebase-agent.md), [ADR 0039](adr/0039-quick-actions.md),
+    [ADR 0040](adr/0040-diagram-pages.md)). A chat is not only a coding
     task: it can be any request about the project, such as a question, a Git or GitHub action, or a
     diagram. The lead answers or acts itself, and starts workers only when the request needs them. It
     knows the whole folder: every repository, the project map, memory and, if it is on, the code

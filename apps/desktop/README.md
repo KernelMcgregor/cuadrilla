@@ -1599,7 +1599,8 @@ A page is made from what an agent or a repository wrote, so it is shut in (`src/
 
 **Export** saves it (`src/main/diagramExport.ts`): the page opens in a hidden window whose session has
 no network. A PNG is the page's own export, in the app's theme; it has none for PDF, so that is the
-page printed on one sheet. **Open in browser** opens the page itself, outside the frame.
+page printed on one sheet. **Open in browser** opens the page itself: it holds the same policy, written
+into it when it was drawn, so it reaches no network there either.
 
 ## The Memory view
 

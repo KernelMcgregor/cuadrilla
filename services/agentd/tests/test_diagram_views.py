@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 from starlette.testclient import TestClient
-from test_diagrams import bin_, calls, lead, orch, project, release  # noqa: F401
+from test_diagrams import bin_, calls, lead, orch, project, release, shown  # noqa: F401
 
 from agentd import diagrams
 from agentd.core import diagram_views
@@ -94,7 +94,7 @@ def test_a_chats_page_is_found_by_name_only(
 
     page = client.get(f"/api/agents/{lead.id}/diagrams/plan").json()["page"]
 
-    assert Path(page).read_text() == "<h1>Discount codes</h1>"
+    assert shown(Path(page)) == "Discount codes"
     for name in ("delta", "..", "../plan", "*"):
         with pytest.raises(OrchestratorError, match="no diagram"):
             orch.chat_diagram_page(lead.id, name)
@@ -125,7 +125,7 @@ def test_the_map_is_drawn_when_asked_and_again_once_it_changed(
 
     describe(orch, project, "architecture", {**PLAN, "meta": {"title": "Newer"}})
     second = Path(client.get(f"/api/projects/{project}/map/architecture").json()["page"])
-    assert second.read_text() == "<h1>Newer</h1>"
+    assert shown(second) == "Newer"
     assert not first.exists()
 
 

@@ -69,7 +69,11 @@ async function write(address: string, format: DiagramFormat, target: string, dep
 /** The page's own export, which it offers as a download. */
 function png(window: BrowserWindow, ses: Session, target: string): Promise<void> {
   return new Promise((done, fail) => {
-    ses.once("will-download", (_event, item) => {
+    ses.once("will-download", (event, item) => {
+      if (item.getMimeType() !== "image/png") {
+        event.preventDefault();
+        return fail(new Error("This diagram has no picture to export."));
+      }
       item.setSavePath(target);
       item.once("done", (_event, state) =>
         state === "completed" ? done() : fail(new Error("The picture could not be saved.")),

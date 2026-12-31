@@ -51,6 +51,12 @@ DOWNLOAD_LIMIT = 50_000_000
 DOWNLOAD_SECONDS = 60  # without a byte
 NODE_SECONDS = 5
 DRAW_SECONDS = 60
+# What a page may do wherever it is opened, also in your browser: run its own scripts and show what
+# it holds. It reaches no network. The desktop app's frame adds a sandbox (src/main/diagrams.ts).
+POLICY = (
+    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline';"
+    " img-src data: blob:; font-src data:; form-action 'none'; base-uri 'none'"
+)
 PROBLEMS = 12  # told of one description
 PROBLEM_CHARS = 400
 
@@ -248,7 +254,16 @@ def draw(description: dict[str, Any], page: Path) -> None:
         drawn = Path(made) / "page.html"
         if said.get("ok") is not True or not drawn.is_file():
             raise DiagramsError(_problems(said))
+        drawn.write_text(_confined(drawn.read_text(encoding="utf-8")), encoding="utf-8")
         drawn.replace(page)
+
+
+def _confined(html: str) -> str:
+    """The page with POLICY in it, before anything that it could hold back."""
+    policy = f'<meta http-equiv="Content-Security-Policy" content="{POLICY}">'
+    head = re.search(r"<head(\s[^>]*)?>", html, re.IGNORECASE)
+    at = head.end() if head else 0
+    return html[:at] + policy + html[at:]
 
 
 def _run(args: list[str], cwd: Path) -> dict[str, Any]:
