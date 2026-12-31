@@ -118,8 +118,9 @@ describe("what it would bring", () => {
     const dialog = await open();
     expect(dialog.getByRole("group", { name: "backend" }).textContent).toContain("1 commit not pushed, left out");
     expect(dialog.getByRole("group", { name: "frontend" }).textContent).toContain("PR #7 · open");
-    expect(dialog.getByRole("alert").textContent).toBe("`gh` is not installed");
-    expect(dialog.getByRole("status").textContent).toContain("Couldn't fetch admin");
+    const [unfetched, unknown] = dialog.getAllByRole("alert");
+    expect(unfetched.textContent).toContain("Couldn't fetch admin");
+    expect(unknown.textContent).toBe("`gh` is not installed");
   });
 
   it("says why the branches can't be read, and tries again", async () => {

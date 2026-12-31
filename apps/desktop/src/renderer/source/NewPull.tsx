@@ -288,7 +288,7 @@ export function NewPullDialog({
           <p className="placeholder">Reading the branches…</p>
         )}
         {unfetched.length > 0 && (
-          <p className="note" role="status">
+          <p className="note" role="alert">
             Couldn't fetch{" "}
             {new Intl.ListFormat("en").format(unfetched.map((name) => name ?? project))}: this is what
             was there at the last fetch.
