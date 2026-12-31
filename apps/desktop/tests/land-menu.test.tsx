@@ -7,7 +7,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LandButton } from "../src/renderer/chats/LandMenu";
-import { RevealContext } from "../src/renderer/layout/reveal";
+import { ShowConflictsContext } from "../src/renderer/layout/reveal";
 import { waysOf, type LandOptions, type LandRepo } from "../src/renderer/chats/land";
 
 const PATH = "/api/projects/my-app/chats/lead-1a2b";
@@ -121,20 +121,20 @@ describe("the menu", () => {
   });
 
   it("merges the base into the chat's branch where they conflict, and shows the conflicts", async () => {
-    const reveal = vi.fn();
+    const show = vi.fn();
     const conflicts = { conflicts: ["app/invoices.py", "app/csv.py"], merge: "conflicts" };
     options = optionsOf([{ ...REPO, ...conflicts }, FRONT]);
     render(
-      <RevealContext.Provider value={reveal}>
+      <ShowConflictsContext.Provider value={show}>
         <LandButton project="my-app" chatId="lead-1a2b" />
-      </RevealContext.Provider>,
+      </ShowConflictsContext.Provider>,
     );
     await userEvent.click(screen.getByRole("button", { name: "Land" }));
     expect(await screen.findByText("main changed the same lines: 2 files conflict.")).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Resolve the conflicts" }));
     const { name, base, tip, head } = REPO;
     expect(post).toHaveBeenCalledWith(`${PATH}/merge`, { repos: [{ name, base, tip, head }] });
-    await waitFor(() => expect(reveal).toHaveBeenCalledWith("conflicts"));
+    await waitFor(() => expect(show).toHaveBeenCalledWith({ chat: "lead-1a2b" }));
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 

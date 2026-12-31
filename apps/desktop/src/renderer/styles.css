@@ -12877,7 +12877,7 @@ button.member-name:focus-visible {
   list-style: none;
 }
 
-.history-filter button {
+.history-filter li > button {
   display: flex;
   gap: 8px;
   align-items: center;
@@ -12896,11 +12896,11 @@ button.member-name:focus-visible {
   min-height: 30px;
 }
 
-.history-filter button:hover {
+.history-filter li > button:hover {
   background: var(--surface-hover);
 }
 
-.history-filter button[aria-current] {
+.history-filter li > button[aria-current] {
   background: var(--surface-selected);
 }
 
@@ -12920,6 +12920,218 @@ button.member-name:focus-visible {
   flex: none;
   color: var(--text-muted);
   font-size: var(--text-sm);
+}
+
+.history-branch {
+  position: relative;
+}
+
+.history-branch > button {
+  min-height: 27px;
+}
+
+.history-branch code {
+  font-size: var(--text-sm);
+}
+
+.history-branch:has([aria-expanded="true"]) > button {
+  background: var(--surface-selected);
+}
+
+.branch-mark {
+  display: inline-flex;
+  color: var(--lane);
+}
+
+/* Its menu, with the pointer or the focus on the row. */
+.history-branch > .ui-menu {
+  position: absolute;
+  top: 0;
+  right: 2px;
+}
+
+.history-branch > .ui-menu > button {
+  width: 24px;
+  min-height: 27px;
+  opacity: 0;
+}
+
+.history-branch:is(:hover, :focus-within) > .ui-menu > button {
+  opacity: 1;
+}
+
+.history-branch .ui-menu-footer p {
+  max-width: 280px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 16px;
+}
+
+.source-side .history-drag {
+  padding: 6px 8px 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 16px;
+}
+
+.history-bar .shown {
+  overflow: hidden;
+  max-width: 240px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A commit under the pointer, on its way to a branch. */
+.commit-drag {
+  position: fixed;
+  z-index: 20;
+  display: grid;
+  gap: 10px;
+  justify-items: end;
+  pointer-events: none;
+}
+
+.commit-drag p {
+  margin: 0;
+}
+
+.commit-drag p:first-child {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  box-sizing: border-box;
+  max-width: 380px;
+  height: 34px;
+  padding: 0 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-menu);
+  font-size: var(--text-small);
+}
+
+.commit-drag code {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.commit-drag span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.commit-drag .drop {
+  margin-right: 20px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  background: var(--text);
+  color: var(--surface);
+  font-size: var(--text-sm);
+  line-height: 23px;
+}
+
+.grip {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: none;
+  align-items: center;
+  width: 23px;
+  color: var(--text-faint);
+  cursor: grab;
+}
+
+.commit[data-dragged] :is(.message, .author, time) {
+  color: var(--text-faint);
+}
+
+.commit[data-dragged]::before {
+  background: var(--surface-selected);
+}
+
+/* Before work moves between branches. */
+.move,
+.move section {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.move :is(p, h3) {
+  margin: 0;
+}
+
+.move h3 {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: var(--text-control);
+  font-weight: var(--weight-strong);
+}
+
+.move section + section {
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--line);
+}
+
+.move .quiet {
+  color: var(--text-muted);
+}
+
+.move .source-error {
+  padding: 0;
+  color: var(--failed);
+  overflow-wrap: anywhere;
+}
+
+.move-commits {
+  max-height: 190px;
+  margin: 0;
+  padding: 4px 10px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  list-style: none;
+}
+
+.move-commits :is(li:not(:has(label)), label) {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+  min-height: 26px;
+  font-size: var(--text-small);
+  font-weight: var(--weight-normal);
+}
+
+.move-commits code {
+  flex: none;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.move-commits span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.move-conflicts {
+  display: flex;
+  gap: 8px;
+  color: var(--waiting);
+}
+
+.move-conflicts ul {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.move-conflicts code {
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
 }
 
 .lane-dot {
@@ -12982,6 +13194,7 @@ button.member-name:focus-visible {
   display: flex;
   height: 47px;
   isolation: isolate;
+  user-select: none;
 }
 
 /* Under its row, and under the lanes, which go on over it. */

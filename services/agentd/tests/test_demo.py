@@ -360,6 +360,29 @@ def test_the_commit_to_scene_has_a_commit_to_push_in_each_repository(
     assert nothing_starts == []
 
 
+def test_the_move_scene_has_branches_to_move_work_between(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, nothing_starts: list[int]
+) -> None:
+    """Screen 54: develop, release/2.5, main and the chats' branches; the export goes into develop."""
+    demo(tmp_path, monkeypatch, "move")
+    rows = get("/api/projects/Ethera/branches")["repos"]
+    [back] = [each["branches"] for each in rows if each["name"] == "backend"]
+    assert [(each["name"], each["is"]) for each in back] == [
+        ("develop", "work"),
+        ("release/2.5", None),
+        ("main", "release"),
+        ("orch/billing-seats", "chat"),
+        ("orch/invoice-export", "chat"),
+    ]
+    asked = {"action": "merge", "source": "orch/invoice-export", "target": "develop"}
+    plan = TestClient(app, base_url="http://localhost").post(
+        "/api/projects/Ethera/move/plan", json=asked, headers={"Origin": "http://localhost"}
+    )
+    found = {each["name"]: (each["count"], each["blocked"]) for each in plan.json()["repos"]}
+    assert found == {"backend": (2, None), "frontend": (2, None)}
+    assert nothing_starts == []
+
+
 def test_the_by_task_scene_has_work_in_every_place(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, nothing_starts: list[int]
 ) -> None:

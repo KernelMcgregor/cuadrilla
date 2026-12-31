@@ -206,34 +206,43 @@ describe("GraphPanel", () => {
     expect(row("c6").querySelector("circle")?.getAttribute("data-sync")).toBe("incoming");
   });
 
-  const filters = () => within(screen.getByRole("region", { name: "Show" }));
+  const branches = () => within(screen.getByRole("region", { name: "Branches" }));
+  const showing = () => screen.getByRole("button", { name: /^Show: / });
   const hashes = () => rows().map((each) => each.dataset.commit);
 
-  it("lists the chats, the other branches and the base to show", async () => {
+  it("shows every branch, a chat's or the base alone, by the menu in its bar", async () => {
     show(live([{ ...LEAD, title: "Fix the login" }]));
     await screen.findByText("c6 work");
-    const names = filters().getAllByRole("button").map((each) => each.textContent);
-    expect(names.slice(0, 2)).toEqual(["All branches", "Fix the login"]);
-    expect(names.slice(2, 4).sort()).toEqual(["fix/typo", "task/m5-git"]);
-    expect(names[4]).toBe("main only");
-    await userEvent.click(filters().getByRole("button", { name: "Fix the login" }));
+    expect(showing().textContent).toContain("All branches");
+    await userEvent.click(showing());
+    const names = screen.getAllByRole("menuitemcheckbox").map((each) => each.textContent);
+    expect(names).toEqual(["All branches", "Fix the login", "main only"]);
+    await userEvent.click(screen.getByRole("menuitemcheckbox", { name: "Fix the login" }));
     expect(hashes()).toEqual(["l1", "t2", "t1", "c2", "c1"]);
-    await userEvent.click(filters().getByRole("button", { name: "main only" }));
+    // Its branch is the one picked in the sidebar.
+    const own = branches().getByTitle("orch/lead-1a2b: Fix the login");
+    expect(own.getAttribute("aria-current")).toBe("true");
+    await userEvent.click(showing());
+    await userEvent.click(screen.getByRole("menuitemcheckbox", { name: "main only" }));
     expect(hashes()).not.toContain("l1");
   });
 
-  it("narrows to one branch, and back to all when it is gone", async () => {
+  it("narrows to the branch picked, and back to all with a second click or when it is gone", async () => {
     show(live([]));
     await screen.findByText("c6 work");
-    await userEvent.click(filters().getByRole("button", { name: "fix/typo" }));
+    await userEvent.click(branches().getByTitle("fix/typo"));
     expect(hashes()).toEqual(["c4", "c3", "c2", "c1"]);
-    expect(filters().getByRole("button", { name: "fix/typo" }).getAttribute("aria-current")).toBe("true");
+    expect(branches().getByTitle("fix/typo").getAttribute("aria-current")).toBe("true");
+    expect(showing().textContent).toContain("fix/typo");
+    await userEvent.click(branches().getByTitle("fix/typo"));
+    expect(rows()).toHaveLength(9);
+    await userEvent.click(branches().getByTitle("fix/typo"));
     readGraph.mockResolvedValue(
       graph({ branches: graph().branches.filter(({ name }) => name !== "fix/typo") }),
     );
     act(() => void window.dispatchEvent(new Event("focus")));
     await waitFor(() => expect(rows()).toHaveLength(9));
-    expect(filters().getByRole("button", { name: "All branches" }).getAttribute("aria-current")).toBe("true");
+    expect(showing().textContent).toContain("All branches");
   });
 
   it("finds a commit by its subject, its hash or who made it", async () => {
@@ -265,7 +274,7 @@ describe("GraphPanel", () => {
     show(live([]));
     expect(await screen.findByText("No commits yet.")).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
-    expect(screen.queryByRole("region", { name: "Show" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Branches" })).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 

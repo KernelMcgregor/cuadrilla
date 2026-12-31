@@ -27,7 +27,7 @@ export interface Row {
 }
 
 /** The commits these reach, among those read. */
-function reach(byHash: ReadonlyMap<string, GraphCommit>, heads: readonly string[]): Set<string> {
+export function reach(byHash: ReadonlyMap<string, GraphCommit>, heads: readonly string[]): Set<string> {
   const seen = new Set<string>();
   const next = [...heads];
   for (let hash = next.pop(); hash !== undefined; hash = next.pop()) {

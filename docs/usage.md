@@ -1148,6 +1148,24 @@ Nothing is ever forced, and a protected base refuses a merge or a push. All the 
 In a [folder without Git](concepts.md#folders-without-git) there is nothing to merge: **Apply to
 folder**, in the Changes tab, writes the chat's changes into your files.
 
+### Moving work between branches
+
+Any branch's work can go to any other, a chat's or yours. In Source control's **History**, open a
+branch's menu with a right-click or its **⋯**; the menu of a chat has the same.
+
+| Action | What changes | Pick it when |
+|---|---|---|
+| **Merge into…** | the branch you pick gets the work | a branch is done, or needs what another one has |
+| **Rebase onto…** | the branch's own commits are made again on top of the one you pick | you want it to start from there |
+| **Cherry-pick onto…** | the branch you pick gets a copy of the commits you leave ticked | only some of them should go |
+
+To pick one commit, drag it in History onto a branch, or use its own menu. A dialog says what will
+happen, and which files conflict, before anything does. Nothing is pushed.
+
+It is refused while an agent works in the worktree that has the branch, and for a protected branch.
+When files conflict, the same **Conflicts** view opens as below: in the chat for a chat's branch, else in
+Source control for your checkout.
+
 ### Resolving conflicts
 
 When the chat and its base changed the same lines, the Land panel says how many files conflict.
@@ -1163,7 +1181,8 @@ When the chat and its base changed the same lines, the Land panel says how many 
 **Abort the merge**, in the chat's header, puts everything back as it was before. Until you finish or
 abort, cuadrilla checks, commits, pushes and merges nothing of the chat.
 
-Source control shows the same view for a merge, a pull or a rebase that conflicts in your own checkout.
+Source control shows the same view for a merge, a pull, a rebase or a cherry-pick that conflicts in your
+own checkout.
 No agent is offered there, as agents don't work in your checkout. More:
 [Conflicts](../apps/desktop/README.md#conflicts).
 

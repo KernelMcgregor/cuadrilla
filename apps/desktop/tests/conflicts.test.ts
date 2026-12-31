@@ -265,6 +265,42 @@ it("shows a rebase with your commit as yours, and goes on to its next conflict",
   expect(git("log", "-1", "--format=%s")).toBe("my second");
 });
 
+it("goes on with a cherry-pick where nothing of a commit is left, up to its next conflict", async () => {
+  twice();
+  git("switch", "-q", "main");
+  write("b.txt", "of main\n");
+  commit("another file");
+  write("a.txt", TWICE("theirs again", "theirs end"));
+  commit("their second");
+  git("switch", "-q", "mine");
+  fails("cherry-pick", "main~2", "main~1", "main");
+  expect(await conflicts.read(repo)).toMatchObject({ operation: "cherry-pick", yours: "mine" });
+  // Yours is kept, so the first one changes nothing.
+  await conflicts.keep(repo, "a.txt", "yours");
+  expect(await conflicts.finish(repo)).toEqual({ ok: true });
+  expect(git("log", "-1", "--format=%s")).toBe("another file");
+  expect(await conflicts.read(repo)).toMatchObject({ operation: "cherry-pick", files: [{ resolved: false }] });
+  await conflicts.keep(repo, "a.txt", "yours");
+  expect(await conflicts.finish(repo)).toEqual({ ok: true });
+  expect(await conflicts.read(repo)).toBeNull();
+  expect(git("log", "-1", "--format=%s")).toBe("another file");
+});
+
+it("says why when Git can't go on with a cherry-pick, and doesn't try for ever", async () => {
+  twice();
+  fails("cherry-pick", "main");
+  await conflicts.keep(repo, "a.txt", "yours");
+  let skips = 0;
+  const stuck: GitRunner = async (args, cwd) => {
+    if (!args.includes("--skip")) return act(args, cwd);
+    skips += 1;
+    throw new Error("fatal: Unable to create 'index.lock': File exists.");
+  };
+  const held = new Conflicts(new SourceControl(run, stuck, async () => {}), run, stuck);
+  expect(await held.finish(repo)).toMatchObject({ ok: false, error: expect.stringContaining("index.lock") });
+  expect(skips).toBe(1);
+});
+
 it("shows a stash that conflicts, with nothing to finish or abort", async () => {
   write("a.txt", "x\n");
   commit("first");

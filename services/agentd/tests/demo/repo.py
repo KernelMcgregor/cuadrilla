@@ -271,3 +271,21 @@ def release(root: Path, now: datetime) -> None:
     for name, tree in files.RELEASE_CHANGED.items():
         write(root / name, tree)
     git(root / "frontend", "add", "-A")
+
+
+def move(root: Path, now: datetime) -> None:
+    """Ethera with branches to move work between (screen 54): in each repo develop, the default
+    branch, one commit ahead of main, and release/2.5 from it; develop is checked out."""
+    for name in ("backend", "frontend"):
+        each = root / name
+        git(each, "switch", "-q", "-c", "develop")
+        banner = {"docs/banner.md": "The trial banner wraps on small screens.\n"}
+        day = now.replace(hour=0, minute=0)
+        subject = "Wrap the trial banner on small screens"
+        commit(each, subject, banner, day + timedelta(hours=11, minutes=2))
+        track(each, "develop")
+        git(each, "remote", "set-head", "origin", "develop")
+        git(each, "switch", "-q", "-c", "release/2.5")
+        bump = {"VERSION": "2.5.0\n"}
+        commit(each, "Bump the version to 2.5.0", bump, day + timedelta(hours=12, minutes=40))
+        git(each, "switch", "-q", "develop")

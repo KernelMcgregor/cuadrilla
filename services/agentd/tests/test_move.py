@@ -148,6 +148,22 @@ def test_chosen_commits_are_picked_in_the_order_they_were_made(
     assert subjects(branched, "other", "-2") == ["two.txt", "one.txt"]
 
 
+def test_a_branch_brings_its_own_commits_and_not_the_work_branchs(
+    orch: Orchestrator, project: str, branched: Path
+) -> None:
+    git(branched, "branch", "old", "main")
+    committed(branched, "of-main.txt", "x\n")
+    git(branched, "switch", "-qc", "late")
+    committed(branched, "of-late.txt", "x\n")
+    git(branched, "switch", "-q", "main")
+    row = plan(orch, "cherry-pick", "late", "old")
+    assert [each["subject"] for each in row["commits"]] == ["of-late.txt"]
+    row = plan(orch, "cherry-pick", "main", "old")
+    assert [each["subject"] for each in row["commits"]] == ["of-main.txt"]
+    git(branched, "branch", "same", "main")
+    assert "no commit of its own" in plan(orch, "cherry-pick", "same", "old")["blocked"]
+
+
 def test_a_merge_or_an_unknown_commit_is_not_picked(
     orch: Orchestrator, project: str, branched: Path
 ) -> None:
@@ -457,8 +473,8 @@ def test_the_branches_to_pick_from(
     assert [(each["name"], each["is"]) for each in ours] == [
         ("develop", "work"),
         ("a-fix", None),
-        ("main", "release"),
         ("trunk", None),
+        ("main", "release"),
     ]
     assert (chats["is"], chats["chat"]) == ("chat", lead)
 

@@ -12,8 +12,7 @@ import { Icon, type IconName } from "../design/Icon";
 import { Markdown } from "../design/Markdown";
 import { Select } from "../design/Select";
 import { useModal } from "../design/useModal";
-import { useReveal } from "../layout/reveal";
-import { selectAgent } from "../session/selection";
+import { useShowConflicts } from "../layout/reveal";
 import { gitChanged } from "../source/changed";
 import { shortBranch } from "../source/shortBranch";
 import { chatPath, chatsChanged, problem } from "./api";
@@ -44,8 +43,6 @@ export function LandButton({
   onShowPull?(): void;
 }) {
   const [open, setOpen] = useState(false);
-  const [drafting, setDrafting] = useState<LandOptions | null>(null);
-  const reveal = useReveal();
   const button = useRef<HTMLButtonElement>(null);
   // Once all has landed the button may go: the keyboard's place is then the chat's menu.
   useLayoutEffect(() => {
@@ -74,42 +71,59 @@ export function LandButton({
         {text}
         <span className="land-caret" aria-hidden />
       </Button>
-      {open &&
-        createPortal(
-          <LandPanel
-            path={chatPath(project, chatId)}
-            at={button.current}
-            onClose={close}
-            onConflicts={() => {
-              close();
-              selectAgent(chatId);
-              reveal("conflicts");
-            }}
-            onShowPull={
-              onShowPull &&
-              (() => {
-                close();
-                onShowPull();
-              })
-            }
-            onDraft={(options) => {
-              close();
-              setDrafting(options);
-            }}
-          />,
-          document.body,
-        )}
-      {drafting !== null &&
-        createPortal(
-          <OpenPullDialog
-            path={`${chatPath(project, chatId)}/pull-request`}
-            project={project}
-            drafts={drafting}
-            onClose={() => setDrafting(null)}
-          />,
-          document.body,
-        )}
+      {open && (
+        <Land project={project} chatId={chatId} at={button.current} onClose={close} onShowPull={onShowPull} />
+      )}
     </>
+  );
+}
+
+/** The panel, then the dialog of a pull request where that is the way. */
+export function Land({
+  project,
+  chatId,
+  at,
+  onClose,
+  onShowPull,
+}: {
+  project: string;
+  chatId: string;
+  /** What it opens under. */
+  at: HTMLElement | null;
+  /** Gives the focus back too. */
+  onClose(): void;
+  onShowPull?(): void;
+}) {
+  const [drafting, setDrafting] = useState<LandOptions | null>(null);
+  const showConflicts = useShowConflicts();
+  return createPortal(
+    drafting !== null ? (
+      <OpenPullDialog
+        path={`${chatPath(project, chatId)}/pull-request`}
+        project={project}
+        drafts={drafting}
+        onClose={onClose}
+      />
+    ) : (
+      <LandPanel
+        path={chatPath(project, chatId)}
+        at={at}
+        onClose={onClose}
+        onConflicts={() => {
+          onClose();
+          showConflicts({ chat: chatId });
+        }}
+        onShowPull={
+          onShowPull &&
+          (() => {
+            onClose();
+            onShowPull();
+          })
+        }
+        onDraft={setDrafting}
+      />
+    ),
+    document.body,
   );
 }
 

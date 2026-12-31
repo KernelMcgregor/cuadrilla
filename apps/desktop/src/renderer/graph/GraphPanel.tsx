@@ -1,12 +1,13 @@
 // Source control's History, as docs/design/45-history-commit-detail.png draws it: in the sidebar the
-// folder's repositories and what to show of the one picked (Filters.tsx); beside it the commits of
+// folder's repositories and the branches of the one picked (Filters.tsx), whose menus move work from
+// one to another (../move), as a commit dragged onto one does (drag.tsx); beside it the commits of
 // every branch, their lanes (lanes.ts, LaneDrawing.tsx) named for their chats, and who made each
 // (whose.ts). Find a commit narrows them to those that match. The commit picked opens in a pane on
 // the right (Details.tsx), over the list when there is no room beside it, and a file of it shows its
 // diff in place of both, until Escape or the arrow in its bar.
 // The main process reads the graph (src/main/git.ts), again whenever the sidebar is (usePolled).
 
-import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import type { FileDiff } from "../../main/fileDiff";
@@ -15,7 +16,11 @@ import { agentsOf } from "../chat/record";
 import { Button, IconButton } from "../design/Button";
 import { Empty } from "../design/Empty";
 import { Icon } from "../design/Icon";
+import { Menu, type MenuItem } from "../design/Menu";
+import { Land } from "../chats/LandMenu";
 import { useReveal } from "../layout/reveal";
+import { branchItems, commitItem, pickOf, type Target, useTargets } from "../move/move";
+import { useMove } from "../move/MoveDialog";
 import { selectAgent } from "../session/selection";
 import { DiffPane, type Look } from "../source/DiffView";
 import { usePolled } from "../source/polled";
@@ -25,9 +30,10 @@ import { chatIdOf, chatName } from "../team/team";
 import { askCommit, findCommit, useAskedCommit } from "./asked";
 import { Author } from "./Author";
 import { Details, type Known } from "./Details";
-import { ALL, type Filter, Filters, type ShownChat } from "./Filters";
+import { useCommitDrag } from "./drag";
+import { ALL, type Filter, Filters, Shown as ShownMenu, type ShownChat } from "./Filters";
 import { Lanes } from "./LaneDrawing";
-import { columnsOf, laneColours, layOut, orderCommits, type Row, type Shown } from "./lanes";
+import { columnsOf, laneColours, layOut, orderCommits, reach, type Row, type Shown } from "./lanes";
 import { shortWhen } from "./when";
 import { agentsByBranch, type Maker, type Unsettled, useWhose } from "./whose";
 
@@ -182,9 +188,47 @@ function Graph({
       chats.set(id, { id, title, branches: [branch], colour: colourOf(branch) });
     }
   }
-  const others = [...new Set(branches)]
-    .filter((name) => name !== graph?.base && chatOf(name) === undefined)
-    .map((name) => ({ name, colour: colourOf(name) }));
+
+  // Work moved from one branch to another.
+  const move = useMove(project);
+  const targets = useTargets(project, state)?.get(repo ?? "");
+  /** The branches here, in the service's order; as the graph has them until it says. */
+  const here: readonly Target[] = (
+    targets ??
+    (graph?.branches ?? []).map(({ name }) => {
+      const chat = chatOf(name);
+      return { name, is: chat && ("chat" as const), chat: chat?.id ?? null, title: chat?.title ?? null };
+    })
+  )
+    .filter(({ name }) => names.has(name))
+    .map((each) => ({ ...each, is: each.is ?? null }));
+  const work = here.find(({ is }) => is === "work")?.name ?? graph?.base ?? "";
+  const reached = useMemo(() => {
+    const byHash = new Map(graph?.commits.map((commit) => [commit.hash, commit]));
+    return new Map(graph?.branches.map(({ name, head }) => [name, reach(byHash, [head])]));
+  }, [graph]);
+  /** How many commits it has that the work branch lacks; not known of one with older ones too. */
+  const ownOf = (name: string): number | undefined => {
+    const [own, base] = [reached.get(name), reached.get(work)];
+    if (name === work || graph?.truncated || own === undefined || base === undefined) return undefined;
+    return graph?.commits.filter(({ hash, parents }) => own.has(hash) && !base.has(hash) && parents.length < 2).length;
+  };
+  const holders = (hash: string) => [...reached].flatMap(([name, all]) => (all.has(hash) ? [name] : []));
+  const pickFor = (commit: GraphCommit): MenuItem[] =>
+    // Which of its parents a merge is a change from isn't said: what it brought is picked instead.
+    commit.parents.length > 1 ? [] : [commitItem(commit.hash, holders(commit.hash), here, move.ask, repo)];
+  const drag = useCommitDrag(
+    ({ hash, parents }, branch) => parents.length < 2 && names.has(branch) && !holders(hash).includes(branch),
+    ({ hash }, branch) => move.ask(pickOf(hash, branch, repo)),
+  );
+  const [landing, setLanding] = useState<{ chat: string; at: HTMLElement | null } | null>(null);
+  const itemsOf = ({ name, is, chat }: Target): MenuItem[] => {
+    const repos = repo === undefined ? undefined : [repo];
+    const items = branchItems(name, here, move.ask, { repos, count: ownOf(name) });
+    if (is !== "chat" || chat === null || !chats.has(chat)) return items;
+    const at = () => slot?.querySelector<HTMLElement>(`[data-branch="${CSS.escape(name)}"]`) ?? null;
+    return [...items, ["Land ▾", () => setLanding({ chat, at: at() }), undefined, { icon: "land" }]];
+  };
   const agents = whose.agents.filter(
     (each, at, all) => all.findIndex(({ name }) => name === each.name) === at,
   );
@@ -288,22 +332,33 @@ function Graph({
     if (open !== null) focusRow(open);
     pick(null);
   };
+  const show = (next: Filter) => {
+    setPicked(next);
+    setFile(null);
+    pick(null);
+  };
   const filters =
     slot !== null &&
     graph !== null &&
     graph.commits.length > 0 &&
     createPortal(
       <Filters
-        chats={[...chats.values()]}
-        others={others}
-        base={graph.base}
+        branches={here.map((each) => ({
+          name: each.name,
+          colour: colourOf(each.name),
+          chat: each.title,
+          items: itemsOf(each),
+        }))}
         agents={agents}
         filter={filter}
-        onFilter={(next) => {
-          setPicked(next);
-          setFile(null);
-          pick(null);
-        }}
+        shown={
+          filter.kind === "chat"
+            ? (chats.get(filter.id)?.branches ?? [])
+            : filter.kind === "branch"
+              ? [filter.name]
+              : []
+        }
+        onFilter={show}
       />,
       slot,
     );
@@ -325,13 +380,16 @@ function Graph({
       <section className="source-main" aria-labelledby="graph-title">
         <Bar about={`${repo === undefined ? "" : `${repo} · `}each lane is a task`}>
           {graph !== null && graph.commits.length > 0 && (
-            <Find
-              words={words}
-              onWords={(next) => {
-                setWords(next);
-                setMissing(null);
-              }}
-            />
+            <>
+              <Find
+                words={words}
+                onWords={(next) => {
+                  setWords(next);
+                  setMissing(null);
+                }}
+              />
+              <ShownMenu chats={[...chats.values()]} base={graph.base} filter={filter} onFilter={show} />
+            </>
           )}
         </Bar>
         {read === undefined ? (
@@ -365,6 +423,10 @@ function Graph({
                   colourOf={colourOf}
                   open={open}
                   onOpen={pick}
+                  tips={new Map(graph.branches.map(({ name, head }) => [name, head]))}
+                  dragged={drag.dragged}
+                  onPress={drag.start}
+                  itemsOf={pickFor}
                 />
                 {graph.truncated && (
                   <p className="older">
@@ -389,6 +451,7 @@ function Graph({
               repo={repo}
               known={known.current}
               returned={returned}
+              items={pickFor(row.commit)}
               onPick={({ path }, { hash, parent }) => {
                 setReturned(null);
                 setFile({ hash, path, parent });
@@ -417,6 +480,20 @@ function Graph({
             setFile(null);
           }}
           {...looks}
+        />
+      )}
+      {drag.ghost}
+      {move.dialog}
+      {landing !== null && (
+        <Land
+          project={project}
+          chatId={landing.chat}
+          at={landing.at}
+          onClose={() => setLanding(null)}
+          onShowPull={() => {
+            selectAgent(landing.chat);
+            reveal("pr");
+          }}
         />
       )}
     </>
@@ -510,6 +587,10 @@ function Commits({
   colourOf,
   open,
   onOpen,
+  tips,
+  dragged,
+  onPress,
+  itemsOf,
 }: {
   rows: Row[];
   whose(commit: GraphCommit): Maker | Unsettled | undefined;
@@ -519,7 +600,13 @@ function Commits({
   /** The commit in the pane. */
   open: string | null;
   onOpen(hash: string | null): void;
+  /** The local branches' last commits, by name: a commit dropped on one's row goes onto it. */
+  tips: ReadonlyMap<string, string>;
+  dragged: string | null;
+  onPress(commit: GraphCommit, event: PointerEvent): void;
+  itemsOf(commit: GraphCommit): MenuItem[];
 }) {
+  const [menu, setMenu] = useState<{ commit: GraphCommit; at: { x: number; y: number } } | null>(null);
   const list = useRef<HTMLOListElement>(null);
   // Tab stops at one commit, and the arrows go from there to the others.
   const [at, setAt] = useState(open);
@@ -549,17 +636,51 @@ function Commits({
   };
 
   return (
+    <>
+    {menu !== null && (
+      <Menu
+        bare
+        label="Actions for this commit"
+        at={menu.at}
+        head={
+          <>
+            {menu.commit.message || "No message"}
+            <code>{menu.commit.hash.slice(0, 7)}</code>
+          </>
+        }
+        items={[
+          ...itemsOf(menu.commit),
+          ["Copy hash", () => void navigator.clipboard?.writeText(menu.commit.hash)],
+        ]}
+      />
+    )}
     <ol className="commits" aria-label="Commits" ref={list} onKeyDown={onKeyDown}>
       {rows.map((row) => {
         const { commit } = row;
         const opened = commit.hash === open;
+        const tip = tips.get(commit.branch) === commit.hash;
         const label = labelOf(commit.branch);
         // A commit that came in with a merge is on a lane of its own, which has no name.
         const first = row.colour === colourOf(commit.branch) && !named.has(label);
         if (first) named.add(label);
         return (
-          <li key={commit.hash} className="commit" data-commit={commit.hash} data-open={opened}>
+          <li
+            key={commit.hash}
+            className="commit"
+            data-commit={commit.hash}
+            data-open={opened}
+            data-branch={tip ? commit.branch : undefined}
+            data-dragged={dragged === commit.hash || undefined}
+            onPointerDown={(event) => onPress(commit, event)}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              setMenu({ commit, at: { x: event.clientX, y: event.clientY } });
+            }}
+          >
             <Lanes row={row} columns={columns} />
+            <span className="grip">
+              <Icon name="grip" size="sm" />
+            </span>
             <div className="facts">
               <span className="said">
                 <button
@@ -592,6 +713,7 @@ function Commits({
         );
       })}
     </ol>
+    </>
   );
 }
 
@@ -604,7 +726,11 @@ function Refs({ commit }: { commit: GraphCommit }) {
   if (first === undefined) return null;
   return (
     <>
-      <span className="ref" title={first.name}>
+      <span
+        className="ref"
+        title={first.name}
+        data-branch={first.kind === "branch" ? first.name : undefined}
+      >
         {first.name}
       </span>
       {more.length > 0 && (

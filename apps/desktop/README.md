@@ -1133,10 +1133,11 @@ the remote branches they track and of what is checked out, as VS Code's Source C
 - **Tags and other branches** on a commit have a chip after its subject, or a count when there are
   several. `origin/main` there shows how far you have pushed: the commits above it on `main` are to
   push. A commit to pull has a dashed node.
-- **What shows** (`Filters.tsx`) is picked in the sidebar: all branches, one chat, a branch that is no
-  chat's, the base alone, or what one agent made. A lane keeps its colour whatever shows. An agent
-  is listed by its name, so one name in two chats is one line. In a folder with several
-  repositories, they are above that, each with how many chats work in it.
+- **What shows** (`Filters.tsx`): the menu in the bar has all branches, one chat's and the base alone;
+  in the sidebar a click on a branch, or on an agent, shows it alone, and a second one shows all again.
+  A lane keeps its colour whatever shows. An agent is listed by its name, so one name in two chats
+  is one line. In a folder with several repositories, they are above that, each with how many chats
+  work in it.
 - **Find a commit** narrows what shows to the commits whose subject, hash or author match.
 - **Who made it** (`whose.ts`): agents mostly share a worktree and commit with the repository's
   `user.email`, so the service says which one it was, from the chat's record
@@ -1156,6 +1157,26 @@ the remote branches they track and of what is checked out, as VS Code's Source C
 - **A file of a commit**, or **Show the diff** for its first, opens before and after in the same
   editor as [the one of Changes](#source-control), in place of the list. Escape, or the arrow in
   its bar, goes back to the commit.
+
+### Moving work between branches
+
+A branch's menu (its **⋯** or a right-click, in History's sidebar and in the
+[branch menu](#source-control)) and a chat's **⋯** move work to any other branch, a chat's too
+(`src/renderer/move/`, [ADR 0038](../../docs/adr/0038-move-work.md)):
+
+- **Merge into…**, **Rebase onto…** and **Cherry-pick commits onto…**, each with the branches there
+  are: the work branch first, the chats' last. A chat's branch in History has **Land** too.
+- A commit's menu, on its row or in its pane, has **Cherry-pick onto…**. So does a drag: hold a commit
+  and drop it on a branch in the sidebar, or on the row where a branch's lane begins. Escape lets go
+  (`graph/drag.tsx`).
+
+A dialog then says what will happen in each repository, before anything does: the commits, whose files
+follow, what the remote has already, and which files conflict. The commits of a branch can be picked
+one by one. What can't be done says why, such as who is at work in that worktree. The service does
+it (`POST /api/projects/<name>/move`, `core/move.py` in `services/agentd`) and pushes nothing. One that
+conflicts opens [Conflicts](#conflicts): the chat's tab for a chat's branch, else Source control.
+
+### Its sidebar and its data
 
 The sidebar's pull requests come from the host of the repo's `origin` remote: GitHub (`github.com`) or
 GitLab (`gitlab.com`, or a host with `gitlab` as one of its labels, such as

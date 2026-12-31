@@ -319,3 +319,71 @@ test("commits to another branch with the changes and pushes it", async () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("merges a branch from its menu, and cherry-picks a commit dragged onto one", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "desktop-e2e-"));
+  const path = repo(dir);
+  const git = (...args: string[]) =>
+    execFileSync("git", args, { cwd: path, encoding: "utf8" }).trim();
+  git("config", "user.name", "Dev");
+  git("config", "user.email", "dev@example.com");
+  git("config", "commit.gpgsign", "false");
+  const commit = (file: string, text: string, message: string) => {
+    writeFileSync(join(path, file), text);
+    git("add", file);
+    git("commit", "-q", "-m", message);
+  };
+  commit("title.txt", "start\n", "A title");
+  git("switch", "-q", "-c", "fix");
+  commit("fix.txt", "fixed\n", "The fix");
+  git("switch", "-q", "-c", "other", "main");
+  commit("title.txt", "of other\n", "Another title");
+  git("switch", "-q", "main");
+  commit("title.txt", "of main\n", "The title of main");
+
+  const app = await launch(join(dir, "home"), await freePort());
+  try {
+    const page = await app.firstWindow();
+    await expect(page.getByTestId("service-state")).toHaveAttribute("data-state", "running", {
+      timeout: 60_000,
+    });
+    await openFolder(app, page, path);
+    await page
+      .getByRole("navigation", { name: "Views" })
+      .getByRole("button", { name: "Source control" })
+      .click();
+    await page.getByRole("button", { name: "History", exact: true }).click();
+    const branches = page.getByRole("region", { name: "Branches" });
+
+    // One that fits, into the branch checked out.
+    await branches.getByRole("listitem").filter({ hasText: "fix" }).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Merge into…" }).hover();
+    await page.getByRole("menu", { name: "Merge into…" }).getByRole("menuitem", { name: /^main/ }).click();
+    const merge = page.getByRole("dialog", { name: "Merge fix into main" });
+    await expect(merge).toContainText("1 commit goes into main, with a merge commit.", { timeout: 15_000 });
+    await merge.getByRole("button", { name: "Merge", exact: true }).click();
+    await expect(merge).toBeHidden({ timeout: 15_000 });
+    expect(git("log", "-1", "--format=%s")).toBe("Merge branch 'fix' into main");
+    expect(git("show", "HEAD:fix.txt")).toBe("fixed");
+
+    // One that conflicts goes on in Conflicts.
+    const row = page.getByRole("list", { name: "Commits" }).getByRole("listitem");
+    await row.filter({ hasText: "Another title" }).hover();
+    await page.mouse.down();
+    await branches.getByRole("listitem").filter({ hasText: "main" }).hover();
+    await expect(page.getByText("Drop to cherry-pick onto main")).toBeVisible();
+    await page.mouse.up();
+    const pick = page.getByRole("dialog", { name: "Cherry-pick 1 commit onto main" });
+    await expect(pick.getByRole("list", { name: "Files that conflict" })).toHaveText("title.txt", {
+      timeout: 15_000,
+    });
+    await pick.getByRole("button", { name: "Cherry-pick and resolve" }).click();
+    await expect(page.getByRole("region", { name: "Conflicts", exact: true })).toContainText("title.txt", {
+      timeout: 15_000,
+    });
+    expect(git("rev-parse", "CHERRY_PICK_HEAD")).toBe(git("rev-parse", "other"));
+  } finally {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

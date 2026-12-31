@@ -33,6 +33,7 @@ import { IconButton } from "../design/Button";
 import { Counts } from "../design/Counts";
 import { Menu } from "../design/Menu";
 import { Tab, Tabs } from "../design/Tabs";
+import { askConflicts } from "../conflicts/asked";
 import { askCommit } from "../graph/asked";
 import { Beside, targetTitle } from "../palette/Beside";
 import { FileView } from "../palette/FileView";
@@ -44,6 +45,7 @@ import { chatPlan } from "../plan/selection";
 import { previewShown } from "../preview/shown";
 import { usePreviewTabs } from "../preview/usePreviewTabs";
 import { selectAgent, useSelectedAgent } from "../session/selection";
+import type { Place } from "../source/runs";
 import {
   FIRST_SECTION,
   SETTINGS_FOUND,
@@ -76,6 +78,7 @@ import {
 import {
   OpenCommitContext,
   OpenSettingsContext,
+  ShowConflictsContext,
   OpenWorkflowContext,
   RevealContext,
   TryContext,
@@ -174,10 +177,21 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
     update((current) => showView(current, "source"));
   };
 
+  const showConflicts = (place: Place) => {
+    if (place.chat !== undefined) {
+      selectAgent(place.chat);
+      return reveal("conflicts");
+    }
+    askConflicts(place);
+    update((current) => showView(current, "source"));
+  };
+
   // One no graph took, as of a repository that is gone, must not open on a later visit.
   const inSource = layout?.view === "source";
   useEffect(() => {
-    if (!inSource) askCommit(null);
+    if (inSource) return;
+    askCommit(null);
+    askConflicts(null);
   }, [inSource]);
 
   const command = (title: string, icon: Item["icon"], run: () => void, keys?: string): Item => ({
@@ -231,6 +245,7 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
         <OpenWorkflowContext.Provider value={openWorkflow}>
         <TryContext.Provider value={tryIt}>
         <OpenCommitContext.Provider value={openCommit}>
+        <ShowConflictsContext.Provider value={showConflicts}>
         <OpenSettingsContext.Provider value={setSettings}>
         <OpenChatContext.Provider value={chat}>
         <ConflictsContext.Provider value={conflicts}>
@@ -345,6 +360,7 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
         </ConflictsContext.Provider>
         </OpenChatContext.Provider>
         </OpenSettingsContext.Provider>
+        </ShowConflictsContext.Provider>
         </OpenCommitContext.Provider>
         </TryContext.Provider>
         </OpenWorkflowContext.Provider>

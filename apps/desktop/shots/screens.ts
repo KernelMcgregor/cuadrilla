@@ -19,7 +19,8 @@ import { wider } from "./sideways";
  *  committed in every place (`by-task`), `easy` with your checkout on other branches, to commit
  *  and push (`commit-to`), `easy` while main is merged into the chat's branch
  *  (`conflicts`), Ethera with a third repo and a develop ahead of main (`release`), the same where a
- *  chat asks to open its pull requests (`quick-action`), or no folder at all (`welcome`). */
+ *  chat asks to open its pull requests (`quick-action`), `easy` with a develop, a release branch and
+ *  work to move between them (`move`), or no folder at all (`welcome`). */
 export type Scene =
   | "main"
   | "later"
@@ -33,6 +34,7 @@ export type Scene =
   | "commit-to"
   | "conflicts"
   | "release"
+  | "move"
   | "quick-action"
   | "welcome";
 
@@ -964,7 +966,34 @@ SCREENS.push(
       await page.mouse.move(0, 0);
     },
   },
-  nearest("54-move-work", "16-view-source-control", ["source", "graph"], 783),
+  {
+    name: "54-move-work",
+    scene: "move",
+    uses: ["source", "graph", "move"],
+    widths: true,
+    show: async (page) => {
+      await view(page, "Source control");
+      await page.getByRole("button", { name: "History", exact: true }).click();
+      const repos = page.getByRole("region", { name: "Repositories" });
+      await repos.getByRole("button", { name: /^backend/ }).click();
+      const commits = page.getByRole("list", { name: "Commits" }).getByRole("listitem");
+      await expect(commits.filter({ hasText: "Test the export route" })).toContainText("CSV export route");
+      // The commit is held over the release's row, and the menu opens meanwhile, as the design has both.
+      await commits.filter({ hasText: "Add GET /invoices/export.csv" }).hover();
+      await page.mouse.down();
+      await page.mouse.move(1160, 211, { steps: 4 });
+      await expect(page.getByText("Drop to cherry-pick onto release/2.5")).toBeVisible();
+      const branches = page.getByRole("region", { name: "Branches" });
+      await branches
+        .locator('[data-branch="orch/invoice-export"]')
+        .evaluate((branch) =>
+          branch.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 344, clientY: 285 })),
+        );
+      const menu = page.getByRole("menu", { name: "Actions for orch/invoice-export" });
+      await menu.getByRole("menuitem", { name: "Merge into…" }).dispatchEvent("click");
+      await expect(page.getByRole("menu", { name: "Merge into…" })).toContainText("work branch");
+    },
+  },
   {
     name: "55-branch-flow",
     scene: "hands-on",
