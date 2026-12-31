@@ -266,7 +266,7 @@ function NoMap({ map, busy, error, onDraw, onOpenChat, onOpenSettings }: Drawing
 function Age({ map, busy, onDraw, onOpenChat, onOpenSettings }: Drawing) {
   if (map.drawing) {
     return (
-      <p className="map-age" role="status">
+      <p className="map-age">
         <span>A chat is drawing it again</span>
         <Button variant="link" onClick={onOpenChat}>
           Open
@@ -276,7 +276,7 @@ function Age({ map, busy, onDraw, onOpenChat, onOpenSettings }: Drawing) {
   }
   if (!map.stale) return null;
   return (
-    <p className="map-age" data-stale role="status">
+    <p className="map-age" data-stale>
       <Icon name="warning" size="sm" />
       <span>{behindOf(map.repos)}</span>
       {map.problem === null ? (

@@ -24,6 +24,7 @@ const OWN: Record<string, [did: string, doing: string, what: string]> = {
   quick_action: ["asked", "asking", "for a Git action"],
   read_git: ["read", "reading", "the repositories' Git"],
   draw_diagram: ["drew", "drawing", "a diagram"],
+  draw_map: ["drew", "drawing", "the project map"],
   read_inbox: ["read", "reading", "its messages"],
   remove_project: ["removed", "removing", "a project"],
   request_decision: ["asked", "asking", "you a question"],

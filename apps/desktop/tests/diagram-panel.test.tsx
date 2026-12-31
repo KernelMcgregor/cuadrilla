@@ -213,7 +213,7 @@ it("has the map drawn by a chat, once Diagrams is on", async () => {
 it("says how far behind it is, and draws it again", async () => {
   diagrams = [ARCHITECTURE];
   showMap();
-  expect((await screen.findByRole("status")).textContent).toContain("2 commits behind develop");
+  expect(await screen.findByText("2 commits behind develop")).toBeTruthy();
   expect(screen.getByRole("complementary", { name: "Map views" }).textContent).toContain("api develop 7a1c2e0, web develop 1b2c3d4");
   call.mockRejectedValueOnce(new Error("The budget is spent."));
   await userEvent.click(screen.getByRole("button", { name: "Redraw" }));
@@ -222,7 +222,7 @@ it("says how far behind it is, and draws it again", async () => {
   cleanup();
   showMap({ stale: false });
   await screen.findByTitle("Architecture");
-  expect(screen.queryByRole("status")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Redraw" })).toBeNull();
 });
 
 it("shows the part picked in the page or by its name, and where it leads", async () => {
