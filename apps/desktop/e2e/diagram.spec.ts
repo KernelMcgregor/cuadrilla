@@ -47,6 +47,7 @@ const hostile = (away: string) => `<!doctype html><html><head><meta charset="utf
   document.getElementById("tried").textContent = "tried: " + tried.join();
 })();
 document.getElementById("self").onclick = () => { location.href = "${away}/self"; };
+addEventListener("pointerup", (event) => console.log("pressed " + event.target.id));
 console.log("the page runs");
 </script></body></html>`;
 
@@ -91,12 +92,24 @@ test("a diagram's page is shut in, asks before a link, and is exported", async (
       await page.evaluate(() => window.dispatchEvent(new Event("focus")));
       await expect(tab).toBeVisible({ timeout: 1_000 });
     }).toPass({ timeout: 30_000 });
+    const frame = page.frameLocator("iframe.diagram-frame");
     let runs = 0;
-    page.on("console", (message) => void (message.text() === "the page runs" && (runs += 1)));
+    const pressed: string[] = [];
+    page.on("console", (message) => {
+      if (message.text() === "the page runs") runs += 1;
+      if (message.text().startsWith("pressed ")) pressed.push(message.text().slice(8));
+    });
+    /** Clicks in the page until a click reaches it: on Linux a hidden window may not lead the first
+     *  ones into a frame just shown. What the page does with the one that arrives is not retried. */
+    const press = async (id: string) => {
+      await expect(async () => {
+        await frame.locator(`#${id}`).click({ timeout: 2_000 });
+        await expect.poll(() => pressed.includes(id), { timeout: 1_000 }).toBe(true);
+      }).toPass({ timeout: 20_000 });
+    };
     await tab.click();
     await page.getByRole("button", { name: "Plan", exact: true }).click();
     await expect(page.getByRole("complementary", { name: "Planned" })).toContainText("Login form");
-    const frame = page.frameLocator("iframe.diagram-frame");
     await expect(frame.locator("#tried")).toHaveText("tried: ");
     await page.waitForTimeout(500); // what it tried last has had its time
     await expect(frame.getByRole("heading", { name: "Drawn" })).toBeVisible();
@@ -111,7 +124,7 @@ test("a diagram's page is shut in, asks before a link, and is exported", async (
       shell.openExternal = async (url) => void opened.push(url);
     });
     const opened = () => app.evaluate(() => (globalThis as { opened?: string[] }).opened);
-    await frame.locator("#link").click();
+    await press("link");
     const ask = page.getByRole("dialog", { name: "Open this link in your browser?" });
     await expect(ask).toContainText("https://example.com/docs");
     expect(await opened()).toEqual([]);
@@ -121,7 +134,7 @@ test("a diagram's page is shut in, asks before a link, and is exported", async (
     await expect.poll(async () => (await opened())?.at(-1)).toMatch(/^file:.*plan\.html$/);
 
     // Leading itself elsewhere gets it nowhere either.
-    await frame.locator("#self").click();
+    await press("self");
     await page.waitForTimeout(500);
     await expect(page.getByRole("complementary", { name: "Planned" })).toBeVisible();
     expect(reached).toEqual([]);
