@@ -4,7 +4,7 @@ workflow run; and a workflow's runs in the folder (core/run_view.py). In a folde
 (core/folders.py) also a chat's snapshots, undoing a file and applying its changes; the changes
 themselves are the code view's, of the chat's lead (code_api.py). And its pull requests, opened by
 the owner (core/open_pr.py), and how else its work lands (core/land.py). And the pull requests of
-the folder between any two branches (core/new_pull.py). `ROUTES` is mounted by app.py, behind its
+the folder between any two branches (core/new_pull.py), and work moved between them (core/move.py). `ROUTES` is mounted by app.py, behind its
 LocalOnly middleware like every route. Following up in a chat is a message to its lead
 (`POST /api/agents/{id}/messages`).
 
@@ -288,6 +288,36 @@ def draft_new_pull(orch: Orchestrator, request: Request, body: dict[str, Any]) -
         raise OrchestratorError("'repos' is a list of names")
     head, base = _text(body, "head") or "", _text(body, "base") or ""
     return orch.draft_new_pull(request.path_params["name"], head, base, repos)
+
+
+@route("/api/projects/{name}/branches")
+def branches(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """{repos: [{name, branches: [{name, is, chat, title}]}]}: the branches here, to move work
+    between (core/move.py)."""
+    return orch.branches(request.path_params["name"])
+
+
+@route("/api/projects/{name}/move/plan", post=True)
+def move_plan(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """`action` (merge, rebase or cherry-pick), `source`, `target`, and optionally `repos`, their
+    names, and `commits`, to pick: what it would do in each repository (core/move.py). It changes
+    nothing. Asks the host."""
+    action, target = _text(body, "action") or "", _text(body, "target") or ""
+    name, repos = request.path_params["name"], body.get("repos")
+    if repos is not None and not isinstance(repos, list):
+        raise OrchestratorError("'repos' is a list of names")
+    commits = body.get("commits")
+    return orch.move_plan(name, action, _text(body, "source"), target, repos, commits)
+
+
+@route("/api/projects/{name}/move", post=True)
+def move(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """The same with `repos`, [{name, tip, head}] as the plan gave them: does it: {moved: [{name,
+    branch, commit, files, chat}]}. The owner's (owner.py)."""
+    action, target = _text(body, "action") or "", _text(body, "target") or ""
+    name, proof = request.path_params["name"], request.headers.get(owner.HEADER)
+    source, commits = _text(body, "source"), body.get("commits")
+    return orch.move(name, action, source, target, body.get("repos") or [], commits, proof)
 
 
 @route("/api/projects/{name}/chats/{chat_id}/pull-request-ready", post=True)

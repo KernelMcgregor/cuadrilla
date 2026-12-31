@@ -99,7 +99,7 @@ def new_pull_options(
     for name in (head, base):
         if name is not None:
             _branch(name)
-    repos = _repos(orch, project_name)
+    repos = repos_of(orch, project_name)
     unfetched = _fetch(repos) if fetch else []
     try:
         refs = {repo.path: _branches(repo) for repo in repos}
@@ -149,7 +149,7 @@ def open_new_pull(
     _branch(base)
     if head == base:
         raise OrchestratorError(f"`{base}` cannot be merged into itself: pick another branch")
-    each = _chosen(_repos(orch, project_name), repo)
+    each = one_of(repos_of(orch, project_name), repo)
     remote = each.remote
     if remote is None:
         raise OrchestratorError(f"the repository{each.where} has no remote to open one on")
@@ -185,8 +185,8 @@ def draft_new_pull(
     _branch(head)
     _branch(base)
     project = orch.project(project_name)
-    every = _repos(orch, project_name)
-    chosen = every if repos is None else [_chosen(every, name) for name in repos]
+    every = repos_of(orch, project_name)
+    chosen = every if repos is None else [one_of(every, name) for name in repos]
     provider = project.default_provider
     if quick_ask.turn_of(provider) is None:
         raise OrchestratorError(
@@ -233,7 +233,7 @@ def split(answer: str) -> tuple[str, str]:
 # -- the repositories and their branches ----------------------------------------------------------
 
 
-def _repos(orch: Facade, project_name: str) -> list[Repo]:
+def repos_of(orch: Facade, project_name: str) -> list[Repo]:
     project: Project = orch.project(project_name)
     found = folders.repositories(project)
     if not found:
@@ -249,7 +249,7 @@ def _repos(orch: Facade, project_name: str) -> list[Repo]:
         raise OrchestratorError(str(exc)) from None
 
 
-def _chosen(repos: list[Repo], name: str | None) -> Repo:
+def one_of(repos: list[Repo], name: str | None) -> Repo:
     found = next((each for each in repos if each.name == name), None)
     if found is not None:
         return found

@@ -74,6 +74,7 @@ from .core import inventory as inventories
 from .core import land as land_ops
 from .core import ledger as ledgers
 from .core import mcp as mcp_entries
+from .core import move as move_ops
 from .core import notices as notice_reads
 from .core import overnight as overnight_ops
 from .core import ports as port_ops
@@ -1002,6 +1003,10 @@ class Orchestrator:
     new_pull_options = new_pull.new_pull_options
     open_new_pull = new_pull.open_new_pull
     draft_new_pull = new_pull.draft_new_pull
+    # and work moved between branches: merge, rebase, cherry-pick (core/move.py)
+    branches = move_ops.branches
+    move_plan = move_ops.move_plan
+    move = move_ops.move
     # and where its work lands, by a merge or a push of the owner's (core/land.py)
     land_options = land_ops.land_options
     set_land_base = land_ops.set_land_base
