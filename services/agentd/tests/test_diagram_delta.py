@@ -338,6 +338,16 @@ def test_plan_first_brings_the_plans_diagram(orch: Orchestrator, project: str) -
     assert asks(orch, start(orch, project, data)) == (True, False)  # nothing is done yet
 
 
+def test_an_approved_plan_is_not_drawn_again(orch: Orchestrator, project: str) -> None:
+    orch.set_automation_profile(project, dials={"plan_first": "large"})
+    data = {**flow("one", agent("build"), team=SHARED), "end": {"action": "pull_request"}}
+    lead = start(orch, project, data)
+    plan = task_file(orch, lead, f"plans/{lead}-plan-1.md")
+    plan.parent.mkdir(parents=True)
+    plan.write_text("# The plan\n")
+    assert asks(orch, lead) == (False, True)
+
+
 def test_the_profile_decides_whether_the_plan_is_drawn(orch: Orchestrator, project: str) -> None:
     lead = start(orch, project, flow("planned", agent("plan"), GATE, agent("build")))
 
