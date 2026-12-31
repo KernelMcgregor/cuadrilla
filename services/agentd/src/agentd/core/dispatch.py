@@ -223,7 +223,8 @@ def create_agent(
     chosen: workflows.Workflow | None = None
     needs_none = False
     if role_def.lead:
-        # A new chat that is known to need no workflow is on Auto, whatever the repo's config names.
+        # A new chat (only they have a title: chats.start_chat) that is known to need no workflow is
+        # on Auto, whatever the repo's config names.
         needs_none = workflow == workflow_picks.NONE and parent is None and title is not None
         asked = workflow = None if needs_none else workflow
         workflow = workflow or (task_workflow.workflow_name(orch.store, parent) if parent else None)

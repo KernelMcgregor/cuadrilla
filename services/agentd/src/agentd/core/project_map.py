@@ -16,6 +16,7 @@ map_view, ask_map, refresh_map and draw_map.
 
 from __future__ import annotations
 
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -37,6 +38,7 @@ CHATS = 5  # named of one part
 PROBLEMS = 12  # told of one description
 BRIEF_CHARS = 6_000  # of the map, in a lead's prompt
 FIRST_VIEW = "architecture"
+VIEW_NAME = re.compile(r"[A-Za-z0-9_-]{1,64}")
 TITLE = "Draw the project map"
 
 
@@ -244,18 +246,21 @@ def refresh_map(orch: Facade, project: Project) -> None:
     ask = maps.last_ask(orch.store, project.name)
     if ask and ask.landing and ask.landing >= last:
         return
+    chat = _chat(orch.store, project)
+    if chat and orch.store.active_runs(chat.id):
+        return  # it may have read the code before that landing: judged once it is done
     _, kept = _shown(project)
     if not kept or _problem(orch.store, project):
         return
     if not maps.take_landing(orch.store, project.name, last):
         return  # another process does it
     try:
-        if last > min(each.at for each in kept.values()) and _stale(
-            _age(_now(orch.store, project), list(kept.values()))
-        ):
+        # A map that was never asked for here, a teammate's: only what landed after it was drawn.
+        newer = ask is not None or last > min(each.at for each in kept.values())
+        if newer and _stale(_age(_now(orch.store, project), list(kept.values()))):
             ask_map(orch, project.name)
-    except (OrchestratorError, git.GitError, OSError) as exc:
-        print(f"the map of {project.name} is not drawn again: {exc}", file=sys.stderr)
+    except Exception as exc:  # the chat list must not fail for it
+        print(f"the map of {project.name} is not drawn again: {exc!r}", file=sys.stderr)
 
 
 # -- drawing it ----------------------------------------------------------------------------------
@@ -270,8 +275,11 @@ def draw_map(orch: Facade, agent_id: str, file: str) -> dict[str, Any]:
         raise OrchestratorError("only the lead of a chat with Diagrams on draws the map")
     project = orch.project(agent.project or "")
     path, description = diagrams.read_description(orch, agent, file)
-    if path.stem == maps.SOURCES or path.stem.startswith("."):
-        raise OrchestratorError(f"a view can't be called `{path.stem}`: name the file otherwise")
+    if path.stem == maps.SOURCES or not VIEW_NAME.fullmatch(path.stem):
+        raise OrchestratorError(
+            f"a view can't be called `{path.stem}`: use letters, digits, `-` and `_`, and not"
+            f" `{maps.SOURCES}`"
+        )
     repos = _now(orch.store, project)
     parts, problems = _sources(project, repos, description)
     if problems:

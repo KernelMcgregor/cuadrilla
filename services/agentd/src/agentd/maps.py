@@ -107,7 +107,9 @@ def write(project_path: str, view: str, description: dict[str, Any], drawn: Draw
     # The view first: without what it was drawn from it only counts as written by hand.
     for target, data in ((path, description), (there / f"{SOURCES}.json", {"views": kept})):
         new = target.with_name(f".{target.name}.new")
-        new.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        new.unlink(missing_ok=True)
+        with new.open("x", encoding="utf-8") as file:  # never through a link that was put there
+            file.write(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
         new.replace(target)
     return path
 

@@ -178,10 +178,27 @@ def test_the_map_never_leads_out_of_the_project(
     assert list((tmp_path / "elsewhere").iterdir()) == []
 
 
-def test_a_view_cant_take_the_name_of_the_sources(orch: Orchestrator, folder: Path) -> None:
+@pytest.mark.parametrize("link", [".architecture.json.new", ".sources.json.new"])
+def test_nothing_is_written_through_a_link_left_in_the_map(
+    orch: Orchestrator, folder: Path, tmp_path: Path, link: str
+) -> None:
     lead = ask(orch)
-    with pytest.raises(OrchestratorError, match="can't be called `sources`"):
-        draw(orch, lead, folder, name="sources")
+    outside = tmp_path / "outside"
+    outside.write_text("mine")
+    (folder / ".knowledge/map").mkdir(parents=True)
+    (folder / ".knowledge/map" / link).symlink_to(outside)
+
+    draw(orch, lead, folder)
+
+    assert outside.read_text() == "mine"
+    assert orch.map_view("shop")["known"]
+
+
+@pytest.mark.parametrize("name", ["sources", "a.b", ".hidden"])
+def test_a_view_has_a_plain_name_of_its_own(orch: Orchestrator, folder: Path, name: str) -> None:
+    lead = ask(orch)
+    with pytest.raises(OrchestratorError, match="can't be called"):
+        draw(orch, lead, folder, name=name)
 
 
 def test_only_a_lead_with_diagrams_draws_it(orch: Orchestrator, folder: Path) -> None:
@@ -327,6 +344,38 @@ def test_a_landing_has_it_drawn_again_once(
     rest(orch, lead.id)
     orch.chat_list("shop")
     assert len(asked) == 2
+
+
+def test_what_lands_while_it_is_drawn_has_it_drawn_again_after(
+    orch: Orchestrator, folder: Path, asked: list[str]
+) -> None:
+    branch_flow.choose(orch.store, "shop", "api", {"work_branch": "develop"})
+    lead = orch.agent(orch.ask_map("shop")["chat"])
+    old = run_git(folder / "api", "rev-parse", "HEAD")
+    commit(folder / "api", "a.py")
+    run_git(folder / "api", "switch", "-q", "--detach", old)
+    landed(orch, lead.id, at="2000-01-01T00:00:00+00:00")  # before the drawing ends
+    orch.chat_list("shop")
+    draw(orch, lead, folder)
+    assert len(asked) == 1
+
+    rest(orch, lead.id)
+    orch.chat_list("shop")
+
+    assert len(asked) == 2
+
+
+def test_a_redraw_that_fails_leaves_the_chat_list_alone(
+    orch: Orchestrator, folder: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    lead = ask(orch)
+    draw(orch, lead, folder)
+    commit(folder / "api", "a.py")
+    landed(orch, lead.id)
+    monkeypatch.setattr(Orchestrator, "send", lambda *_: {}["gone"])
+
+    assert orch.chat_list("shop")
+    assert "is not drawn again" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("why", ["fresh", "off", "by hand"])

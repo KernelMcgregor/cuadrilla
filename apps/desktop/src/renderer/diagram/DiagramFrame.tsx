@@ -70,7 +70,9 @@ export function DiagramFrame({
     if (looks !== null) send(JSON.parse(looks));
   }, [looks]);
   useEffect(() => {
-    if (picked !== heard.current) send({ diagramPick: picked });
+    if (picked === heard.current) return;
+    heard.current = picked;
+    send({ diagramPick: picked });
   }, [picked]);
 
   useEffect(() => {
