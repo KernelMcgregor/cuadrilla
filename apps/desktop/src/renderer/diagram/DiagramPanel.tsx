@@ -14,10 +14,12 @@ import { APPROVE } from "../plan/plan";
 import { answeringPlan, isWritingPlan, selectPlan } from "../plan/selection";
 import { useLiveState } from "../tasks/useLiveState";
 import { shownName } from "../team/team";
+import { useAskedDiagram } from "./asked";
 import { DiagramFrame } from "./DiagramFrame";
 import { useDiagramActions } from "./DiagramActions";
 import {
   aboutOf,
+  basesOf,
   chatDiagramsPath,
   choicesOf,
   type Diagram,
@@ -37,6 +39,7 @@ export function DiagramPanel() {
 function ChatDiagrams({ chat }: { chat: OpenChat }) {
   const { diagrams, error, again } = useDiagrams(chatDiagramsPath(chat.id), chat.diagrams);
   const [picked, setPicked] = useState<string | null>(null);
+  useAskedDiagram(chat.id, setPicked);
   const choices = choicesOf(diagrams ?? []);
   const last = newest(diagrams ?? []);
   const choice = choices.find(({ name }) => name === (picked ?? last?.name)) ?? null;
@@ -76,7 +79,9 @@ function ChatDiagrams({ chat }: { chat: OpenChat }) {
             </button>
           ))}
         </div>
-        <p>{shown !== null && aboutOf(shown, bases.size === 1 ? [...bases][0] : null)}</p>
+        <p title={shown === null ? undefined : basesOf(shown)}>
+          {shown !== null && aboutOf(shown, bases.size === 1 ? [...bases][0] : null)}
+        </p>
         {actions.open}
         {actions.save}
       </div>

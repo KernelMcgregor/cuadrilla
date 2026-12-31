@@ -86,19 +86,29 @@ def description(title: str) -> dict[str, Any]:
     }  # fmt: skip
 
 
-def draw(seed: Seed, name: str, title: str) -> None:
+# What the service adds to a comparison: the lines of a part, and what each repository started from.
+FACTS = {
+    "lines": {"csv": 41},
+    "bases": [
+        {"name": "backend", "branch": "develop", "commit": "7a1c2e0"},
+        {"name": "frontend", "branch": "develop", "commit": "4e9d0b3"},
+    ],
+}
+
+
+def draw(seed: Seed, name: str, title: str, facts: dict[str, Any] | None = None) -> None:
     lead = seed.store.get_agent(CHAT)
     assert isinstance(lead, Agent)
     told = description(title)
     diagrams.draw(told, diagram_views.chat_folder(lead.id) / f"{name}.html")
-    diagram_views.keep(lead, name, f".agents/tasks/{CHAT}/{name}.json", told)
+    diagram_views.keep(lead, name, f".agents/tasks/{CHAT}/{name}.json", told, facts)
 
 
 def changed(seed: Seed, folder: Path) -> None:
     """The chat once its work is done: its plan, then what it changed."""
     scenes.easy(seed, folder)
     draw(seed, "plan", "Invoice export to CSV: the plan")
-    draw(seed, "delta", "Invoice export to CSV: what changed")
+    draw(seed, "delta", "Invoice export to CSV: what changed", FACTS)
 
 
 def plan(seed: Seed, folder: Path) -> None:

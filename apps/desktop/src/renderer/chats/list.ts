@@ -33,6 +33,9 @@ export interface ListedChat extends ChatSummary {
   plans?: boolean;
   /** When its last diagram was drawn; null or missing: it has none, or an older agentd. */
   diagrams?: string | null;
+  /** While its plan waits for you: the repositories its diagram changes something in; older agentd:
+   *  none. */
+  planned?: string[];
   last_activity?: string;
 }
 

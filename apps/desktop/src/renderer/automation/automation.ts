@@ -42,6 +42,8 @@ export interface Profile {
   dials: Record<string, { value: unknown; source: string; skill?: string }>;
   /** The branches cuadrilla may merge into. */
   branches: string[];
+  /** Whether a lead with Diagrams on draws its plan: always, large or never; null: an older service. */
+  planDiagrams: string | null;
   conflicts: Conflict[];
 }
 
@@ -58,6 +60,7 @@ export interface Changes {
   preset?: Preset | null;
   dials?: Record<string, unknown>;
   merge_branches?: string[];
+  plan_diagrams?: string;
   /** Whether the project's profile wins over what the skill at `file` says on the dial. */
   profile_wins?: { dial: string; file: string; on: boolean };
 }
@@ -70,6 +73,7 @@ export function asProfile(raw: unknown): Profile | null {
     based_on?: unknown;
     dials?: unknown;
     merge_branches?: { value?: unknown };
+    plan_diagrams?: { value?: unknown };
     conflicts?: unknown;
     own?: { preset?: unknown; dials?: object } | null;
   } | null;
@@ -77,12 +81,14 @@ export function asProfile(raw: unknown): Profile | null {
   if (!isPreset(body.based_on) || !(isPreset(body.preset) || body.preset === "custom")) return null;
   if (typeof body.dials !== "object" || body.dials === null) return null;
   const branches = body.merge_branches?.value;
+  const drawn = body.plan_diagrams?.value;
   return {
     preset: body.preset,
     basedOn: body.based_on,
     own: body.own?.preset != null || Object.keys(body.own?.dials ?? {}).length > 0,
     dials: body.dials as Profile["dials"],
     branches: Array.isArray(branches) ? (branches as string[]) : [],
+    planDiagrams: typeof drawn === "string" ? drawn : null,
     conflicts: Array.isArray(body.conflicts) ? (body.conflicts as Conflict[]) : [],
   };
 }
@@ -101,7 +107,7 @@ const pathOf = ({ project, chat, preset }: Level) => {
 /** The change as it will read once the service has it; its preset is the service's to say. */
 const withChanges = (
   profile: Profile,
-  { preset, dials, merge_branches, profile_wins }: Changes,
+  { preset, dials, merge_branches, plan_diagrams, profile_wins }: Changes,
 ): Profile => ({
   ...profile,
   ...(preset && { preset, basedOn: preset }),
@@ -115,6 +121,7 @@ const withChanges = (
     ),
   },
   branches: merge_branches ?? profile.branches,
+  planDiagrams: plan_diagrams ?? profile.planDiagrams,
   conflicts: profile.conflicts.map((each) =>
     each.dial === profile_wins?.dial && each.file === profile_wins.file
       ? { ...each, profile_wins: profile_wins.on }

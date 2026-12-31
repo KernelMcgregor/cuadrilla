@@ -692,6 +692,13 @@ describe("ChatPanel", () => {
       expect(result.current?.repo).toBe("backend");
     });
 
+    it("leads to the drawing of what changed, once there is one", async () => {
+      outcome = { ...OUTCOME, diagram: { added: 2, modified: 1, removed: 0 } };
+      const card = await show();
+      await userEvent.click(await within(card).findByRole("button", { name: "What changed 2 new, 1 changed" }));
+      expect(reveal).toHaveBeenCalledWith("diagram");
+    });
+
     it("offers the one next step", async () => {
       const card = await show();
       await userEvent.click(await within(card).findByRole("button", { name: "Mark done" }));

@@ -38,8 +38,9 @@ def automation_profile(
 ) -> dict[str, Any]:
     """The effective profile (automation.Profile) of the chat, of the project, or, with
     neither, of the owner's defaults: {level, preset, based_on, dials: {dial: {value, source,
-    skill?}}, merge_branches: {value, source}, conflicts: [automation.Conflict], own: {preset,
-    dials, merge_branches}, presets}.
+    skill?}}, merge_branches: {value, source},
+    plan_diagrams: {value, source}, conflicts: [automation.Conflict], own: {preset,
+    dials, merge_branches, plan_diagrams}, presets}.
     `level`: `defaults`, `project` or `chat`; `own`: what was chosen at that level alone;
     `presets`: each preset's dials. `preset`: the profile of a chat not started yet, as if it
     started on this one in the project."""
@@ -72,7 +73,7 @@ def set_automation_profile(
     **changes: Any,
 ) -> dict[str, Any]:
     """Change the profile at one level (automation.change: `preset`, `dials`,
-    `merge_branches`), or whether a project's wins over a skill (`profile_wins`: {dial, file,
+    `merge_branches`, `plan_diagrams`), or whether a project's wins over a skill (`profile_wins`: {dial, file,
     on}); returns the effective one, as automation_profile does."""
     project, chat_id = _check(orch, project, chat_id)
     try:

@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { noteChats } from "../src/renderer/chats/open";
+import { askDiagram } from "../src/renderer/diagram/asked";
 import { DiagramPanel } from "../src/renderer/diagram/DiagramPanel";
 import type { Diagram } from "../src/renderer/diagram/diagrams";
 import { MapView } from "../src/renderer/diagram/MapView";
@@ -62,6 +63,15 @@ const show = async () => {
   render(inChat(<DiagramPanel />));
   return screen.findByTitle<HTMLIFrameElement>("The delta");
 };
+
+it("opens on the diagram that another view asks for, before it shows and while it does", async () => {
+  askDiagram("lead-1a2b", "plan");
+  render(inChat(<DiagramPanel />));
+  expect(await screen.findByTitle("The plan")).toBeTruthy();
+  act(() => askDiagram("lead-other", "plan"));
+  act(() => askDiagram("lead-1a2b", "delta"));
+  expect(await screen.findByTitle("The delta")).toBeTruthy();
+});
 
 it("shows the diagram drawn last in a frame that only runs its scripts", async () => {
   const frame = await show();

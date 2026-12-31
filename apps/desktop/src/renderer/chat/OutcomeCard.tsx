@@ -12,10 +12,12 @@ import { Counts } from "../design/Counts";
 import { Icon } from "../design/Icon";
 import { Markdown } from "../design/Markdown";
 import { Term } from "../design/Term";
+import { askDiagram } from "../diagram/asked";
+import { DELTA } from "../diagram/diagrams";
 import type { TabId } from "../layout/model";
 import { took } from "../workflows/runs";
 import type { Who } from "./Lines";
-import { checksSaid, round, stillOpen, type Outcome, type OutcomeRepo } from "./outcome";
+import { checksSaid, drawnSaid, round, stillOpen, type Outcome, type OutcomeRepo } from "./outcome";
 import { ShortenContext } from "./paths";
 import type { Changed } from "./Progress";
 import type { Page } from "./record";
@@ -119,6 +121,22 @@ export function OutcomeCard({
               ))}
             {left > 0 && <span data-tone="waits">{files(left)} not committed</span>}
           </Row>
+          {outcome.diagram !== null && (
+            <Row name="Diagram">
+              <button
+                type="button"
+                className="chat-repo"
+                title="Show what changed in the Diagram tab"
+                onClick={() => {
+                  askDiagram(chat.id, DELTA);
+                  onShow("diagram");
+                }}
+              >
+                <Icon name="map" size="sm" />
+                <span className="chat-repo-name">What changed</span> {drawnSaid(outcome.diagram)}
+              </button>
+            </Row>
+          )}
           {pulls.length > 0 && (
             <Row name={pulls.length === 1 ? "Pull request" : "Pull requests"}>
               {pulls

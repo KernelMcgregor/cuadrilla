@@ -178,7 +178,7 @@ and the build order is [build-plan.md](build-plan.md).
     opens in your browser, and images load only from https. A view that shows Markdown's source
     where it should be drawn is a bug that blocks its pull request.
 28. **Your codebase's agent** ([ADR 0035](adr/0035-codebase-agent.md), [ADR 0039](adr/0039-quick-actions.md),
-    [ADR 0040](adr/0040-diagram-pages.md)). A chat is not only a coding
+    [ADR 0040](adr/0040-diagram-pages.md), [ADR 0041](adr/0041-plan-and-delta-diagrams.md)). A chat is not only a coding
     task: it can be any request about the project, such as a question, a Git or GitHub action, or a
     diagram. The lead answers or acts itself, and starts workers only when the request needs them. It
     knows the whole folder: every repository, the project map, memory and, if it is on, the code
@@ -188,9 +188,11 @@ and the build order is [build-plan.md](build-plan.md).
     allows it, each action by the dial it is about; the deny list and protected branches always hold.
     A chat that changes no file runs no workflow. The **project map** is one diagram of
     every repository and how they connect, kept in `.knowledge/map/` and marked stale when the code has
-    moved on. **Diagrams** and the **code graph** are optional capabilities, off by default: turning
-    one on installs it, turning it off removes it, and the app names no other project or licence for
-    it.
+    moved on. With Diagrams on, the lead draws its **plan** before you review it (every time, for
+    large tasks or never, as your profile says) and, once the work is done, **what changed**: the
+    project before and after, compared and checked against the Git diff. **Diagrams** and the **code
+    graph** are optional capabilities, off by default: turning one on installs it, turning it off
+    removes it, and the app names no other project or licence for it.
 29. **Branch flow** ([ADR 0037](adr/0037-branch-flow.md)). Each repository of a project has a **work
     branch**, where chats start and land, and a **release branch**. With nothing chosen they are `next`
     where there is one, else the default branch, and `main`. **Release** opens one pull request from

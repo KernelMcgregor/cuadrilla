@@ -405,6 +405,27 @@ same form as a chat's description, drawn when you open it. Both can be saved as 
 While it is on, **Skills and tools** lists the `diagrams` skill under *Added in the app*, with the
 programs that get it. The spike behind these choices: [research/archify.md](research/archify.md).
 
+### The plan and what changed
+
+A chat's lead draws two diagrams without being asked:
+
+- **Its plan,** before it hands it over: for your review, or for the gate after a workflow's plan
+  step. **Plan diagrams** decides when: every time, for large tasks (the default, by the measure of
+  [Plan first](automation.md#plan-first)), or never.
+- **What changed,** once the work is done, when files changed. The lead describes the project before
+  and after, and cuadrilla compares the two. A part whose files the Git diff has is marked as changed
+  even where the lead missed it, and the lead is told of the changed files that no part names. In a
+  folder without Git nothing is checked.
+
+Nothing checks that the lead does draw them. Two kinds of chat don't ask for *What changed*: one whose
+workflow ends in a report or in nothing, and one whose last step is a parallel block, after which the
+lead has no turn.
+
+Both descriptions are JSON in the chat's task folder, `.agents/tasks/<chat>/`: `plan.json` and
+`delta.json`, beside the written plans. cuadrilla leaves that folder out of the commits it makes, as
+[it does the plans](workflows.md#at-run-time); commit the files yourself, or ask the lead to, to keep
+them with the work.
+
 ## MCP servers
 
 Each MCP server added in cuadrilla, a local command (stdio) or a remote URL (HTTP), is a
