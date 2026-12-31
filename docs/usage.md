@@ -840,7 +840,7 @@ convenient from scripts:
   long-lived lead is not one. Each has its `id` (the lead's), `title`, `state`, `marked_done`,
   `snoozed_until`, `archived`, `lead` (`id`, `provider`, `status`: how its last turn ended),
   `workflow` (`null` while the lead of a chat on [Auto](workflows.md#auto) picks it, or while what you ask needs none: `needs_no_workflow`), `plans`
-  (its lead is in plan review, or its workflow has a plan gate; `false` during the pick), `branch`, `worktree`,
+  (its lead is in plan review, or its workflow has a plan gate; `false` during the pick), `planned` (while a plan is in review, the repositories its diagram changes), `branch`, `worktree`,
   `worktree_agent` (whose worktree that is), `copy`, `agents` (how many), `ports` (`first` and
   `last`, `null` until something of the chat needs them), `servers`, `created_at` and `last_activity`.
   `servers` are the ones that run for it ([Ports per chat](configuration.md#ports-per-chat)),
@@ -945,7 +945,8 @@ convenient from scripts:
 - `GET /api/projects/<name>/chats/<chat id>/outcome`: what happened in the chat: `said`, the lead's
   last sentences (Markdown), or why its last turn failed (`ended`: how that turn did); `repos`, those
   the chat changed, with their commits, lines, files not committed and pull request; `checks`, as in
-  `steps`; `tests`, the agents' last test run since their last edit; and `next`, the one next step:
+  `steps`; `tests`, the agents' last test run since their last edit; `diagram`, how many parts are
+  `added`, `modified` and `removed` in the drawing of what the chat changed, null without one; and `next`, the one next step:
   `test`, `open_pr`, `merge`, `mark_done`, or null when what is left is none of these. It asks the Git
   host each time.
 - `GET /api/projects/<name>/chats/<chat id>/steps`: `run`, the chat's latest
@@ -1028,7 +1029,8 @@ convenient from scripts:
   answers while it installs, so read it again until `installing` is `false`; `{"on": false}` turns it
   off.
 - `GET /api/agents/<id>/diagrams`: the diagrams a chat's lead had drawn, `{"diagrams": [{"name",
-  "title", "file", "drawn_at", "parts", "links"}]}`. `GET /api/agents/<id>/diagrams/<name>`: `{"page"}`,
+  "title", "file", "drawn_at", "parts", "links", "bases"}]}`; of what a chat changed, `bases` is what each repository
+  was compared with, and a part's `lines` how many of its files' lines changed. `GET /api/agents/<id>/diagrams/<name>`: `{"page"}`,
   the file of one's page. `GET /api/projects/<name>/map` and `GET /api/projects/<name>/map/<view>`: the
   same for the project's map; the page is drawn first where it isn't yet, which needs Diagrams on. In
   `/api/state` a project's `map` is when its map last changed, or `null`.
@@ -1113,7 +1115,8 @@ The header says how the chat stands: *Working*, *Waiting on you*, *Ready to test
 *Done*.
 
 - **What happened** comes first once the chat is in review or done: how the work ended, what changed in
-  each repository, the checks that passed, failed or didn't run, and what is still open. Its button is
+  each repository, the checks that passed, failed or didn't run, and what is still open; with
+  [Diagrams](capabilities.md#the-plan-and-what-changed) on, **What changed** opens the drawing of it. Its button is
   the one next step, such as **Test it in the Preview**, **Commit the changes** or **Land**. To have
   something done differently, **Ask for changes**.
 - **Each agent's turn is a group**, headed by the agent's name, what it is for, how long it took and

@@ -33,6 +33,9 @@ export interface Outcome {
   repos: OutcomeRepo[];
   checks: Checks | null;
   tests: { command: string; ok: boolean } | null;
+  /** How many parts are new, changed and removed in the drawing of what changed; null: not drawn, or
+   *  an older agentd. */
+  diagram: Record<"added" | "modified" | "removed", number> | null;
   /** test, land or mark_done; null: none of these. */
   next: string | null;
 }
@@ -50,6 +53,13 @@ export function asOutcome(raw: unknown): Outcome | null {
       isObject(tests) && typeof tests.command === "string" && typeof tests.ok === "boolean"
         ? { command: tests.command, ok: tests.ok }
         : null,
+    diagram: isObject(raw.diagram)
+      ? {
+          added: Number(raw.diagram.added) || 0,
+          modified: Number(raw.diagram.modified) || 0,
+          removed: Number(raw.diagram.removed) || 0,
+        }
+      : null,
     next: typeof raw.next === "string" ? raw.next : null,
   };
 }
@@ -74,6 +84,16 @@ export function useRead<T>(
     };
   }, [path, key, as]);
   return read !== null && read.path === path ? read.value : undefined;
+}
+
+/** "2 new, 1 changed" parts, of the drawing of what changed. */
+export function drawnSaid({ added, modified, removed }: NonNullable<Outcome["diagram"]>): string {
+  const said = [
+    added > 0 && `${added} new`,
+    modified > 0 && `${modified} changed`,
+    removed > 0 && `${removed} removed`,
+  ].filter(Boolean);
+  return said.length > 0 ? said.join(", ") : "no part changed";
 }
 
 export interface Said {

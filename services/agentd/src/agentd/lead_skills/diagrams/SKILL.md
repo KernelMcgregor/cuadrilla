@@ -17,7 +17,8 @@ short answer.
 
 Save it as `.agents/tasks/<your agent id>/<name>.json`. The name says what it shows: `plan` for what
 you plan to change, `delta` for what the chat changed, else a word or two. The user sees it in the
-chat's Diagram tab. A map of the project, when they ask for one, is
+chat's Diagram tab. `draw_diagram` writes the file for you when you give it the `description`
+itself, also in a turn in which you may change no file. A map of the project, when they ask for one, is
 `.knowledge/map/<name>.json` instead, which the Map view shows once it is in their folder.
 Only draw what you have read in the code: open the callers, the routes and the queries first, and
 leave out what you did not check.
@@ -30,7 +31,7 @@ leave out what you did not check.
   "layout": { "mode": "grid" },
   "components": [
     { "id": "shop", "type": "frontend", "label": "Checkout page", "sublabel": "Code field", "row": 0, "col": 0, "change": "modified" },
-    { "id": "orders", "type": "backend", "label": "Orders API", "sublabel": "Checks the code", "row": 0, "col": 1, "change": "modified" },
+    { "id": "orders", "type": "backend", "label": "Orders API", "sublabel": "Checks the code", "row": 0, "col": 1, "change": "modified", "files": ["api/orders.py"] },
     { "id": "codes", "type": "database", "label": "Discount codes", "row": 0, "col": 2, "change": "added" }
   ],
   "boundaries": [
@@ -47,18 +48,36 @@ leave out what you did not check.
   `external`. Give each a whole `row` and `col`, from 0, and no two the same place. `label` is two
   or three words and `sublabel` about four: longer ones don't fit. `detail` is one line shown when
   the part is picked.
+- **files:** on a part, the paths it stands for, files or folders, from the repository's root; in
+  a folder of several repositories, after the repository's name (`backend/app/csv.py`). They aren't
+  drawn: what changed is checked with them.
 - **boundaries:** a frame for each repository or service, with the ids it `wraps`. Keep what it
   wraps in neighbouring rows and columns, with nothing else between.
 - **connections:** `label` says what goes across, in one to three words. `variant` is `default`,
   `emphasis`, `security` or `dashed` (for what happens later).
 - **change:** on any of the three, `added`, `modified`, `removed` or `unchanged`, for a plan or for
   what changed. Leave it out where nothing changes over time.
-- Keep an `id` the same when you describe the same part again, so that two diagrams can be compared.
+- Give every connection an `id` too, and keep an `id` the same when you describe the same part or
+  connection again, so that two diagrams can be compared.
 - At most about 15 components: draw an overview rather than everything.
 
 `diagram_type` can also be `workflow`, `sequence`, `dataflow`, `lifecycle`, `erd`, `tree`, `class`,
 `timeline` or `waterfall`. Each has fields of its own, which are not described here, so use
 `architecture` unless you are asked for another.
+
+## What the chat changed
+
+Describe the project twice and let cuadrilla compare: don't mark the changes yourself.
+
+- `file`: `delta.json`, the project as it is now. Give each part its `files`.
+- `before`: the project as it was, with the same ids: a description, or the path of one. A drawn
+  `plan.json` will do when the work followed it, since what it adds is left out; so will a map of
+  `.knowledge/map/`.
+
+What is new, changed or gone is marked in `delta.json` and drawn. A part whose files changed in Git
+is marked even when both descriptions say the same of it. A `note` in the answer lists changed files
+that no part has: add them to the right part, or add the part you left out, and draw again. Tests,
+docs and lockfiles can stay out.
 
 ## When it isn't drawn
 

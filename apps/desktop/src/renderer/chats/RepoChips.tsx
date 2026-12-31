@@ -1,5 +1,6 @@
 // In a folder of several repositories, the chat header's chips: each repository the chat can change,
-// with the lines it changed there or "no changes". A click shows its files alone in the Changes tab.
+// with the lines it changed there, "planned" while a plan that changes it waits for you, or "no
+// changes". A click shows its files alone in the Changes tab.
 
 import { openChange } from "../changes/selection";
 import { Counts } from "../design/Counts";
@@ -17,6 +18,8 @@ export interface RepoChip {
   name: string;
   branch: string;
   changed: boolean;
+  /** The plan that waits for you changes it. */
+  planned: boolean;
   added: number;
   removed: number;
   /** Whose worktree the changes are in. */
@@ -30,7 +33,8 @@ export function chipsOf(chat: ListedChat, team: readonly AgentView[]): RepoChip[
   // An archived chat has left the live state: its row knows what it changed.
   const own = lead?.repos ?? (chat.repos ?? []).map((repo) => ({ ...repo, changed: true }));
   const chips = own.map(({ name, branch, changed, added, removed }): RepoChip => {
-    const chip = { name, branch, changed, added, removed, agent: chat.id };
+    const planned = chat.planned?.includes(name) === true;
+    const chip = { name, branch, changed, planned, added, removed, agent: chat.id };
     if (changed) return chip;
     const theirs = team.flatMap((each) =>
       (each.repos ?? [])
@@ -40,6 +44,7 @@ export function chipsOf(chat: ListedChat, team: readonly AgentView[]): RepoChip[
     if (theirs.length === 0) return chip;
     return {
       ...theirs[0],
+      planned,
       added: theirs.reduce((sum, each) => sum + each.added, 0),
       removed: theirs.reduce((sum, each) => sum + each.removed, 0),
     };
@@ -48,8 +53,8 @@ export function chipsOf(chat: ListedChat, team: readonly AgentView[]): RepoChip[
 }
 
 /** "+120 −6"; "changed" before its lines are counted, or for a binary file. */
-const said = ({ changed, added, removed }: RepoChip) =>
-  !changed ? "no changes" : added + removed === 0 ? "changed" : `+${added} −${removed}`;
+const said = ({ changed, planned, added, removed }: RepoChip) =>
+  !changed ? (planned ? "planned" : "no changes") : added + removed === 0 ? "changed" : `+${added} −${removed}`;
 
 export function RepoChips({
   chat,

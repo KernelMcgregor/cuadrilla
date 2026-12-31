@@ -449,7 +449,8 @@ projects; everything but the run commands is saved as you go, as `docs/design/22
 - **Appearance:** [below](#appearance).
 - **Capabilities:** Diagrams, for every project: its switch, which installs what it needs or removes
   it (`GET` and `POST /api/diagrams`; the page reads it again until the install is done), the
-  programs it works with, and whether Node is there
+  programs it works with, whether Node is there, and when the lead draws its plan (`plan_diagrams` of
+  the default profile, `/api/automation`)
   ([docs/capabilities.md](../../docs/capabilities.md#diagrams-diagrams)).
 - **Agents and models:** the folder's program, model and effort ([New chat](#new-chat)), and
   **Open Skills and tools**, the way to [that page](#skills-and-tools) of the Workflows view.
@@ -1583,7 +1584,9 @@ A closed review is read only and marked Closed. When the agent has submitted a n
 
 The **Diagram** tab (`src/renderer/diagram/`) is there once the chat's lead drew one
 ([docs/capabilities.md](../../docs/capabilities.md#diagrams-diagrams)): **Plan** and **What changed**
-(the diagrams named `plan` and `delta`), then any other by its title, the last one drawn first. Beside
+(the diagrams named `plan` and `delta`), then any other by its title, the last one drawn first, or
+What changed when you come from What happened. While a plan waits for you, the header's chips say
+*planned* on each repository that its diagram changes. Beside
 the drawing are the parts and named links that are new or change; clicking a box traces what it calls.
 While the lead's plan waits, the header has **Approve the plan**. **Map** shows the views of the
 project's map, which `.knowledge/map/*.json` describe. It is on the left bar once there is one, and

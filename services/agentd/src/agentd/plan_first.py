@@ -33,10 +33,11 @@ PLAN_MODE = (
 BY_ANSWER = (
     f"plan first, and change nothing: no file, and no agent that changes one. To plan, {ANSWER}"
 )
+LARGE_TASK = "more than one repository, more than about five files, or a schema or an API"
 JUDGE = (
     "before you change any file, judge from the request how large the task is, unless you have,"
     " and say in one line whether you plan first and why. Plan first when you expect to change"
-    " more than one repository, more than about five files, or a schema or an API. To plan, change"
+    f" {LARGE_TASK}. To plan, change"
     f" nothing and {ANSWER}. For a smaller task, go ahead"
 )
 

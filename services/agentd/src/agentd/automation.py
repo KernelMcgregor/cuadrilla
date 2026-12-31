@@ -22,7 +22,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections.abc import Iterable, Set
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -45,7 +45,11 @@ PERMISSIONS, PLAN_FIRST, PREVIEW = "permissions", "plan_first", "preview_autosta
 COMMIT, PUSH, PULL_REQUEST, MERGE = "commit", "push", "pull_request", "merge"
 DONE_MEANS, TRIES = "done_means", "tries"
 LAND = "land"  # how the work lands: the way the Land menu starts on, and cuadrilla's own
-MERGE_BRANCHES = "merge_branches"  # beside the dials: it makes no profile Custom
+# Beside the dials: they make no profile Custom, and picking a preset leaves them as they are.
+MERGE_BRANCHES = "merge_branches"
+PLAN_DIAGRAMS = "plan_diagrams"  # whether a lead with Diagrams on draws its plan (diagram_lines.py)
+EVERY_TIME, LARGE_TASKS, NEVER = "always", "large", "never"
+DIAGRAMS_WHEN = (EVERY_TIME, LARGE_TASKS, NEVER)
 
 # The dials with one value of a few, each value with its words for a line in a chat.
 CHOICES: dict[str, dict[Any, str]] = {
@@ -185,6 +189,13 @@ def check_branches(value: Any) -> list[str]:
     return list(dict.fromkeys(value))
 
 
+def check_plan_diagrams(value: Any) -> str:
+    """When the lead draws its plan. Raises ValueError."""
+    if not isinstance(value, str) or value not in DIAGRAMS_WHEN:
+        raise ValueError(f"{PLAN_DIAGRAMS} must be one of: {', '.join(DIAGRAMS_WHEN)}")
+    return value
+
+
 @dataclass(frozen=True)
 class Level:
     """What the owner chose at one level; None: nothing, the level before it holds."""
@@ -192,12 +203,14 @@ class Level:
     preset: str | None = None
     dials: dict[str, Any] = field(default_factory=dict)
     merge_branches: list[str] | None = None
+    plan_diagrams: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "preset": self.preset,
             "dials": self.dials,
             MERGE_BRANCHES: self.merge_branches,
+            PLAN_DIAGRAMS: self.plan_diagrams,
         }
 
 
@@ -232,6 +245,7 @@ class Profile:
     based_on: str
     dials: dict[str, dict[str, Any]]
     merge_branches: dict[str, Any]
+    plan_diagrams: dict[str, Any]
     conflicts: tuple[Conflict, ...] = ()
 
     def value(self, dial: str) -> Any:
@@ -250,6 +264,7 @@ class Profile:
             "based_on": self.based_on,
             "dials": self.dials,
             MERGE_BRANCHES: self.merge_branches,
+            PLAN_DIAGRAMS: self.plan_diagrams,
             "conflicts": [each.to_dict() for each in self.conflicts],
         }
 
@@ -277,13 +292,14 @@ def _level(row: sqlite3.Row | None) -> Level:
             branches = check_branches(json.loads(row[MERGE_BRANCHES]))
         except ValueError:
             branches = []
-    return Level(preset, dials, branches)
+    drawn = row[PLAN_DIAGRAMS]
+    return Level(preset, dials, branches, drawn if drawn in DIAGRAMS_WHEN else None)
 
 
 def _read(conn: sqlite3.Connection, project: str, chat_id: str) -> Level:
     return _level(
         conn.execute(
-            "SELECT preset, dials, merge_branches FROM automation_profiles"
+            "SELECT preset, dials, merge_branches, plan_diagrams FROM automation_profiles"
             " WHERE project = ? AND chat_id = ?",
             (project, chat_id),
         ).fetchone()
@@ -307,6 +323,7 @@ def combine(levels: Iterable[tuple[str, Level]]) -> Profile:
     based_on = REVIEW
     dials = {name: {"value": value, "source": PRESET} for name, value in PRESETS[REVIEW].items()}
     branches: dict[str, Any] = {"value": [], "source": DEFAULTS}
+    drawn: dict[str, Any] = {"value": LARGE_TASKS, "source": DEFAULTS}
     for source, level in levels:
         if level.preset is not None:
             based_on = level.preset
@@ -318,8 +335,10 @@ def combine(levels: Iterable[tuple[str, Level]]) -> Profile:
             dials[name] = {"value": value, "source": source}
         if level.merge_branches is not None:
             branches = {"value": level.merge_branches, "source": source}
+        if level.plan_diagrams is not None:
+            drawn = {"value": level.plan_diagrams, "source": source}
     same = all(dials[name]["value"] == value for name, value in PRESETS[based_on].items())
-    return Profile(based_on if same else CUSTOM, based_on, dials, branches)
+    return Profile(based_on if same else CUSTOM, based_on, dials, branches, drawn)
 
 
 def with_skills(
@@ -340,9 +359,7 @@ def with_skills(
         conflicts.append(Conflict(each, profile.value(each.dial), wins))
         if not wins and dials[each.dial]["source"] != SKILL:
             dials[each.dial] = {"value": value, "source": SKILL, "skill": each.skill}
-    return Profile(
-        profile.preset, profile.based_on, dials, profile.merge_branches, tuple(conflicts)
-    )
+    return replace(profile, dials=dials, conflicts=tuple(conflicts))
 
 
 def skills_of(store: Store, project: str | None) -> list[SkillDial]:
@@ -450,10 +467,12 @@ def change(
     preset: Any = KEEP,
     dials: dict[str, Any] | None = None,
     merge_branches: Any = KEEP,
+    plan_diagrams: Any = KEEP,
 ) -> None:
     """Change one level. `preset`: a preset, which takes back the dials changed at this level;
     None: also the preset, so that the level before it holds. `dials`: {dial: value}, on top;
-    None takes one back. `merge_branches`: None takes the list back; not for a chat. A chat
+    None takes one back. `merge_branches`: None takes the list back; not for a chat.
+    `plan_diagrams`: one of DIAGRAMS_WHEN; None takes it back. A chat
     shows a line when what applies in it changed. Raises ValueError, with nothing changed."""
     if preset is not KEEP and preset is not None:
         check_preset(preset)
@@ -466,6 +485,8 @@ def change(
             raise ValueError("the branches to merge into are the project's, not a chat's")
         if merge_branches is not None:
             merge_branches = check_branches(merge_branches)
+    if plan_diagrams is not KEEP and plan_diagrams is not None:
+        check_plan_diagrams(plan_diagrams)
     skills = skills_of(store, project) if chat_id else []
     with store.transaction() as conn:
         before = combine(_levels(conn, project, chat_id))
@@ -479,7 +500,8 @@ def change(
             if value is not None and usual.get(name) != value
         }
         branches = old.merge_branches if merge_branches is KEEP else merge_branches
-        _write(conn, project or "", chat_id or "", Level(chosen, kept, branches))
+        drawn = old.plan_diagrams if plan_diagrams is KEEP else plan_diagrams
+        _write(conn, project or "", chat_id or "", Level(chosen, kept, branches, drawn))
         if chat_id:
             after = combine(_levels(conn, project, chat_id))
             if line := _line(before, after):
@@ -510,9 +532,10 @@ def _write(conn: sqlite3.Connection, project: str, chat_id: str, level: Level) -
     branches = None if level.merge_branches is None else json.dumps(level.merge_branches)
     conn.execute(
         "INSERT INTO automation_profiles (project, chat_id, preset, dials, merge_branches,"
-        " updated_at) VALUES (?, ?, ?, ?, ?, ?)"
+        " plan_diagrams, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
         " ON CONFLICT(project, chat_id) DO UPDATE SET preset = excluded.preset,"
         " dials = excluded.dials, merge_branches = excluded.merge_branches,"
+        " plan_diagrams = excluded.plan_diagrams,"
         " updated_at = excluded.updated_at",
         (
             project,
@@ -520,6 +543,7 @@ def _write(conn: sqlite3.Connection, project: str, chat_id: str, level: Level) -
             level.preset,
             json.dumps(level.dials),
             branches,
+            level.plan_diagrams,
             datetime.now(UTC).isoformat(timespec="seconds"),
         ),
     )

@@ -14,6 +14,7 @@ import { APPROVE } from "../plan/plan";
 import { answeringPlan, isWritingPlan, selectPlan } from "../plan/selection";
 import { useLiveState } from "../tasks/useLiveState";
 import { shownName } from "../team/team";
+import { useAskedDiagram } from "./asked";
 import { DiagramFrame } from "./DiagramFrame";
 import { useDiagramActions } from "./DiagramActions";
 import {
@@ -37,6 +38,7 @@ export function DiagramPanel() {
 function ChatDiagrams({ chat }: { chat: OpenChat }) {
   const { diagrams, error, again } = useDiagrams(chatDiagramsPath(chat.id), chat.diagrams);
   const [picked, setPicked] = useState<string | null>(null);
+  useAskedDiagram(chat.id, setPicked);
   const choices = choicesOf(diagrams ?? []);
   const last = newest(diagrams ?? []);
   const choice = choices.find(({ name }) => name === (picked ?? last?.name)) ?? null;

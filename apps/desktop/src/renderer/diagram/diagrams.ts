@@ -3,6 +3,7 @@
 // links that are new or change. What an agent wrote in one is text, to be shown as text.
 
 import type { DiagramRef } from "../../main/diagrams";
+import { and } from "../skills/inventory";
 
 export type Change = "added" | "modified" | "removed" | "unchanged";
 
@@ -14,6 +15,8 @@ export interface DiagramPart {
   change: Change | null;
   /** The frame it is in: a repository or a service. */
   group: string | null;
+  /** How many lines of its files the chat changed; null or missing: not known, or an older agentd. */
+  lines?: number | null;
 }
 
 export interface DiagramLink {
@@ -34,6 +37,8 @@ export interface Diagram {
   drawn_at: string | null;
   parts: DiagramPart[];
   links: DiagramLink[];
+  /** What each repository was compared with, of what a chat changed; older agentd: none. */
+  bases?: { /** Null: the only one. */ name: string | null; branch: string; commit: string }[];
 }
 
 export const chatDiagramsPath = (chatId: string) =>
@@ -55,7 +60,7 @@ export function frameAddress(ref: DiagramRef, dark: boolean, drawnAt: string | n
 
 /** The two a chat is about, by the names the lead gives them, with what they are. */
 const PLAN = "plan";
-const DELTA = "delta";
+export const DELTA = "delta";
 
 export interface Choice {
   name: string;
@@ -86,13 +91,23 @@ export const newest = (diagrams: readonly Diagram[]): Diagram | null =>
     null,
   );
 
+/** "develop at 7a1c2e0", with a commit for each repository; null where it isn't known. */
+function comparedWith({ bases = [] }: Diagram): string | null {
+  const commits = new Map<string, string[]>();
+  for (const { branch, commit } of bases) commits.set(branch, [...(commits.get(branch) ?? []), commit]);
+  const said = [...commits].map(([branch, of]) => `${branch} at ${and(of)}`);
+  return said.length > 0 ? said.join(", ") : null;
+}
+
 /** What the bar says of it. `base`: the branch the chat started from, where its repositories agree. */
-export function aboutOf({ name, title }: Diagram, base: string | null): string {
+export function aboutOf(diagram: Diagram, base: string | null): string {
+  const { name, title } = diagram;
   if (name === PLAN) {
     return "The lead's plan, before any file changes. Approve it in the Plan tab, or ask for changes here.";
   }
   if (name === DELTA) {
-    return `What the chat changed: the project before${base === null ? "" : ` (${base})`} and after (the chat's branch), compared.`;
+    const from = comparedWith(diagram) ?? base;
+    return `What the chat changed: the project before${from === null ? "" : ` (${from})`} and after (the chat's branch), compared.`;
   }
   return title;
 }
@@ -107,6 +122,8 @@ export interface Entry {
   about: string;
 }
 
+const linesSaid = (n: number) => `${n} ${n === 1 ? "line" : "lines"}`;
+
 const ORDER = ["added", "modified", "removed"] as const;
 
 /** The parts and the named links that are new, then those that change, then those that go. A link
@@ -119,7 +136,7 @@ export function entriesOf({ parts, links }: Diagram): Entry[] {
         key: `part:${part.id}`,
         change,
         label: part.label,
-        about: [part.group, part.detail ?? part.sublabel].filter(Boolean).join(" · "),
+        about: [part.group, part.detail ?? part.sublabel, part.lines ? linesSaid(part.lines) : null].filter(Boolean).join(" · "),
       })),
     ...links.flatMap((link, at) =>
       link.change !== change || link.label === null

@@ -720,11 +720,17 @@ def read_git(
 
 
 @server.tool(structured_output=False)
-def draw_diagram(file: str) -> dict[str, Any]:
+def draw_diagram(
+    file: str,
+    description: dict[str, Any] | None = None,
+    before: str | dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Draw the diagram described by `file` (JSON, in your working directory; the diagrams skill
-    has its fields). What is wrong with it comes back: fix the file and call again."""
+    has its fields). What is wrong with it comes back: fix the file and call again. description:
+    written to `file` first. before: the project as it was (a description or its file); what differs
+    is marked and drawn."""
     orch = _orch()
-    return orch.draw_diagram(Caller.from_env(orch).id, file)
+    return orch.draw_diagram(Caller.from_env(orch).id, file, description, before)
 
 
 @server.tool(structured_output=False)
@@ -1074,6 +1080,7 @@ for _tool, _first in (("quick_action", "action"), ("read_git", "what")):
     _properties = server._tool_manager.get_tool(_tool).parameters["properties"]
     _lean(_tool, *(name for name in _properties if name != _first))
     _without_titles(_tool)
+_lean("draw_diagram", "description", "before")
 _without_titles("draw_diagram")
 _without_titles("review_plan")
 _lean("review_plan", "comments")

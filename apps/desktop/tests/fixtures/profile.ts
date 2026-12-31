@@ -65,6 +65,7 @@ export function profile(
     based_on: basedOn,
     dials,
     merge_branches: { value: branches, source: "project" },
+    plan_diagrams: { value: "large", source: "defaults" },
     conflicts,
     own: { preset: own ? basedOn : null, dials: own ? changed : {}, merge_branches: null },
   };

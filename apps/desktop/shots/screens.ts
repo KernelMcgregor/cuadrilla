@@ -1071,7 +1071,7 @@ SCREENS.push(
   },
   nearest("59-project-map", "16-view-source-control", ["layout"], 791),
   {
-    // Without Plan diagrams, which comes with #790, and the Code graph's card (#792).
+    // Without the Code graph's card (#792).
     name: "60-capabilities",
     scene: "easy",
     uses: ["settings", "chat", "chats"],

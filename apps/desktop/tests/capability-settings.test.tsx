@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 // Settings > Capabilities: Diagrams, from off to installed and back, and what it says without Node.
 
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { SettingsDialog } from "../src/renderer/settings/SettingsDialog";
 import { agent, live } from "./fixtures/live";
+import { profile } from "./fixtures/profile";
 
 const OFF = {
   on: false,
@@ -18,8 +19,13 @@ const OFF = {
   node: { version: "22.11.0" as string | null, problem: null as string | null },
 };
 let diagrams: typeof OFF;
+let plans: string;
 let onPost: (body: unknown) => unknown;
 const call = vi.fn(async (method: string, path: string, body?: unknown): Promise<unknown> => {
+  if (path === "/api/automation") {
+    if (method === "POST") plans = (body as { plan_diagrams: string }).plan_diagrams;
+    return { ...profile("review"), plan_diagrams: { value: plans, source: "defaults" } };
+  }
   if (path !== "/api/diagrams") return {};
   return method === "POST" ? onPost(body) : diagrams;
 });
@@ -27,6 +33,7 @@ const posted = () => call.mock.calls.filter(([method]) => method === "POST").map
 
 beforeEach(() => {
   diagrams = OFF;
+  plans = "large";
   onPost = () => diagrams;
   call.mockClear();
   window.openfleet = {
@@ -101,6 +108,17 @@ it("can't be turned on without Node, and is ready once you come back with it", a
   diagrams = OFF;
   act(() => void window.dispatchEvent(new Event("focus")));
   await waitFor(() => expect(toggle.disabled).toBe(false));
+});
+
+it("sets when the lead draws its plan, for every project", async () => {
+  await open();
+  const group = await screen.findByRole("group", { name: "Plan diagrams" });
+  const pressed = () => within(group).getByRole("button", { pressed: true }).textContent;
+  expect(pressed()).toBe("Large tasks");
+  await waitFor(() => expect(within(group).getByRole<HTMLButtonElement>("button", { name: "Never" }).disabled).toBe(false));
+  await userEvent.click(within(group).getByRole("button", { name: "Every time" }));
+  expect(pressed()).toBe("Every time");
+  expect(posted()).toEqual([{ plan_diagrams: "always" }]);
 });
 
 it("can still be turned off when Node is gone", async () => {

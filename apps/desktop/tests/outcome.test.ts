@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { asOutcome, checksSaid, round, stillOpen, type Outcome } from "../src/renderer/chat/outcome";
+import { asOutcome, checksSaid, drawnSaid, round, stillOpen, type Outcome } from "../src/renderer/chat/outcome";
 import { entry, ran } from "./fixtures/record";
 
 const checks = (...given: [name: string, text: string, state: string][]) => ({
@@ -46,6 +46,14 @@ describe("the outcome of a chat", () => {
   it("says that tests fail, and that nothing ran", () => {
     expect(words({ tests: { command: "pytest", ok: false } })).toEqual([["tests fail", "bad"]]);
     expect(words({})).toEqual([["none ran", undefined]]);
+  });
+
+  it("says what the drawing of what changed has", () => {
+    expect(outcome().diagram).toBeNull();
+    const drawn = (diagram: unknown) => drawnSaid(outcome({ diagram }).diagram!);
+    expect(drawn({ added: 2, modified: 1, removed: 0 })).toBe("2 new, 1 changed");
+    expect(drawn({ removed: 1 })).toBe("1 removed");
+    expect(drawn({})).toBe("no part changed");
   });
 
   it("has what each agent's last answer leaves open", () => {

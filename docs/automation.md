@@ -68,6 +68,11 @@ preset takes back the changes made at [that level](#where-a-profile-holds), but 
   says, and *Merge* still needs all of [its own conditions](#letting-it-merge).
 - **Done means** and **Tries before asking you** are [below](#done-means).
 
+One more setting is kept with the profile and is no part of a preset: **Plan diagrams**, in Settings ›
+Capabilities, is whether the lead [draws its plan](capabilities.md#the-plan-and-what-changed) *Every
+time*, for *Large tasks* or *Never*. Changing it makes no profile Custom. The app sets it for all
+projects; the API (`plan_diagrams`) also for one project or chat.
+
 cuadrilla takes these Git steps itself, only in a chat with a worktree of its own and never in your
 checkout. Each shows in the chat with its result. A pull request is opened with the GitHub CLI
 (`gh`), or with the GitLab CLI (`glab`) as a merge request when the remote is on GitLab

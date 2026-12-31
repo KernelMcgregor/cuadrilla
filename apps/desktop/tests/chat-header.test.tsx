@@ -115,6 +115,11 @@ describe("ChatHeader", () => {
       expect(screen.getByRole("button", { name: /^web/ }).title).toBe("web · chat/login");
     });
 
+    it("says which the plan that waits for you changes", () => {
+      show({ ...across, planned: ["web"] }, [{ ...LEAD, repos: [repo("backend"), repo("web")] }]);
+      expect(chips()).toEqual(["backend no changes", "web planned"]);
+    });
+
     it("shows their branch before any of them has changed", () => {
       show(across, [{ ...LEAD, repos: [repo("backend"), repo("web")] }]);
       expect(screen.getByTitle("chat/login").tagName).toBe("CODE");

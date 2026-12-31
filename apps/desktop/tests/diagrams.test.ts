@@ -131,6 +131,11 @@ describe("beside a drawing", () => {
     expect(countsOf(shown)).toBe("2 repos · 5 parts · 3 links");
   });
 
+  it("says how many lines of a part changed, where that is known", () => {
+    const parts = [{ ...part("a", "added"), lines: 41 }, { ...part("b", "added"), lines: 1 }, { ...part("c", "added"), lines: null }];
+    expect(entriesOf(diagram({ parts })).map(({ about }) => about)).toEqual(["src/a.ts · 41 lines", "src/b.ts · 1 line", "src/c.ts"]);
+  });
+
   it("has no legend where nothing changes", () => {
     expect(legendOf(diagram({ parts: [part("a", "unchanged"), part("b", null)] }))).toEqual([]);
   });
@@ -145,6 +150,12 @@ describe("beside a drawing", () => {
     ]);
     expect(newest([diagram(), other])?.name).toBe("login");
     expect(aboutOf(diagram({ name: "delta" }), "develop")).toContain("before (develop) and after");
+    const base = (name: string, commit: string, branch = "develop") => ({ name, branch, commit });
+    const about = (...bases: ReturnType<typeof base>[]) => aboutOf(diagram({ name: "delta", bases }), "main");
+    expect(about(base("api", "7a1c2e0"))).toContain("before (develop at 7a1c2e0) and after");
+    expect(about(base("api", "7a1c2e0"), base("web", "4e9d0b3"))).toContain("(develop at 7a1c2e0 and 4e9d0b3)");
+    expect(about(base("api", "7a1c2e0"), base("web", "4e9d0b3", "next"))).toContain("(develop at 7a1c2e0, next at 4e9d0b3)");
+    expect(about()).toContain("before (main) and after");
     expect(aboutOf(other, null)).toBe("How login works");
   });
 
