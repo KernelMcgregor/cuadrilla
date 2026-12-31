@@ -113,8 +113,7 @@ describe("switch", () => {
     const result = await branches.switch(repo, "topic", NONE);
     expect(result).toEqual({
       ok: false,
-      error:
-        "error: Your local changes to the following files would be overwritten by checkout:\na.txt",
+      error: "Your changes can't go to topic: it has other changes to a.txt. Nothing was changed.",
     });
     expect(on()).toBe("main");
     expect(readFileSync(join(repo, "a.txt"), "utf8")).toBe("mine");

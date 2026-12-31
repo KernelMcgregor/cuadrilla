@@ -1,12 +1,13 @@
 // The branches of a repository for Source control: the local ones and those only a remote has, and
-// Switch, New branch, Rename and Delete. A name from the page is looked up among the branches there
+// Switch, New branch, Rename and Delete. A switch takes your changes along (carry.ts). A name from the page is looked up among the branches there
 // are at that moment. A chat's branch (`owned`) is left to its agents, who work on it in a worktree.
 
 import { existsSync } from "node:fs";
 
+import { carry, type Move } from "./carry";
 import { folderState } from "./folders";
 import { type GitRunner, parseWorktrees } from "./git";
-import type { SourceControl, SyncResult } from "./source";
+import { isBranchName, type SourceControl, type SyncResult } from "./source";
 
 export interface LocalBranch {
   name: string;
@@ -92,6 +93,41 @@ export function chatBranches(state: unknown, folder: string): ReadonlySet<string
   return new Set(found.filter((name): name is string => typeof name === "string" && name !== ""));
 }
 
+interface Working {
+  id?: unknown;
+  name?: unknown;
+  parent_id?: unknown;
+  status?: unknown;
+}
+
+/** Why a chat's worktree can't go to another branch. Never: the service commits, lands and cleans
+ *  up on the branch it knows the chat by. While its agents work there, that comes first. */
+export function chatSwitchRefusal(state: unknown, folder: string, chat: string): string {
+  const { projects = [] } = (folderState(state, folder) ?? {}) as { projects?: { agents?: Working[] }[] };
+  const agents = projects.flatMap((project) => project.agents ?? []);
+  const team = new Set<unknown>([chat]);
+  for (let size = 0; size !== team.size; ) {
+    size = team.size;
+    for (const { id, parent_id } of agents) if (team.has(parent_id)) team.add(id);
+  }
+  const working = agents.filter(({ id, status }) => team.has(id) && status === "running");
+  if (working.length === 0)
+    return "This worktree is the chat's, and stays on its branch. Land the chat to bring its work to another one.";
+  // A lead waits for its workers: the one at work is named.
+  const who = working.find(({ id }) => id !== chat) ?? working[0];
+  return `${String(who.name)} is working in this chat's worktree: switching its branch would change the files under it.`;
+}
+
+/** Every branch of the remotes, as last fetched (`origin/main`), by name. */
+export async function remoteBranches(run: GitRunner, folder: string): Promise<string[]> {
+  const args = ["for-each-ref", "--format=%(refname:lstrip=2)%00%(symref)", "refs/remotes"];
+  const text = await run(args, folder).catch(() => "");
+  return text
+    .split("\n")
+    .map((line) => line.split("\0"))
+    .flatMap(([name, symref]) => (name !== "" && symref === "" ? [name] : []));
+}
+
 const gone = (name: string) => `There is no branch ${name} now.`;
 
 export class Branches {
@@ -113,25 +149,89 @@ export class Branches {
       const branch = list?.local.find((each) => each.name === name);
       if (branch === undefined) {
         if (!list?.remote.some((each) => each.name === name)) return gone(name);
-        await this.act(["switch", "--track", name], folder);
-        return null;
+        const makes = name.slice(name.indexOf("/") + 1);
+        return this.go(folder, { name, to: `refs/remotes/${name}`, switch: ["switch", "--track", name], makes });
       }
       const refused = kept(branch, owned);
       if (refused !== null) return refused;
-      await this.act(["switch", "--no-guess", name], folder);
-      return null;
+      return this.go(folder, {
+        name,
+        to: `refs/heads/${name}`,
+        switch: ["switch", "--no-guess", name],
+        makes: null,
+      });
     });
   }
 
-  /** A new branch from the commit checked out, switched to. */
-  create(folder: string, name: string): Promise<SyncResult> {
+  /** A new branch from any branch or commit, else from the commit checked out, switched to with
+   *  your changes. */
+  create(folder: string, name: string, from?: string): Promise<SyncResult> {
     return this.source.alone(folder, async () => {
       const wanted = name.trim();
-      const refused = await this.refusedName(folder, wanted);
-      if (refused !== null) return refused;
-      await this.act(["switch", "-c", wanted], folder);
-      return null;
+      const start = await this.startOf(folder, wanted, from);
+      return "refused" in start ? start.refused : this.start(folder, wanted, start.commit);
     });
+  }
+
+  /** The same in several repositories. None is made unless each can have it. */
+  async createIn(
+    places: readonly { name: string; path: string }[],
+    name: string,
+    from?: string,
+  ): Promise<SyncResult> {
+    const wanted = name.trim();
+    for (const place of places) {
+      const start = await this.startOf(place.path, wanted, from);
+      if ("refused" in start)
+        return { ok: false, error: `${place.name}: ${start.refused} No branch was made.` };
+    }
+    const made: string[] = [];
+    for (const place of places) {
+      const result = await this.create(place.path, wanted, from);
+      if (!result.ok) {
+        const others = made.length > 0 ? `\nIt was made in ${made.join(" and ")}.` : "";
+        return { ok: false, error: `${place.name}: ${result.error}${others}` };
+      }
+      made.push(place.name);
+    }
+    return { ok: true };
+  }
+
+  /** Where the new branch would start (null: where you are), or why there can be none. */
+  private async startOf(
+    folder: string,
+    name: string,
+    from?: string,
+  ): Promise<{ commit: string | null } | { refused: string }> {
+    const refused = await this.refusedName(folder, name);
+    if (refused !== null) return { refused };
+    const wanted = from?.trim() ?? "";
+    if (wanted === "") return { commit: null };
+    const commit = await this.run(
+      ["rev-parse", "--verify", "--quiet", "--end-of-options", `${wanted}^{commit}`],
+      folder,
+    ).then(
+      (out) => out.trim(),
+      () => "",
+    );
+    return commit === "" ? { refused: `There is no branch or commit ${wanted}.` } : { commit };
+  }
+
+  private async start(folder: string, name: string, commit: string | null): Promise<string | null> {
+    if (commit === null) {
+      await this.act(["switch", "-c", name], folder);
+      return null;
+    }
+    return this.go(folder, {
+      name,
+      to: commit,
+      switch: ["switch", "--no-track", "-c", name, commit],
+      makes: name,
+    });
+  }
+
+  private go(folder: string, move: Move): Promise<string | null> {
+    return carry(this.run, this.act, folder, move);
   }
 
   rename(
@@ -192,15 +292,7 @@ export class Branches {
   /** Why there can be no new branch of this name, or null. */
   private async refusedName(folder: string, name: string): Promise<string | null> {
     if (name === "") return "Give the branch a name.";
-    // `check-ref-format --branch` would take `@{-1}` for the last branch: the ref says it whole.
-    const isValid =
-      !name.startsWith("-") &&
-      name !== "HEAD" &&
-      (await this.run(["check-ref-format", `refs/heads/${name}`], folder).then(
-        () => true,
-        () => false,
-      ));
-    if (!isValid) return `${name} can't be a branch's name.`;
+    if (!(await isBranchName(this.run, folder, name))) return `${name} can't be a branch's name.`;
     const taken = (await this.read(folder))?.local.some((each) => each.name === name);
     return taken ? `There is a branch ${name} already.` : null;
   }

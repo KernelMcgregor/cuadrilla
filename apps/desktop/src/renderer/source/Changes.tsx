@@ -68,6 +68,7 @@ export function Changes({
   onConflicts,
   from,
   working = false,
+  onCommitTo,
 }: {
   place: Place;
   changes: readonly Change[];
@@ -82,6 +83,8 @@ export function Changes({
   from?(path: string): string | undefined;
   /** An agent of the chat works there now. */
   working?: boolean;
+  /** Goes to where your checkout's commit is pushed, or made on another branch. */
+  onCommitTo?(): void;
 }) {
   const [discarding, setDiscarding] = useState<Change | null>(null);
   const { busy, failed } = run;
@@ -183,6 +186,18 @@ export function Changes({
     <>
       <Merging key={key} place={place} working={working} onOpen={() => onConflicts()} />
       {isStaged && <Message place={place} busy={busy !== null} onRun={onRun} />}
+      {isStaged && onCommitTo !== undefined && (
+        <Button className="source-commit-to" variant="ghost" onClick={onCommitTo}>
+          Push it, or commit to another branch…
+        </Button>
+      )}
+      {isStaged && place.chat !== undefined && (
+        <p className="source-line placeholder">
+          {working
+            ? "Commits to the chat’s branch. It can’t be switched while its agents work here."
+            : "Commits to the chat’s branch, where its worktree stays."}
+        </p>
+      )}
       {failed !== null && CHANGING.includes(failed.doing) && (
         <p className="source-error" role="alert">
           {failed.error}
@@ -229,7 +244,7 @@ function Message({ place, busy, onRun }: { place: Place; busy: boolean; onRun: R
   );
 }
 
-function Discard({
+export function Discard({
   change,
   working,
   onClose,

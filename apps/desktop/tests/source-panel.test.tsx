@@ -702,7 +702,7 @@ describe("The branches", () => {
     show();
     await open();
     await userEvent.keyboard("a..b");
-    await userEvent.click(screen.getByRole("button", { name: "New branch…" }));
+    await userEvent.click(screen.getByRole("button", { name: "New branch from…" }));
     const dialog = screen.getByRole("dialog", { name: "New branch" });
     // What the filter didn't find is the name to give.
     const name = within(dialog).getByLabelText("Name") as HTMLInputElement;
@@ -711,7 +711,7 @@ describe("The branches", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("a..b can't be a branch's name.");
     await userEvent.clear(name);
     await userEvent.type(name, "fix{Enter}");
-    expect(calls.createBranch).toHaveBeenLastCalledWith("fix", undefined);
+    expect(calls.createBranch).toHaveBeenLastCalledWith("fix", undefined, undefined);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(screen.queryByRole("alert")).toBeNull();
   });

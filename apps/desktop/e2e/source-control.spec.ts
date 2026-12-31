@@ -246,7 +246,7 @@ test("creates a branch, switches back and deletes it", async () => {
     const menu = page.getByRole("dialog", { name: "Branches" });
     await current.click();
     await menu.getByRole("textbox", { name: "Filter branches" }).fill("fix/login");
-    await menu.getByRole("button", { name: "New branch…" }).click();
+    await menu.getByRole("button", { name: "New branch from…" }).click();
     await page
       .getByRole("dialog", { name: "New branch" })
       .getByRole("button", { name: "Create" })
@@ -267,6 +267,53 @@ test("creates a branch, switches back and deletes it", async () => {
     await ask.getByRole("button", { name: "Delete", exact: true }).click();
     await expect(ask).toBeHidden();
     expect(git("branch", "--list", "fix/login")).toBe("");
+  } finally {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("commits to another branch with the changes and pushes it", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "desktop-e2e-"));
+  const path = repo(dir);
+  const git = (...args: string[]) =>
+    execFileSync("git", args, { cwd: path, encoding: "utf8" }).trim();
+  git("config", "user.name", "Dev");
+  git("config", "user.email", "dev@example.com");
+  git("config", "commit.gpgsign", "false");
+  git("init", "-q", "--bare", join(dir, "origin.git"));
+  git("remote", "add", "origin", join(dir, "origin.git"));
+  git("branch", "release");
+  writeFileSync(join(path, "notes.txt"), "a note\n");
+
+  const app = await launch(join(dir, "home"), await freePort());
+  try {
+    const page = await app.firstWindow();
+    await expect(page.getByTestId("service-state")).toHaveAttribute("data-state", "running", {
+      timeout: 60_000,
+    });
+    await openFolder(app, page, path);
+    await page
+      .getByRole("navigation", { name: "Views" })
+      .getByRole("button", { name: "Source control" })
+      .click();
+    await page.getByRole("button", { name: /^All tasks/ }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Your checkout" }).click();
+
+    const commit = page.getByRole("group", { name: "Commit your checkout" });
+    await commit.getByRole("checkbox", { name: "Commit notes.txt" }).click();
+    const branch = commit.getByRole("button", { name: /^Commit .* to / });
+    await branch.click();
+    await page.getByRole("dialog", { name: "Branches" }).getByRole("button", { name: "release", exact: true }).click();
+    await expect(branch).toContainText("release");
+    await expect(commit.getByRole("checkbox", { name: "Commit notes.txt" })).toBeChecked();
+
+    await commit.getByRole("textbox", { name: "Commit message" }).fill("A note");
+    await commit.getByRole("button", { name: /^Commit and push/ }).click();
+    await page.getByRole("menuitem", { name: /^Commit and push to origin\/release/ }).click();
+    await expect(commit.getByText("No file ticked")).toBeVisible({ timeout: 15_000 });
+    await expect.poll(() => git("log", "-1", "--format=%s", "origin/release")).toBe("A note");
+    expect(git("rev-parse", "--abbrev-ref", "@{upstream}")).toBe("origin/release");
   } finally {
     await app.close();
     rmSync(dir, { recursive: true, force: true });

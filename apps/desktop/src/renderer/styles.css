@@ -11439,6 +11439,229 @@ button.member-name:focus-visible {
   color: var(--text-faint);
 }
 
+/* Your checkout alone (docs/design/52): the message, a card for each repository and the commit. */
+.commit-view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.commit-view .commit-message {
+  gap: 6px;
+  padding: 9px 11px 8px;
+}
+
+.commit-view .commit-message > input {
+  font-size: var(--text-small);
+}
+
+.commit-view .commit-message ::placeholder {
+  color: var(--text-muted);
+}
+
+.commit-said,
+.commit-also {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.commit-repo {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.commit-repo[data-taken="true"] {
+  border-color: var(--text);
+}
+
+/* One left out of the commit steps back until you go to it: in colour, not in opacity, which would
+   cost its text the contrast. */
+.commit-repo[data-taken="false"]:not(:hover, :focus-within) :is(h3, .to, .name, .words, .branch-opener, .ui-button, .ui-icon) {
+  color: var(--text-faint);
+}
+
+.commit-repo > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-side);
+}
+
+.commit-repo > header:not(:last-child) {
+  border-bottom: 1px solid var(--line);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+
+.commit-repo > header > .source-error {
+  flex-basis: 100%;
+}
+
+.source-side .commit-repo h3 {
+  flex: 1;
+  min-width: 40px;
+  overflow: hidden;
+  padding: 0;
+  color: var(--text);
+  font-size: var(--text-small);
+  letter-spacing: normal;
+  text-overflow: ellipsis;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+.commit-repo .to {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.commit-repo .branch-opener {
+  gap: 6px;
+  max-width: 190px;
+  height: 28px;
+  min-height: 0;
+  padding: 0 9px;
+  border-color: var(--line-strong);
+  background: var(--surface);
+  font-family: var(--font-code);
+  font-size: var(--text-sm);
+}
+
+.commit-repo[data-taken="true"] .branch-opener {
+  border-color: var(--text);
+}
+
+.commit-repo .branch-opener > .shown {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.commit-repo ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.commit-repo .change {
+  padding-left: 8px;
+}
+
+.commit-repo > ul:last-child > .change:last-child {
+  border-radius: var(--radius-md) var(--radius-md) var(--radius-lg) var(--radius-lg);
+}
+
+.commit-own {
+  padding: 8px;
+}
+
+.commit-push {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 10px;
+  border-top: 1px solid var(--line);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.commit-repo > header + .commit-push {
+  border-top: 0;
+}
+
+.commit-push > .words {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.commit-push > .ui-button {
+  height: 22px;
+  min-height: 0;
+  padding: 0 11px;
+  font-size: var(--text-sm);
+}
+
+.commit-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.commit-bar > .tally {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.commit-bar .ui-button {
+  height: 30px;
+  padding: 0 10px;
+  font-size: var(--text-small);
+}
+
+.commit-bar .ui-menu-items {
+  width: 342px;
+}
+
+.commit-bar .ui-menu-item {
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 50px;
+  padding: 6px 9px;
+}
+
+.commit-bar .ui-menu-item > .ui-icon {
+  flex: none;
+  margin-top: 5px;
+}
+
+.source-side .commit-help {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 16px;
+}
+
+.commit-help > em {
+  font-style: normal;
+}
+
+.source-commit-to {
+  margin-top: 4px;
+  font-size: var(--text-sm);
+}
+
+.branch-repos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.branch-repos > legend {
+  padding: 0 0 var(--space-2);
+}
+
+.branch-repos > label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 /* A section of the sidebar: a heading and its rows. */
 .source-list {
   padding-top: 12px;

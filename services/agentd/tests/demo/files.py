@@ -735,6 +735,28 @@ CONFLICTS_FRONTEND = {
     "src/InvoiceList.tsx": _invoice_list(['      <Toolbar title="Team invoices" />'], _SHOWN)
 }
 
+# What screen 52 has besides: staged in frontend, on release/2.5; not staged in backend, whose
+# develop has two commits to push.
+_BANNER_TOP = [
+    *(f"// {n}" for n in range(1, 12)),
+    "export function TrialBanner({ daysLeft }: Props) {",
+]
+COMMIT_TO_FRONTEND = {
+    "src/TrialBanner.tsx": lines(
+        *_BANNER_TOP, '  return <div className="banner">', "    {daysLeft} days left in your trial"
+    )
+}
+COMMIT_TO_BANNER = {
+    "src/TrialBanner.tsx": lines(
+        *_BANNER_TOP,
+        '  return <div className="banner banner--wrap">',
+        "    {daysLeft} days left in your trial",
+        '    <a href="/billing">Choose a plan</a>',
+    ),
+    "src/TrialBanner.test.tsx": lines('test("wraps on a small screen", () => {});'),
+}
+COMMIT_TO_BACKEND = ("Log slow queries", "Name the slow query's route")
+
 # What screen 44 has besides: not committed in your checkout, and in the chats' worktrees.
 BY_TASK_YOURS = {
     "app/settings.py": lines('EXPORT_LIMIT = "50_000"'),
