@@ -29,6 +29,7 @@ export function TurnItem({
   job,
   open: opened,
   kept,
+  asks,
   onFold,
   children,
 }: {
@@ -38,6 +39,8 @@ export function TurnItem({
   open: boolean;
   /** What still shows of it once it is folded: its plan, the files it handed over. */
   kept: ReactNode;
+  /** What it asks you, at its end. */
+  asks?: ReactNode;
   onFold(open: boolean): void;
   /** Draws one of its lines; `open`: with what stands under it, which a folded turn has below. */
   children(line: Line, open: boolean): ReactNode;
@@ -106,7 +109,10 @@ export function TurnItem({
         </span>
       </div>
       {open ? (
-        <ol className="turn-lines">{turn.lines.map((line) => children(line, true))}</ol>
+        <ol className="turn-lines">
+          {turn.lines.map((line) => children(line, true))}
+          {asks && <li className="turn-asks">{asks}</li>}
+        </ol>
       ) : (
         <div className="turn-last">
           {last !== null && (
@@ -121,6 +127,7 @@ export function TurnItem({
             </ol>
           )}
           {kept}
+          {asks && <div className="turn-asks">{asks}</div>}
           {(came.length > 0 || failed(turn)) && (
             <p className="came">
               {came.join(" · ")}

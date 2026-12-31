@@ -4,7 +4,9 @@ runs the one its lead picks (docs/workflows.md#auto). The record is workflow_pic
 The chat is created without a workflow and without plan mode (core/dispatch.py), and the
 owner's first message starts a pick turn: the lead's brief lists the workflows the chat can run
 (`choices`) and asks it to pick one with the pick_workflow tool (`pick`), say which and why, and
-do nothing else. No role of a workflow is written and no agent started before the pick.
+do nothing else. A message that asks for no change to the files needs none: the lead picks
+workflow_picks.NONE and answers, or acts with a quick action (quick_actions.py), itself; the owner's
+next message is a pick turn again. No role of a workflow is written and no agent started before the pick.
 
 Once that turn has ended and the lead is idle (`run_ended`), the chat records the workflow, notes
 the pick and why, and begins its run (steps.begin): the first step starts in a new session with
@@ -77,10 +79,15 @@ def brief(store: Store, lead: Agent) -> str:
     )
     return (
         "## Workflow: Auto\n"
-        "This chat names no workflow, so you pick the one it runs, from these, by what the"
+        "First see what the user's message asks for.\n"
+        "- No file has to change (a question, what changed lately, a branch, a commit, a merge, a"
+        f" pull request): call {TOOL} with `{workflow_picks.NONE}`, then do it yourself in this turn:"
+        " answer from the code, the project's memory and `read_git`, act with `quick_action`. Start"
+        " no agents and change no file.\n"
+        "- Else this chat names no workflow, so you pick the one it runs, from these, by what the"
         " user's message asks for:\n"
         f"{listed}\n"
-        f"- This turn: call {TOOL} with the workflow's name and why, in a sentence, then end"
+        f"- With one of them: call {TOOL} with the workflow's name and why, in a sentence, then end"
         " your turn with a short reply that tells the user which workflow you picked and why."
         " Do nothing else in this turn: no plan, no questions, no agents, no changes. Once it"
         " ends, the workflow's first step starts in a new session, with the user's message."
@@ -93,6 +100,12 @@ def pick(store: Store, lead: Agent, name: str, why: str) -> dict[str, str]:
     picks nothing, or a workflow it cannot run (with the ones it can)."""
     if not workflow_picks.picking(store, lead.id):
         raise OrchestratorError("this chat picks no workflow: it has one")
+    if name == workflow_picks.NONE:
+        workflow_picks.choose(store, lead.id, name, why or "")
+        return {
+            "workflow": name,
+            "next": "answer it, or do it with quick_action, in this turn, yourself",
+        }
     why = " ".join(str(why or "").split())
     if not why:
         raise OrchestratorError("say why you picked it, in a sentence")
@@ -127,6 +140,9 @@ def run_ended(store: Store, agent_id: str, launch: Launch, sweep: bool = False) 
     last = store.last_run(agent_id)
     if last is None or last.status is RunStatus.STOPPED:
         return  # not started yet, or stopped by the owner: their next message picks
+    if found.workflow == workflow_picks.NONE:  # answered: their next message picks again
+        workflow_picks.went_without(store, agent_id, last.id)
+        return
     start(store, lead, found, launch)
 
 
@@ -142,7 +158,7 @@ def start(store: Store, lead: Agent, found: workflow_picks.Pick, launch: Launch)
         if workflow is None:
             _give_up(store, lead, note)
             return
-        task = next((r.prompt for r in store.runs_of(lead.id)), "")  # the owner's first message
+        task = _task(store, lead, found)
         try:
             steps.begin(store, lead, workflow, task)
         except steps.StepError as exc:
@@ -155,6 +171,12 @@ def start(store: Store, lead: Agent, found: workflow_picks.Pick, launch: Launch)
     workflow_picks.done(store, lead.id)
     _note(store, lead, note)
     steps.drive(store, lead.id, launch)
+
+
+def _task(store: Store, lead: Agent, found: workflow_picks.Pick) -> str:
+    """The owner's first message, or the first after those that needed no workflow."""
+    turns = [run for run in store.runs_of(lead.id) if run.id > (found.after_run or 0)]
+    return turns[0].prompt if turns else ""
 
 
 def _workflow(

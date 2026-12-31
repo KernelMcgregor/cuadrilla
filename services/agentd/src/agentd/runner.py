@@ -426,6 +426,9 @@ def execute(
     # Nor the desktop's secret: kept in memory to sign the turn's browser tools (preview.py).
     preview.take_secret()
     project_path = project.path if project else None
+    if project and folders.on_checkouts(store, agent, project):
+        # As a lead in a single repository: no branch and no worktree until files are to be written.
+        agent = dataclasses.replace(agent, cwd=project.path, branch=None)
     for note in worktrees.bring_back(store, agent):  # first: a role may be in one
         store.add_event(run.id, agent.id, "info", note)
         record.note(store, run, note)

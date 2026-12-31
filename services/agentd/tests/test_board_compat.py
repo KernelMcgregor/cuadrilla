@@ -35,9 +35,10 @@ LEAD_EXTRA_CHARS["list_board"] = 64  # P3: `live`
 # plan review (492), by memory_read, which every agent gets (363), by question cards (174),
 # by forwarding a team member's question (112), by choosing a lead's workflow (101), by
 # proposing memory (534), by recording the task's estimate (247), by memory provenance (118) and
-# by naming agents for their job (171).
+# by naming agents for their job (171), and by quick actions and reading Git (2078, #785).
 LEAD_EXTRA_BUDGET = 298 + 11 + 258 + 157 + 837 + 226 + 492 + 363 + 174 + 112 + 101 + 534 + 247 + 118
 LEAD_EXTRA_BUDGET += 171
+LEAD_EXTRA_BUDGET += 1367 + 711
 LEAD_EXTRA_CHARS["request_decision"] = 64  # P5: `item`
 LEAD_EXTRA_CHARS["request_decision"] += 174  # `more`: the other questions of a card
 LEAD_EXTRA_CHARS["request_decision"] += 112  # `for_message`: a team question forwarded
@@ -55,6 +56,8 @@ LEAD_EXTRA_CHARS["delete_board_item"] = 258  # the whole tool, as listed
 LEAD_EXTRA_CHARS["propose_memory"] = 534  # the whole tool, as listed
 LEAD_EXTRA_CHARS["propose_memory"] += 118  # `provenance`: where the text came from (#58)
 LEAD_EXTRA_CHARS["set_task_estimate"] = 247  # the whole tool, as listed
+LEAD_EXTRA_CHARS["quick_action"] = 1367  # the whole tool, as listed: ten actions in one
+LEAD_EXTRA_CHARS["read_git"] = 711  # the whole tool, as listed
 # The messaging tools, whole, as listed: all a worker's listing holds.
 MESSAGING_CHARS = {"post_message": 514, "read_inbox": 153, "list_team": 168, "memory_read": 363}
 LEAD_EXTRA_CHARS.update(MESSAGING_CHARS)
@@ -67,7 +70,9 @@ STEP_RESULT_CHARS = 359  # step_result, as listed: only to a step's lead, while 
 # declares results (#412)
 MAKE_AGENT_CHARS = 892 + 31  # make_agent, as listed: only to a step's lead, while its step may
 # make agents of its own (#414), and say what each is for (#724)
-PICK_WORKFLOW_CHARS = 423  # pick_workflow, as listed: only to the lead of a chat on Auto, until
+PICK_WORKFLOW_CHARS = (
+    423 + 63
+)  # pick_workflow, as listed: only to the lead of a chat on Auto, until
 # it picks (#421)
 LEAD_BASE_CHARS = MASTER_LISTING_CHARS - LEAD_DROPPED_CHARS
 
@@ -175,7 +180,8 @@ def test_the_tool_listing_costs_a_lead_only_its_budget(
         assert len(json.dumps(pick)) <= PICK_WORKFLOW_CHARS
     else:
         assert removed == [
-            mcp_server.STEP_TOOL, mcp_server.MAKE_TOOL, mcp_server.PICK_TOOL, "set_issue_status",
+            mcp_server.STEP_TOOL, mcp_server.MAKE_TOOL, mcp_server.PICK_TOOL,
+            *mcp_server.LEAD_TOOLS, "set_issue_status",
         ]  # fmt: skip
         only = [tool for tool in seen if tool["name"] in mcp_server.ORCHESTRATOR_TOOLS]
         text = sum(len(t["description"]) + len(json.dumps(t["inputSchema"])) for t in only)

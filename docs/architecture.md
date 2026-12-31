@@ -215,6 +215,9 @@ services/agentd/src/agentd/
     ready.py         the chats whose change waits for the owner to try it (Ready to test)
     open_pr.py       a chat's pull requests, opened by the owner: the draft, opening one
     new_pull.py      a pull request between any two branches, with no chat: what it would bring
+    quick_actions.py  a lead's Git and pull request work on your checkouts: the card, the answer
+    quick_plans.py   what each quick action would do in a repository, and what does it
+    repo_reads.py    the status, log and diff that a lead reads there
     quick_ask.py     a small question to a cheap model: a chat's title, a pull request's draft
     land.py          a chat's work into its base without one: a merge or a push, by the owner
     move.py          work between any two branches, by the owner: merge, rebase, cherry-pick

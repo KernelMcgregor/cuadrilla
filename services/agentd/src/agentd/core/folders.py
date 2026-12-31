@@ -12,7 +12,17 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Protocol
 
-from .. import applied, branch_flow, branch_names, config, copies, git, record, repo_trees
+from .. import (
+    applied,
+    branch_flow,
+    branch_names,
+    config,
+    copies,
+    git,
+    record,
+    repo_trees,
+    workflow_picks,
+)
 from ..errors import NeedsConfirmation, OrchestratorError
 from ..models import Agent, Project
 from ..store import Store
@@ -75,6 +85,13 @@ def context(
         text = repo_trees.brief(trees, project.path, lead)
         return text + _not_copied(agent, project)
     names = [path.name for path in git.repositories_in(project.path)]
+    if names and lead and agent.cwd == project.path:
+        listed = ", ".join(f"`{name}`" for name in names)
+        return (
+            f"This folder is not a Git repository; it holds {len(names)}: {listed}. You are in the"
+            " user's own checkouts: read them, and change no file here. Branches, commits and pull"
+            " requests go through `quick_action`, in one repository or in each; do not run `git init`."
+        )
     if names:
         listed = ", ".join(f"`{name}`" for name in names)
         text = (
@@ -133,6 +150,20 @@ def _copy_owner(store: Store, agent: Agent) -> Agent | None:
 def _start(store: Store, project: Project) -> Callable[[Path], str | None]:
     """What a new branch in a repository of the folder starts from: its work branch."""
     return lambda repo: branch_flow.start_ref(store, project, repo)
+
+
+def on_checkouts(store: Store, agent: Agent, project: Project | None) -> bool:
+    """Whether the agent, a chat's lead, still works in the folder itself, where the owner's checkouts
+    are: in one of several repositories, until the chat has picked a workflow (auto_pick.py). Only
+    then are files to be written, in a workspace with a worktree of each (ADR 0035)."""
+    return (
+        project is not None
+        and agent.owns_copy
+        and workflow_picks.picking(store, agent.id)
+        and not Path(agent.cwd).exists()
+        and not copies.of(project.name, agent.id, agent.cwd).made
+        and bool(repo_trees.sources(project))
+    )
 
 
 def make_copy(store: Store, agent: Agent, project: Project, again: bool = False) -> list[str]:

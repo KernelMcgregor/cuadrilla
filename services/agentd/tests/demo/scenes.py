@@ -22,7 +22,10 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
-from agentd import applied, automation, copies, run_commands
+from agentd import applied, automation, copies, decisions, run_commands, workflow_picks
+from agentd.core import quick_actions
+from agentd.core.new_pull import Repo
+from agentd.core.quick_plans import Part, Plan, Request
 
 from . import files, repo
 from .state import Seed
@@ -1282,6 +1285,70 @@ def _seats(seed: Seed, folder: Path, chat: str, root: Path, branch: str, minutes
         backend={"start": starts["backend"], "added": 12, "removed": 0, "edited_by": worker},
         frontend={"start": starts["frontend"], "changed": 0},
     )
+
+
+def quick_action(seed: Seed, folder: Path) -> None:
+    """A chat asked to open a pull request from develop into main (screen 56): its lead's card waits
+    for your OK, in two of the three repositories; and the other chats of the list."""
+    places = Path(seed.store.path).parent / "worktrees" / seed.project.name
+    day = 60 * 24
+    for id_, title, minutes, state in [
+        ("invoice-export", "Invoice export to CSV", 60, "done"),
+        ("trial-banner", "Fix the trial banner on mobile", 180, "waiting"),
+        ("stripe-retries", "Stripe webhook retries", day, "review"),
+        ("audit-log", "Audit log for admins", day * 2, "review"),
+        ("rename-team", "Rename workspace to team", day * 3, "done"),
+        ("slow-signup", "Why is signup slow?", day * 4, "done"),
+    ]:
+        lead = seed.agent(
+            id_, "lead", "lead", "claude", SONNET, places / id_, minutes + 10, branch="",
+            title=title,
+        )  # fmt: skip
+        run = seed.run(lead, title, minutes + 10, minutes, cost=0.2, model=SONNET, tokens=6000)
+        seed.record(lead, lead, run, minutes + 10, "message", "user", f"{title}.")
+        if state == "waiting":
+            seed.asks(lead, run, minutes, TRIAL_PLAN, ["Go ahead", "Change it"])
+        if state == "done":
+            seed.done(lead, minutes)
+
+    asked = "open a PR from develop into main"
+    chat = seed.agent(
+        "open-pr", "lead", "lead", "claude", OPUS, places / "open-pr", 0.4, branch="",
+        title="Open a PR from develop into main",
+    )  # fmt: skip
+    workflow_picks.open_pick(seed.store, chat)
+    workflow_picks.choose(seed.store, chat, workflow_picks.NONE, "")
+    run = seed.run(chat, asked, 0.4, 0.3, cost=0.03, model=OPUS, tokens=3000)
+    seed.record(chat, chat, run, 0.4, "message", "user", asked)
+    said = (
+        "develop is ahead of main in two repos. Here's what I'll open. The description lists what"
+        " changed since 2.4, from the commits."
+    )
+    seed.record(chat, chat, run, 0.3, "reply", chat, said)
+    command = "gh pr create --base main --head develop"
+    parts = [
+        Part(
+            Repo(name, folder / name, "origin"), command, (), lambda: "", "develop", "main",
+            commits, count,
+        )
+        for name, commits, count in (("backend", 7, 12), ("frontend", 9, 15))
+    ]  # fmt: skip
+    request = Request(
+        "open_pull_request", "develop", "main", title="Release 2.5: invoice CSV export, trial banner fix"
+    )  # fmt: skip
+    same = [(Repo("admin", folder / "admin", "origin"), "develop and main are the same")]
+    card = quick_actions.card_of(
+        Plan(request, parts, same), "Your profile asks before pull requests."
+    )
+    agent = seed.store.get_agent(chat)
+    assert agent
+    question = decisions.item(quick_actions.question_of(card), [card["confirm"], "Cancel"], None)
+    with seed.store.connection() as conn:
+        asked_as = decisions.insert(conn, agent, [question], quick_actions.KIND, candidate=card)
+        conn.execute(
+            "UPDATE decisions SET created_at = ?, run_id = ? WHERE id = ?",
+            (seed.at(0.3), run, asked_as),
+        )
 
 
 def by_task(seed: Seed, folder: Path) -> None:

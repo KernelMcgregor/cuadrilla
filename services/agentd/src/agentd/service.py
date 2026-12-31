@@ -50,8 +50,10 @@ from .core import (
     new_pull,
     open_pr,
     outcome,
+    quick_actions,
     reads,
     ready,
+    repo_reads,
     role_editor,
     run_view,
     skill_editor,
@@ -404,7 +406,12 @@ class Orchestrator:
         return {decision.id for decision in decisions.listing(self.store)}
 
     def answer_decision(
-        self, decision_id: int, answer: Any, by: str | None = None, proof: str | None = None
+        self,
+        decision_id: int,
+        answer: Any,
+        by: str | None = None,
+        proof: str | None = None,
+        version: str | None = None,
     ) -> dict[str, Any]:
         """Answer an open decision (an option number picks that option); the answer goes
         to the agent as a user message. A plan review's answer is checked and worded by
@@ -412,7 +419,8 @@ class Orchestrator:
         question's answers are then proposed for memory (memories.propose_answers), unless
         `by` says who answered instead of the owner (overnight.BY). `proof`: what the caller
         gave of the owner's secret, which an answer for a workflow's step or to a request for
-        approval needs from a service that holds one (owner.py)."""
+        approval needs from a service that holds one (owner.py). `version`: of the quick action's
+        card that was answered (core/quick_actions.py)."""
         asked = decisions.get(self.store, decision_id)
         owners = by == overnight.BY or owner.confirmed(proof)
         prepare = None
@@ -463,6 +471,16 @@ class Orchestrator:
 
             def prepare(decision: decisions.Decision, _: Agent, given: Any) -> Any:
                 return approvals.prepare(decision, given, overnight=by == overnight.BY)
+
+        elif asked is not None and asked.kind == quick_actions.KIND:
+            open_pr.owner_only(proof)
+            if isinstance(answer, list):  # the command line gives a list of answers
+                if len(answer) != 1:
+                    raise OrchestratorError("a quick action takes one answer")
+                answer = answer[0]
+
+            def prepare(decision: decisions.Decision, agent: Agent, given: Any) -> Any:
+                return quick_actions.prepare(self, decision, agent, given, version)
 
         elif asked is not None and asked.kind == plans.KIND:
             if isinstance(answer, list):  # the command line gives a list of answers
@@ -1007,6 +1025,10 @@ class Orchestrator:
     branches = move_ops.branches
     move_plan = move_ops.move_plan
     move = move_ops.move
+    # what a chat's lead does and reads in the owner's checkouts (core/quick_actions.py, repo_reads.py)
+    quick_action = quick_actions.act
+    retitle_quick_action = quick_actions.retitle
+    read_git = repo_reads.read_git
     # and where its work lands, by a merge or a push of the owner's (core/land.py)
     land_options = land_ops.land_options
     set_land_base = land_ops.set_land_base

@@ -27,6 +27,8 @@ export interface ListedChat extends ChatSummary {
   repos?: ChatRepo[];
   /** Its copy of a folder without Git, or of a folder's files outside its repositories. */
   copy?: { /** A turn ever changed it. */ changed?: boolean } | null;
+  /** What you asked changes no file, so it runs no workflow yet; older agentd: none. */
+  needs_no_workflow?: boolean;
   /** Its workflow has the lead plan for your review first; older agentd: none. */
   plans?: boolean;
   last_activity?: string;
@@ -258,6 +260,7 @@ function steps(busy: readonly AgentView[], checklists: readonly Checklist[]): st
 
 function asked(decision: DecisionView | undefined): string {
   if (decision?.kind === "plan") return "Plan ready for review";
+  if (decision?.kind === "quick_action") return "Waiting for your OK";
   if (decision?.kind === "memory") return "A memory waits for your OK";
   return decision?.question ? "Question for you" : "Waits for your answer";
 }

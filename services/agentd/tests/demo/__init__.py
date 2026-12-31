@@ -27,8 +27,9 @@ committed it (screens 41 to 47); `easy-working`, that chat while one of them sti
 (screen 44); `commit-to`, `easy` with your checkout on other branches, staged in one repository and
 with commits to push in the other (screen 52); `conflicts`, `easy` once main has changed the same lines and its merge into the chat's
 branch stopped (screen 47); `release`, Ethera with a third repo and a develop that is ahead of main
-(screen 53); `move`, `easy` with a develop that chats start from and a release/2.5, so that there are
-branches to move work between (screen 54); `welcome`, no folder open (screen 21).
+(screen 53); `quick-action`, that folder where you asked a chat for its pull requests (screen 56);
+`move`, `easy` with a develop that chats start from and a release/2.5, so that there are branches to
+move work between (screen 54); `welcome`, no folder open (screen 21).
 """
 
 from __future__ import annotations
@@ -67,6 +68,7 @@ SCENES = (
     "conflicts",
     "release",
     "move",
+    "quick-action",
     "welcome",
 )
 
@@ -83,6 +85,8 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
         now = now.replace(hour=14, minute=45) - timedelta(days=3)
     if scene == "easy-working":  # the same day, before it ended
         now = now.replace(hour=13, minute=28)
+    if scene == "quick-action":  # just after you asked
+        now = now.replace(hour=14, minute=2, second=30)
     user, home, bin_ = dir_ / "user", dir_ / "home", dir_ / "bin"
     src = user / "src"
     openticker = repo.openticker(
@@ -93,7 +97,7 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
     hands_on = repo.ethera(src / "Ethera", now, easy=is_easy)
     if scene == "hands-on":
         ethera.write_files(hands_on, user)
-    if scene == "release":
+    if scene in ("release", "quick-action"):
         repo.release(hands_on, now)
     if scene == "move":  # first: its chats start from develop
         repo.move(hands_on, now)
@@ -138,6 +142,11 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
                     store, project.name, name, {"work_branch": "develop", "release_branch": "main"}
                 )
             branch_flow.set_options(store, project.name, button=False)
+        folder = hands_on
+    elif scene == "quick-action":
+        project = Project("Ethera", str(hands_on), "", "claude", ts_ago(now, 60 * 24 * 12))
+        store.add_project(project)
+        scenes.quick_action(Seed(store, project, now), hands_on)
         folder = hands_on
     elif is_easy:
         project = Project("Ethera", str(hands_on), "", "claude", ts_ago(now, 60 * 24 * 12))

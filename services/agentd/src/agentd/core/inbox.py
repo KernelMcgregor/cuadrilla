@@ -3,6 +3,7 @@
 - A plan review (plans.py): the agent stays in plan mode, changing nothing.
 - A memory card (core/memories.py): nothing is written.
 - A request for approval (approvals.py): the agent's turn has ended.
+- A quick action (core/quick_actions.py): nothing is changed.
 - A step of a workflow (core/steps.py): the workflow waits, at a gate with a timeout until then.
 - The checks of a chat's work (core/done_means.py): the chat, or its workflow, waits.
 - A question: the agent waits for it, unless its task's workflow says `gates.questions:
@@ -14,7 +15,7 @@ from __future__ import annotations
 from .. import approvals, plans, step_runs, task_workflow, workflows
 from ..decisions import Decision
 from ..store import Store
-from . import chats, done_means, memories
+from . import chats, done_means, memories, quick_actions
 
 
 def without_answer(store: Store, decision: Decision, name: str) -> str:
@@ -29,6 +30,8 @@ def without_answer(store: Store, decision: Decision, name: str) -> str:
         return "Nothing is remembered until you answer."
     if decision.kind == approvals.KIND:
         return f"{name} has stopped, and does nothing until you answer."
+    if decision.kind == quick_actions.KIND:
+        return "Nothing is changed until you answer."
     if decision.kind == done_means.KIND:
         return "The work stays as it is until you answer."
     if decision.kind == step_runs.KIND:
