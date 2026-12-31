@@ -218,3 +218,56 @@ def ethera(root: Path, now: datetime, *, easy: bool = False) -> Path:
         if easy:
             _served(each, "ethera", now - timedelta(hours=3))
     return root
+
+
+# What develop has that main has not, before a release (screen 53): its commits, the oldest first,
+# and how many files each of them adds.
+RELEASE = {
+    "backend": [
+        ("Add GET /invoices/export.csv", 3),
+        ("Test the export route", 1),
+        ("Stream large exports", 2),
+        ("Limit an export to 50,000 rows", 1),
+        ("Name the file after the filters", 2),
+        ("Log who exported what", 2),
+        ("Document the export route", 1),
+    ],
+    "frontend": [
+        ("Add the Export CSV button", 2),
+        ("Wrap the trial banner on small screens", 2),
+        ("Pass the list filters to the export", 2),
+        ("Say when an export is empty", 1),
+        ("Disable the button while it runs", 1),
+        ("Test the button", 2),
+        ("Show the export's progress", 2),
+        ("Keep the filters after an export", 1),
+        ("Tidy the toolbar", 2),
+    ],
+    "admin": [],
+}
+
+
+def release(root: Path, now: datetime) -> None:
+    """Ethera before a release (screen 53): a third repo, admin; each on develop, which is pushed
+    and ahead of main in backend and frontend; and changes not committed in those two."""
+    admin = root / "admin"
+    admin.mkdir()
+    git(admin, "init", "-q", "-b", "main")
+    commit(admin, "Start", {"README.md": "# admin\n"}, now - timedelta(days=12))
+    git(admin, "remote", "add", "origin", "git@github.com:ethera/admin.git")
+    track(admin, "main")
+    for name, commits in RELEASE.items():
+        each = root / name
+        git(each, "remote", "set-head", "origin", "main")
+        git(each, "switch", "-q", "-c", "develop")
+        for n, (subject, count) in enumerate(commits):
+            tree = {f"release/part{n}_{m}.md": f"{subject}, {m}.\n" for m in range(count)}
+            if n == len(commits) - 1:  # one of its files is changed since
+                tree.popitem()
+                tree |= files.RELEASE_LAST[name]
+            commit(each, subject, tree, now - timedelta(days=2, minutes=60 - n))
+        track(each, "develop")
+        _served(each, "ethera")
+    for name, tree in files.RELEASE_CHANGED.items():
+        write(root / name, tree)
+    git(root / "frontend", "add", "-A")

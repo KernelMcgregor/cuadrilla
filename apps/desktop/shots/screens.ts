@@ -18,7 +18,8 @@ import { wider } from "./sideways";
  *  (`easy`), that chat while one of them still works (`easy-working`), `easy` with files not
  *  committed in every place (`by-task`), `easy` with your checkout on other branches, to commit
  *  and push (`commit-to`), `easy` while main is merged into the chat's branch
- *  (`conflicts`), or no folder at all (`welcome`). */
+ *  (`conflicts`), Ethera with a third repo and a develop ahead of main (`release`), or no folder at
+ *  all (`welcome`). */
 export type Scene =
   | "main"
   | "later"
@@ -31,6 +32,7 @@ export type Scene =
   | "by-task"
   | "commit-to"
   | "conflicts"
+  | "release"
   | "welcome";
 
 export interface Screen {
@@ -935,7 +937,32 @@ SCREENS.push(
       await expect(page.getByRole("menu", { name: "Commit and push" })).toContainText("Also push backend’s 2 commits");
     },
   },
-  nearest("53-new-pull-request", "16-view-source-control", ["source", "pr"], 782),
+  {
+    name: "53-new-pull-request",
+    scene: "release",
+    uses: ["source", "chats"],
+    changes: true, // it fetches
+    show: async (page, { app }) => {
+      await view(page, "Source control");
+      await page.getByRole("button", { name: /^All tasks/ }).click();
+      await page.getByRole("menuitemcheckbox", { name: "Your checkout" }).click();
+      const commit = page.getByRole("group", { name: "Commit your checkout" });
+      await commit.getByRole("textbox", { name: "Commit message" }).fill("Fix the trial banner on small screens");
+      await commit.getByRole("button", { name: /^TrialBanner\.tsx/ }).click();
+      const diff = page.getByRole("region", { name: "Diff of src/TrialBanner.tsx" });
+      await diff.getByRole("button", { name: "Split" }).click();
+      await page.getByRole("menuitemcheckbox", { name: "Inline" }).click();
+      await expect(diff.locator(".diff-editor")).toContainText("banner--wrap");
+      await page.getByRole("button", { name: "New pull request", exact: true }).first().click();
+      const dialog = page.getByRole("dialog", { name: "New pull request" });
+      await expect(dialog.getByRole("group", { name: "backend" })).toContainText("12 files");
+      await dialog.getByRole("button", { name: "Draft with Lead" }).click();
+      await expect(dialog.getByText("Drafted by Lead from the commits")).toBeVisible();
+      await expect(dialog.getByRole("button", { name: "Open 2 pull requests" })).toBeEnabled();
+      await fitsEveryWidth(page, app, ".new-pull");
+      await page.mouse.move(0, 0);
+    },
+  },
   nearest("54-move-work", "16-view-source-control", ["source", "graph"], 783),
   {
     name: "55-branch-flow",

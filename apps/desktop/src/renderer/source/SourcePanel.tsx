@@ -2,8 +2,8 @@
 // Your checkout alone is where you commit to any branch and push (CommitView.tsx, screen 52).
 // Changes, as docs/design/44-source-by-task.png draws it: Fetch, Pull and Push, a section for your
 // checkout (Checkout.tsx) and one for each chat that has a worktree (ChatSection.tsx), all of them or
-// the one you pick, and the open pull requests (Pulls.tsx); beside them, the diff of the file you
-// picked (DiffView.tsx). History: the commits of every branch, by chat and by agent
+// the one you pick, and the open pull requests (Pulls.tsx), with New pull request (NewPull.tsx);
+// beside them, the diff of the file you picked (DiffView.tsx). History: the commits of every branch, by chat and by agent
 // (graph/GraphPanel.tsx). A folder without Git gets Initialize Git (NoGit.tsx); of one that holds
 // several repositories, each section has what is in each. Everything comes from the window's folder
 // (src/main/source.ts, src/main/tasks.ts, src/main/forge.ts).
@@ -35,6 +35,7 @@ import { ChangedBy, ChatSection, showWorktree, type Task } from "./ChatSection";
 import { Checkout, type Seen, YOURS } from "./Checkout";
 import { CommitView } from "./CommitView";
 import { DiffView, type Look } from "./DiffView";
+import { NewPullButton, NewPullDialog } from "./NewPull";
 import { NoGit, Refused, withoutGit } from "./NoGit";
 import { usePolled } from "./polled";
 import { Pulls, useAllPulls } from "./Pulls";
@@ -120,6 +121,18 @@ export function SourcePanel({ onStartChat }: { onStartChat(branch: string, repo?
   const isReading =
     repos === undefined && (state === null || childRepos(state.projects[0]).length > 1);
   const several = repos !== undefined && repos.length > 1 ? repos : null;
+  const project = state?.projects[0]?.name ?? null;
+  // New pull request, once it is open: of the repository it was opened in, or of any.
+  const [newPull, setNewPull] = useState<{ repo?: string } | null>(null);
+  const dialog = newPull !== null && project !== null && (
+    <NewPullDialog project={project} only={newPull.repo} onClose={() => setNewPull(null)} />
+  );
+  const lead = (to: Page) => (
+    <>
+      {project !== null && <NewPullButton onOpen={() => setNewPull({})} />}
+      <PageButton to={to} focused={went.current} onGo={go} />
+    </>
+  );
   if (page === "history" && !isReading) {
     return (
       <div className="source">
@@ -129,30 +142,35 @@ export function SourcePanel({ onStartChat }: { onStartChat(branch: string, repo?
           // One that is gone from the folder gives way to the first.
           repo={several?.find(({ name }) => name === historyOf)?.name ?? several?.[0].name}
           onRepo={setHistoryOf}
-          page={<PageButton to="changes" focused={went.current} onGo={go} />}
+          page={lead("changes")}
           look={look}
           onLook={setLook}
         />
+        {dialog}
       </div>
     );
   }
   return (
-    <ChangesPage
-      state={state}
-      several={several}
-      isReading={isReading}
-      runs={runs}
-      onRun={run}
-      picked={picked}
-      onPick={(next) => {
-        setPicked(next);
-        if (next?.repo !== undefined) setHistoryOf(next.repo);
-      }}
-      look={look}
-      onLook={setLook}
-      history={<PageButton to="history" focused={went.current} onGo={go} />}
-      onStartChat={onStartChat}
-    />
+    <>
+      <ChangesPage
+        state={state}
+        several={several}
+        isReading={isReading}
+        runs={runs}
+        onRun={run}
+        picked={picked}
+        onPick={(next) => {
+          setPicked(next);
+          if (next?.repo !== undefined) setHistoryOf(next.repo);
+        }}
+        look={look}
+        onLook={setLook}
+        history={lead("history")}
+        onNewPull={(repo) => setNewPull({ repo })}
+        onStartChat={onStartChat}
+      />
+      {dialog}
+    </>
   );
 }
 
@@ -168,6 +186,7 @@ function ChangesPage({
   look,
   onLook: setLook,
   history,
+  onNewPull,
   onStartChat,
 }: {
   state: LiveState | null;
@@ -181,8 +200,9 @@ function ChangesPage({
   onPick(file: OpenFile | null): void;
   look: Look;
   onLook(look: Look): void;
-  /** What leads to the other page. */
+  /** New pull request, and what leads to the other page. */
   history: ReactNode;
+  onNewPull(repo?: string): void;
   onStartChat(branch: string, repo?: string): void;
 }) {
   const project = state?.projects[0]?.name ?? null;
@@ -429,7 +449,14 @@ function ChangesPage({
           </div>
         )}
         {only !== MINE && (
-          <Pulls state={state} repos={names} pulls={pulls} onRead={readPulls} onStartChat={onStartChat} />
+          <Pulls
+            state={state}
+            repos={names}
+            pulls={pulls}
+            onRead={readPulls}
+            onNew={onNewPull}
+            onStartChat={onStartChat}
+          />
         )}
       </Side>
       {main()}

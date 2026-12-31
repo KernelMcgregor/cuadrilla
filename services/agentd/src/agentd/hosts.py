@@ -1,9 +1,9 @@
 """The repository's host, for the ending of a workflow that opens a pull request
-(core/step_end.py), the Git steps of an automation profile (core/git_deliver.py) and Open PR
-(core/open_pr.py): push a branch to the remote, and find or open its pull request with the host's
-CLI, signed in as you: the GitHub CLI (`gh`), or the GitLab CLI (`glab`) when the remote is on
-GitLab (a merge request there). Nothing here holds a token: git, `gh` and `glab` use your own
-sign-ins, as the desktop app's pull requests do.
+(core/step_end.py), the Git steps of an automation profile (core/git_deliver.py), Open PR
+(core/open_pr.py) and New pull request (core/new_pull.py): push a branch to the remote, and find or
+open its pull request with the host's CLI, signed in as you: the GitHub CLI (`gh`), or the GitLab
+CLI (`glab`) when the remote is on GitLab (a merge request there). Nothing here holds a token: git,
+`gh` and `glab` use your own sign-ins, as the desktop app's pull requests do.
 
 Every failure raises HostError with git's or the CLI's reason.
 """
@@ -153,7 +153,7 @@ def open_pull_request(worktree: str | Path, branch: str) -> str | None:
     """The address of the open pull request of the branch; None: it has none. Raises
     HostError."""
     if on_gitlab(worktree):
-        found = _merge_requests(worktree, branch, every=False)
+        found = _merge_requests(worktree, branch)
         return found[0].url if found else None
     out = _gh(worktree, "pr", "list", "--head", branch, "--state", "open", "--json", "url")
     try:
@@ -176,10 +176,10 @@ class PullRequest:
         return int(last) if last.isascii() and last.isdigit() else None
 
 
-def _merge_requests(worktree: str | Path, branch: str, every: bool) -> list[PullRequest]:
-    """The branch's merge requests on GitLab, the newest first: the open ones, or `every` one."""
-    args = ("mr", "list", "--source-branch", branch, "--output", "json")
-    args += ("--all",) if every else ()
+def _merge_requests(worktree: str | Path, branch: str, *which: str) -> list[PullRequest]:
+    """The branch's merge requests on GitLab, the newest first: the open ones, or those that the
+    options `which` ask for."""
+    args = ("mr", "list", "--source-branch", branch, "--output", "json", *which)
     try:
         return [
             PullRequest(
@@ -194,28 +194,35 @@ def _merge_requests(worktree: str | Path, branch: str, every: bool) -> list[Pull
         raise HostError("`glab mr list` gave an answer that cannot be read") from None
 
 
+def _pull_requests(worktree: str | Path, branch: str, *which: str) -> list[PullRequest]:
+    """The branch's pull requests on GitHub that the options `which` ask for, the newest first."""
+    fields = "url,isDraft,state,baseRefName"
+    args = ("pr", "list", "--head", branch, *which, "--json", fields)
+    try:
+        return [
+            PullRequest(
+                str(each["url"]),
+                bool(each["isDraft"]),
+                str(each["state"]),
+                each.get("baseRefName"),
+            )
+            for each in json.loads(_gh(worktree, *args) or "[]")
+        ]
+    except ValueError, KeyError, TypeError, AttributeError:
+        raise HostError("`gh pr list` gave an answer that cannot be read") from None
+
+
 def last_pull_request(
     worktree: str | Path, branch: str, base: str | None = None
 ) -> PullRequest | None:
     """The branch's open pull request, else its newest one; None: it never had one. `base`: only of
     those into this branch. Raises HostError."""
     if on_gitlab(worktree):
-        found = _merge_requests(worktree, branch, every=True)
+        into = ("--target-branch", base) if base else ()
+        found = _merge_requests(worktree, branch, *into, "--all")
     else:
-        fields = "url,isDraft,state,baseRefName"
-        args = ("pr", "list", "--head", branch, "--state", "all", "--json", fields)
-        try:
-            found = [
-                PullRequest(
-                    str(each["url"]),
-                    bool(each["isDraft"]),
-                    str(each["state"]),
-                    each.get("baseRefName"),
-                )
-                for each in json.loads(_gh(worktree, *args) or "[]")
-            ]
-        except ValueError, KeyError, TypeError, AttributeError:
-            raise HostError("`gh pr list` gave an answer that cannot be read") from None
+        into = ("--base", base) if base else ()
+        found = _pull_requests(worktree, branch, *into, "--state", "all")
     if base is not None:
         found = [each for each in found if each.base == base]
     return next((each for each in found if each.state == "OPEN"), found[0] if found else None)

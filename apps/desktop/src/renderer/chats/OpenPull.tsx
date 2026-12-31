@@ -3,7 +3,7 @@
 // description drafted from the chat. The service drafts, pushes and opens (core/open_pr.py in
 // services/agentd). And what the chat's header has of it: Land, or its pull requests' numbers.
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { Button, IconButton } from "../design/Button";
 import { Dialog } from "../design/Dialog";
@@ -19,7 +19,7 @@ import { LandButton } from "./LandMenu";
 import type { ListedChat } from "./list";
 import { shortBranch } from "../source/shortBranch";
 
-interface Pull {
+export interface Pull {
   number: number | null;
   url: string;
   state: string;
@@ -99,7 +99,7 @@ const hasWork = (repo: RepoDraft) =>
 const stateOf = ({ state, draft }: Pull) => (draft && state === "open" ? "draft" : state);
 
 /** "PR #7 · open"; "PR #7, #9 · open"; "PR #7 merged, #9 open"; "PR · open" without a number. */
-function said(pulls: readonly Pull[]): string {
+export function saidOf(pulls: readonly Pull[]): string {
   const numbers = pulls.flatMap(({ number }) => (number === null ? [] : `#${number}`));
   const states = [...new Set(pulls.map(stateOf))];
   if (states.length === 1) return `${["PR", numbers.join(", ")].filter(Boolean).join(" ")} · ${states[0]}`;
@@ -124,7 +124,7 @@ export function HeaderLand({ chat, project }: { chat: ListedChat; project: strin
     );
   }
   const pulls = drafts.repos.flatMap((repo) => pullOf(repo) ?? []);
-  return pulls.length === 0 ? null : <Button onClick={() => reveal("pr")}>{said(pulls)}</Button>;
+  return pulls.length === 0 ? null : <Button onClick={() => reveal("pr")}>{saidOf(pulls)}</Button>;
 }
 
 /** What a repository's row is known by: its name, or "" for the only one. */
@@ -248,7 +248,7 @@ export function OpenPullDialog({
                     </Select>
                   </>
                 )}
-                <span className="facts">{pull === null ? facts(repo) : said([pull])}</span>
+                <span className="facts">{pull === null ? facts(repo) : saidOf([pull])}</span>
               </div>
               {error !== null && (
                 <p className="error" role="alert">
@@ -296,7 +296,26 @@ function facts({ files, added, removed, uncommitted }: RepoDraft): string {
 }
 
 /** Drawn as Markdown; a click on it, or its button, edits the source, in a box of the same size. */
-function Description({
+export function Description({
+  aside,
+  ...props
+}: {
+  text: string;
+  disabled: boolean;
+  onChange(text: string): void;
+  /** At the end of its label's line. */
+  aside?: ReactNode;
+}) {
+  if (aside === undefined) return <DescriptionField {...props} />;
+  return (
+    <div className="described">
+      <DescriptionField {...props} />
+      <div className="described-aside">{aside}</div>
+    </div>
+  );
+}
+
+function DescriptionField({
   text,
   disabled,
   onChange,

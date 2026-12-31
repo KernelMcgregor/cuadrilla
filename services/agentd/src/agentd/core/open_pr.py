@@ -85,11 +85,7 @@ def open_pull_request(
     """Push the chat's branch and open its pull request into `base`, or push to the open one:
     {number, url, state, draft, opened}. `opened`: false for one that was open already, which keeps
     its own base, title and description. `repo`: which repository, in a folder of several."""
-    title = " ".join(title.split())
-    if not title:
-        raise OrchestratorError("a pull request needs a title")
-    if len(title) > TITLE_LIMIT:
-        raise OrchestratorError(f"a pull request's title has at most {TITLE_LIMIT} characters")
+    title = checked_title(title)
     if not git.valid_branch(base):
         raise OrchestratorError(f"`{base}` is not a branch's name")
     lead = chat_lead(orch, project_name, chat_id)
@@ -105,11 +101,21 @@ def open_pull_request(
     return opened
 
 
+def checked_title(title: str) -> str:
+    """The title the owner gives a pull request, on one line. Raises OrchestratorError."""
+    title = " ".join(title.split())
+    if not title:
+        raise OrchestratorError("a pull request needs a title")
+    if len(title) > TITLE_LIMIT:
+        raise OrchestratorError(f"a pull request's title has at most {TITLE_LIMIT} characters")
+    return title
+
+
 def owner_only(proof: str | None) -> None:
     """Refuse a call that isn't the owner's, by their secret (owner.py). ORCH_TURN tells a turn
     that calls this code itself, not one that calls the service."""
     if os.environ.get(devserver.TURN_ENV) or not owner.confirmed(proof):
-        raise OrchestratorError("only the owner lands a chat's work: do it in the app")
+        raise OrchestratorError("only the owner does this: do it in the app")
 
 
 def mark_drafts_ready(
@@ -135,7 +141,7 @@ def mark_drafts_ready(
                     lead,
                     f"You marked the pull request {found.url}{each.where} ready for review.",
                 )
-                marked.append(_view(replace(found, draft=False)))
+                marked.append(view(replace(found, draft=False)))
     except git_deliver.Busy:
         raise OrchestratorError(BUSY) from None
     except (step_end.EndError, hosts.HostError, git.GitError, OSError) as exc:
@@ -176,17 +182,17 @@ def _open(
     hosts.push(each.tree, remote, each.branch)
     found = hosts.last_pull_request(each.tree, each.branch)
     if found and found.state == "OPEN":
-        return {**_view(found), "opened": False}
+        return {**view(found), "opened": False}
     if git.branch_exists(each.repo, base) and step_end.base_missing(each, remote, base):
         hosts.push(each.repo, remote, base)  # another chat's, which this work is stacked on
     url = hosts.new_pull_request(each.tree, each.branch, base, title, body, draft)
     kind = "draft pull request" if draft else "pull request"
     text = f"Opened the {kind} {url} of `{each.branch}` into `{base}`{each.where}."
     git_steps.tell(store, lead, text)
-    return {**_view(hosts.PullRequest(url, draft, "OPEN", base)), "opened": True}
+    return {**view(hosts.PullRequest(url, draft, "OPEN", base)), "opened": True}
 
 
-def _view(found: hosts.PullRequest) -> dict[str, Any]:
+def view(found: hosts.PullRequest) -> dict[str, Any]:
     return {
         "number": found.number,
         "url": found.url,
@@ -245,7 +251,7 @@ def draft_of(
         **changes,
         "commits": len(commits),
         "uncommitted": len(git_deliver.unsaved(each)),
-        "pull_request": _view(found) if found else None,
+        "pull_request": view(found) if found else None,
         "landed": {"base": last.base, "way": last.way, "commit": last.made} if last else None,
         "blocked": blocked,
     }

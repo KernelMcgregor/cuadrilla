@@ -781,3 +781,14 @@ BY_TASK_AUDIT = (
     "List the log for admins",
     "Test the audit log",
 )
+
+# What the last commit of develop writes in each repo before a release, and what is changed since and
+# not committed (screen 53).
+RELEASE_LAST = {
+    "backend": {"app/settings.py": lines('EXPORT_LIMIT = "10_000"')},
+    "frontend": COMMIT_TO_FRONTEND,
+}
+RELEASE_CHANGED = {
+    "backend": {"app/settings.py": lines('EXPORT_LIMIT = "50_000"')},
+    "frontend": COMMIT_TO_BANNER,
+}

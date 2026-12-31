@@ -1029,6 +1029,18 @@ Changes has:
   head and moved forward when it is behind; one with commits of its own is never rewritten, and
   the row says why it can't open. When the pull requests can't be read, this section says why, with
   **Sign in** when that is what is missing.
+- **New pull request** (`NewPull.tsx`), the button beside the view's name, and the **+** of a list of
+  pull requests, which starts with only that repository ticked: from any branch into any other, with
+  no chat. It starts by the project's
+  [branch flow](../../docs/automation.md#where-chats-start-and-land): the work branch into the release
+  branch, which it says is a release, or another branch you have checked out into the work branch. Each repository of the folder
+  says how many commits and files it would bring, or why there is nothing to open: nothing to bring,
+  no such branch, no remote, or one that is open already. Untick one to leave it out. A branch is
+  taken as the remote has it: commits you haven't pushed stay out, and the row says how many. Only a
+  branch the remote has never had is pushed first. **Draft with Lead** has the quick model of the
+  project's program write the title and the description from the commits; what you wrote yourself
+  stays. The service reads the branches and opens them, with `gh` or `glab`, like
+  [Land](#the-chats-header).
 
 ### Commit and push
 

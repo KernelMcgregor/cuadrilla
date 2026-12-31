@@ -47,6 +47,7 @@ from .core import (
     launcher,
     lifecycle,
     memories,
+    new_pull,
     open_pr,
     outcome,
     reads,
@@ -997,6 +998,10 @@ class Orchestrator:
     pull_request_drafts = open_pr.pull_request_drafts
     open_pull_request = open_pr.open_pull_request
     mark_drafts_ready = open_pr.mark_drafts_ready
+    # and those between any two branches, with no chat (core/new_pull.py)
+    new_pull_options = new_pull.new_pull_options
+    open_new_pull = new_pull.open_new_pull
+    draft_new_pull = new_pull.draft_new_pull
     # and where its work lands, by a merge or a push of the owner's (core/land.py)
     land_options = land_ops.land_options
     set_land_base = land_ops.set_land_base

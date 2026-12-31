@@ -214,6 +214,8 @@ services/agentd/src/agentd/
     chat_titles.py   the process that has a cheap model write a new chat's title
     ready.py         the chats whose change waits for the owner to try it (Ready to test)
     open_pr.py       a chat's pull requests, opened by the owner: the draft, opening one
+    new_pull.py      a pull request between any two branches, with no chat: what it would bring
+    quick_ask.py     a small question to a cheap model: a chat's title, a pull request's draft
     land.py          a chat's work into its base without one: a merge or a push, by the owner
     outcome.py       what happened in a chat: how it ended, repos, checks, the next step
     worktrees.py     finished chats' worktrees: removing them, checking them out again

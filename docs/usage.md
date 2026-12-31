@@ -995,6 +995,22 @@ convenient from scripts:
   - `POST /api/projects/<name>/init-git` with `{}` makes the folder a Git repository:
     `{"project", "branch", "agents", "left_out"}`, `agents` those whose copies became worktrees,
     `left_out` what was not committed. Refused while a turn of the project is queued or running.
+- `GET /api/projects/<name>/new-pull-request`: what a pull request between two branches would bring,
+  with no chat. `?head=<branch>&base=<branch>` names them (default: by the project's branch
+  flow) and `&fetch=1` fetches first. `{"head", "base", "branches", "bases", "unfetched",
+  "repos"}`: `branches` can be `head`, and `bases` can be `base`; `unfetched` names the repositories
+  whose remote gave no answer. Each of `repos` has its `name` (`null`: the folder's own), `commits`
+  (the last 200, the oldest first), `count`, `files`, `unpushed` (commits that stay out), `push`
+  (the remote lacks `head`, which is pushed first), `pull_request` (the open one there is),
+  `blocked` (why there is nothing to open), `error` (why that can't be told) and `release` (it is the
+  work branch into the release branch).
+- `POST /api/projects/<name>/new-pull-request` with `{"head", "base", "title", "body", "draft",
+  "repo"}` opens one, in one repository: `{"pull_request": {"number", "url", "state", "draft",
+  "base", "opened"}}`; `opened` is `false` for one that was open already. One that would bring
+  nothing is refused. Only the app can call it when it started the service.
+- `POST /api/projects/<name>/new-pull-request/draft` with `{"head", "base", "repos"}` (`repos`: the
+  names, default all): `{"title", "body"}`, written from the commits by the quick model of the
+  project's program. Claude Code and Codex have one.
 - `GET /api/ports/<port>`: who holds a port now: `{"port", "holder"}`. `holder` is `null` for a
   free port, else it has the `chat`, its `title` and `project`, `started_by`, and the program's
   `name` and `pid`; `chat` is `null` for a program of no chat.
