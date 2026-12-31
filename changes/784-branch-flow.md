@@ -12,4 +12,4 @@
 - New chats start from the project's work branch (`next` where there is one, else the default branch), not
   from what was checked out when the project was added.
 - Agents can't push to a release branch that is apart from the work branch, and cuadrilla merges nothing
-  into it by itself.
+  into it by itself, also with nothing chosen where a repository has both `next` and `main`.

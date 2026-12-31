@@ -147,7 +147,8 @@ def set_branch_flow(
 def release(orch: Facade, project_name: str) -> dict[str, Any]:
     """Open the release's pull request in each repository with something to release: {repos: [{name,
     work, release, commits, url, number, opened, error}]}. `opened`: false for one that was open
-    already; `error`: why there is none. Raises OrchestratorError when nothing is to be
+    already; `error`: why there is none. It needs no owner's secret, as Open PR needs none: it
+    pushes and merges nothing. Raises OrchestratorError when nothing is to be
     released."""
     project = orch.project(project_name)
     found = [each for each in branch_flow.flows(orch.store, project) if each.releases]
@@ -175,6 +176,8 @@ def _release(flow: Flow) -> dict[str, Any] | None:
         return {**view, "error": "it has no remote to open a pull request on"}
     try:
         for name in (work, into):  # as they are now, not as last fetched
+            if git.remote_tip(flow.repo, flow.remote, name, hosts.PUSH_SECONDS) is None:
+                return {**view, "error": f"`{name}` is not on {flow.remote}: push it first"}
             ref = f"+refs/heads/{name}:refs/remotes/{flow.remote}/{name}"
             args = ("fetch", "--quiet", "--no-tags", flow.remote, ref)
             git.git(flow.repo, *args, timeout=hosts.PUSH_SECONDS)

@@ -225,12 +225,18 @@ def _default(project: Project, repo: Path, remote: str | None, there: set[str]) 
 
 def start_ref(store: Store, project: Project, repo: str | Path) -> str | None:
     """What a new chat's branch in the repository starts from: its work branch, the remote's when
-    that has more (landing.ref_in). None: not known, so the caller's own way holds."""
+    that has all of the one here and more. Of two that have parted it is the one here, so that no
+    commit of the owner's is left out without a word; Land then says to pull first. None: not known, so the caller's own way holds."""
     flow = flow_of(store, project, repo)
     if flow.work.branch is None:
         return None
+    name = flow.work.branch
     try:
-        return landing.ref_in(str(repo), flow.remote, flow.work.branch)
+        ref = landing.ref_in(str(repo), flow.remote, name)
+        if ref in (None, name) or not git.branch_exists(repo, name, git.CHECK_TIMEOUT):
+            return ref
+        behind = git.is_ancestor(repo, f"refs/heads/{name}", f"refs/remotes/{ref}")
+        return ref if behind else name
     except git.GitError, OSError:
         return None
 

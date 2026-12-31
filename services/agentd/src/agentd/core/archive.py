@@ -113,17 +113,19 @@ def unsaved(orch: Facade, agent: Agent, deadline: float | None = None) -> str | 
         commits, changes = git.unsaved_work(
             project.path, agent.cwd, agent.branch, project.base_branch, deadline
         )
+        into = project.base_branch
         if commits and (work := _work(orch, project)):  # it may have landed there instead
             commits, changes = git.unsaved_work(
                 project.path, agent.cwd, agent.branch, project.base_branch, deadline, (work,)
             )
+            into = f"{into} or {work}"
     except (git.GitError, OSError, ValueError) as exc:
         return f"its work could not be checked ({exc})"
     parts = []
     if commits:
         plural = "commit" if commits == 1 else "commits"
         parts.append(
-            f"{commits} {plural} not merged into {project.base_branch}"
+            f"{commits} {plural} not merged into {into}"
             f" (on {agent.branch} or checked out in its worktree)"
         )
     if changes:

@@ -38,5 +38,7 @@ into `main` (#784). The screen is approved: `docs/design/55-branch-flow.png`.
 ## Consequences
 
 - A new chat no longer starts from a feature branch you happen to have checked out. Pick it in New chat.
+- This holds with nothing chosen too: where a repository has `next` and `main`, Autopilot no longer merges
+  into `main`, even if it is on your list. Set both branches to `main` to have it back.
 - The deny list is no sandbox ([ADR 0028](0028-permissions-per-harness.md)): protect the branch on its
   host too.

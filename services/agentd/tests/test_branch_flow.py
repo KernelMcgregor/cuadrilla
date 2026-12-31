@@ -157,6 +157,18 @@ def test_a_work_branch_only_the_remote_has_is_started_from_and_not_tracked(
     assert git(repo, "for-each-ref", "--format=%(upstream)", f"refs/heads/{worker.branch}") == ""
 
 
+def test_a_work_branch_that_parted_from_the_remotes_is_started_from_as_it_is_here(
+    orch: Orchestrator, project: str, repo: Path, remote: Path
+) -> None:
+    committed(repo, "theirs.py", "x\n")
+    git(repo, "push", "-q", "origin", "main")
+    there = orch.project(project)
+    git(repo, "reset", "-q", "--hard", "HEAD~1")
+    assert branch_flow.start_ref(orch.store, there, repo) == "origin/main"  # only behind
+    committed(repo, "mine.py", "x\n")
+    assert branch_flow.start_ref(orch.store, there, repo) == "main"
+
+
 def test_in_a_folder_each_repository_has_its_own_and_one_without_it_falls_back(
     orch: Orchestrator, folder: Path
 ) -> None:
@@ -368,6 +380,15 @@ def test_release_covers_every_repository_with_changes_and_a_failure_stops_no_oth
     done = {each["name"]: each for each in orch.release("my-app")["repos"]}
     assert done["frontend"]["number"] == 7 and done["frontend"]["error"] is None
     assert "no remote" in done["backend"]["error"] and done["backend"]["url"] is None
+
+
+def test_a_work_branch_that_is_not_pushed_says_so(
+    orch: Orchestrator, project: str, repo: Path, remote: Path, gh: dict[str, Any]
+) -> None:
+    git(repo, "branch", "develop")
+    orch.set_branch_flow(project, {"work": "develop"})
+    [done] = orch.release(project)["repos"]
+    assert done["error"] == "`develop` is not on origin: push it first"
 
 
 # -- the API and older databases -----------------------------------------------------------------

@@ -204,7 +204,8 @@ def follow_title(store: Store, chat_id: str) -> str | None:
             return None
         if any(not tree.path.is_dir() or repo_trees.touched(tree) for tree in trees):
             return None
-        branch = prefix_of(store, project) + Names(store, project).of_chat(owner.title)
+        old = trees[0].branch
+        branch = old.removesuffix(repo_trees.bare(old)) + Names(store, project).of_chat(owner.title)
         repo_trees.rename(store, owner, trees, branch)
     return branch
 
