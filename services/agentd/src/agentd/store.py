@@ -848,6 +848,9 @@ CHAT_SERVERS_ADDED = (("run", "TEXT"),)
 # done_rounds columns added after its first version. tried_at: when the owner tried the work and said
 # that it looks good, where nothing asked them for their OK (core/ready.py).
 DONE_ROUNDS_ADDED = (("tried_at", "TEXT"),)
+# automation_profiles columns added after its first version. plan_diagrams: whether the lead draws
+# its plan (automation.PLAN_DIAGRAMS), NULL: nothing chosen at this level.
+AUTOMATION_PROFILES_ADDED = (("plan_diagrams", "TEXT"),)
 # workflow_picks columns added after its first version. after_run: in a chat whose lead said that no
 # workflow is needed ('none'), the last turn that ended so (workflow_picks.py).
 WORKFLOW_PICKS_ADDED = (("after_run", "INTEGER"),)
@@ -908,6 +911,7 @@ def known_schema() -> dict[str, set[str]]:
         added += (("workflow_runs", WORKFLOW_RUNS_ADDED), ("agent_repos", AGENT_REPOS_ADDED))
         added += (("chat_servers", CHAT_SERVERS_ADDED), ("done_rounds", DONE_ROUNDS_ADDED))
         added += (("workflow_picks", WORKFLOW_PICKS_ADDED),)
+        added += (("automation_profiles", AUTOMATION_PROFILES_ADDED),)
         for table, columns in (*added, ("decisions", DECISIONS_ADDED)):
             present = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
             for name, ddl in columns:
@@ -1119,6 +1123,7 @@ class Store:
                 ("chat_servers", CHAT_SERVERS_ADDED),
                 ("done_rounds", DONE_ROUNDS_ADDED),
                 ("workflow_picks", WORKFLOW_PICKS_ADDED),
+                ("automation_profiles", AUTOMATION_PROFILES_ADDED),
             ):
                 present = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
                 for name, ddl in added:

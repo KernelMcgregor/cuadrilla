@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from .. import config, maps
+from .. import config, diagram_lines, maps
 from .. import diagrams as engine
 from ..errors import OrchestratorError
 from ..models import Agent, Project
@@ -35,12 +35,21 @@ def chat_folder(agent_id: str) -> Path:
     return config.agent_files_dir(agent_id) / engine.NAME
 
 
-def keep(agent: Agent, name: str, file: str, description: dict[str, Any]) -> None:
+def keep(
+    agent: Agent,
+    name: str,
+    file: str,
+    description: dict[str, Any],
+    facts: dict[str, Any] | None = None,
+) -> None:
     """Remember what the page `name` was drawn from: the description, and its file in the agent's
-    working directory."""
+    working directory. `facts`, of a comparison: the changed `lines` of each part, by id, and the
+    `bases` it was compared with (diagram_delta.Changed)."""
     target = chat_folder(agent.id) / f"{name}.json"
     new = target.with_name(f".{target.name}.new")
-    new.write_text(json.dumps({"file": file, "description": description}), encoding="utf-8")
+    new.write_text(
+        json.dumps({"file": file, "description": description, **(facts or {})}), encoding="utf-8"
+    )
     new.replace(target)
 
 
@@ -58,8 +67,36 @@ def chat_diagrams(orch: Facade, agent_id: str) -> list[dict[str, Any]]:
         if kept is None or not isinstance(kept.get("description"), dict):
             continue
         if _page_of(path).is_file():
-            found.append(_view(path, str(kept.get("file") or path.name), kept["description"]))
+            file = str(kept.get("file") or path.name)
+            found.append(_view(path, file, kept["description"], kept))
     return found
+
+
+def chat_delta(agent_id: str) -> dict[str, int] | None:
+    """How many parts are {added, modified, removed} in the drawing of what the chat changed; None:
+    there is none."""
+    view = _drawn(agent_id, diagram_lines.DELTA)
+    if view is None:
+        return None
+    changes = [part["change"] for part in view["parts"]]
+    return {change: changes.count(change) for change in CHANGES if change != "unchanged"}
+
+
+def planned_groups(agent_id: str) -> list[str]:
+    """The frames, a repository's name each, in which the chat's drawn plan changes something."""
+    view = _drawn(agent_id, diagram_lines.PLAN)
+    if view is None:
+        return []
+    touched = [part for part in view["parts"] if part["change"] not in (None, "unchanged")]
+    return sorted({part["group"] for part in touched if part["group"]})
+
+
+def _drawn(agent_id: str, name: str) -> dict[str, Any] | None:
+    path = chat_folder(agent_id) / f"{name}.json"
+    kept = _read(path) if _page_of(path).is_file() else None
+    if kept is None or not isinstance(kept.get("description"), dict):
+        return None
+    return _view(path, path.name, kept["description"], kept)
 
 
 def chat_diagram_page(orch: Facade, agent_id: str, name: str) -> dict[str, str]:
@@ -192,11 +229,17 @@ def _read(path: Path) -> dict[str, Any] | None:
     return read if isinstance(read, dict) else None
 
 
-def _view(path: Path, file: str, description: dict[str, Any]) -> dict[str, Any]:
+def _view(
+    path: Path, file: str, description: dict[str, Any], facts: dict[str, Any] | None = None
+) -> dict[str, Any]:
     """{name, title, file: its description, relative to the working directory or the project,
-    drawn_at, parts: [{id, kind: what it is, label, sublabel, detail, change, group: the frame it is
-    in}], links: [{from, to: labels of parts, from_id, to_id, from_group, to_group, label, detail, change}]}. What an agent
+    drawn_at, parts: [{id, kind: what it is, label, sublabel, detail, change, group: the frame it is in,
+    lines: how many the chat changed in its files, null when not known}], links:
+    [{from, to: labels of parts, from_id, to_id, from_group, to_group, label, detail, change}],
+    bases: [{name, branch, commit}] it was compared with, by repository (`keep`)}. What an agent
     wrote is taken only as text, and only a change that is one."""
+    lines, bases = ((facts or {}).get(key) for key in ("lines", "bases"))
+    lines = lines if isinstance(lines, dict) else {}
     groups: dict[str, str] = {}
     for each in dicts(description.get("boundaries")):
         for member in each.get("wraps") if isinstance(each.get("wraps"), list) else []:
@@ -211,6 +254,7 @@ def _view(path: Path, file: str, description: dict[str, Any]) -> dict[str, Any]:
             "detail": _text(each, "detail"),
             "change": _change(each),
             "group": groups.get(_text(each, "id") or ""),
+            "lines": lines.get(_text(each, "id") or ""),
         }
         for each in dicts(description.get("components"))
     ]
@@ -239,6 +283,7 @@ def _view(path: Path, file: str, description: dict[str, Any]) -> dict[str, Any]:
         "drawn_at": _latest([path]),
         "parts": parts,
         "links": links,
+        "bases": bases if isinstance(bases, list) else [],
     }
 
 

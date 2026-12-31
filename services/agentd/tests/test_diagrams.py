@@ -29,6 +29,26 @@ if sys.argv[1:] == ["--version"]:
     sys.exit(0)
 program, command, kind, source, page, *options = sys.argv[1:]
 said = json.load(open(source))
+if command == "compare":  # by id, as the real one: page is the second description
+    after = json.load(open(page))
+    if not {{p["id"] for p in said["components"]}} & {{p["id"] for p in after["components"]}}:
+        print(json.dumps({{"ok": False, "diagnostics": [{{"message": "no shared id"}}]}}))
+        sys.exit(1)
+    changes = {{}}
+    for name in ("components", "connections", "boundaries"):
+        key = lambda each: each.get("id") or each["kind"] + ":" + each["label"]
+        old, new = ({{key(e): e for e in d.get(name, [])}} for d in (said, after))
+        changes[name] = [
+            {{"key" if name == "boundaries" else "id": k,
+              "status": "added" if k not in old else "removed" if k not in new
+              else "moved" if {{**old[k], "col": 0}} == {{**new[k], "col": 0}} else "changed"}}
+            for k in sorted({{*old, *new}}) if old.get(k) != new.get(k)]
+    print(json.dumps({{"ok": True, "changes": changes}}))
+    sys.exit(0)
+unknown = [each for each in said.get("components", []) if "files" in each]
+if unknown:
+    print(json.dumps({{"ok": False, "diagnostics": [{{"message": "unknown field files"}}]}}))
+    sys.exit(1)
 with open({calls!r}, "a") as calls:
     calls.write(json.dumps({{"argv": sys.argv[2:], "env": dict(os.environ), "meta": said["meta"]}}) + "\\n")
 wrong = [each for each in said.get("connections", []) if each["to"] == "nope"]

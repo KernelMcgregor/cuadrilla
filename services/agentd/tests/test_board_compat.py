@@ -74,7 +74,9 @@ PICK_WORKFLOW_CHARS = (
     423 + 63
 )  # pick_workflow, as listed: only to the lead of a chat on Auto, until
 # it picks (#421)
-DRAW_DIAGRAM_CHARS = 400  # draw_diagram, as listed: only to a lead with Diagrams on (#788)
+# draw_diagram, as listed: only to a lead with Diagrams on (#788); 254 more for `description` and
+# `before` (#790), with which a lead in plan mode draws and what changed is compared.
+DRAW_DIAGRAM_CHARS = 654
 DRAW_MAP_CHARS = 420  # draw_map, as listed: the same (#791)
 LEAD_BASE_CHARS = MASTER_LISTING_CHARS - LEAD_DROPPED_CHARS
 

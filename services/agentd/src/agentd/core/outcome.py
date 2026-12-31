@@ -15,7 +15,7 @@ from .. import copies, done_rounds, record, run_commands
 from ..models import Agent
 from ..store import Store
 from ..textfmt import fit_line
-from . import chats, done_means, open_pr, ready
+from . import chats, diagram_views, done_means, open_pr, ready
 from .chats import Facade
 
 # `next`: try the change, land it (a pull request, a merge or a push: core/land.py), or mark the
@@ -33,11 +33,13 @@ _ITEM = re.compile(r"(?:[-*+]|\d+[.)])\s+|>\s*")
 
 
 def chat_outcome(orch: Facade, project_name: str, chat_id: str) -> dict[str, Any]:
-    """{state, ended, said, repos, checks, tests, next}. `state`: as in chat_list; `ended`: how the
+    """{state, ended, said, repos, checks, tests, diagram, next}. `state`: as in chat_list; `ended`: how the
     lead's last turn did (done, failed, stopped…). `said`: Markdown, "" when it said nothing; of a
     turn that failed, why. `repos`: those the chat changed, as in pull_request_drafts, without
     their `branches`. `checks`: what *done* means (done_means.view), null when none ran; `tests`:
     {command, ok}, the agents' last test run since their last edit, null when there is none.
+    `diagram`: how many parts what the chat changed has {added, modified, removed}, null when it isn't
+    drawn.
     `next`: test (also of a change nobody has tried, where the project has run commands), land
     or mark_done; null while the chat works or asks, once it is done with nothing left, and
     when what is left is none of these, such as files to commit."""
@@ -53,6 +55,7 @@ def chat_outcome(orch: Facade, project_name: str, chat_id: str) -> dict[str, Any
         "repos": repos,
         "checks": done_means.view(orch.store, lead.id),
         "tests": _tests(orch.store, lead, [repo["name"] for repo in repos if repo["name"]]),
+        "diagram": diagram_views.chat_delta(lead.id),
         "next": _next(orch, chat, lead, repos),
     }
 

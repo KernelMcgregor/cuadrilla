@@ -71,7 +71,9 @@ def test_a_new_project_starts_on_review(orch: Orchestrator, project: str) -> Non
     ]
     assert {each["source"] for each in view["dials"].values()} == {"preset"}
     assert view["merge_branches"] == {"value": [], "source": "defaults"}
-    assert view["own"] == {"preset": None, "dials": {}, "merge_branches": None}
+    assert view["plan_diagrams"] == {"value": "large", "source": "defaults"}
+    own = {"preset": None, "dials": {}, "merge_branches": None, "plan_diagrams": None}
+    assert view["own"] == own
     assert rows(orch) == 0
 
 
@@ -426,12 +428,13 @@ def test_what_a_newer_version_wrote_counts_as_hands_on(orch: Orchestrator, proje
     orch.set_automation_profile(preset="autopilot")
     with orch.store.connection() as conn:
         conn.execute(
-            "INSERT INTO automation_profiles VALUES (?, '', NULL, ?, ?, 't')",
+            "INSERT INTO automation_profiles VALUES (?, '', NULL, ?, ?, 't', 'moody')",
             (project, '{"permissions": "sandboxed", "mood": 1}', '["release/*"]'),
         )
     view = orch.automation_profile(project)
     assert dial(view, "permissions") == ("edit", "project") and "mood" not in view["dials"]
     assert view["merge_branches"]["value"] == []
+    assert view["plan_diagrams"]["value"] == "large"
     with orch.store.connection() as conn:
         conn.execute("UPDATE automation_profiles SET preset = 'wild' WHERE project = ?", (project,))
     assert orch.automation_profile(project)["based_on"] == "hands-on"

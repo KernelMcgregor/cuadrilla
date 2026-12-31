@@ -1,4 +1,4 @@
-# ADR 0041: one chat draws the project map, and cuadrilla checks its sources
+# ADR 0042: one chat draws the project map, and cuadrilla checks its sources
 
 **Status:** accepted, 2026-12-31; extends [ADR 0035](0035-codebase-agent.md) and
 [ADR 0040](0040-diagram-pages.md)

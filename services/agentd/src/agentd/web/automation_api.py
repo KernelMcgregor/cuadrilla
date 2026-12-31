@@ -12,7 +12,7 @@ from starlette.routing import Route
 from ..service import Orchestrator, OrchestratorError
 from .board_api import api
 
-CHANGES = ("preset", "dials", "merge_branches", "profile_wins")
+CHANGES = ("preset", "dials", "merge_branches", "plan_diagrams", "profile_wins")
 
 
 def _level(given: Any) -> tuple[str | None, str | None]:
@@ -34,7 +34,8 @@ def read(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str
 
 def change(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
     """`preset` (null: follow the level before), `dials` ({dial: value}, null takes one back)
-    and `merge_branches` (null takes the list back); what is absent stays. `profile_wins`
+    `merge_branches` (null takes the list back) and `plan_diagrams` (always, large or never; null
+    takes it back); what is absent stays. `profile_wins`
     ({dial, file, on}): whether the project's profile wins over the skill at `file`. Returns
     the effective profile."""
     if not isinstance(body, dict):

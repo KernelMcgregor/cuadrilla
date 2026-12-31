@@ -3,6 +3,7 @@
 // links that are new or change. What an agent wrote in one is text, to be shown as text.
 
 import type { DiagramRef } from "../../main/diagrams";
+import { and } from "../skills/inventory";
 
 export type Change = "added" | "modified" | "removed" | "unchanged";
 
@@ -19,6 +20,8 @@ export interface DiagramPart {
   /** In the project's map: its file, from the project's folder, and the chats that changed it last. */
   source?: string | null;
   chats?: PartChat[];
+  /** How many lines of its files the chat changed; null or missing: not known, or an older agentd. */
+  lines?: number | null;
 }
 
 export interface PartChat {
@@ -49,6 +52,8 @@ export interface Diagram {
   drawn_at: string | null;
   parts: DiagramPart[];
   links: DiagramLink[];
+  /** What each repository was compared with, of what a chat changed; older agentd: none. */
+  bases?: { /** Null: the only one. */ name: string | null; branch: string; commit: string }[];
 }
 
 export const chatDiagramsPath = (chatId: string) =>
@@ -179,7 +184,7 @@ export function frameAddress(ref: DiagramRef, dark: boolean, drawnAt: string | n
 
 /** The two a chat is about, by the names the lead gives them, with what they are. */
 const PLAN = "plan";
-const DELTA = "delta";
+export const DELTA = "delta";
 
 export interface Choice {
   name: string;
@@ -210,13 +215,29 @@ export const newest = (diagrams: readonly Diagram[]): Diagram | null =>
     null,
   );
 
+/** "develop at 7a1c2e0"; of several repositories, whose commits differ, the branches alone: the bar
+ *  has no room for more, and `basesOf` has them. Null where it isn't known. */
+function comparedWith({ bases = [] }: Diagram): string | null {
+  if (bases.length === 0) return null;
+  if (bases.length === 1) return `${bases[0].branch} at ${bases[0].commit}`;
+  return and([...new Set(bases.map(({ branch }) => branch))]);
+}
+
+/** "backend: develop at 7a1c2e0", a line for each of several repositories. */
+export const basesOf = ({ bases = [] }: Diagram): string | undefined =>
+  bases.length < 2
+    ? undefined
+    : bases.map(({ name, branch, commit }) => `${name}: ${branch} at ${commit}`).join("\n");
+
 /** What the bar says of it. `base`: the branch the chat started from, where its repositories agree. */
-export function aboutOf({ name, title }: Diagram, base: string | null): string {
+export function aboutOf(diagram: Diagram, base: string | null): string {
+  const { name, title } = diagram;
   if (name === PLAN) {
     return "The lead's plan, before any file changes. Approve it in the Plan tab, or ask for changes here.";
   }
   if (name === DELTA) {
-    return `What the chat changed: the project before${base === null ? "" : ` (${base})`} and after (the chat's branch), compared.`;
+    const from = comparedWith(diagram) ?? base;
+    return `What the chat changed: the project before${from === null ? "" : ` (${from})`} and after (the chat's branch), compared.`;
   }
   return title;
 }
@@ -231,6 +252,8 @@ export interface Entry {
   about: string;
 }
 
+const linesSaid = (n: number) => `${n} ${n === 1 ? "line" : "lines"}`;
+
 const ORDER = ["added", "modified", "removed"] as const;
 
 /** The parts and the named links that are new, then those that change, then those that go. A link
@@ -243,7 +266,7 @@ export function entriesOf({ parts, links }: Diagram): Entry[] {
         key: `part:${part.id}`,
         change,
         label: part.label,
-        about: [part.group, part.detail ?? part.sublabel].filter(Boolean).join(" · "),
+        about: [part.group, part.detail ?? part.sublabel, part.lines ? linesSaid(part.lines) : null].filter(Boolean).join(" · "),
       })),
     ...links.flatMap((link, at) =>
       link.change !== change || link.label === null

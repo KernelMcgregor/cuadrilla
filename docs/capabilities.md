@@ -407,7 +407,7 @@ programs that get it. The spike behind these choices: [research/archify.md](rese
 ### The project map
 
 One diagram of every repository in the folder and how they connect, with a few more views where they
-help ([ADR 0041](adr/0041-project-map.md)). **Draw the map**, in the Map view, starts a chat whose lead
+help ([ADR 0042](adr/0042-project-map.md)). **Draw the map**, in the Map view, starts a chat whose lead
 reads each repository at its [work branch](adr/0037-branch-flow.md) and calls `draw_map`. cuadrilla checks that each
 part's file is in that repository, draws the view and saves it in the folder's `.knowledge/map/`:
 
@@ -423,6 +423,27 @@ The lead of every chat has the map in its prompt, also while Diagrams is off: th
 and the links, and how far behind it is. A view that you write yourself is shown and read too, but its
 age isn't known, and no landing replaces it. In a single repository, commit the map as the rest of
 `.knowledge/`; in a folder of several it is in none of them, so Git doesn't keep it.
+
+### The plan and what changed
+
+A chat's lead draws two diagrams without being asked:
+
+- **Its plan,** before it hands it over: for your review, or for the gate after a workflow's plan
+  step. **Plan diagrams** decides when: every time, for large tasks (the default, by the measure of
+  [Plan first](automation.md#plan-first)), or never.
+- **What changed,** once the work is done, when files changed. The lead describes the project before
+  and after, and cuadrilla compares the two. A part whose files the Git diff has is marked as changed
+  even where the lead missed it, and the lead is told of the changed files that no part names. In a
+  folder without Git nothing is checked.
+
+Nothing checks that the lead does draw them. Two kinds of chat don't ask for *What changed*: one whose
+workflow ends in a report or in nothing, and one whose last step is a parallel block, after which the
+lead has no turn.
+
+Both descriptions are JSON in the chat's task folder, `.agents/tasks/<chat>/`: `plan.json` and
+`delta.json`, beside the written plans. cuadrilla leaves that folder out of the commits it makes, as
+[it does the plans](workflows.md#at-run-time); commit the files yourself, or ask the lead to, to keep
+them with the work.
 
 ## MCP servers
 

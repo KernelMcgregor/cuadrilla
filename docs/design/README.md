@@ -223,8 +223,8 @@ approved, since nothing else says that a commit can be dragged.
 Screens 57 and 58 are the app's around the drawing (#789). The drawing itself is the page that the
 capability draws, in a frame, in the app's colours: its boxes, icons, badges for *new* and *changed*,
 labels, frames and routes are its own, and so is how it scales. **What changed** says so until it is
-drawn. What isn't there yet: the lead that draws both by itself, *planned* on the repositories' chips, the
-lines a part changed and the commit it started from (#790). As everywhere in the app, the header has its
+drawn, and names the commit it started from when the chat changed one repository; of several, as in the
+app's shot, the branch, with each one's commit on hover (#790). As everywhere in the app, the header has its
 menu, the top bar **Overnight**, **Changes** its counts, and the tabs keep the order of 08, with
 **Terminal**: Chat, Team once there is more than one agent, Changes, Terminal, Plan, Diagram, Pull request. The shots draw with the real program, which they download. **Map** is on the left bar once the project has a map, which no image shows.
 
@@ -235,8 +235,8 @@ commit of each repository. **Export** also has *Open in browser*. What 59 doesn'
 date, which has no line over **Repos**; one that is being drawn; a project of one repository, without
 **Repos**; and no map yet, with **Draw the map**, or the way to turn on Diagrams.
 
-Screen 60 is built a part at a time: the **Diagrams** card with #788, without **Plan diagrams**, which
-comes with the drawing of plans (#790). **Code graph** waits for #792. What 60 doesn't draw: what stands
+Screen 60 is built a part at a time: the **Diagrams** card with #788, and its **Plan diagrams**
+with #790. **Code graph** waits for #792. What 60 doesn't draw: what stands
 where *Installed* is while it installs, when it is off, and when Node is missing, where the switch
 can't be turned on.
 

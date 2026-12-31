@@ -1,4 +1,4 @@
-"""The project map (ADR 0035, ADR 0041): one description of every repository in the folder and how
+"""The project map (ADR 0035, ADR 0042): one description of every repository in the folder and how
 they connect, in `.knowledge/map/` (maps.py).
 
 It is of each repository's work branch (branch_flow.py), the newest that is here, as last fetched.

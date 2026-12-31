@@ -20,6 +20,7 @@ from . import (
     branch_flow,
     commit_guard,
     config,
+    diagram_lines,
     done_rounds,
     loadout,
     messages,
@@ -446,7 +447,10 @@ def brief(store: Store, agent: Agent) -> str:
     chat = chat_lead(store, lead.id) if lead else None
     if chat is None:
         return text
-    lines = [
+    lines = []
+    if chat == agent and (workflow := workflow_of(store, agent)) is not None:
+        lines += diagram_lines.lines(store, agent, workflow, plan_dial(store, agent))
+    lines += [
         f"- Skills: do not follow the `{each.said.skill}` skill on"
         f" {automation.MATTERS[each.said.dial]}. The owner's settings hold instead."
         for each in automation.resolve(store, chat.project, chat.id).conflicts

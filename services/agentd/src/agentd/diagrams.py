@@ -1,6 +1,6 @@
 """The program behind the Diagrams capability (capabilities.py; ADR 0035): its pinned release,
 installed when the capability is turned on and removed when it is off, and the drawing of one
-description with it (docs/capabilities.md#diagrams-diagrams).
+description, or the comparison of two, with it (docs/capabilities.md#diagrams-diagrams).
 
 It is installed once, in this home, not per harness or project: a chat's worktree has no untracked
 folder of the checkout, and a harness that reads no skills draws too. An agent only writes the
@@ -57,6 +57,9 @@ POLICY = (
     "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline';"
     " img-src data: blob:; font-src data:; form-action 'none'; base-uri 'none'"
 )
+# Fields of a part that are ours, which the program does not know: the files it stands for
+# (core/diagram_delta.py).
+FILES = "files"
 PROBLEMS = 12  # told of one description
 PROBLEM_CHARS = 400
 
@@ -234,28 +237,69 @@ def draw(description: dict[str, Any], page: Path) -> None:
     """Draw `description` as the self-contained HTML `page`, installing the program first where
     it is missing. Raises DiagramsError with what to change in the description."""
     kind = description.get("diagram_type")
-    if kind not in TYPES:
-        raise DiagramsError(f"diagram_type must be one of: {', '.join(TYPES)}")
-    meta = description.get("meta")
-    if not isinstance(meta, dict):
-        raise DiagramsError("meta must be an object with a title")
+    source = _source(description)
     install()
-    # The page's own links go to the program's site: the app names no other project.
-    ours = {"output": "page.html", "feedback_links": False, "quality_profile": "standard"}
     page.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=page.parent, prefix=".new-") as made:
-        source = json.dumps({**description, "meta": {**meta, **ours}})
         (Path(made) / "description.json").write_text(source, encoding="utf-8")
         args = ("deliver", kind, "description.json", "page.html", "--json", "--no-update-notice")
-        with _locked(fcntl.LOCK_SH):
-            if not installed():
-                raise DiagramsError("Diagrams was turned off")
-            said = _run([*args, "--quality", "standard"], Path(made))
+        said = _asked([*args, "--quality", "standard"], Path(made))
         drawn = Path(made) / "page.html"
         if said.get("ok") is not True or not drawn.is_file():
             raise DiagramsError(_problems(said))
         drawn.write_text(_confined(drawn.read_text(encoding="utf-8")), encoding="utf-8")
         drawn.replace(page)
+
+
+def compare(before: dict[str, Any], after: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
+    """How the architecture `after` differs from `before`, by id: {components, connections,
+    boundaries: [{id (a boundary: key), status}]}, only those that differ. The program's list, not
+    its page, which draws what moved over what was there. Raises DiagramsError with what to change
+    in either description."""
+    for which, each in (("before", before), ("the diagram", after)):
+        if each.get("diagram_type") != "architecture":
+            raise DiagramsError(f"{which} must be an architecture description to be compared")
+    sources = {"before.json": _source(before), "after.json": _source(after)}
+    install()
+    with tempfile.TemporaryDirectory(dir=config.runtime_dir(), prefix="compare-") as made:
+        for name, source in sources.items():
+            (Path(made) / name).write_text(source, encoding="utf-8")
+        args = ["compare", "architecture", *sources, "page.html", "--no-embed-snapshots", "--json"]
+        said = _asked([*args, "--quality", "standard"], Path(made))
+    changes = said.get("changes")
+    if said.get("ok") is not True or not isinstance(changes, dict):
+        raise DiagramsError(_problems(said))
+    return {
+        name: [each for each in changes.get(name) or [] if isinstance(each, dict)]
+        for name in ("components", "connections", "boundaries")
+    }
+
+
+def _source(description: dict[str, Any]) -> str:
+    """The description as the program takes it. Raises DiagramsError."""
+    if description.get("diagram_type") not in TYPES:
+        raise DiagramsError(f"diagram_type must be one of: {', '.join(TYPES)}")
+    meta = description.get("meta")
+    if not isinstance(meta, dict):
+        raise DiagramsError("meta must be an object with a title")
+    # The page's own links go to the program's site: the app names no other project.
+    ours = {"output": "page.html", "feedback_links": False, "quality_profile": "standard"}
+    said = {**description, "meta": {**meta, **ours}}
+    if isinstance(parts := said.get("components"), list):
+        said["components"] = [
+            {key: value for key, value in part.items() if key != FILES}
+            if isinstance(part, dict)
+            else part
+            for part in parts
+        ]
+    return json.dumps(said)
+
+
+def _asked(args: list[str], cwd: Path) -> dict[str, Any]:
+    with _locked(fcntl.LOCK_SH):
+        if not installed():
+            raise DiagramsError("Diagrams was turned off")
+        return _run(args, cwd)
 
 
 def _confined(html: str) -> str:

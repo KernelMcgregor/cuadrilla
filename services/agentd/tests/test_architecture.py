@@ -66,6 +66,7 @@ LAYERS = {
     "workflow_picks": "domain",  # owns its table: a chat on Auto, until its lead picks
     "plan_files": "domain",  # where a plan review is, and its files
     "plan_first": "domain",  # the Plan first dial, read as a chat's work starts
+    "diagram_lines": "domain",  # when a chat's lead draws its plan and what it changed
     "plans": "domain",  # plan review: the reviewer, the answers, the task folder
     "task_workflow": "domain",  # a task's workflow at run time: its lead and its roles
     "memory": "domain",  # memory files: user, project and private (M3)

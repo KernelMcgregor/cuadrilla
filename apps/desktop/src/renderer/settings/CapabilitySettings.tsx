@@ -5,8 +5,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { useProfile } from "../automation/automation";
 import { problem } from "../chats/api";
 import { Icon } from "../design/Icon";
+import { Segmented } from "../design/Segmented";
 import { Switch } from "../design/Switch";
 import { and } from "../skills/inventory";
 import { useLiveState } from "../tasks/useLiveState";
@@ -30,6 +32,13 @@ interface Diagrams {
 }
 
 const AGAIN_MS = 1000;
+/** Of the profile that holds for every project unless one has its own (`/api/automation`). */
+const DEFAULTS = {};
+const PLAN_DIAGRAMS = [
+  ["always", "Every time"],
+  ["large", "Large tasks"],
+  ["never", "Never"],
+] as const;
 
 const asDiagrams = (raw: unknown): Diagrams => {
   const body = raw as Diagrams | null;
@@ -84,6 +93,7 @@ const short = (version: string) => version.split(".").slice(0, 2).join(".");
 export function CapabilitySettings() {
   const { running, starts } = useLiveState();
   const { diagrams, error, ask } = useDiagrams(starts);
+  const { profile, error: unset, change } = useProfile(DEFAULTS, starts);
   const [switching, setSwitching] = useState(false);
   if (diagrams === null) {
     return error === null ? (
@@ -95,7 +105,7 @@ export function CapabilitySettings() {
     );
   }
   const { on, installed, installing, node } = diagrams;
-  const failed = error ?? diagrams.error;
+  const failed = error ?? diagrams.error ?? unset;
 
   async function turn(on: boolean) {
     setSwitching(true);
@@ -148,6 +158,20 @@ export function CapabilitySettings() {
               {node.version === null ? "not found" : `found ${short(node.version)}`}
             </span>
           </dd>
+          {profile !== null && profile.planDiagrams !== null && (
+            <>
+              <dt>Plan diagrams</dt>
+              <dd>
+                <Segmented<string>
+                  label="Plan diagrams"
+                  options={PLAN_DIAGRAMS}
+                  value={profile.planDiagrams}
+                  disabled={!running}
+                  onChange={(plan_diagrams) => void change({ plan_diagrams })}
+                />
+              </dd>
+            </>
+          )}
         </dl>
       </section>
     </div>
