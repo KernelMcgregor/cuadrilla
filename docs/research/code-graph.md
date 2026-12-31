@@ -12,12 +12,14 @@ doesn't yet do what M13 wants it for:
   router prefix, isn't linked. The links it does find are gone after the next re-index.
 - **It doesn't see the agents' work.** An agent works in a worktree, and each worktree is a project of
   its own, to be indexed again.
-- **It costs more than it saves over the six tasks:** 47% more input tokens, for the same time. It
-  saves on two of them.
+- **It doesn't save over the six tasks.** Time and price came out about the same, with more tokens read.
+  It saves clearly on two of them, callers and impact.
 - **It can't be kept to one project, or beside a copy of your own.** One store and one process serve the
   whole account.
 
-The rest of M13 doesn't depend on it: ADR 0035 has the project map (#791) work from what the lead read.
+If the owner agrees, #792 is not built and the Code graph capability of ADR 0035 is dropped for now, which
+that ADR allows for. The rest of M13 doesn't depend on it: the project map (#791) then works from what the
+lead read.
 [When to look again](#when-to-look-again) lists what would change the answer.
 
 ## What was tried
@@ -58,8 +60,13 @@ include cached ones.
   tokens.
 - **The traces got nothing from it.** The hops are an IPC channel, a class attribute and a router
   prefix. The agents read the files either way.
+- **The sum is mostly two tasks.** Unused functions and the trace in one repository make up nearly all of
+  the +47%, and one long run a good part of it; without the unused functions it is +18%. Most of these
+  tokens are cached ones, which are cheap: the price Claude Code reported for the six was $0.43 with the
+  graph and $0.44 without.
 
-The project's own figure is ten times fewer tokens, over 31 repositories. This was not seen here.
+The project's [own study](https://arxiv.org/html/2603.27277v1#S4.SS1) reports ten times fewer tokens, over
+31 repositories. This was not seen here.
 
 **How far to trust this:** two runs of each, one model, one real repository that is easy to search, and
 a tiny made-up pair. The large differences are worth acting on, the small ones are not. Agents in
