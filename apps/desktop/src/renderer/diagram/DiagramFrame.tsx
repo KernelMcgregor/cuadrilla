@@ -8,9 +8,30 @@ import { problem } from "../chats/api";
 import { useDark } from "../design/appearance";
 import { Button } from "../design/Button";
 import { Dialog } from "../design/Dialog";
-import { type Diagram, frameAddress, linkAsked } from "./diagrams";
+import { type Diagram, frameAddress, linkAsked, partPicked, type Tone } from "./diagrams";
 
-export function DiagramFrame({ of, diagram }: { of: DiagramRef; diagram: Diagram }) {
+/** What the app shows of a drawing, beside what the page does by itself. */
+export interface Shown {
+  /** The picked part's id. */
+  picked: string | null;
+  /** The parts and the frames that are left out. */
+  leaves: { parts: string[]; frames: string[] };
+  /** The frames' colours, by their labels. */
+  tones: ReadonlyMap<string, Tone>;
+}
+
+export function DiagramFrame({
+  of,
+  diagram,
+  shown,
+  onPick,
+}: {
+  of: DiagramRef;
+  diagram: Diagram;
+  shown?: Shown;
+  /** A part was picked in the page; null: none is any more. */
+  onPick?(id: string | null): void;
+}) {
   const dark = useDark();
   const { kind, owner, name } = of;
   const drawn = `${kind}/${owner}/${name}@${diagram.drawn_at}`;
@@ -31,9 +52,40 @@ export function DiagramFrame({ of, diagram }: { of: DiagramRef; diagram: Diagram
     };
   }, [kind, owner, name, drawn, tries]);
 
+  // The page is of no origin, so it is told whatever its own is: nothing here is a secret.
+  const send = (message: object) => frame.current?.contentWindow?.postMessage(message, "*");
+  const looks =
+    shown === undefined
+      ? null
+      : JSON.stringify({
+          diagramLeaves: shown.leaves,
+          diagramTones: Object.fromEntries([...shown.tones].map(([name, tone]) => [name, tone[dark ? 1 : 0]])),
+        });
+  const picked = shown?.picked ?? null;
+  /** What the page said is picked: it isn't told what it told, which may be old by then. */
+  const heard = useRef<string | null>(null);
+  const latest = useRef({ looks, picked, onPick });
+  latest.current = { looks, picked, onPick };
+  useEffect(() => {
+    if (looks !== null) send(JSON.parse(looks));
+  }, [looks]);
+  useEffect(() => {
+    if (picked !== heard.current) send({ diagramPick: picked });
+  }, [picked]);
+
   useEffect(() => {
     const hear = (event: MessageEvent) => {
       if (frame.current === null || event.source !== frame.current.contentWindow) return;
+      const { looks, picked, onPick } = latest.current;
+      if ((event.data as { diagramReady?: unknown } | null)?.diagramReady === true) {
+        heard.current = null;
+        if (looks !== null) send({ ...JSON.parse(looks), diagramPick: picked });
+      }
+      const part = partPicked(event.data);
+      if (part !== undefined) {
+        heard.current = part;
+        onPick?.(part);
+      }
       const asked = linkAsked(event.data);
       if (asked !== null) setLink(asked);
     };

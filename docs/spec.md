@@ -188,7 +188,8 @@ and the build order is [build-plan.md](build-plan.md).
     allows it, each action by the dial it is about; the deny list and protected branches always hold.
     A chat that changes no file runs no workflow. The **project map** is one diagram of
     every repository and how they connect, kept in `.knowledge/map/` and marked stale when the code has
-    moved on. **Diagrams** and the **code graph** are optional capabilities, off by default: turning
+    moved on. One chat draws it, when you ask and again once a chat has landed; cuadrilla checks that
+    each part's file is in the code, and every lead reads it ([ADR 0041](adr/0041-project-map.md)). **Diagrams** and the **code graph** are optional capabilities, off by default: turning
     one on installs it, turning it off removes it, and the app names no other project or licence for
     it.
 29. **Branch flow** ([ADR 0037](adr/0037-branch-flow.md)). Each repository of a project has a **work

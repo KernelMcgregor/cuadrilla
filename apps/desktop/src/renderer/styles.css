@@ -4027,6 +4027,173 @@ div.chat-settings-row {
   font-size: var(--text-small);
 }
 
+/* Beside the views: how old the map is, its repositories, and what it was made from. */
+.map-side > h3 {
+  margin: 0;
+  padding: 14px 4px 9px;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.usage-side.map-side .ui-list {
+  gap: 0;
+}
+
+.usage-side.map-side .ui-list-row {
+  height: 28px;
+}
+
+.map-age {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  min-height: 35px;
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-row);
+  font-size: var(--text-small);
+}
+
+.map-age[data-stale] {
+  border-color: var(--line-waiting);
+  background: var(--surface-waiting);
+  color: var(--waiting);
+}
+
+.map-age > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.map-age > .ui-button {
+  flex: none;
+  color: inherit;
+  font-size: inherit;
+}
+
+:is(.map-repos, .map-part > ul) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.map-repos label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 8px;
+}
+
+.map-repos i {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: var(--radius-swatch);
+}
+
+.map-repos span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-repos small,
+.map-chats small {
+  flex: none;
+  color: var(--text-muted);
+  font-size: var(--text-small);
+}
+
+.map-side > footer {
+  margin-top: auto;
+  padding: 16px 4px 0;
+  color: var(--text-muted);
+  font-size: var(--text-small);
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+/* The picked part of the map. */
+.map-part {
+  flex: 0 0 377px;
+  box-sizing: border-box;
+  padding: 14px 18px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.map-part > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.map-part > header > h3 {
+  flex: 1;
+  margin: 0;
+  font-size: var(--text-title);
+}
+
+.map-part > p {
+  margin: 12px 0 0;
+}
+
+.map-part > .map-part-place {
+  margin-top: 8px;
+  color: var(--text-muted);
+}
+
+.map-part > h4 {
+  margin: 14px 0 6px;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.map-part > ul > li {
+  min-height: 22px;
+}
+
+.map-part > ul > li > span {
+  margin-right: 5px;
+}
+
+.map-chats button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 22px;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.map-chats button > span:nth-child(2) {
+  flex: 1;
+}
+
+.map-chats button:hover > span:nth-child(2) {
+  text-decoration: underline;
+}
+
+.map-part-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+
 /* The Plan tab: the plan, its steps as a table, and your comments in the margin. */
 .tabpanel:has(> .plan) {
   container-type: inline-size;
@@ -10091,7 +10258,7 @@ button.member-name:focus-visible {
   font-size: var(--text-sm);
 }
 
-:is(.issues-side, .changes, .open-pull-repo) input[type="checkbox"] {
+:is(.issues-side, .changes, .open-pull-repo, .map-side) input[type="checkbox"] {
   display: grid;
   flex: none;
   place-items: center;
@@ -10104,13 +10271,13 @@ button.member-name:focus-visible {
   appearance: none;
 }
 
-:is(.issues-side, .changes, .open-pull-repo) input[type="checkbox"]:is(:checked, :indeterminate) {
+:is(.issues-side, .changes, .open-pull-repo, .map-side) input[type="checkbox"]:is(:checked, :indeterminate) {
   border-color: var(--accent);
   background: var(--accent);
 }
 
 /* The tick. */
-:is(.issues-side, .changes, .open-pull-repo) input[type="checkbox"]:is(:checked, :indeterminate)::before {
+:is(.issues-side, .changes, .open-pull-repo, .map-side) input[type="checkbox"]:is(:checked, :indeterminate)::before {
   width: 3px;
   height: 6px;
   margin-top: -2px;
@@ -10120,7 +10287,7 @@ button.member-name:focus-visible {
   transform: rotate(45deg);
 }
 
-:is(.issues-side, .changes, .open-pull-repo) input[type="checkbox"]:focus-visible {
+:is(.issues-side, .changes, .open-pull-repo, .map-side) input[type="checkbox"]:focus-visible {
   outline-offset: 2px;
 }
 

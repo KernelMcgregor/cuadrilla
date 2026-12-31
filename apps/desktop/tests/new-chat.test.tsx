@@ -18,7 +18,7 @@ import type { GitGraph } from "../src/main/git";
 import type { ServiceStatus } from "../src/main/service";
 import type { ListedIssue, TrackersState } from "../src/main/trackers";
 import { NewChat } from "../src/renderer/chats/NewChat";
-import { closeNewChat, newChatShown, openNewChat } from "../src/renderer/chats/newChatStore";
+import { closeNewChat, newChatShown, openNewChat, openNewChatAbout } from "../src/renderer/chats/newChatStore";
 import { RevealContext } from "../src/renderer/layout/reveal";
 import { selectedAgent } from "../src/renderer/session/selection";
 import type { LiveState } from "../src/renderer/tasks/state";
@@ -175,6 +175,15 @@ describe("NewChat", () => {
     expect(reveal).toHaveBeenCalledWith("chat");
     expect(newChatShown()).toBeNull();
     expect(box().value).toBe("");
+  });
+
+  it("begins with what it was opened to ask about, after what was written", async () => {
+    openNewChatAbout("About Orders router: ");
+    setup();
+    await waitFor(() => expect(box().value).toBe("About Orders router: "));
+    await userEvent.type(box(), "why?");
+    act(() => openNewChatAbout("About Postgres: "));
+    expect(box().value).toBe("About Orders router: why?\n\nAbout Postgres: ");
   });
 
   it("sends with Enter, and Shift+Enter starts a new line", async () => {

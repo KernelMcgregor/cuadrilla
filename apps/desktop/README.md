@@ -1585,9 +1585,13 @@ The **Diagram** tab (`src/renderer/diagram/`) is there once the chat's lead drew
 ([docs/capabilities.md](../../docs/capabilities.md#diagrams-diagrams)): **Plan** and **What changed**
 (the diagrams named `plan` and `delta`), then any other by its title, the last one drawn first. Beside
 the drawing are the parts and named links that are new or change; clicking a box traces what it calls.
-While the lead's plan waits, the header has **Approve the plan**. **Map** shows the views of the
-project's map, which `.knowledge/map/*.json` describe. It is on the left bar once there is one, and
-`> Go to Map` in the command palette always opens it.
+While the lead's plan waits, the header has **Approve the plan**.
+
+**Map** shows [the project map](../../docs/capabilities.md#the-project-map): its views, how far the code
+has moved on since it was drawn, and **Draw the map** or **Redraw**. Click a part, or use **Find a part**,
+to see what calls it, what it calls and the chats that changed its file; open the file, or ask about it in
+a new chat. Untick a repository to leave it out. Map is on the left bar once there is a map, and `> Go to
+Map` in the command palette always opens it.
 
 A page is made from what an agent or a repository wrote, so it is shut in (`src/main/diagrams.ts`):
 
@@ -1596,6 +1600,9 @@ A page is made from what an agent or a repository wrote, so it is shut in (`src/
 - The page's policy lets it run its own scripts in an origin of its own (`sandbox allow-scripts`) and
   load nothing: no request, window, form or navigation gets out (`e2e/diagram.spec.ts` tries each).
 - A link in it is told to the app, which asks before your browser opens it.
+- The app adds a script of its own to the page, which says which part is picked and does three things that
+  the app asks for: pick a part, leave some out, colour the frames. They are messages; the page still
+  can't read the app.
 
 **Export** saves it (`src/main/diagramExport.ts`): the page opens in a hidden window whose session has
 no network. A PNG is the page's own export, in the app's theme; it has none for PDF, so that is the

@@ -146,6 +146,15 @@ export function NewChat({
     setWorkflow(asked);
   }, [shown, workflows]);
 
+  // What it was opened to ask about, once, after what you had written.
+  const textApplied = useRef<NewChatShown | null>(null);
+  useEffect(() => {
+    const about = shown?.text;
+    if (about === undefined || textApplied.current === shown) return;
+    textApplied.current = shown;
+    setText((now) => (now.trim() === "" ? about : now.includes(about.trim()) ? now : `${now.trimEnd()}\n\n${about}`));
+  }, [shown]);
+
   // The branch it was opened on (a pull request's), once; your own pick stays after.
   const branchApplied = useRef<NewChatShown | null>(null);
   useEffect(() => {

@@ -21,7 +21,7 @@ import { wider } from "./sideways";
  *  (`conflicts`), Ethera with a third repo and a develop ahead of main (`release`), the same where a
  *  chat asks to open its pull requests (`quick-action`), `easy` with a develop, a release branch and
  *  work to move between them (`move`), Ethera's chat with its plan drawn and waiting (`diagram-plan`) or with
- *  what it changed drawn (`diagram-changed`), or no folder at all (`welcome`). */
+ *  what it changed drawn (`diagram-changed`), Ethera with its map (`diagram-map`), or no folder at all (`welcome`). */
 export type Scene =
   | "main"
   | "later"
@@ -39,6 +39,7 @@ export type Scene =
   | "quick-action"
   | "diagram-plan"
   | "diagram-changed"
+  | "diagram-map"
   | "welcome";
 
 export interface Screen {
@@ -687,22 +688,6 @@ SCREENS.push(
   },
 );
 
-/** A screen the app has nowhere to show yet, shot as the nearest screen it has: `near`'s
- *  scene and steps, marked missing with the issue that builds it. */
-function nearest(name: string, near: string, uses: string[], issue: number): Screen {
-  const like = SCREENS.find((screen) => screen.name === near);
-  if (!like) throw new Error(`no screen ${near}`);
-  return {
-    name,
-    scene: like.scene,
-    uses,
-    show: like.show,
-    like: near,
-    missing: `shot as ${near} until #${issue} builds it`,
-    ...(like.changes ? { changes: true as const } : {}),
-  };
-}
-
 /** The open chat's diagram, once its page has drawn it, with the list of what is `heading`. */
 async function drawn(page: Page, heading: string): Promise<void> {
   await expect(page.getByRole("complementary", { name: heading })).toContainText("CSV export");
@@ -1069,7 +1054,22 @@ SCREENS.push(
       await drawn(page, "Changed");
     },
   },
-  nearest("59-project-map", "16-view-source-control", ["layout"], 791),
+  {
+    name: "59-project-map",
+    scene: "diagram-map",
+    uses: ["diagram"],
+    show: async (page) => {
+      await view(page, "Map");
+      const drawing = page.frameLocator("iframe.diagram-frame");
+      const router = drawing.locator('.diagram-container > svg [role="button"][data-node-id="invoices"]');
+      await expect(router).toBeVisible({ timeout: 30_000 });
+      await page.getByRole("button", { name: "Find a part" }).click();
+      await page.getByRole("menuitem", { name: /Invoices router/ }).click();
+      await expect(router).toHaveAttribute("aria-pressed", "true");
+      await expect(page.getByRole("complementary", { name: "Invoices router" })).toContainText("merged");
+      await page.mouse.move(0, 0);
+    },
+  },
   {
     // Without Plan diagrams, which comes with #790, and the Code graph's card (#792).
     name: "60-capabilities",

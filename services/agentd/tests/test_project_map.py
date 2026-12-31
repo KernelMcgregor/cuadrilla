@@ -15,7 +15,7 @@ from starlette.testclient import TestClient
 from test_chat_repos import commit, new_repo, run_git
 from test_diagrams import bin_, orch, put_node, release  # noqa: F401
 
-from agentd import branch_flow, landing, maps, mcp_server, workflow_picks
+from agentd import branch_flow, landing, maps, mcp_server, runner, workflow_picks
 from agentd.core import project_map
 from agentd.errors import OrchestratorError
 from agentd.models import Agent
@@ -400,3 +400,28 @@ def test_removing_the_project_forgets_who_drew_it(orch: Orchestrator, folder: Pa
     orch.remove_project("shop", [lead.id])
 
     assert maps.last_ask(orch.store, "shop") is None
+
+
+def test_only_a_leads_prompt_has_the_map(
+    orch: Orchestrator, folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lead = ask(orch)
+    draw(orch, lead, folder)
+    worker = orch.create_agent("shop", provider="codex", worktree=False)
+    given: dict[str, str] = {}
+
+    class Stop(Exception):
+        pass
+
+    def prompt(agent: Agent, *args: object, **sections: str) -> str:
+        given[agent.role] = sections["project_map"]
+        raise Stop
+
+    monkeypatch.setattr(runner, "system_prompt", prompt)
+    for agent in (lead, worker):
+        run = orch.store.add_run(agent.id, "How do the two connect?")
+        with pytest.raises(Stop):
+            runner.execute(orch.store, run, orch.agent(agent.id), orch.project("shop"))
+
+    assert "- API client -> Orders router: GET /orders" in given["lead"]
+    assert given[worker.role] == ""

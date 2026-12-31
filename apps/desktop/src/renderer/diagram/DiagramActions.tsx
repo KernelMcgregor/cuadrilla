@@ -6,9 +6,10 @@ import type { DiagramFormat, DiagramRef } from "../../main/diagrams";
 import { problem } from "../chats/api";
 import { useDark } from "../design/appearance";
 import { Button } from "../design/Button";
-import { Menu } from "../design/Menu";
+import { Menu, type MenuItem } from "../design/Menu";
 
-export function useDiagramActions(of: DiagramRef | null, title: string) {
+/** `together`: opening it in the browser is in the Export menu, not a button of its own. */
+export function useDiagramActions(of: DiagramRef | null, title: string, together = false) {
   const dark = useDark();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -27,6 +28,8 @@ export function useDiagramActions(of: DiagramRef | null, title: string) {
   }
   const save = (format: DiagramFormat) => () =>
     void run((ref) => window.openfleet.diagram.export(ref, format, title, dark));
+
+  const openItem: MenuItem = ["Open in browser", () => void run(window.openfleet.diagram.open)];
 
   return {
     error,
@@ -47,6 +50,7 @@ export function useDiagramActions(of: DiagramRef | null, title: string) {
         items={[
           ["PNG picture", save("png")],
           ["PDF", save("pdf")],
+          ...(together ? [openItem] : []),
         ]}
       />
     ),

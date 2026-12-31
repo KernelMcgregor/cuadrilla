@@ -43,7 +43,8 @@ beforeEach(() => {
   diagrams = [DELTA, PLAN];
   state = live([agent("lead-1a2b", { name: "lead", role: "lead" })]);
   diagram = fakeDiagram();
-  call.mockClear();
+  call.mockReset();
+  call.mockImplementation(async (method) => (method === "GET" ? { diagrams } : {}));
   window.openfleet = {
     service: { status: async () => ({ state: "running" }), onStatus: () => () => {} },
     agentd: { call, current: async () => state, onState: () => () => {} },
@@ -155,20 +156,122 @@ it("approves the plan that waits, but not over what you wrote on it", async () =
   expect(answers()).toEqual([["POST", "/api/decisions/8/answer", { answer: "Approve" }]]);
 });
 
-it("shows the map a view at a time, and says how to get one", async () => {
-  const [project] = state.projects;
-  state = { ...state, projects: [{ ...project, map: "2026-01-01" }] };
-  diagrams = [drawn("architecture", "Architecture", "2026-01-01"), drawn("data", "Data: invoices", "2026-01-01")];
-  render(<MapView onStartChat={() => {}} />);
+const REPOS = [
+  { name: "api", branch: "develop", commit: "7a1c2e0ff", behind: 2 },
+  { name: "web", branch: "develop", commit: "1b2c3d4ff", behind: 0 },
+];
+const ARCHITECTURE = drawn("architecture", "Architecture", "2026-01-01", {
+  parts: [
+    { id: "client", kind: "frontend", label: "API client", sublabel: null, detail: null, change: null, group: "web", source: "web/client.ts", chats: [] },
+    {
+      id: "orders", kind: "backend", label: "Orders router", sublabel: null, detail: "Takes the orders.", change: null, group: "api", source: "api/orders.py",
+      chats: [{ id: "lead-1a2b", title: "Refunds", state: "done", merged: true }],
+    },
+    { id: "db", kind: "database", label: "Postgres", sublabel: "orders", detail: null, change: null, group: "api", source: null, chats: [] },
+  ],
+  links: [
+    { from: "API client", to: "Orders router", from_id: "client", to_id: "orders", from_group: "web", to_group: "api", label: "GET /orders", detail: null, change: null },
+    { from: "Orders router", to: "Postgres", from_id: "orders", to_id: "db", from_group: "api", to_group: "api", label: null, detail: null, change: null },
+  ],
+});
+
+/** The Map view on a map, or on none. */
+function showMap(over: object = {}) {
+  const map = { diagrams, repos: REPOS, known: true, stale: true, chat: null, drawing: false, problem: null, ...over };
+  call.mockImplementation(async (method) => (method === "GET" ? map : { chat: "lead-1a2b" }));
+  const actions = { onAsk: vi.fn(), onOpen: vi.fn(), onOpenSettings: vi.fn() };
+  render(<MapView {...actions} />);
+  return actions;
+}
+
+it("shows the map a view at a time, the parts first", async () => {
+  diagrams = [drawn("a-request", "Request", "2026-01-01"), ARCHITECTURE];
+  showMap();
   expect((await screen.findByTitle<HTMLIFrameElement>("Architecture")).src).toContain("/map/my-app/architecture");
-  await userEvent.click(screen.getByRole("button", { name: "Data: invoices" }));
-  await waitFor(() => expect(diagram.prepare).toHaveBeenLastCalledWith({ kind: "map", owner: "my-app", name: "data" }));
+  await userEvent.click(screen.getByRole("button", { name: "Request" }));
+  await waitFor(() => expect(diagram.prepare).toHaveBeenLastCalledWith({ kind: "map", owner: "my-app", name: "a-request" }));
+});
+
+it("has the map drawn by a chat, once Diagrams is on", async () => {
+  diagrams = [];
+  showMap();
+  await userEvent.click(await screen.findByRole("button", { name: "Draw the map" }));
+  expect(call).toHaveBeenCalledWith("POST", "/api/projects/my-app/map", {});
 
   cleanup();
-  diagrams = [];
-  const start = vi.fn();
-  render(<MapView onStartChat={start} />);
-  expect(await screen.findByText(/No map yet/)).toBeTruthy();
-  await userEvent.click(screen.getByRole("button", { name: "New chat" }));
-  expect(start).toHaveBeenCalled();
+  const { onOpenSettings } = showMap({ problem: "Turn on Diagrams" });
+  expect(await screen.findByText(/Turn on Diagrams/)).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "Open Settings" }));
+  expect(onOpenSettings).toHaveBeenCalled();
+
+  cleanup();
+  const { onOpen } = showMap({ chat: "lead-1a2b", drawing: true });
+  await userEvent.click(await screen.findByRole("button", { name: "Open the chat" }));
+  expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ kind: "chat", id: "lead-1a2b" }));
+});
+
+it("says how far behind it is, and draws it again", async () => {
+  diagrams = [ARCHITECTURE];
+  showMap();
+  expect((await screen.findByRole("status")).textContent).toContain("2 commits behind develop");
+  expect(screen.getByRole("complementary", { name: "Map views" }).textContent).toContain("api develop 7a1c2e0, web develop 1b2c3d4");
+  call.mockRejectedValueOnce(new Error("The budget is spent."));
+  await userEvent.click(screen.getByRole("button", { name: "Redraw" }));
+  expect((await screen.findByRole("alert")).textContent).toBe("The budget is spent.");
+
+  cleanup();
+  showMap({ stale: false });
+  await screen.findByTitle("Architecture");
+  expect(screen.queryByRole("status")).toBeNull();
+});
+
+it("shows the part picked in the page or by its name, and where it leads", async () => {
+  diagrams = [ARCHITECTURE];
+  const { onAsk, onOpen } = showMap();
+  const frame = await screen.findByTitle<HTMLIFrameElement>("Architecture");
+  const post = vi.spyOn(frame.contentWindow!, "postMessage");
+  const say = (data: unknown) =>
+    act(() => void window.dispatchEvent(new MessageEvent("message", { data, source: frame.contentWindow })));
+
+  say({ diagramPart: "orders" });
+  const part = screen.getByRole("complementary", { name: "Orders router" });
+  expect(part.textContent).toContain("Takes the orders.");
+  expect(within(part).getByRole("list", { name: "Called by" }).textContent).toBe("webAPI client · GET /orders");
+  expect(within(part).getByRole("list", { name: "Calls" }).textContent).toBe("Postgres");
+  expect(post).not.toHaveBeenCalled(); // the page knows
+
+  await userEvent.click(within(part).getByRole("button", { name: /Refunds.*merged/ }));
+  expect(onOpen).toHaveBeenLastCalledWith({ kind: "chat", id: "lead-1a2b", title: "Refunds" });
+  await userEvent.click(within(part).getByRole("button", { name: "Open the file" }));
+  expect(onOpen).toHaveBeenLastCalledWith({ kind: "file", path: "api/orders.py" });
+  await userEvent.click(within(part).getByRole("button", { name: "Ask about it" }));
+  expect(onAsk).toHaveBeenCalledWith("About Orders router (`api/orders.py`): ");
+
+  await userEvent.click(screen.getByRole("button", { name: "Find a part" }));
+  await userEvent.click(screen.getByRole("menuitem", { name: /Postgres/ }));
+  expect(post).toHaveBeenLastCalledWith({ diagramPick: "db" }, "*");
+  expect(within(screen.getByRole("complementary", { name: "Postgres" })).queryByRole("button", { name: "Open the file" })).toBeNull();
+  say({ diagramPart: null });
+  expect(screen.queryByRole("complementary", { name: "Postgres" })).toBeNull();
+});
+
+it("leaves out the repositories that aren't ticked", async () => {
+  diagrams = [ARCHITECTURE];
+  showMap();
+  const frame = await screen.findByTitle<HTMLIFrameElement>("Architecture");
+  const post = vi.spyOn(frame.contentWindow!, "postMessage");
+  await userEvent.click(screen.getByRole("checkbox", { name: /api/ }));
+  expect(post).toHaveBeenLastCalledWith(
+    expect.objectContaining({ diagramLeaves: { parts: ["orders", "db"], frames: ["api"] } }),
+    "*",
+  );
+  post.mockClear();
+  act(() => void window.dispatchEvent(new MessageEvent("message", { data: { diagramReady: true }, source: frame.contentWindow })));
+  expect(post.mock.calls[0][0]).toMatchObject({ diagramLeaves: { frames: ["api"] }, diagramPick: null });
+});
+
+it("says of a map written by hand that its age isn't known", async () => {
+  diagrams = [ARCHITECTURE];
+  showMap({ known: false, stale: false });
+  expect(await screen.findByText(/Written by hand/)).toBeTruthy();
 });

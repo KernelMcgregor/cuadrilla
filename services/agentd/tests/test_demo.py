@@ -430,3 +430,20 @@ def test_the_diagram_scenes_have_them_drawn(
     assert chat["state"] == state and chat["diagrams"] is not None
     assert [each["name"] for each in listed] == drawn
     assert len(listed[0]["parts"]) == 9
+
+
+def test_the_map_scene_has_a_map_two_commits_old(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ORCH_HOME", str(tmp_path / "demo" / "home"))
+    demo(tmp_path, monkeypatch, "diagram-map")
+    shown = get("/api/projects/Ethera/map")
+    assert {each["name"]: each["behind"] for each in shown["repos"]} == {
+        "backend": 2,
+        "frontend": 0,
+    }
+    assert shown["stale"] and shown["problem"] is None and not shown["drawing"]
+    parts = {part["id"]: part for each in shown["diagrams"][:1] for part in each["parts"]}
+    assert [(each["title"], each["merged"]) for each in parts["invoices"]["chats"]] == [
+        ("Invoice export to CSV", True)
+    ]

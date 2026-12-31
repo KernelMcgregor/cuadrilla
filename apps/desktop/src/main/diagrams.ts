@@ -81,6 +81,9 @@ body { padding: 0 !important; background: var(--bg) !important; }
 svg [data-legend], svg .grid-footer-rule { display: none !important; }
 svg:not([data-focus-active]) [data-change-context="subdued"] { opacity: 1 !important; }
 svg text[data-node-label] { font-family: Inter, system-ui, sans-serif !important; }
+svg [data-node-id][aria-pressed="true"] > rect:not(.c-mask) { stroke: var(--text) !important; stroke-width: 2.5px !important; }
+svg[data-focus-active] :is([data-node-id], [data-edge-from]):not([data-focus-match]) { opacity: 0.45 !important; }
+[data-app-hidden] { display: none !important; }
 </style>`;
 
 /** Tells the app of a link instead of following it. A page that did otherwise would get nowhere: the
@@ -96,9 +99,48 @@ for (const kind of ["click", "auxclick"]) addEventListener(kind, (event) => {
 }, true);
 </script>`;
 
-/** The page with the app's look and links; as it is when it has no head to put them in. */
+/** Tells the app which part is picked, and does what it asks of the drawing: pick a part, leave out
+ *  some parts and frames with their links, colour the frames (renderer/diagram/DiagramFrame.tsx). */
+const PARTS = `<script>
+addEventListener("DOMContentLoaded", () => {
+  const svg = document.querySelector(".diagram-container svg");
+  if (!svg) return;
+  const all = (what) => [...svg.querySelectorAll(what)];
+  const picked = () => all("[data-node-id]").find((each) => each.getAttribute("aria-pressed") === "true");
+  const show = (each, shown) => each.toggleAttribute("data-app-hidden", !shown);
+  let told = null;
+  new MutationObserver(() => {
+    const id = picked()?.dataset.nodeId ?? null;
+    if (id !== told) parent.postMessage({ diagramPart: (told = id) }, "*");
+  }).observe(svg, { subtree: true, attributes: true, attributeFilter: ["aria-pressed"] });
+  addEventListener("message", ({ source, data }) => {
+    if (source !== parent || typeof data !== "object" || data === null) return;
+    const { diagramPick: pick, diagramLeaves: leaves, diagramTones: tones } = data;
+    if (leaves) {
+      for (const each of all("[data-node-id]")) show(each, !leaves.parts.includes(each.dataset.nodeId));
+      for (const each of all("[data-edge-from]")) {
+        const shown = ![each.dataset.edgeFrom, each.dataset.edgeTo].some((end) => leaves.parts.includes(end));
+        show(each.closest('[data-graph-role="automatic-crossover"]') ?? each, shown);
+      }
+      for (const each of all("[data-composition-frame-label]")) show(each, !leaves.frames.includes(each.dataset.compositionFrameLabel));
+    }
+    if (tones) for (const each of all("[data-composition-frame-label]")) {
+      const tone = tones[each.dataset.compositionFrameLabel];
+      if (tone) each.style.setProperty("--cloud-stroke", tone);
+    }
+    if (pick !== undefined) {
+      const now = picked();
+      const wanted = all("[data-node-id]").find((each) => each.dataset.nodeId === pick);
+      if (wanted !== now) (wanted ?? now)?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    }
+  });
+  parent.postMessage({ diagramReady: true }, "*");
+});
+</script>`;
+
+/** The page with the app's look, links and parts; as it is when it has no head to put them in. */
 export const dressed = (html: string): string =>
-  html.replace(/<head(\s[^>]*)?>/i, (head) => `${head}${LOOK}${LINKS}`);
+  html.replace(/<head(\s[^>]*)?>/i, (head) => `${head}${LOOK}${LINKS}${PARTS}`);
 
 /** What the scheme answers for `address`. */
 export async function servePage(
