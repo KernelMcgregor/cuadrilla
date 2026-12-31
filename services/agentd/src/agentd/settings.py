@@ -33,10 +33,11 @@ And `keep_awake`, global only: whether a turn keeps the machine from sleeping on
 (keep_awake.py); on unless set to false. Likewise `desktop_notifications`, global only:
 whether this machine shows desktop notifications (desktop.py). And `attribution`, global
 only: whether agents add attribution lines to their commits and pull requests
-(roles.attribution); off unless set to true, and then the CLIs' own are turned off too; read
-when a turn starts. And `bot_coauthor`, global only, for when `attribution` is on: whether the attribution section of the agents' system prompts asks for the project
-bot's Co-Authored-By trailer in every commit message (roles.attribution); off unless set to
-true, and without a bot (config.BOT_NAME) on adds nothing; read when a turn starts.
+(roles.attribution); off unless set to true, and while it is off the CLIs' own are turned off
+too; read when a turn starts. And `bot_coauthor`, global only, for when `attribution` is on:
+whether the attribution section of the agents' system prompts asks for the project bot's
+Co-Authored-By trailer in every commit message (roles.attribution); off unless set to true, and
+without a bot (config.BOT_NAME) on adds nothing; read when a turn starts.
 
 And `compact_at_tokens`: when a turn ends with the agent's context above this many tokens,
 an automatic compaction is queued (Orchestrator.auto_compact; 0: never). A project's value

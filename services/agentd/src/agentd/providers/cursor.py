@@ -102,8 +102,8 @@ def user_config_dir() -> Path:
 
 def turn_settings(ctx: RunContext, permission: str) -> dict[str, Any]:
     """The turn's `cli-config.json`: the user's settings (none when they cannot be read), the
-    `orch` server's tools allowed, Cursor's own attribution off unless the turn has it, and in the default mode no approval mode of the user's that
-    would lift the sandbox."""
+    `orch` server's tools allowed, Cursor's own attribution off unless the turn has it,
+    and in the default mode no approval mode of the user's that would lift the sandbox."""
     try:
         settings = json.loads((user_config_dir() / SETTINGS_FILE).read_text(encoding="utf-8"))
     except OSError, ValueError:

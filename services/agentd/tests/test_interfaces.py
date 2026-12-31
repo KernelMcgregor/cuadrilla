@@ -183,7 +183,9 @@ def test_chat_loads_the_orchestrator_loadout_and_keeps_bash_for_the_command(
     (argv, custom) = exec_argv
     assert option(argv, "--tools") == "Bash,Read,Glob,Grep"
     # No memory: nothing can hold an interactive session until its hooks are proven to run.
-    assert "--settings" not in argv and "--settings" not in custom
+    # So its only settings are those that turn the CLI's own attribution off.
+    for given in (argv, custom):
+        assert list(json.loads(option(given, "--settings"))) == ["attribution"]
     assert option(argv, "--setting-sources") == "project,local"
     assert "--strict-mcp-config" in argv and "Bash(cuadrilla *)" in argv and "--mcp-config" in argv
     assert option(custom, "--tools") == "Read,Bash" and "--strict-mcp-config" not in custom
