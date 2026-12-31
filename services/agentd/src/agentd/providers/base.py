@@ -144,6 +144,9 @@ class RunContext:
     # The agent's identity section (in system_prompt too), for a CLI that gets the system
     # prompt on a session's first turn only (kit.with_role_prefix).
     identity: str = ""
+    # False: the CLI's own attribution of commits and pull requests is turned off for the turn,
+    # where it has a switch (the setting `attribution`); True leaves it as the user has it.
+    attribution: bool = True
     mcp: McpServer | None = None
     lead: bool = False  # the role runs sub-agents and must stay reachable between turns
     output_schema: dict[str, Any] | None = None

@@ -2,7 +2,7 @@
 // Settings > General, Notifications, Chats and Advanced: what each sends, and what it shows until
 // the live state has it.
 
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -89,10 +89,26 @@ it("sets the folder's own days, keeps its models, and goes back to yours", async
   });
 });
 
+it("shows attribution off until it is stored as on, and turns it on", async () => {
+  render(<GitSettings />);
+  const row = within(screen.getByRole("group", { name: "Attribution" }));
+  const on = row.getByRole("button", { name: "On" });
+  await vi.waitFor(() =>
+    expect(row.getByRole("button", { name: "Off" }).getAttribute("aria-pressed")).toBe("true"),
+  );
+  await userEvent.click(on);
+  expect(call).toHaveBeenCalledWith("POST", "/api/settings/switch", { key: "attribution", on: true });
+  settings.global = { attribution: true };
+  act(() => push(state()));
+  expect(on.getAttribute("aria-pressed")).toBe("true");
+});
+
 it("lets agents change GitHub's issues, and keeps the board's columns", async () => {
   render(<GitSettings />);
-  await vi.waitFor(() => expect(pressed("Off")).toBe("true"));
-  await userEvent.click(screen.getByRole("button", { name: "On" }));
+  const row = within(screen.getByRole("group", { name: "GitHub issues" }));
+  const off = row.getByRole("button", { name: "Off" });
+  await vi.waitFor(() => expect(off.getAttribute("aria-pressed")).toBe("true"));
+  await userEvent.click(row.getByRole("button", { name: "On" }));
   await vi.waitFor(() =>
     expect(saveSettings).toHaveBeenCalledWith({
       github: { on: true, agentsWrite: true },

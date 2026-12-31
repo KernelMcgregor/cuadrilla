@@ -375,6 +375,13 @@ def memory_rules_settings() -> dict:
     return {"claudeMdExcludes": [f"**/{MEMORY_RULES}"]}
 
 
+def no_attribution_settings() -> dict:
+    """`--settings` that turn off Claude Code's own attribution: its commit trailer, its pull
+    request line and the session link. An organization's managed settings outrank `--settings`.
+    Read from the settings schema of Claude Code 2.1.330."""
+    return {"attribution": {"commit": "", "pr": "", "sessionUrl": False}}
+
+
 def memory_settings(canary: Path) -> dict:
     """`--settings` that confine the file-writing tools to the session's memory directory."""
     return agent_settings(canary, [memory_hook()])
@@ -418,6 +425,7 @@ def loadout_flags(
     denied: Sequence[str] = (),
     on_stop: Sequence[str] = (),
     warn_subjects: bool = False,
+    attribution: bool = True,
 ) -> list[str]:
     """CLI flags for a loadout. Needed on every turn: `--resume` does not remember them.
 
@@ -435,6 +443,7 @@ def loadout_flags(
     `on_stop`: the command of a Stop hook (stop_hook), which needs no canary: without it the work
     is checked after the turn alone.
     `warn_subjects`: warn an agent that has Bash and may commit of a long subject (subject_hook).
+    `attribution`: False turns the CLI's own attribution off (no_attribution_settings).
     """
     if owned is not None and canary is None:
         raise ValueError("owned paths are enforced by hooks: a canary must prove they run")
@@ -470,6 +479,8 @@ def loadout_flags(
         settings["permissions"] = {"deny": [*denied, *hidden]}
     if not memory_rules:
         settings |= memory_rules_settings()
+    if not attribution:
+        settings |= no_attribution_settings()
     if settings:
         flags += ["--settings", json.dumps(settings)]
     if search and tools is not None and TOOL_SEARCH not in tools:
@@ -562,6 +573,7 @@ class ClaudeProvider:
             denied=deny_rules(bool(ctx.planning)) if ctx.may else (),
             on_stop=() if ctx.planning else ctx.stop_hook,
             warn_subjects=not ctx.planning,
+            attribution=ctx.attribution,
         )
         if ctx.model:
             argv += ["--model", ctx.model]

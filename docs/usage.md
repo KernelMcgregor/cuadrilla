@@ -497,6 +497,7 @@ cuadrilla config archive-after HOURS [-p PROJECT]
 cuadrilla config done-after DAYS [-p PROJECT]
 cuadrilla config keep-awake on|off
 cuadrilla config desktop-notifications on|off
+cuadrilla config attribution on|off
 cuadrilla config bot-coauthor on|off
 cuadrilla config fable-usage-credits on|off
 cuadrilla roles

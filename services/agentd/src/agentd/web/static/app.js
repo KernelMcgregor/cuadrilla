@@ -2890,8 +2890,11 @@ const SWITCHES = [
     about: 'On this machine: when an agent asks you for a decision, and when an agent you messaged directly has finished. '
       + 'An open dashboard page allowed to show notifications shows them (a click opens the agent or the decision); '
       + 'without one, cuadrilla shows them itself where it can (macOS with its launcher, Linux with notify-send), else a plain macOS notification.' },
+  { key: 'attribution', off: true, title: 'Attribution', label: 'Add attribution lines to agents’ commits and pull requests',
+    about: 'Off by default: you are the only author. Agents are told to add no such lines, and their CLI’s own are turned off where it has a setting for it. '
+      + 'From the next turn on. Attribution lines set by an organization’s managed settings take precedence.' },
   { key: 'bot_coauthor', off: true, title: 'Bot co-author', label: 'Credit cuadrilla’s bot in agents’ commits',
-    about: 'Off by default: cuadrilla has no GitHub App of its own yet, so there is no bot to credit, and agents add no bot trailer even when this is on. '
+    about: 'Only while Attribution is on. Off by default: cuadrilla has no GitHub App of its own yet, so there is no bot to credit, and agents add no bot trailer even when this is on. '
       + 'Once there is one, agents add a Co-Authored-By trailer for it to every commit message, so that GitHub lists cuadrilla under a repository’s Contributors. '
       + 'From the next turn on. Attribution lines set by an organization’s managed settings take precedence: then agents add no bot trailer.' },
   { key: 'fable_usage_credits', off: true, title: 'Fable', label: 'Spend usage credits on Fable workflows',

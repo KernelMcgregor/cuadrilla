@@ -383,7 +383,8 @@ describe("AgentdClient.call", () => {
     }
     expect(sent).toEqual([]);
     await client.call("POST", "/api/settings/switch", { key: "keep_awake", on: false });
-    expect(sent).toHaveLength(1);
+    await client.call("POST", "/api/settings/switch", { key: "attribution", on: true });
+    expect(sent).toHaveLength(2);
   });
 
   it("says when agentd does not answer", async () => {

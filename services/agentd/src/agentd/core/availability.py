@@ -183,7 +183,7 @@ def describe(provider: Provider) -> dict[str, Any]:
             "context_size": getattr(provider, "reports_context", None),
             "role_prompt": getattr(provider, "role_prompt", None),
             "attribution": bool(
-                roles.attribution(getattr(provider, "credit", None), bot_coauthor=False)
+                roles.attribution(getattr(provider, "credit", None), on=True, bot_coauthor=False)
             ),
         },
         "limits": list(getattr(provider, "limits", None) or ()),
