@@ -178,6 +178,35 @@ def test_the_status_says_what_is_missing(bin_: Path, release: Path) -> None:
     assert diagrams.check() == ("available", "installed")
 
 
+def test_a_node_known_to_be_too_old_is_in_the_status(bin_: Path) -> None:
+    put_node(bin_, "v16.20.2")
+    diagrams.node()
+
+    assert diagrams.check() == (
+        "unavailable",
+        "needs Node 18 or later on the PATH: found 16.20.2",
+    )
+
+
+def test_two_installs_at_once_download_it_once(
+    bin_: Path, release: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    put_node(bin_)
+    go, started = threading.Event(), []
+    download = diagrams._download
+    monkeypatch.setattr(
+        diagrams, "_download", lambda to: (started.append(to), go.wait(10), download(to))
+    )
+    both = [threading.Thread(target=diagrams.install) for _ in range(2)]
+    for each in both:
+        each.start()
+    go.set()
+    for each in both:
+        each.join(10)
+
+    assert len(started) == 1 and diagrams.installed()
+
+
 def test_it_stays_installed_while_a_project_or_an_agent_has_it_on(
     orch: Orchestrator, project: str, bin_: Path, release: Path
 ) -> None:

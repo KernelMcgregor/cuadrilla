@@ -15,7 +15,7 @@ docs/research/archify.md were drawn again.
 from __future__ import annotations
 
 import contextlib
-import functools
+import fcntl
 import hashlib
 import http.client
 import json
@@ -26,6 +26,7 @@ import subprocess
 import tempfile
 import urllib.request
 import zipfile
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -77,16 +78,25 @@ def node() -> Node:
         changed = path.stat().st_mtime_ns
     except OSError:
         changed = 0
-    version = _node_version(str(path), changed)
+    if (str(path), changed) not in _versions:
+        _versions[str(path), changed] = _node_version(str(path))
+    version = _versions[str(path), changed]
+    return _judged(str(path), version)
+
+
+# What each Node said, by its path and when it last changed.
+_versions: dict[tuple[str, int], str | None] = {}
+
+
+def _judged(path: str, version: str | None) -> Node:
     if version is None:
-        return Node(str(path), None, f"needs {NEEDS_NODE}: `node --version` said no version")
+        return Node(path, None, f"needs {NEEDS_NODE}: `node --version` said no version")
     if int(version.split(".")[0]) < NODE_MAJOR:
-        return Node(str(path), version, f"needs {NEEDS_NODE}: found {version}")
-    return Node(str(path), version, None)
+        return Node(path, version, f"needs {NEEDS_NODE}: found {version}")
+    return Node(path, version, None)
 
 
-@functools.lru_cache(maxsize=8)
-def _node_version(path: str, changed: int) -> str | None:
+def _node_version(path: str) -> str | None:
     try:
         said = subprocess.run(
             [path, "--version"],
@@ -103,9 +113,15 @@ def _node_version(path: str, changed: int) -> str | None:
 
 
 def check() -> tuple[str, str]:
-    """The capability's status, from what is on the disk; it runs nothing."""
-    if locate.find("node")[0] is None:
+    """The capability's status, from what is on the disk; it runs nothing, so a Node that is too
+    old counts once `node` has asked it."""
+    path = locate.find("node")[0]
+    if path is None:
         return "unavailable", f"needs {NEEDS_NODE}"
+    with contextlib.suppress(OSError):
+        asked = (str(path), path.stat().st_mtime_ns)
+        if asked in _versions and (problem := _judged(asked[0], _versions[asked]).problem):
+            return "unavailable", problem
     if installed():
         return "available", "installed"
     return "unknown", "installed when you turn it on"
@@ -127,6 +143,15 @@ def installed() -> bool:
     return program().is_file()
 
 
+@contextlib.contextmanager
+def _locked(how: int = fcntl.LOCK_EX) -> Iterator[None]:
+    """Alone with the installed release, in any process of this home; LOCK_SH: beside others that
+    only use it."""
+    with (config.runtime_dir() / "diagrams.lock").open("a") as file:
+        fcntl.flock(file, how)  # let go as the file closes
+        yield
+
+
 def install() -> None:
     """Download the pinned release, check its sum and unpack it; nothing to do when it is there.
     Another version's folder is removed. Raises DiagramsError, leaving nothing behind."""
@@ -134,6 +159,12 @@ def install() -> None:
         raise DiagramsError(problem)
     if installed():
         return
+    with _locked():
+        if not installed():  # else another process was first
+            _install()
+
+
+def _install() -> None:
     try:
         folder().mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=folder(), prefix=".new-") as made:
@@ -144,13 +175,9 @@ def install() -> None:
             if not (unpacked / PROGRAM).is_file():
                 raise DiagramsError("could not install Diagrams: the download lacks its program")
             for old in folder().iterdir():
-                if not old.name.startswith(".new-"):
+                if old != Path(made):  # another version, or what a killed install left
                     shutil.rmtree(old, ignore_errors=True)
-            try:
-                unpacked.rename(folder() / VERSION)
-            except OSError:
-                if not installed():  # else another process was first
-                    raise
+            unpacked.rename(folder() / VERSION)
     except DiagramsError:
         _remove_empty()
         raise
@@ -188,9 +215,8 @@ def _remove_empty() -> None:
 def remove() -> None:
     """Remove everything `install` put in this home. Raises DiagramsError."""
     try:
-        shutil.rmtree(folder())
-    except FileNotFoundError:
-        pass
+        with _locked(), contextlib.suppress(FileNotFoundError):
+            shutil.rmtree(folder())
     except OSError as exc:
         raise DiagramsError(f"could not remove what Diagrams installed: {exc}") from None
 
@@ -215,7 +241,10 @@ def draw(description: dict[str, Any], page: Path) -> None:
         source = json.dumps({**description, "meta": {**meta, **ours}})
         (Path(made) / "description.json").write_text(source, encoding="utf-8")
         args = ("deliver", kind, "description.json", "page.html", "--json", "--no-update-notice")
-        said = _run([*args, "--quality", "standard"], Path(made))
+        with _locked(fcntl.LOCK_SH):
+            if not installed():
+                raise DiagramsError("Diagrams was turned off")
+            said = _run([*args, "--quality", "standard"], Path(made))
         drawn = Path(made) / "page.html"
         if said.get("ok") is not True or not drawn.is_file():
             raise DiagramsError(_problems(said))

@@ -387,7 +387,8 @@ It needs:
 in `capabilities/diagrams/` of cuadrilla's home: once, not in your project and not among the skills
 of your own Claude Code or Codex. Without Node, or when the download isn't the release it should be,
 nothing is turned on, and the command or Settings says why. Once no project, role or agent has it on,
-that folder is removed. Diagrams that were drawn stay.
+that folder is removed; when the last one that had it is a project you remove or an agent you delete,
+it goes the next time Diagrams is turned off. Diagrams that were drawn stay.
 
 **How it draws.** The lead writes a description as JSON in its working directory and calls
 `draw_diagram` with its path. cuadrilla runs the program, with its update check off, the page's links

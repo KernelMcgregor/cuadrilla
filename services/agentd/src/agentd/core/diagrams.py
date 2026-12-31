@@ -35,12 +35,12 @@ def diagrams(orch: Facade) -> dict[str, Any]:
     carried = capabilities.DIAGRAMS.providers
     listing = [each for each in availability.checked() if each["name"] in carried]
     usable = [each["label"] for each in listing if each["usable"]]
-    found = engine.node()
+    found, installed = engine.node(), engine.installed()
     return {
         "on": grants.set_globally(orch.store, engine.NAME),
-        "installed": engine.installed(),
+        "installed": installed,
         "installing": _busy(),
-        "error": _failed,
+        "error": None if installed else _failed,
         "works_with": usable or [each["label"] for each in listing],
         "needs": engine.NEEDS_NODE,
         "node": {"version": found.version, "problem": found.problem},
