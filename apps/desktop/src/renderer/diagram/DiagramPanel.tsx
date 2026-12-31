@@ -37,7 +37,11 @@ export function DiagramPanel() {
 function ChatDiagrams({ chat }: { chat: OpenChat }) {
   const { diagrams, error, again } = useDiagrams(chatDiagramsPath(chat.id), chat.diagrams);
   const [picked, setPicked] = useState<string | null>(null);
-  const shown = diagrams?.find(({ name }) => name === picked) ?? newest(diagrams ?? []);
+  const choices = choicesOf(diagrams ?? []);
+  const last = newest(diagrams ?? []);
+  const choice = choices.find(({ name }) => name === (picked ?? last?.name)) ?? null;
+  /** Null for one that is offered before it is drawn. */
+  const shown = choice === null ? last : choice.diagram;
   const ref = shown === null ? null : { kind: "chat" as const, owner: chat.id, name: shown.name };
   const actions = useDiagramActions(ref, shown?.title ?? "");
 
@@ -51,7 +55,7 @@ function ChatDiagrams({ chat }: { chat: OpenChat }) {
       </p>
     );
   }
-  if (shown === null || ref === null) return <p className="tab-empty">No diagram yet.</p>;
+  if (last === null) return <p className="tab-empty">No diagram yet.</p>;
 
   const bases = new Set(chat.repos.map((repo) => repo.base));
   const lead = chat.team.find((agent) => agent.id === chat.id);
@@ -61,20 +65,18 @@ function ChatDiagrams({ chat }: { chat: OpenChat }) {
       <ApprovePlan chat={chat} />
       <div className="diagram-bar">
         <div className="ui-segmented" role="group" aria-label="Diagrams">
-          {choicesOf(diagrams).map(({ name, text, diagram }) => (
+          {choices.map(({ name, text }) => (
             <button
               key={name}
               type="button"
-              aria-pressed={name === shown.name}
-              disabled={diagram === null}
-              title={diagram === null ? "Not drawn yet" : undefined}
+              aria-pressed={name === (shown ?? choice)?.name}
               onClick={() => setPicked(name)}
             >
               {text}
             </button>
           ))}
         </div>
-        <p>{aboutOf(shown, bases.size === 1 ? [...bases][0] : null)}</p>
+        <p>{shown !== null && aboutOf(shown, bases.size === 1 ? [...bases][0] : null)}</p>
         {actions.open}
         {actions.save}
       </div>
@@ -83,13 +85,19 @@ function ChatDiagrams({ chat }: { chat: OpenChat }) {
           {failed}
         </p>
       )}
-      <div className="diagram-body">
-        <div className="diagram-canvas">
-          <Legend diagram={shown} />
-          <DiagramFrame of={ref} diagram={shown} />
+      {shown === null || ref === null ? (
+        <p className="tab-empty">
+          {choice?.name === "delta" ? "What changed isn’t drawn yet." : "The plan wasn’t drawn."}
+        </p>
+      ) : (
+        <div className="diagram-body">
+          <div className="diagram-canvas">
+            <Legend diagram={shown} />
+            <DiagramFrame of={ref} diagram={shown} />
+          </div>
+          <Changes diagram={shown} by={lead === undefined ? "Lead" : shownName(lead, chat.id)} />
         </div>
-        <Changes diagram={shown} by={lead === undefined ? "Lead" : shownName(lead, chat.id)} />
-      </div>
+      )}
     </section>
   );
 }

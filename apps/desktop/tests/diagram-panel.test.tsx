@@ -79,6 +79,28 @@ it("shows the diagram drawn last in a frame that only runs its scripts", async (
   expect(screen.getByRole("complementary", { name: "Planned" })).toBeTruthy();
 });
 
+it("offers what changed before it is drawn, and says that it isn't", async () => {
+  diagrams = [PLAN];
+  render(inChat(<DiagramPanel />));
+  await screen.findByTitle("The plan");
+  await userEvent.click(screen.getByRole("button", { name: "What changed" }));
+  expect(screen.getByText("What changed isn’t drawn yet.")).toBeTruthy();
+  expect(screen.queryByTitle("The plan")).toBeNull();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Open in browser" }).disabled).toBe(true);
+  await userEvent.click(screen.getByRole("button", { name: "Plan" }));
+  expect(await screen.findByTitle("The plan")).toBeTruthy();
+});
+
+it("says so when there is none, or when they can't be read", async () => {
+  diagrams = [];
+  render(inChat(<DiagramPanel />));
+  expect(await screen.findByText("No diagram yet.")).toBeTruthy();
+  cleanup();
+  call.mockRejectedValueOnce(new Error("The service can't be reached."));
+  render(inChat(<DiagramPanel />));
+  expect((await screen.findByRole("alert")).textContent).toContain("The service can't be reached.");
+});
+
 it("says why a page can't be shown, and tries again", async () => {
   diagram.prepare.mockRejectedValueOnce(new Error("Turn on Diagrams"));
   render(inChat(<DiagramPanel />));

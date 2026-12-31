@@ -222,11 +222,11 @@ approved, since nothing else says that a commit can be dragged.
 
 Screens 57 and 58 are the app's around the drawing (#789). The drawing itself is the page that the
 capability draws, in a frame, in the app's colours: its boxes, icons, badges for *new* and *changed*,
-labels, frames and routes are its own, and so is how it scales. **What changed** is off until it is
+labels, frames and routes are its own, and so is how it scales. **What changed** says so until it is
 drawn. What isn't there yet: the lead that draws both by itself, *planned* on the repositories' chips, the
 lines a part changed and the commit it started from (#790). As everywhere in the app, the header has its
-menu and *Waiting on you*, and the tabs are Chat, Team, Changes, Terminal, Plan, Diagram, in that
-order. The shots draw with the real program, which they download. **Map** (59) shows its views and the
+menu, the top bar **Overnight**, **Changes** its counts, and the tabs keep the order of 08, with
+**Terminal**: Chat, Team, Changes, Terminal, Plan, Diagram, Pull request. The shots draw with the real program, which they download. **Map** (59) shows its views and the
 picked one; the rest of 59 comes with #791. It is on the left bar once the project has a map, which no
 image shows.
 
