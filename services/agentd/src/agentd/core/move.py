@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import contextlib
 import fnmatch
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -83,7 +83,7 @@ class Plan:
     """What the action does in one repository. `tip`: the commit the changed branch is at; `head`:
     the other branch's, None for a cherry-pick; `commits`: what it brings, the oldest first;
     `made`: what the branch becomes, None when `files` conflict; `ahead`: a merge that only moves
-    the branch on."""
+    the branch on; `dropped`: the commits that would change nothing, up to the one that conflicts."""
 
     repo: Repo
     asked: Asked
@@ -94,6 +94,7 @@ class Plan:
     made: str | None
     files: tuple[str, ...] = ()
     ahead: bool = False
+    dropped: tuple[str, ...] = ()
 
 
 # -- what there is to pick from -------------------------------------------------------------------
@@ -290,8 +291,6 @@ def _ends(repo: Repo, asked: Asked) -> tuple[str, str | None]:
 
 def _place(repo: Repo, branch: str, chats: dict[tuple[str | None, str], Agent]) -> Place:
     path = git.checked_out(repo.path, branch) or git.rebasing(repo.path).get(branch)
-    if path is not None and not path.is_dir():
-        path = None  # it is gone from the disk: git lists it until it prunes
     yours = path is not None and path.resolve() == git.repo_root(repo.path).resolve()
     return Place(path, yours, chats.get((repo.name, branch)))
 
@@ -381,7 +380,7 @@ def _worked_out(
         raise Refused(f"`{asked.target}`{where} has all of `{asked.source}` already")
     done = git.replay(repo.path, tip, commits, sign)
     if done.stopped:
-        return become(None, done.files)
+        return replace(become(None, done.files), dropped=done.dropped)
     if done.tip == tip:
         raise Refused(f"`{asked.target}`{where} has those changes already")
     return become(done.tip)
@@ -510,6 +509,8 @@ def move(
                 held.enter_context(git_deliver.alone(id_, wait=False))
             plans = [_again(orch.store, repo, asked, chats, *ends) for repo, *ends in seen]
             for plan in plans:
+                if why := _in_use(orch.store, plan):  # again: signing may take its time
+                    raise Refused(why)
                 done.append(_do(orch.store, plan))
     except git_deliver.Busy:
         raise OrchestratorError(open_pr.BUSY) from None
@@ -593,9 +594,9 @@ def _stop(plan: Plan) -> list[str]:
         message = f"Merge branch '{asked.source}' into {asked.target}"
         args = ("--no-edit", "-m", message, str(plan.head))
     elif asked.action == REBASE:
-        args = ("--no-fork-point", "--no-autostash", str(plan.head))
-    else:
-        args = plan.commits
+        args = ("--no-fork-point", "--no-autostash", "--no-rebase-merges", str(plan.head))
+    else:  # it would stop at one that changes nothing there, too
+        args = ("--allow-empty", *(each for each in plan.commits if each not in plan.dropped))
     try:
         return git.begin(checkout, asked.action, *args)
     except git.GitError:

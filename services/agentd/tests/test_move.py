@@ -235,6 +235,19 @@ def test_a_rebase_and_a_cherry_pick_stop_at_the_commit_that_conflicts(
     assert subjects(branched, "release", "-1") == [CONFLICT]
 
 
+def test_a_pick_stops_at_its_conflict_and_not_at_a_commit_that_changes_nothing(
+    orch: Orchestrator, project: str, branched: Path
+) -> None:
+    clash, before = git(branched, "rev-list", "--max-count=2", "clash").splitlines()
+    go(orch, "cherry-pick", None, "release", commits=[before])
+    assert plan(orch, "cherry-pick", None, "release", commits=[before, clash])["files"] == [
+        CONFLICT
+    ]
+    done = go(orch, "cherry-pick", None, "release", commits=[before, clash])
+    assert done["files"] == [CONFLICT]
+    assert plumbing.unfinished(branched) == ("cherry-pick", clash)
+
+
 def test_a_conflict_is_refused_where_aborting_could_lose_work(
     orch: Orchestrator, project: str, branched: Path
 ) -> None:

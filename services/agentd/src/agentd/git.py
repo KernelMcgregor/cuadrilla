@@ -694,7 +694,8 @@ def checked_out(repo: str | Path, branch: str) -> Path | None:
         if line.startswith("worktree "):
             path = Path(line.removeprefix("worktree "))
         elif line == f"branch refs/heads/{branch}":
-            return path
+            # One gone from the disk is listed until git prunes it.
+            return path if path and path.is_dir() else None
     return None
 
 
