@@ -25,6 +25,7 @@ runtime lane (M1 to M3), which is the critical path.
 | M8: Chat and folder redesign | A window per folder, a chat per task, fixed layout, a designed look; any agent and model; one history; the behaviour behind each screen ([ADR 0013](adr/0013-folder-window-chat-task.md), [ADR 0014](adr/0014-any-agent-one-history.md), [ADR 0015](adr/0015-reviewed-design.md)) | In progress |
 | M9: Workflows | Workflows anyone can build: steps, gates, loops, parallel steps, sub-agents and endings, presets, a visual editor, overnight mode ([ADR 0016](adr/0016-workflows-with-steps.md)) | In progress |
 | M11: Hands-on to hands-off | An automation profile per project, the hands-on loop, Open PR, done means, Skills and tools ([ADR 0026](adr/0026-automation-profiles.md)) | In progress |
+| M13: Your codebase's agent | An agent that knows every repository in the folder, draws it, and does what you ask in a sentence; Git as free as VS Code's ([ADR 0035](adr/0035-codebase-agent.md)) | In progress |
 | M7: Dogfood, harden and ship | A month of daily use, crash recovery, a security review, packaging | Not started |
 
 ## M0: Foundations
