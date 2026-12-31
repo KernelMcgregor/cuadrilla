@@ -7,11 +7,12 @@ from __future__ import annotations
 import contextlib
 import fcntl
 import time
+from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Protocol
 
-from .. import applied, branch_names, config, copies, git, record, repo_trees
+from .. import applied, branch_flow, branch_names, config, copies, git, record, repo_trees
 from ..errors import NeedsConfirmation, OrchestratorError
 from ..models import Agent, Project
 from ..store import Store
@@ -129,6 +130,11 @@ def _copy_owner(store: Store, agent: Agent) -> Agent | None:
     return next((each for each in team if each.owns_copy and each.cwd == agent.cwd), None)
 
 
+def _start(store: Store, project: Project) -> Callable[[Path], str | None]:
+    """What a new branch in a repository of the folder starts from: its work branch."""
+    return lambda repo: branch_flow.start_ref(store, project, repo)
+
+
 def make_copy(store: Store, agent: Agent, project: Project, again: bool = False) -> list[str]:
     """Make the agent's copy: of the copy of the agent it starts from (base_ref) when that one
     is there, else of the folder, with a worktree of each repository in it (repo_trees.py). What
@@ -143,7 +149,7 @@ def make_copy(store: Store, agent: Agent, project: Project, again: bool = False)
         # other agent made something of itself is a part of its copy.
         names = None if held is None else held | {n for n in names if not (source / n).exists()}
     about = copies.make(copy, source or Path(project.path), names)
-    failed = repo_trees.ensure(store, agent, project)
+    failed = repo_trees.ensure(store, agent, project, _start(store, project))
     if not again:
         # A failure costs the better name alone: the branches keep the one they were made with.
         with contextlib.suppress(git.GitError, copies.CopyError, OSError):
@@ -166,7 +172,7 @@ def repo_worktrees(store: Store, agent: Agent, project: Project) -> list[repo_tr
         return []
     if owner := _copy_owner(store, agent):
         known = copies.of(project.name, owner.id, owner.cwd).repos or frozenset()
-        failed = repo_trees.ensure(store, owner, project)
+        failed = repo_trees.ensure(store, owner, project, _start(store, project))
         for name in failed.keys() - known:  # once: it is known from now on
             with store.connection() as conn:
                 record.chat_note(conn, owner.id, NO_TREE.format(name=name, why=failed[name]))

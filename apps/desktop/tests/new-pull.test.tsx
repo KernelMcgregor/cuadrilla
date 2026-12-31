@@ -21,6 +21,7 @@ const REPO: NewPullRepo = {
   pull_request: null,
   blocked: null,
   error: null,
+  release: false,
 };
 const NOTHING = { commits: [], count: 0, files: 0, blocked: "nothing to bring" };
 const OPEN = { number: 7, url: "https://github.com/example/my-app/pull/7", state: "open", draft: false };
@@ -94,6 +95,14 @@ describe("what it would bring", () => {
     await userEvent.selectOptions(dialog.getByRole("combobox", { name: "From branch" }), "release/1");
     await waitFor(() => expect(get).toHaveBeenCalledTimes(3));
     expect(Object.fromEntries(get.mock.calls[2][0])).toEqual({ head: "release/1", base: "main" });
+  });
+
+  it("says when it is the release of the branch flow", async () => {
+    const dialog = await open();
+    expect(dialog.queryByText("Release: your branch flow")).toBeNull();
+    cleanup();
+    options = optionsOf({ release: true });
+    expect((await open()).getByText("Release: your branch flow")).toBeTruthy();
   });
 
   it("refuses an empty one", async () => {

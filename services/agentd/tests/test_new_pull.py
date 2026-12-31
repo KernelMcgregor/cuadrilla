@@ -15,7 +15,7 @@ from test_chat_repos import commit, folder, run_git  # noqa: F401  (fixtures)
 from test_chat_titles import Claude, Cli, use
 from test_hosts import GITHUB_PR, GITLAB_MR, cli  # noqa: F401  (fixtures)
 
-from agentd import devserver, hosts, owner
+from agentd import branch_flow, devserver, hosts, owner
 from agentd.core import new_pull, quick_ask
 from agentd.errors import OrchestratorError
 from agentd.service import Orchestrator
@@ -67,6 +67,22 @@ def test_it_starts_from_the_branch_checked_out_into_the_default_one(
     assert found["branches"] == ["develop", "main", "zebra", "orch/chat"]
     assert found["bases"] == ["develop", "main"]  # one that is only here can't be merged into
     assert found["unfetched"] == []
+
+
+def test_it_starts_by_the_branch_flow(orch: Orchestrator, repos: Path) -> None:
+    for name in ("frontend", "backend"):
+        branch_flow.choose(orch.store, "my-app", name, {"work_branch": "develop"})
+    found = orch.new_pull_options("my-app")
+    assert (found["head"], found["base"]) == ("develop", "main")
+    assert all(row["release"] for row in found["repos"])
+    assert not any(row["release"] for row in rows(orch, "main", "develop").values())
+    for name in ("frontend", "backend"):
+        run_git(repos / name, "switch", "-q", "main")
+    assert orch.new_pull_options("my-app")["head"] == "develop"
+    for name in ("frontend", "backend"):
+        run_git(repos / name, "switch", "-q", "-c", "fix")
+    found = orch.new_pull_options("my-app")
+    assert (found["head"], found["base"]) == ("fix", "develop")
 
 
 def test_on_the_default_branch_you_pick_where_it_comes_from(
@@ -129,6 +145,15 @@ def test_one_that_is_open_into_that_base_is_not_opened_again(
     assert asked[asked.index("--base") + 1] == "main"
     opened = orch.open_new_pull("my-app", "develop", "main", "x", "", "frontend")
     assert opened["opened"] is False and created(cli) == []
+
+
+def test_one_that_was_closed_leaves_room_for_another(
+    orch: Orchestrator, repos: Path, cli: dict[str, Any]
+) -> None:
+    there = {"url": GITHUB_PR, "isDraft": False, "state": "CLOSED", "baseRefName": "main"}
+    cli["answer"]("gh", "pr list", json.dumps([there]))
+    assert rows(orch, "develop", "main")["frontend"]["blocked"] is None
+    assert orch.open_new_pull("my-app", "develop", "main", "x", "", "frontend")["opened"] is True
 
 
 def test_a_host_that_gives_no_answer_blocks_only_its_repository(

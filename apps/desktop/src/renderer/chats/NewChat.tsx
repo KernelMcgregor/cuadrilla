@@ -16,6 +16,7 @@ import { issueLabel } from "../../main/issueRules";
 import { ChatConflicts } from "../automation/ChatConflicts";
 import { type Preset, profileChoice, useProfile } from "../automation/automation";
 import { Button, IconButton } from "../design/Button";
+import { useBranchFlow } from "../flow/flow";
 import { Icon } from "../design/Icon";
 import { Menu } from "../design/Menu";
 import { Dictation } from "../dictation/Dictation";
@@ -46,7 +47,8 @@ import { readWorkflows, startChat, type WorkflowChoice } from "./start";
 
 /** How many issue cards are offered. */
 export const CARDS = 3;
-/** The agents' own branches, which no chat starts from. */
+/** The agents' own branches, which no chat starts from; a chat's on another prefix is known by
+ *  the live state. */
 const AGENT_BRANCH = /^orch\//;
 
 export function NewChat({
@@ -64,7 +66,7 @@ export function NewChat({
   const [text, setText] = useDraft("new-chat", "");
   const [attachments, setAttachments] = useDraft<Attachment[]>("new-chat:attached", []);
   // "": Auto, the folder's own workflow, else the lead's pick. The branch: null, the project's
-  // base branch.
+  // work branch.
   const [workflow, setWorkflow] = useDraft("new-chat:workflow", "");
   const [branch, setBranch] = useDraft<string | null>("new-chat:branch", null);
   // In a folder of several repositories, the one that branch is in.
@@ -92,7 +94,9 @@ export function NewChat({
   const project = state?.projects[0];
   const name = project?.name;
   const git = project !== undefined && project.git !== false;
-  const base = project?.base_branch ?? "";
+  // What the service starts it from with none picked: the work branch (flow/flow.ts).
+  const { flow } = useBranchFlow(name ?? null, starts);
+  const base = (git && flow?.repos[0]?.work.branch) || (project?.base_branch ?? "");
   const ofProject = useProfile(name === undefined ? null : { project: name }, starts);
   const { profile } = ofProject;
   const ofChat = useProfile(
@@ -152,6 +156,9 @@ export function NewChat({
     setRepo(shown.repo);
   }, [shown]);
 
+  const taken = useRef(new Set<string>());
+  taken.current = new Set((project?.agents ?? []).flatMap((each) => each.branch || []));
+
   // The folder's own branches, the base first, read again when New chat opens: a pull request's
   // branch may have just been fetched.
   useEffect(() => {
@@ -163,7 +170,7 @@ export function NewChat({
         if (!current) return;
         const own = graph.branches
           .map((each) => each.name)
-          .filter((each) => !AGENT_BRANCH.test(each));
+          .filter((each) => !AGENT_BRANCH.test(each) && !taken.current.has(each));
         setBranches(own);
         setNoBranches(null);
         setBranch((chosen) => (chosen !== null && own.includes(chosen) ? chosen : null));
@@ -206,7 +213,7 @@ export function NewChat({
     };
   }, []);
 
-  // A pull request's branch in one repository; the others start from what is checked out.
+  // A pull request's branch in one repository; the others start from their work branch.
   const inRepo =
     !git && branch !== null && childRepos(project).some((each) => each.name === repo)
       ? { branch, repo: repo! }
@@ -306,7 +313,7 @@ export function NewChat({
     groups: [
       {
         title: "Branches",
-        options: (branches.length > 0 ? branches : [base]).map((each) => ({
+        options: [base, ...branches.filter((each) => each !== base)].map((each) => ({
           key: each,
           text: each,
           chosen: each === from,
@@ -325,7 +332,7 @@ export function NewChat({
         title: "Branches",
         options: [
           { key: "asked", text: inRepo.branch, chosen: true, pick: () => {} },
-          { key: "", text: "What is checked out", chosen: false, pick: () => setBranch(null) },
+          { key: "", text: "The work branch", chosen: false, pick: () => setBranch(null) },
         ],
       },
     ],

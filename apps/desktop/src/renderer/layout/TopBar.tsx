@@ -1,5 +1,5 @@
 // The bar along the top: the window's project, its branch with the commits to push, its automation
-// profile, the field that opens the command palette, overnight mode's switch, and the Inbox.
+// profile, Release while there is something to release, the field that opens the command palette, overnight mode's switch, and the Inbox.
 // Without a folder (the welcome screen), the app's name in place of the project's, and neither
 // profile nor overnight switch.
 
@@ -7,6 +7,7 @@ import type { Folder } from "../../main/folders";
 import type { GitHead } from "../../main/git";
 import { ProfileBadge } from "../automation/ProfileBadge";
 import { Icon } from "../design/Icon";
+import { ReleaseButton } from "../flow/ReleaseButton";
 import { InboxButton } from "../inbox/InboxButton";
 import { OvernightButton } from "../overnight/OvernightButton";
 import { shortcut } from "../palette/keys";
@@ -55,6 +56,7 @@ export function TopBar({
             ↑{head.toPush} to push
           </span>
         )}
+        {project !== undefined && <ReleaseButton project={project} starts={starts} />}
       </div>
       <button type="button" className="topbar-search" aria-haspopup="dialog" onClick={onSearch}>
         <Icon name="search" size="sm" />

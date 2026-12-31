@@ -53,6 +53,13 @@ DENIED = (
     "dd *of=/dev/*",
 )
 
+
+def pushes_to(branch: str) -> tuple[str, ...]:
+    """The patterns of the pushes that name this branch as where they go, for a turn's deny list."""
+    ends = (f"* {branch}", f"*:{branch}", f"* refs/heads/{branch}", f"*:refs/heads/{branch}")
+    return tuple(f"{push} {end} *" for push in _PUSHES for end in ends)
+
+
 SPECIAL = re.compile(r"([\\.+*?()|\[\]{}^$])")
 
 

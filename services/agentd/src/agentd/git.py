@@ -225,12 +225,22 @@ def branches_under(repo: str | Path, prefix: str) -> list[str]:
     return [ref.split("/", 2 if ref.startswith("refs/heads/") else 3)[-1] for ref in refs]
 
 
+def branch_names(repo: str | Path, remote: str | None) -> set[str]:
+    """The names of the branches here and, as last fetched, on the remote. Raises GitError."""
+    tops = ["refs/heads/", *([f"refs/remotes/{remote}/"] if remote else [])]
+    args = ("for-each-ref", "--format=%(refname)", *tops)
+    refs = git(repo, *args, timeout=CHECK_TIMEOUT, env=own_env()).splitlines()
+    names = {ref.removeprefix(top) for ref in refs for top in tops if ref.startswith(top)}
+    return names - {"HEAD"}
+
+
 def add_worktree(repo: str | Path, path: str | Path, branch: str, base_ref: str) -> None:
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     if branch_exists(repo, branch):
         git(repo, "worktree", "add", str(path), branch)
     else:
-        git(repo, "worktree", "add", "-b", branch, str(path), base_ref)
+        # From a remote's branch it would track that one, and a plain `git push` go there.
+        git(repo, "worktree", "add", "--no-track", "-b", branch, str(path), base_ref)
 
 
 def remove_worktree(repo: str | Path, path: str | Path, branch: str | None = None) -> None:
@@ -566,19 +576,29 @@ def uncommitted(path: str | Path) -> int:
 
 
 def _unmerged(
-    repo: str | Path, tips: list[str], base: str, timeout: float, env: dict[str, str] | None = None
+    repo: str | Path,
+    tips: list[str],
+    base: str,
+    timeout: float,
+    env: dict[str, str] | None = None,
+    also: tuple[str, ...] = (),
 ) -> int:
     """The number of commits reachable from any of `tips` that are not in `base`; 0: nothing
-    there is missing from the base (for `unsaved_work` and `branch_state` alike)."""
-    args = ("rev-list", "--count", *tips, "--not", base, "--")
+    there is missing from the base, or from those of `also` (for `unsaved_work` and `branch_state` alike)."""
+    args = ("rev-list", "--count", *tips, "--not", base, *also, "--")
     return int(git(repo, *args, timeout=timeout, env=env))
 
 
 def unsaved_work(
-    repo: str | Path, path: str | Path, branch: str, base: str, deadline: float | None = None
+    repo: str | Path,
+    path: str | Path,
+    branch: str,
+    base: str,
+    deadline: float | None = None,
+    also: tuple[str, ...] = (),
 ) -> tuple[int, int]:
     """What would be lost without the branch and the worktree at `path`: the number of
-    commits not in `base` that are reachable from `branch` or from the worktree's HEAD
+    commits not in `base`, nor in those of `also`, that are reachable from `branch` or from the worktree's HEAD
     (detached, or on another branch), and of uncommitted changes (untracked files count)
     in the worktree. A branch or worktree that no longer exists has none. Every git call
     ends within CHECK_TIMEOUT and, with `deadline` (time.monotonic()), by then. Raises
@@ -595,7 +615,7 @@ def unsaved_work(
         where = path
     commits = 0
     if tips:
-        commits = _unmerged(where, tips, base, _left(deadline))
+        commits = _unmerged(where, tips, base, _left(deadline), also=also)
     return commits, changes
 
 

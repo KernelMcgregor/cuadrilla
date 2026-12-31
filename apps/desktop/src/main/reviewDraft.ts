@@ -126,8 +126,8 @@ export interface ReviewTask {
   repo?: string;
 }
 
-// A task branch as agentd names it (`orch/<agent id>`), safe to give git.
-const TASK_BRANCH = /^orch\/[A-Za-z0-9][A-Za-z0-9._-]*$/;
+// A task branch as agentd names it (`orch/<name>`, or `feature/<name>`), safe to give git.
+const TASK_BRANCH = /^(?:orch|feature)\/[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 /** The commit the team reviewed: its worktree's start, which is its lead branch's tip. */
 async function reviewedCommit(deps: PullDeps, repoPath: string, branch: string): Promise<string | null> {

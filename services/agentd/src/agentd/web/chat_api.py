@@ -254,7 +254,7 @@ def open_pull_request(orch: Orchestrator, request: Request, body: dict[str, Any]
 
 @route("/api/projects/{name}/new-pull-request")
 def new_pull_options(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
-    """`?head=` and `&base=`, two branches (default: the one checked out, and the default one);
+    """`?head=` and `&base=`, two branches (default: by the project's branch flow);
     `&fetch=1` fetches first: {head, base, branches, bases, unfetched, repos}, what a pull request
     would bring in each repository (core/new_pull.py). Asks the host."""
     query = request.query_params

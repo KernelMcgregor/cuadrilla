@@ -52,6 +52,7 @@ def agents(
     if not project.git:  # a copy of the lead's copy (dispatch.create_agent)
         host, base = lead, lead.id
     chat = task_workflow.chat_lead(store, lead.id)
+    prefix = branch_names.prefix_of(store, project)
     names = None
     if chat and chat.title is not None:
         names = branch_names.Names(store, project, chat)
@@ -70,7 +71,7 @@ def agents(
                     role=task_workflow.step_role(step["id"]),
                     provider=run.provider,
                     cwd=str(config.worktrees_dir(project.name) / tree),
-                    branch=branch_names.PREFIX + tree if project.git else "",
+                    branch=prefix + tree if project.git else "",
                     base_ref=base,
                     permission=lead.permission,
                 ),

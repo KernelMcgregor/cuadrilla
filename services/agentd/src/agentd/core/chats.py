@@ -687,8 +687,7 @@ def clear_worktrees(orch: Facade) -> list[str]:
                 gone = [each for each in owners if _clear(orch, project, each)]
             if gone:
                 branches = [
-                    agent.branch or branch_names.PREFIX + branch_names.name_of(orch.store, agent)
-                    for agent in gone
+                    agent.branch or branch_names.branch_of(orch.store, agent) for agent in gone
                 ]
                 names = ", ".join(f"`{branch}`" for branch in branches)
                 note = f"Removed the worktree of {names}: merged or pushed. The branch stays."

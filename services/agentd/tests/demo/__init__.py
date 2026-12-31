@@ -37,6 +37,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from agentd import branch_flow
 from agentd.models import Project
 
 from . import agents, desktop, ethera, forge, repo, scenes
@@ -127,6 +128,12 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
         project = Project("Ethera", str(hands_on), "", "claude", ts_ago(now, 60 * 24 * 12))
         store.add_project(project)
         scenes.hands_on(Seed(store, project, now), hands_on)
+        if scene == "release":  # without the button in the top bar, which the design lacks
+            for name in repo.RELEASE:
+                branch_flow.choose(
+                    store, project.name, name, {"work_branch": "develop", "release_branch": "main"}
+                )
+            branch_flow.set_options(store, project.name, button=False)
         folder = hands_on
     elif is_easy:
         project = Project("Ethera", str(hands_on), "", "claude", ts_ago(now, 60 * 24 * 12))

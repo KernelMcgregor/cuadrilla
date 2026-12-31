@@ -31,6 +31,10 @@ describe("allowed", () => {
     expect(allowed("POST", "/api/automation/other")).toBe(false);
     expect(allowed("GET", "/api/projects/my%20app/run-commands")).toBe(true);
     expect(allowed("POST", "/api/projects/my-app/run-commands")).toBe(true);
+    expect(allowed("GET", "/api/projects/my-app/branch-flow")).toBe(true);
+    expect(allowed("POST", "/api/projects/my-app/branch-flow")).toBe(true);
+    expect(allowed("POST", "/api/projects/my-app/release")).toBe(true);
+    expect(allowed("GET", "/api/projects/my-app/release")).toBe(false);
     // What a chat runs, with its folders and variables, is the main process's to ask.
     expect(allowed("POST", "/api/agents/fix-login-3f2a/run-commands")).toBe(false);
     expect(allowed("GET", "/api/workflows")).toBe(true);

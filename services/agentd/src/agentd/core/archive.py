@@ -17,6 +17,7 @@ from typing import Any, Protocol
 
 from .. import (
     board,
+    branch_flow,
     config,
     copies,
     decisions,
@@ -94,7 +95,7 @@ def is_lead(orch: Facade, agent: Agent) -> bool:
 
 def unsaved(orch: Facade, agent: Agent, deadline: float | None = None) -> str | None:
     """What archiving would hide that is not safe: commits not merged into the
-    project's base branch (on its own branch, or at its worktree's HEAD: detached or on
+    project's base or work branch (on its own branch, or at its worktree's HEAD: detached or on
     another branch), uncommitted changes in its own worktree. None: an agent without a
     worktree of its own, or merged and clean. Never raises; a git error (a timeout, or
     `deadline` passed: see git.unsaved_work) is reported as not safe."""
@@ -112,19 +113,31 @@ def unsaved(orch: Facade, agent: Agent, deadline: float | None = None) -> str | 
         commits, changes = git.unsaved_work(
             project.path, agent.cwd, agent.branch, project.base_branch, deadline
         )
+        into = project.base_branch
+        if commits and (work := _work(orch, project)):  # it may have landed there instead
+            commits, changes = git.unsaved_work(
+                project.path, agent.cwd, agent.branch, project.base_branch, deadline, (work,)
+            )
+            into = f"{into} or {work}"
     except (git.GitError, OSError, ValueError) as exc:
         return f"its work could not be checked ({exc})"
     parts = []
     if commits:
         plural = "commit" if commits == 1 else "commits"
         parts.append(
-            f"{commits} {plural} not merged into {project.base_branch}"
+            f"{commits} {plural} not merged into {into}"
             f" (on {agent.branch} or checked out in its worktree)"
         )
     if changes:
         plural = "change" if changes == 1 else "changes"
         parts.append(f"{changes} uncommitted {plural} in {agent.cwd}")
     return " and ".join(parts) or None
+
+
+def _work(orch: Facade, project: Project) -> str | None:
+    """The project's work branch, when that is not the one it was added on."""
+    ref = branch_flow.start_ref(orch.store, project, project.path)
+    return ref if ref != project.base_branch else None
 
 
 def _held_in_workspace(

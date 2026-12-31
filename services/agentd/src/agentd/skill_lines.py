@@ -1,5 +1,6 @@
 """What a project's skills say on the matters an automation profile decides (ADR 0026): who
-commits, pushes, opens the pull request and merges, and whether commands run without asking.
+commits, pushes, opens the pull request and merges, and whether commands run without asking; and
+the branches of its flow (branch_flow.py): where work starts and goes, and where a release does.
 
 A skill is prose. It is read with fixed rules, not by a model, so the same text always sets the
 same dials and nothing leaves the machine. Read is only an instruction in its plainest form: a
@@ -26,6 +27,7 @@ from .models import Project
 from .redact import redact
 from .textfmt import fit_line
 
+WORK_BRANCH, RELEASE_BRANCH = "work_branch", "release_branch"  # what branch_flow.py reads
 LINE = 240  # characters of a line that is quoted
 
 _ASKED = r"(ask|approv|confirm|permission|told|tell|request|consent|say)"
@@ -127,6 +129,14 @@ _PUSH_TOO = _re(rf"^push(\s*$|\s+(it|them|{_THE}branch|{_WORK})\b)")
 _OPENS = _re(rf"^{_OPEN}")
 _UNDRAFTS = _re(rf"^(mark|make|set)\s+(it|{_THE}{_PR})\s+(as\s+)?ready\b")
 _MERGES = _re(rf"^{_OWN_BRANCH}{_MERGE}")
+_NAME = r"(?P<name>[A-Za-z0-9][\w./-]*)(\s+branch)?"
+_FROM = r"(?!(a|an|the|your|this|that|its|my|branch|feature|topic|it|there|here)\s)(?P<from>[A-Za-z0-9][\w./-]*)(\s+branch)?"
+_STARTS_FROM = _re(
+    rf"^(branch|start|(create|cut|make|open)\s+{_THE}([\w-]+\s+)?branch(es)?)\s+(off|from|off\s+of)"
+    rf"\s+{_THE}{_NAME}\s*$"
+)
+_BETWEEN = _re(rf"^{_OPEN}\s+from\s+{_THE}{_FROM}\s+(in)?to\s+{_THE}{_NAME}\s*$")
+_GOES_INTO = _re(rf"^{_OPEN}(\s+from\s+\S.*)?\s+(in|into|to|against|targeting)\s+{_THE}{_NAME}\s*$")
 _RUNS = _re(rf"^(run|execute)\s+{_COMMANDS}.*{_FREELY}")
 _RUNS_ANY = _re(r"^\w+\s+((the|shell|terminal)\s+)*(any|all|every)\b")
 _BARE = _re(r"^\w+$")
@@ -257,6 +267,7 @@ def _sentence(sentence: str) -> Iterator[Said]:
             continue
         if sometimes:
             continue
+        yield from _branches(part, sentence)
         if _COMMITS.search(part):
             committed = True
             yield "commit", "step", frozenset(), sentence
@@ -272,6 +283,17 @@ def _sentence(sentence: str) -> Iterator[Said]:
             every = _RUNS_ANY.search(part)
             value = permissions.ALL_BUT_DENIED if every else permissions.SAFE_COMMANDS
             yield "permissions", value, frozenset({permissions.ALL_BUT_DENIED}), sentence
+
+
+def _branches(part: str, line: str) -> Iterator[Said]:
+    """The branch work starts from or goes into. A pull request from one named branch into another
+    is a release. That there is such a branch is asked in each repository (branch_flow.py), so
+    "from the default branch" names none."""
+    if found := _BETWEEN.search(part):
+        yield WORK_BRANCH, found["from"], frozenset(), line
+        yield RELEASE_BRANCH, found["name"], frozenset(), line
+    elif found := _STARTS_FROM.search(part) or _GOES_INTO.search(part):
+        yield WORK_BRANCH, found["name"], frozenset(), line
 
 
 def _pull_request(line: str) -> Said:

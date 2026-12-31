@@ -212,24 +212,20 @@ def _pull_requests(worktree: str | Path, branch: str, *which: str) -> list[PullR
         raise HostError("`gh pr list` gave an answer that cannot be read") from None
 
 
-def last_pull_request(worktree: str | Path, branch: str) -> PullRequest | None:
-    """The branch's open pull request, else its newest one; None: it never had one. Raises
-    HostError."""
+def last_pull_request(
+    worktree: str | Path, branch: str, base: str | None = None
+) -> PullRequest | None:
+    """The branch's open pull request, else its newest one; None: it never had one. `base`: only of
+    those into this branch. Raises HostError."""
     if on_gitlab(worktree):
-        found = _merge_requests(worktree, branch, "--all")
+        into = ("--target-branch", base) if base else ()
+        found = _merge_requests(worktree, branch, *into, "--all")
     else:
-        found = _pull_requests(worktree, branch, "--state", "all")
+        into = ("--base", base) if base else ()
+        found = _pull_requests(worktree, branch, *into, "--state", "all")
+    if base is not None:
+        found = [each for each in found if each.base == base]
     return next((each for each in found if each.state == "OPEN"), found[0] if found else None)
-
-
-def pull_request_into(worktree: str | Path, branch: str, base: str) -> PullRequest | None:
-    """The open pull request of the branch into `base`, or None: a branch may have one into each
-    of several. Raises HostError."""
-    if on_gitlab(worktree):
-        found = _merge_requests(worktree, branch, "--target-branch", base)
-    else:
-        found = _pull_requests(worktree, branch, "--base", base, "--state", "open")
-    return next((each for each in found if each.state == "OPEN"), None)
 
 
 def mark_ready(worktree: str | Path, url: str) -> None:

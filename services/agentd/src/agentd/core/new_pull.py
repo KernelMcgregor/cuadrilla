@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .. import git, hosts, repo_trees
+from .. import branch_flow, git, hosts, repo_trees
 from ..errors import OrchestratorError
 from ..models import Project
 from ..redact import redact
@@ -88,13 +88,14 @@ def new_pull_options(
     fetch: bool = False,
 ) -> dict[str, Any]:
     """{head, base, branches, bases, unfetched, repos: [{name, commits, count, files, unpushed,
-    push, pull_request, blocked, error}]}. `head` and `base`: as given, else the branch checked out
-    and the default one, or null when they are the same; `branches`: to open one from, and `bases`:
+    push, pull_request, blocked, error, release}]}. `head` and `base`: as given, else by the
+    project's branch flow (_pair), `head` null when they are the same; `branches`: to open one from, and `bases`:
     into, by name, the chats' own last; `unfetched`: the repositories (null: the only one) whose
     remote gave no answer. Of each repository: `commits`, [{commit, subject}], the oldest first and
     the last COMMITS of `count`; `unpushed`: commits of `head` here that stay out; `push`: the
     remote lacks `head`, which is pushed first; `pull_request`: the open one there is; `blocked`: in a few
-    words, why there is nothing to open; `error`: why that can't be told. Null, both: it can be."""
+    words, why there is nothing to open; `error`: why that can't be told. Null, both: it can be;
+    `release`: it is the repository's work branch into its release branch (branch_flow.py)."""
     for name in (head, base):
         if name is not None:
             _branch(name)
@@ -102,21 +103,27 @@ def new_pull_options(
     unfetched = _fetch(repos) if fetch else []
     try:
         refs = {repo.path: _branches(repo) for repo in repos}
-        base = base or _most(_default(repo) for repo in repos)
-        head = head or _most(git.head_branch(repo.path) for repo in repos)
+        project = orch.project(project_name)
+        flows = {each.name: each for each in branch_flow.flows(orch.store, project)}
+        head, base = _pair(repos, list(flows.values()), head, base)
+        chats = repo_trees.chat_branches(orch.store, project.name)
     except (git.GitError, OSError) as exc:
         raise OrchestratorError(str(exc)) from None
     if head == base:
         head = None
     with ThreadPoolExecutor(max_workers=8) as pool:  # each may ask the host
         rows = list(pool.map(lambda repo: _row(repo, *refs[repo.path], head, base), repos))
+    for row in rows:
+        flow = flows.get(row["name"] or "")
+        ends = (flow.work.branch, flow.release.branch) if flow and flow.releases else None
+        row["release"] = ends == (head, base)
     ours = {name for here, there in refs.values() for name in here | there}
     theirs = {name for _, there in refs.values() for name in there}
     return {
         "head": head,
         "base": base,
-        "branches": _sorted(ours),
-        "bases": _sorted(theirs),
+        "branches": _sorted(ours, chats),
+        "bases": _sorted(theirs, chats),
         "unfetched": unfetched,
         "repos": rows,
     }
@@ -161,7 +168,7 @@ def open_new_pull(
             raise OrchestratorError(f"`{head}` has nothing to bring into `{base}`{each.where}")
         if tip is None:
             hosts.push(each.path, remote, head)
-        elif found := hosts.pull_request_into(each.path, head, base):
+        elif (found := hosts.last_pull_request(each.path, head, base)) and found.state == "OPEN":
             return {**open_pr.view(found), "opened": False}
         url = hosts.new_pull_request(each.path, head, base, title, body, draft)
     except (hosts.HostError, git.GitError, OSError) as exc:
@@ -287,17 +294,28 @@ def _branches(repo: Repo) -> tuple[set[str], set[str]]:
     return found[0], found[1] if repo.remote else set()
 
 
-def _sorted(names: set[str]) -> list[str]:
-    return sorted(names, key=lambda name: (name.startswith(repo_trees.BRANCH_PREFIX), name))
+def _sorted(names: set[str], chats: set[str]) -> list[str]:
+    """By name, the chats' own last."""
+    return sorted(names, key=lambda name: (name in chats or repo_trees.is_agents(name), name))
 
 
-def _default(repo: Repo) -> str | None:
-    if repo.remote is None:
-        return None
-    try:
-        return git.default_branch(repo.path).removeprefix(f"{repo.remote}/")
-    except git.GitError:  # not known here
-        return None
+def _pair(
+    repos: list[Repo], flows: list[branch_flow.Flow], head: str | None, base: str | None
+) -> tuple[str | None, str | None]:
+    """The branches to start from, by the project's branch flow: the work branch goes into the
+    release branch, and any other that is checked out into the work branch."""
+    released = Counter(
+        (flow.work.branch, flow.release.branch) for flow in flows if flow.releases
+    ).most_common(1)
+    work = released[0][0][0] if released else _most(flow.work.branch for flow in flows)
+    release = released[0][0][1] if released else work
+    if head is None:
+        head = _most(git.head_branch(repo.path) for repo in repos)
+        if head in (None, release):
+            head = work
+    if base is None:
+        base = release if head == work else work
+    return head, base
 
 
 def _most(names: Any) -> str | None:
@@ -344,7 +362,8 @@ def _row(
             {"commit": commit, "subject": redact(subject)}
             for commit, subject in _subjects(repo, span, COMMITS)
         ]
-        if head in there and (found := hosts.pull_request_into(repo.path, head, base)):
+        found = hosts.last_pull_request(repo.path, head, base) if head in there else None
+        if found and found.state == "OPEN":
             row["pull_request"] = open_pr.view(found)
             row["blocked"] = f"#{found.number} is open" if found.number else "one is open"
     except (hosts.HostError, git.GitError, OSError) as exc:

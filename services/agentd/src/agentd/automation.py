@@ -358,6 +358,12 @@ def _overruled(conn: sqlite3.Connection, project: str | None) -> frozenset[tuple
     return frozenset((row["dial"], row["file"]) for row in rows)
 
 
+def overruled(store: Store, project: str) -> frozenset[tuple[str, str]]:
+    """Where the owner wins over a skill of the project: (dial, file)."""
+    with store.connection() as conn:
+        return _overruled(conn, project)
+
+
 def overrule(store: Store, project: str, dial: str, file: str, wins: bool) -> None:
     """Whether the owner's profile wins over what the skill at `file` says on the dial, in this
     project. Raises ValueError for a skill that says nothing on it."""

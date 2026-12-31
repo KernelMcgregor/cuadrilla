@@ -138,9 +138,8 @@ whatever program it runs on. On Claude Code a hook also reads the subject from t
 ## Worktrees and branches
 
 An agent whose role works in a worktree gets a folder of its own in
-`~/.orchestrator/worktrees/<project>/`, on a new branch `orch/<folder>`, started from the project's base branch (or from another ref
-or agent's branch with `--base`). The base branch is the branch checked out when the project
-was registered (`cuadrilla project add`). Agent ids are the given name (or role) plus four hex
+`~/.orchestrator/worktrees/<project>/`, on a new branch `orch/<folder>`, started from the project's [work branch](automation.md#where-chats-start-and-land)
+(or from another ref or agent's branch with `--base`). Agent ids are the given name (or role) plus four hex
 characters, e.g. `fix-login-3f2a`. An agent can also work in another agent's worktree
 (`--share`, for review, test or fix), or in the main checkout (`--no-worktree`).
 

@@ -996,13 +996,14 @@ convenient from scripts:
     `{"project", "branch", "agents", "left_out"}`, `agents` those whose copies became worktrees,
     `left_out` what was not committed. Refused while a turn of the project is queued or running.
 - `GET /api/projects/<name>/new-pull-request`: what a pull request between two branches would bring,
-  with no chat. `?head=<branch>&base=<branch>` names them (default: the branch checked out, and the
-  default one) and `&fetch=1` fetches first. `{"head", "base", "branches", "bases", "unfetched",
+  with no chat. `?head=<branch>&base=<branch>` names them (default: by the project's branch
+  flow) and `&fetch=1` fetches first. `{"head", "base", "branches", "bases", "unfetched",
   "repos"}`: `branches` can be `head`, and `bases` can be `base`; `unfetched` names the repositories
   whose remote gave no answer. Each of `repos` has its `name` (`null`: the folder's own), `commits`
   (the last 200, the oldest first), `count`, `files`, `unpushed` (commits that stay out), `push`
   (the remote lacks `head`, which is pushed first), `pull_request` (the open one there is),
-  `blocked` (why there is nothing to open) and `error` (why that can't be told).
+  `blocked` (why there is nothing to open), `error` (why that can't be told) and `release` (it is the
+  work branch into the release branch).
 - `POST /api/projects/<name>/new-pull-request` with `{"head", "base", "title", "body", "draft",
   "repo"}` opens one, in one repository: `{"pull_request": {"number", "url", "state", "draft",
   "base", "opened"}}`; `opened` is `false` for one that was open already. One that would bring

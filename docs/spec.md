@@ -88,7 +88,7 @@ and the build order is [build-plan.md](build-plan.md).
     are yours and every source's statuses map onto them. Agents move cards and write the status
     back when allowed; the source wins a conflict.
 19. **Pull requests from the chat.** You open one yourself, whatever the profile says: this branch
-    into a base, `next` where there is one, with a title and description drafted from the chat. Its
+    into the project's work branch (item 29), with a title and description drafted from the chat. Its
     comments sync. Threads from people and bots show in the chat's Pull request
     tab; Send to agent fixes, replies and resolves. You merge the pull request there yourself,
     after a confirmation ([ADR 0020](adr/0020-merge-from-the-app.md)). **Land** has two more ways,
@@ -184,6 +184,14 @@ and the build order is [build-plan.md](build-plan.md).
     moved on. **Diagrams** and the **code graph** are optional capabilities, off by default: turning
     one on installs it, turning it off removes it, and the app names no other project or licence for
     it.
+29. **Branch flow** ([ADR 0037](adr/0037-branch-flow.md)). Each repository of a project has a **work
+    branch**, where chats start and land, and a **release branch**. With nothing chosen they are `next`
+    where there is one, else the default branch, and `main`. **Release** opens one pull request from
+    the first into the second in every repository with changes. You choose them in the project's
+    settings, on your Mac; a skill that names another branch wins, visibly, as in item 26. A release
+    branch apart from the work branch is protected: agents don't push to it and cuadrilla merges
+    nothing into it by itself, whatever a skill says. A repository without the chosen branch goes on
+    with its default one.
 
 ## Principles
 

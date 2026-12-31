@@ -28,6 +28,7 @@ from typing import Any
 
 from . import (
     approvals,
+    branch_flow,
     capabilities,
     chat_ports,
     checklists,
@@ -553,6 +554,7 @@ def execute(
         stop_hook=() if compact else tuple(done_means.stop_hook(store, run.id, agent) or ()),
         may=approvals.level(store, agent),
         allowed_commands=tuple(sorted(each.what for each in allowed if each.command)),
+        protected_branches=tuple(branch_flow.protected_in(store, project)) if project else (),
         **settings.resolve(store, agent, role),
     )
     invocation = provider.invocation(ctx)

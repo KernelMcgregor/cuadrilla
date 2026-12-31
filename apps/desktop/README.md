@@ -448,6 +448,9 @@ projects; everything but the run commands is saved as you go, as `docs/design/22
 - **Appearance:** [below](#appearance).
 - **Agents and models:** the folder's program, model and effort ([New chat](#new-chat)), and
   **Open Skills and tools**, the way to [that page](#skills-and-tools) of the Workflows view.
+- **Branch flow:** for each repository, the branch chats start from and land in and the one
+  releases go into, the **Release** button, and what chats' branches begin with
+  ([docs/automation.md](../../docs/automation.md#where-chats-start-and-land)).
 - **Run commands:** what the project runs to be tried ([Run commands](#run-commands)), kept only with **Confirm** or **Save**.
 - **Automation defaults:** your own [automation profile](#automation), which every project
   without one of its own follows.
@@ -1028,7 +1031,9 @@ Changes has:
   **Sign in** when that is what is missing.
 - **New pull request** (`NewPull.tsx`), the button beside the view's name, and the **+** of a list of
   pull requests, which starts with only that repository ticked: from any branch into any other, with
-  no chat. It starts from the branch checked out, into the default one. Each repository of the folder
+  no chat. It starts by the project's
+  [branch flow](../../docs/automation.md#where-chats-start-and-land): the work branch into the release
+  branch, which it says is a release, or another branch you have checked out into the work branch. Each repository of the folder
   says how many commits and files it would bring, or why there is nothing to open: nothing to bring,
   no such branch, no remote, or one that is open already. Untick one to leave it out. A branch is
   taken as the remote has it: commits you haven't pushed stay out, and the row says how many. Only a

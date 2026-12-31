@@ -111,7 +111,7 @@ def turn_policy(ctx: RunContext, permission: str) -> str:
         allowed = dict.fromkeys(p for each in ctx.allowed_commands for p in permissions.parts(each))
         rules += [shell_rule(permissions.json_literal(each), "allow", 0) for each in allowed]
     if ctx.may:
-        denied = (permissions.json_expression(each) for each in permissions.DENIED)
+        denied = (permissions.json_expression(each) for each in ctx.denied)
         rules += [shell_rule(each, "deny", 999) for each in denied]
     return "\n".join(rules)
 

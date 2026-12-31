@@ -207,8 +207,7 @@ by path; the open file's row, selected; the diff with its **Unstage** and the hu
 that its text keeps its contrast. Fetch, Pull, the stashes and the pull requests stay under *All tasks*.
 Its carets are the app's, as in every menu. The line at the foot is covered in the image: the app's words are its own there.
 
-Screen 53 is shot on Ethera with a third repository, admin, as its dialog has. Its label "Release: your
-branch flow" comes with the branch flow (#784).
+Screen 53 is shot on Ethera with a third repository, admin, as its dialog has.
 
 ## What they settle
 

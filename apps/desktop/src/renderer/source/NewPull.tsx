@@ -37,6 +37,8 @@ export interface NewPullRepo {
   blocked: string | null;
   /** Why that can't be told. */
   error: string | null;
+  /** From the repository's work branch into its release branch (Settings > Branch flow). */
+  release: boolean;
 }
 
 export interface NewPullOptions {
@@ -275,6 +277,9 @@ export function NewPullDialog({
           <Icon name="forward" size="sm" />
           <span>into</span>
           {branchPick("Into branch", base, options?.bases ?? [], "base")}
+          {repos.some((repo) => repo.release) && (
+            <span className="release-flow">Release: your branch flow</span>
+          )}
         </div>
         {error !== null && (
           <p className="error" role="alert">

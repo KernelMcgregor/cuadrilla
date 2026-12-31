@@ -38,7 +38,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from .. import automation, copies, git, hosts, landing, repo_trees, rules, step_runs
+from .. import automation, branch_flow, copies, git, hosts, landing, repo_trees, rules, step_runs
 from ..models import Agent, Project
 from ..step_runs import StepRun, WorkflowRun
 from ..store import Store
@@ -406,7 +406,18 @@ def merge_all(
     the commits that would become the bases: what happened to each. Raises EndError."""
     # Everything that can refuse is asked in every repository before the first one is merged.
     profile = automation.resolve(store, lead.project, lead.id)
-    targets = [(each, *_may_merge(each, profile)) for each in deliveries]
+    project = store.get_project(lead.project or "")
+    flows = {each.name: each for each in branch_flow.flows(store, project)} if project else {}
+    targets = []
+    for each in deliveries:
+        remote, into = _may_merge(each, profile)
+        flow = flows.get(each.name or "")
+        if flow and into in branch_flow.protected(flow):
+            raise EndError(
+                f"`{into}`{each.where} is the release branch, which nothing is merged into by"
+                " itself: merge it yourself, or change it under Branch flow in Settings"
+            )
+        targets.append((each, remote, into))
     merged: list[str] = []
     left = targets
     for _ in range(MERGE_TRIES):

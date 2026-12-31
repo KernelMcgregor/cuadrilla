@@ -19,7 +19,7 @@ import os
 from dataclasses import replace
 from typing import Any
 
-from .. import devserver, git, hosts, landing, owner, repo_trees, step_runs
+from .. import branch_flow, devserver, git, hosts, landing, owner, repo_trees, step_runs
 from ..errors import OrchestratorError
 from ..landing import Landing
 from ..models import Agent
@@ -30,7 +30,6 @@ from . import git_deliver, git_steps, ready, step_end
 from .chats import Facade, chat_lead
 from .step_end import Delivery
 
-BASE = "next"  # the base where the remote has it, else the default branch
 TITLE_CHARS = 120  # of a drafted title
 TITLE_LIMIT = 256  # of one the owner gives: GitHub's
 COMMITS = 50  # named in a drafted description
@@ -43,7 +42,7 @@ def pull_request_drafts(orch: Facade, project_name: str, chat_id: str) -> dict[s
     the description are the chat's, for all of them. `name`: null for the only one; `commits`: how
     many the branch has that its own base has not, and `files`, `added` and `removed` what they
     change; `uncommitted`: files a pull request would lack; `pull_request`: {number, url,
-    state, draft, base} or null; `landed`: {base, way, commit} once all of the branch went into `base`
+    state, draft, base} or null; `flow`: the repository's work branch, or null; `landed`: {base, way, commit} once all of the branch went into `base`
     without one (core/land.py), with what that changed, else null; `blocked`: why none can be
     opened now (the host can't be asked, too), or null."""
     lead = chat_lead(orch, project_name, chat_id)
@@ -51,11 +50,23 @@ def pull_request_drafts(orch: Facade, project_name: str, chat_id: str) -> dict[s
         work = deliveries(orch, lead)
         landed = landing.landed(orch.store, lead.id)
         chosen = landing.base_of(orch.store, lead.id)
+        project = orch.project(lead.project or "")
+        flows = {each.name: each for each in branch_flow.flows(orch.store, project)}
+        chats = repo_trees.chat_branches(orch.store, project.name)
         return {
             # Redacted before it is cut: half a token would not be known as one.
             "title": fit_line(redact(lead.title or lead.name), TITLE_CHARS),
             "body": redact(_body(orch.store, lead, work)),
-            "repos": [draft_of(each, landed.get(each.name or ""), chosen) for each in work],
+            "repos": [
+                draft_of(
+                    each,
+                    landed.get(each.name or ""),
+                    chosen,
+                    flows[each.name or ""].work.branch if (each.name or "") in flows else None,
+                    chats,
+                )
+                for each in work
+            ],
         }
     except (step_end.EndError, git.GitError, OSError) as exc:
         raise OrchestratorError(str(exc)) from None
@@ -204,9 +215,12 @@ def _commits(each: Delivery) -> list[str]:
     return git.git(each.tree, *args, timeout=git.CHECK_TIMEOUT).splitlines()
 
 
-def draft_of(each: Delivery, last: Landing | None, chosen: str | None) -> dict[str, Any]:
+def draft_of(
+    each: Delivery, last: Landing | None, chosen: str | None, flow: str | None, chats: set[str]
+) -> dict[str, Any]:
     """One of `pull_request_drafts`' repos. `last`: what landed last there; `chosen`: the base the
-    owner chose for the chat's work."""
+    owner chose for the chat's work; `flow`: the repository's work branch (branch_flow.py); `chats`:
+    the branches of the project's chats."""
     remote = git.remote_of(each.repo)
     if last is not None and (last.branch, last.head) != (each.branch, git_deliver.head_of(each)):
         last = None  # it went on since
@@ -227,12 +241,13 @@ def draft_of(each: Delivery, last: Landing | None, chosen: str | None) -> dict[s
         changes = _changes(each, last.since if last else each.base)
     except git.GitError as exc:  # no commit in common with its base: only this one is blocked
         blocked = blocked or str(exc)
-    base = _base(each, remote, branches, chosen)
+    base = _base(each, remote, branches, chosen, flow, chats)
     return {
         "name": each.name,
         "branch": each.branch,
         "base": base,
         "branches": sorted({*branches, base}) if base else branches,
+        "flow": flow,
         **changes,
         "commits": len(commits),
         "uncommitted": len(git_deliver.unsaved(each)),
@@ -252,17 +267,22 @@ def _branches(each: Delivery, remote: str) -> list[str]:
 
 
 def _base(
-    each: Delivery, remote: str | None, branches: list[str], chosen: str | None
+    each: Delivery,
+    remote: str | None,
+    branches: list[str],
+    chosen: str | None,
+    flow: str | None,
+    chats: set[str],
 ) -> str | None:
     """The base to start from; None: the owner picks one."""
     if remote is None:
         return None
     own = each.base.removeprefix(f"{remote}/")
     # What the owner chose, or the chat's branch that this one started from: work stacked on it.
-    if own == chosen or own.startswith(repo_trees.BRANCH_PREFIX):
+    if own == chosen or own in chats or repo_trees.is_agents(own):
         return own
-    if BASE in branches:
-        return BASE
+    if flow in branches:
+        return flow
     try:
         default = git.default_branch(each.repo).removeprefix(f"{remote}/")
     except git.GitError:  # not known here: what the chat started from, when the remote has it

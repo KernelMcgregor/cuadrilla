@@ -308,6 +308,32 @@ describe("NewChat", () => {
     );
   });
 
+  it("starts from the project's work branch, and from the default one when you pick it", async () => {
+    const work = { branch: "develop", source: "you", skill: null };
+    const repos = [{ name: null, work, release: { ...work, branch: "main" }, branches: [] }];
+    const answer = call.getMockImplementation()!;
+    call.mockImplementation(async (method: string, path: string, body?: unknown) =>
+      path.endsWith("/branch-flow")
+        ? { repos, prefixes: [], protected: [] }
+        : (answer as (...args: unknown[]) => unknown)(method, path, body),
+    );
+    try {
+      const { user } = setup();
+      await user.click(settings());
+      await waitFor(() => expect(rows()).toContain("Branchfrom develop"));
+      await user.click(settings());
+      const menu = await list(user, "Branch");
+      expect(options(menu)).toEqual(["develop", "main", "release"]);
+      await user.click(menu.getByRole("menuitemradio", { name: "main" }));
+      await user.type(box(), "Fix it{Enter}");
+      await waitFor(() =>
+        expect(posted()).toEqual([["POST", CHATS, { message: "Fix it", branch: "main" }]]),
+      );
+    } finally {
+      call.mockImplementation(answer);
+    }
+  });
+
   it("starts from the branch it was opened on, a pull request's from Source control", async () => {
     openNewChat(null, null, "release");
     const { user } = setup();
@@ -444,7 +470,7 @@ describe("NewChat", () => {
     await user.click(settings());
     expect(rows()).toContain("Branchfrontend from pr-9");
     const menu = await list(user, "Branch");
-    await user.click(menu.getByRole("menuitemradio", { name: "What is checked out" }));
+    await user.click(menu.getByRole("menuitemradio", { name: "The work branch" }));
     expect(rows().some((row) => row?.startsWith("Branch"))).toBe(false);
     await user.type(box(), "Again");
     await user.click(send());
