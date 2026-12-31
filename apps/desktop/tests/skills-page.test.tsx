@@ -324,3 +324,16 @@ it("makes a skill", async () => {
   });
   expect(await screen.findByRole("button", { name: "Edit" })).toBeTruthy();
 });
+
+it("lists a capability's skill under the app, to read and not to copy", async () => {
+  listing.skills.push(
+    skill("diagrams/SKILL.md", { source: { kind: "app" }, routable: false, editable: false, harnesses: ["claude", "codex"] }),
+  );
+  const user = await open();
+  const app = screen.getByRole("region", { name: "Skills: Added in the app" });
+  await user.click(within(app).getByRole("button", { name: /^diagrams/ }));
+  const said = within(details("diagrams"));
+  expect(said.getByText("Codex")).toBeTruthy();
+  expect(said.queryByRole("button", { name: "Copy to this project" })).toBeNull();
+  expect(said.queryByRole("button", { name: "Edit" })).toBeNull();
+});

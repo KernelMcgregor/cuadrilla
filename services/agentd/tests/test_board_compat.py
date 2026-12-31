@@ -74,6 +74,7 @@ PICK_WORKFLOW_CHARS = (
     423 + 63
 )  # pick_workflow, as listed: only to the lead of a chat on Auto, until
 # it picks (#421)
+DRAW_DIAGRAM_CHARS = 400  # draw_diagram, as listed: only to a lead with Diagrams on (#788)
 LEAD_BASE_CHARS = MASTER_LISTING_CHARS - LEAD_DROPPED_CHARS
 
 
@@ -164,8 +165,11 @@ def test_the_tool_listing_costs_a_lead_only_its_budget(
         assert chars(seen) == LEAD_BASE_CHARS + lead_extra
         assert removed == [
             *mcp_server.ORCHESTRATOR_TOOLS, mcp_server.STEP_TOOL, mcp_server.MAKE_TOOL,
-            mcp_server.PICK_TOOL, "set_issue_status",
+            mcp_server.PICK_TOOL, mcp_server.DRAW_TOOL, "set_issue_status",
         ]  # fmt: skip
+        # Listed only to a lead whose turns have Diagrams.
+        (draw,) = [tool for tool in listing() if tool["name"] == mcp_server.DRAW_TOOL]
+        assert len(json.dumps(draw)) <= DRAW_DIAGRAM_CHARS
         # Listed only to a lead of the desktop app's service, on top of its budget.
         (status,) = [tool for tool in listing() if tool["name"] == "set_issue_status"]
         assert len(json.dumps(status)) <= ISSUE_STATUS_CHARS
@@ -180,7 +184,7 @@ def test_the_tool_listing_costs_a_lead_only_its_budget(
         assert len(json.dumps(pick)) <= PICK_WORKFLOW_CHARS
     else:
         assert removed == [
-            mcp_server.STEP_TOOL, mcp_server.MAKE_TOOL, mcp_server.PICK_TOOL,
+            mcp_server.STEP_TOOL, mcp_server.MAKE_TOOL, mcp_server.PICK_TOOL, mcp_server.DRAW_TOOL,
             *mcp_server.LEAD_TOOLS, "set_issue_status",
         ]  # fmt: skip
         only = [tool for tool in seen if tool["name"] in mcp_server.ORCHESTRATOR_TOOLS]

@@ -349,6 +349,7 @@ describe("the window", () => {
     ).toEqual([
       "General",
       "Appearance",
+      "Capabilities",
       "Agents and models",
       "Automation defaults",
       "Workflows",

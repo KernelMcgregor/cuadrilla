@@ -97,6 +97,7 @@ LAYERS = {
     "commit_guard": "infra",  # hook script used by the Claude provider
     "listeners": "infra",  # which processes listen on a port, and where they come from
     "procstart": "infra",  # the kernel's record of a process's start, against a reused pid
+    "diagrams": "domain",  # the Diagrams capability: its pinned release, and drawing with it
     "devserver": "infra",  # dev server processes, their ports and their record
 }
 # The runner is a process entry point that uses the core (core/lifecycle); the core starts it

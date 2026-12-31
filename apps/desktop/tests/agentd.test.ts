@@ -25,6 +25,9 @@ describe("allowed", () => {
     expect(allowed("POST", "/api/inventory/skill/copy")).toBe(true);
     expect(allowed("GET", "/api/inventory/instruction?project=my-app&path=%2Fa%2FAGENTS.md")).toBe(true);
     expect(allowed("GET", "/api/inventory/skill?project=my-app&path=%2Fa%2FSKILL.md")).toBe(true);
+    expect(allowed("GET", "/api/diagrams")).toBe(true);
+    expect(allowed("POST", "/api/diagrams")).toBe(true);
+    expect(allowed("POST", "/api/capabilities")).toBe(false);
     expect(allowed("GET", "/api/automation")).toBe(true);
     expect(allowed("GET", "/api/automation?project=my+app&chat=fix-login-3f2a")).toBe(true);
     expect(allowed("POST", "/api/automation")).toBe(true);

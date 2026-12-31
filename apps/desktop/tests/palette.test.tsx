@@ -397,6 +397,7 @@ describe("commands", () => {
       "Settings: run commands",
       "Settings: general",
       "Settings: appearanceCtrl+,",
+      "Settings: capabilities",
       "Settings: agents and models",
       "Settings: automation defaults",
       "Settings: workflows",
@@ -410,6 +411,7 @@ describe("commands", () => {
       "Settings: overnight mode",
       "Settings: accent colourCtrl+,",
       "Settings: skills",
+      "Settings: diagrams",
       "Settings: release branch",
     ]);
   });

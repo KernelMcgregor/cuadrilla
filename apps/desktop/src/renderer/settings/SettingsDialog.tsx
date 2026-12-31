@@ -12,6 +12,7 @@ import { List, ListRow } from "../design/List";
 import { BranchFlowSettings } from "../flow/BranchFlowSettings";
 import { useLiveState } from "../tasks/useLiveState";
 import { RunCommandSettings } from "../runs/RunCommandSettings";
+import { CapabilitySettings } from "./CapabilitySettings";
 import { AdvancedSettings, ChatsSettings } from "./ChatsSettings";
 import { DictationSettings } from "./DictationSettings";
 import { FolderSettings } from "./FolderSettings";
@@ -26,6 +27,7 @@ const PROJECT_SECTIONS = ["Automation", "Branch flow", "Run commands"] as const;
 const EVERY_PROJECT = [
   "General",
   "Appearance",
+  "Capabilities",
   "Agents and models",
   "Automation defaults",
   "Workflows",
@@ -52,6 +54,7 @@ const FROM_SERVICE: readonly SectionTitle[] = [
   "Branch flow",
   "Run commands",
   "General",
+  "Capabilities",
   "Agents and models",
   "Automation defaults",
   "Chats",
@@ -66,6 +69,7 @@ export const SETTINGS_FOUND: readonly (readonly [name: string, section: SectionT
   ["Overnight mode", "General"],
   ["Accent colour", "Appearance"],
   ["Skills", "Agents and models"],
+  ["Diagrams", "Capabilities"],
   ["Release branch", "Branch flow"],
 ];
 
@@ -93,6 +97,7 @@ const SECTIONS: Record<SectionTitle, (props: SectionProps) => ReactNode> = {
   "Automation defaults": () => <AutomationSettings />,
   General: () => <GeneralSettings />,
   Appearance: () => <AppearanceSettings />,
+  Capabilities: () => <CapabilitySettings />,
   "Agents and models": ({ openSkills }) => (
     <>
       <FolderSettings />

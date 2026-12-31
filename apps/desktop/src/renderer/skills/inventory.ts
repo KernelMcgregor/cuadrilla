@@ -205,11 +205,14 @@ export function grouped<Row>(rows: readonly Row[], group: (row: Row) => string):
 /** A skill's folder. */
 export const folderOf = (file: string) => file.replace(/\/SKILL\.md$/, "");
 
-/** Where a row is, beside its name: a plugin's own name, else its folder. */
+/** Where a row is, beside its name: a plugin's own name, where a capability's is turned on, else its
+ *  folder. */
 export const placeOf = (skill: SkillRow) =>
   skill.source.kind === "plugin"
     ? pluginName(skill.source)
-    : folderOf(skill.file);
+    : skill.source.kind === "app"
+      ? "Settings › Capabilities"
+      : folderOf(skill.file);
 
 /** What a skill sets on a dial of the automation profile, and what the profile says there. */
 const SKILL_DOES: Record<string, Record<string, string>> = {

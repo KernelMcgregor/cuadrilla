@@ -446,6 +446,10 @@ projects; everything but the run commands is saved as you go, as `docs/design/22
   skips and what still holds: [docs/overnight.md](../../docs/overnight.md)), and whether the
   computer stays awake while an agent works.
 - **Appearance:** [below](#appearance).
+- **Capabilities:** Diagrams, for every project: its switch, which installs what it needs or removes
+  it (`GET` and `POST /api/diagrams`; the page reads it again until the install is done), the
+  programs it works with, and whether Node is there
+  ([docs/capabilities.md](../../docs/capabilities.md#diagrams-diagrams)).
 - **Agents and models:** the folder's program, model and effort ([New chat](#new-chat)), and
   **Open Skills and tools**, the way to [that page](#skills-and-tools) of the Workflows view.
 - **Branch flow:** for each repository, the branch chats start from and land in and the one

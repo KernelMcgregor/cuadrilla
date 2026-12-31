@@ -107,6 +107,7 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
     desktop.shell(user)
     page = desktop.site(dir_ / "site")
     desktop.programs(bin_, page)
+    desktop.capabilities(home)
 
     store = database(home)
     # Finished workers stay, whatever the real clock says; and no notice reaches the desktop,

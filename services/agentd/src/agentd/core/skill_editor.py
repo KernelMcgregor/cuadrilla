@@ -103,6 +103,8 @@ def skill_copy(orch: Facade, project: str, path: str) -> dict[str, str]:
     row = _row(orch, project, path)
     if row["source"]["kind"] == "repo":
         raise OrchestratorError("the skill is in this project already")
+    if row["source"]["kind"] == "app":
+        raise OrchestratorError("this skill comes with a capability and isn't copied")
     folder = Path(path).parent
     target = _made(orch, project, _place(Path(path)), folder.name)
     home = folder.resolve()
@@ -121,7 +123,7 @@ def skill_copy(orch: Facade, project: str, path: str) -> dict[str, str]:
 
 
 def _row(orch: Facade, project: str, path: str) -> dict[str, Any]:
-    for row in listed(orch.project(project))["skills"]:
+    for row in listed(orch.project(project), orch.store)["skills"]:
         if row["path"] == path:
             return row
     raise OrchestratorError(f"no skill of {project} at {path}")

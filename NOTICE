@@ -47,6 +47,13 @@ The packaged desktop app (cuadrilla.app) ships two programs, for a computer with
 apps/desktop/scripts/fetch-forge-clis.mjs pins their releases. Their license texts ship with
 the app, in Resources/forge/licenses/.
 
+Installed on request
+
+Turning on the Diagrams capability downloads a pinned release of Archify
+(https://github.com/tt-a1i/archify), Apache License 2.0, into cuadrilla's home. It is not part of this
+repository or of the app; its license, notices and third-party notices come in that download. Each page
+it draws holds parts of it, with their notices inside.
+
 Vendored skill sets
 
 Some skills are copied, unchanged unless their vendor.toml says otherwise, from other projects

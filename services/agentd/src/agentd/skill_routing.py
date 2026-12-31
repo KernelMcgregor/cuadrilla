@@ -9,9 +9,9 @@ provider hides the others (providers/claude.py). A Claude agent also gets the Cl
 frontmatter of a vendored skill's overlay (skills.py).
 
 A lead also gets LEAD_SKILLS preloaded on every turn, when it can route them, and hides
-nothing for them. The skills built into agentd (built_in_dir, such as lead-task) are routable for
-every lead (with_built_in), below a project's or the user's copy of the same name; workers never
-get them.
+nothing for them; one whose turns have a capability of CAPABILITY_SKILLS gets that one's too. The
+skills built into agentd (built_in_dir, such as lead-task) are routable for every lead
+(with_built_in), below a project's or the user's copy of the same name; workers never get them.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ from pathlib import Path, PurePosixPath
 
 import yaml
 
-from . import config, skills
+from . import config, diagrams, skills
 
 LIMIT = 8
 BUILT_IN_KIND = "built-in"
@@ -40,6 +40,8 @@ PRELOAD_HEADER = (
 # vendored; cuadrilla gives it to leads only, never to workers (build plan, M2). lead-task is
 # built in: how a lead sizes its task and picks its team (issue #46).
 LEAD_SKILLS = ("using-superpowers", "lead-task")
+# Built in too: how to use a capability, for a lead of a project that has it on.
+CAPABILITY_SKILLS = {diagrams.NAME: diagrams.SKILL}
 LEAD_HEADER = (
     "## Skills\n\nThese skills are preloaded for every lead, and their full text is below. "
     "Follow them where they apply."

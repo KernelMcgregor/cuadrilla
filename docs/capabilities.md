@@ -1,8 +1,9 @@
 # Capabilities
 
 A *capability* is something extra an agent's CLI gets for its turns, beyond its role prompt and
-its [loadout](configuration.md#loadout). cuadrilla has two built in: `chrome`, the browser tools
-of Claude in Chrome, and `preview`, the desktop app's browser tools on its Preview panel. Every
+its [loadout](configuration.md#loadout). cuadrilla has three built in: `chrome`, the browser
+tools of Claude in Chrome; `preview`, the desktop app's browser tools on its Preview panel; and
+`diagrams`, with which a chat's lead draws. Every
 MCP server you add in cuadrilla is one too, named `mcp:<name>`
 ([MCP servers](#mcp-servers)). Capabilities are off by default. They are turned on and off
 globally, per project, per role and per agent, and every agent shows which ones its next turn
@@ -15,6 +16,7 @@ gets.
 - [Giving capabilities from agents](#giving-capabilities-from-agents)
 - [`chrome`: Claude in Chrome](#chrome-claude-in-chrome)
 - [`preview`: Preview browser tools](#preview-preview-browser-tools)
+- [`diagrams`: Diagrams](#diagrams-diagrams)
 - [MCP servers](#mcp-servers)
 - [Adding a capability](#adding-a-capability)
 
@@ -55,7 +57,7 @@ their capability names, transport, command or URL origin, levels and last status
 |---|---|
 | `unknown` | cuadrilla cannot tell whether it works here; the agent's turn shows whether it does |
 | `unavailable` | known not to work for this process, with the reason: no provider that supports it is usable here, or the capability's own check says so (for `chrome`, for example `ANTHROPIC_API_KEY is set: Claude in Chrome needs a claude.ai login`) |
-| `available` | the capability's own check says it works (for `preview`: the desktop app started the service) |
+| `available` | the capability's own check says it works (for `preview`: the desktop app started the service; for `diagrams`: it is installed) |
 
 The check is best effort: it looks at the provider check (`cuadrilla providers`) and at the
 environment of the process that asks, reads no file and no credential, and runs nothing
@@ -113,7 +115,7 @@ global or the project level is not final: a role or an agent setting below it ca
 capability on again.
 
 A name that is not registered is refused when it is set (`unknown capability 'jira' (known:
-chrome)`), by the commands and by the settings API alike. `inherit` also accepts a name that is
+chrome, preview, diagrams)`), by the commands and by the settings API alike. `inherit` also accepts a name that is
 no longer registered, so that a setting left by a removed plugin can be cleared; until then, a
 turn that would have it skips it with the note `not registered here`. For an MCP server the
 refusal names the servers added and the command that adds one (`cuadrilla mcp add`), and
@@ -362,6 +364,42 @@ reads the console before it reports done, and says what they showed.
 cuadrilla capabilities on preview --role worker
 ```
 
+## `diagrams`: Diagrams
+
+A chat's lead can draw: a plan, a change, or how the parts of the project connect, as an
+interactive page. You turn it on in the desktop app, in **Settings › Capabilities**, or with
+`cuadrilla capabilities on diagrams`.
+
+| | |
+|---|---|
+| providers | `claude`, `codex`, `opencode`, `cursor`, `gemini`, `agy`, `grok`, `droid` |
+| default | off |
+| when on | a lead of a project gets the `diagrams` skill in its prompt and the `draw_diagram` tool; nothing is added to the program's command line, and other agents get nothing |
+| when off | nothing |
+| reaches | the description a chat's lead writes, which this service draws as a page among the agent's own files; the first install downloads one pinned release |
+
+It needs:
+
+- Node 18 or later on the PATH
+
+**What it installs.** Turning it on, at any level, downloads one pinned release of
+[Archify](https://github.com/tt-a1i/archify) (Apache-2.0, 6.7 MB), checks its SHA-256 and unpacks it
+in `capabilities/diagrams/` of cuadrilla's home: once, not in your project and not among the skills
+of your own Claude Code or Codex. Without Node, or when the download isn't the release it should be,
+nothing is turned on, and the command or Settings says why. Once no project, role or agent has it on,
+that folder is removed; when the last one that had it is a project you remove or an agent you delete,
+it goes the next time Diagrams is turned off. Diagrams that were drawn stay.
+
+**How it draws.** The lead writes a description as JSON in its working directory and calls
+`draw_diagram` with its path. cuadrilla runs the program, with its update check off, the page's links
+to its site hidden and none of your other environment variables, and keeps the page with the agent's
+own files. When something is wrong with the description, the lead gets the reasons and corrects it.
+So it works with every program, also where the program's sandbox could not draw. If the release is
+missing, after an update of cuadrilla for example, the first drawing installs it.
+
+While it is on, **Skills and tools** lists the `diagrams` skill under *Added in the app*, with the
+programs that get it. The spike behind these choices: [research/archify.md](research/archify.md).
+
 ## MCP servers
 
 Each MCP server added in cuadrilla, a local command (stdio) or a remote URL (HTTP), is a
@@ -403,6 +441,7 @@ built-in one ([configuration.md](configuration.md#environment-variables)). The a
 | `requires` | what it needs, one phrase each (optional) |
 | `check` | returns `(status, reason)`: instant and offline, it reads no file and runs nothing (optional; without it the status is `unknown`) |
 | `docs` | where it is documented (optional) |
+| `install`, `remove`, `install_error` | what puts what it needs on this machine when it is turned on, and takes it away once nothing has it on; an `install_error` that `install` raises refuses the change (optional) |
 
 ```python
 # my_capabilities.py, importable by cuadrilla (for example on PYTHONPATH)
