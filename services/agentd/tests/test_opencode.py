@@ -1116,7 +1116,7 @@ def test_the_listing_describes_opencode(orch, monkeypatch: pytest.MonkeyPatch) -
         "attribution": True,
     }
     assert entry["limits"] == list(OpencodeProvider.limits)
-    assert entry["capabilities"] == [] and entry["usable"] and not entry["default"]
+    assert entry["capabilities"] == ["diagrams"] and entry["usable"] and not entry["default"]
     assert setup.cache_effect("opencode") == {"model": "restarts", "effort": "may restart"}
 
 
