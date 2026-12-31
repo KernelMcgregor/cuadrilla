@@ -1040,7 +1040,24 @@ SCREENS.push(
   nearest("57-diagram-plan", "15-chat-in-review", ["chat"], 790),
   nearest("58-diagram-what-changed", "15-chat-in-review", ["chat"], 790),
   nearest("59-project-map", "16-view-source-control", ["layout"], 791),
-  nearest("60-capabilities", "22-app-settings", ["settings"], 788),
+  {
+    // Without Plan diagrams, which comes with #790, and the Code graph's card (#792).
+    name: "60-capabilities",
+    scene: "easy",
+    uses: ["settings", "chat", "chats"],
+    show: async (page) => {
+      await tab(page, INVOICES, /^Chat$/);
+      await views(page).getByRole("button", { name: "Settings" }).click();
+      const dialog = page.getByRole("dialog", { name: "Settings" });
+      await dialog.getByRole("button", { name: "Capabilities" }).click();
+      // The demo has it installed already, so that nothing is downloaded.
+      await dialog.getByRole("switch", { name: "Diagrams" }).click();
+      await expect(dialog.getByText("Installed", { exact: true })).toBeVisible();
+      await expect(dialog.getByText("found 22.11")).toBeVisible();
+      await page.mouse.move(0, 0);
+    },
+    changes: true,
+  },
 );
 
 /** The screens a change to these files (paths from the repo's root) can alter: every screen

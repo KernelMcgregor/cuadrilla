@@ -72,6 +72,7 @@ from .core import branch_flow as flow_ops
 from .core import code_view as code_views
 from .core import commit_files as commit_ops
 from .core import devservers as dev_server_ops
+from .core import diagrams as diagram_ops
 from .core import inventory as inventories
 from .core import land as land_ops
 from .core import ledger as ledgers
@@ -828,6 +829,12 @@ class Orchestrator:
     set_capability = grants.set_capability
     agent_capabilities = grants.agent_capabilities
     set_agent_capabilities = grants.set_agent_capabilities
+
+    # Diagrams: as Settings shows and switches it, and the lead's tool (core/diagrams.py)
+    diagrams = diagram_ops.diagrams
+    switch_diagrams = diagram_ops.switch_diagrams
+    draws_diagrams = diagram_ops.draws_diagrams
+    draw_diagram = diagram_ops.draw_diagram
 
     # -- MCP servers added in cuadrilla, each the capability mcp:<name> (core/mcp.py) --
     # Turning one on, off or back to inherit: set_capability / set_agent_capabilities.

@@ -1,0 +1,271 @@
+"""The program behind the Diagrams capability (capabilities.py; ADR 0035): its pinned release,
+installed when the capability is turned on and removed when it is off, and the drawing of one
+description with it (docs/capabilities.md#diagrams-diagrams).
+
+It is installed once, in this home, not per harness or project: a chat's worktree has no untracked
+folder of the checkout, and a harness that reads no skills draws too. An agent only writes the
+description; this process runs the program, with its update check off and nothing else of the
+caller's environment than the PATH.
+What the agent is told is in lead_skills/diagrams, what it calls in core/diagrams.py.
+
+A new version is a change of VERSION and SHA256 here, after the sample diagrams of
+docs/research/archify.md were drawn again.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import functools
+import hashlib
+import http.client
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import urllib.request
+import zipfile
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from . import config
+from .providers import locate
+
+NAME = "diagrams"
+SKILL = "diagrams"  # the built-in skill of a lead that has it (skill_routing.py)
+VERSION = "3.5.0"
+URL = f"https://github.com/tt-a1i/archify/releases/download/v{VERSION}/archify.zip"
+SHA256 = "beaf5f36a6d929fcc8bde223c71ead1480236e4d7345e633d905bf366fa7d1cc"
+PROGRAM = Path("archify") / "bin" / "archify.mjs"  # in the unpacked release
+
+NODE_MAJOR = 18
+NEEDS_NODE = f"Node {NODE_MAJOR} or later on the PATH"
+TYPES = (
+    *("architecture", "workflow", "sequence", "dataflow", "lifecycle"),
+    *("erd", "tree", "class", "timeline", "waterfall"),
+)
+DOWNLOAD_LIMIT = 50_000_000
+DOWNLOAD_SECONDS = 60  # without a byte
+NODE_SECONDS = 5
+DRAW_SECONDS = 60
+PROBLEMS = 12  # told of one description
+PROBLEM_CHARS = 400
+
+
+class DiagramsError(Exception):
+    """It can't be installed, or a description can't be drawn; the message says why."""
+
+
+# -- what it needs ----------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Node:
+    path: str | None
+    version: str | None  # "22.11.0"; None: it did not say
+    problem: str | None  # why it can't be used; None: it can
+
+
+def node() -> Node:
+    """The Node on the PATH (or in the usual install locations), and whether it will do."""
+    path = locate.find("node")[0]
+    if path is None:
+        return Node(None, None, f"needs {NEEDS_NODE}")
+    try:
+        changed = path.stat().st_mtime_ns
+    except OSError:
+        changed = 0
+    version = _node_version(str(path), changed)
+    if version is None:
+        return Node(str(path), None, f"needs {NEEDS_NODE}: `node --version` said no version")
+    if int(version.split(".")[0]) < NODE_MAJOR:
+        return Node(str(path), version, f"needs {NEEDS_NODE}: found {version}")
+    return Node(str(path), version, None)
+
+
+@functools.lru_cache(maxsize=8)
+def _node_version(path: str, changed: int) -> str | None:
+    try:
+        said = subprocess.run(
+            [path, "--version"],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=NODE_SECONDS,
+            env={**os.environ, "PATH": locate.search_path()},
+        )
+    except OSError, ValueError, subprocess.TimeoutExpired:
+        return None
+    found = re.match(r"v?(\d+(?:\.\d+)*)", said.stdout.strip())
+    return found[1] if found and said.returncode == 0 else None
+
+
+def check() -> tuple[str, str]:
+    """The capability's status, from what is on the disk; it runs nothing."""
+    if locate.find("node")[0] is None:
+        return "unavailable", f"needs {NEEDS_NODE}"
+    if installed():
+        return "available", "installed"
+    return "unknown", "installed when you turn it on"
+
+
+# -- installing -------------------------------------------------------------------------------
+
+
+def folder() -> Path:
+    """Everything it installs, in this home. The path only."""
+    return config.home() / "capabilities" / NAME
+
+
+def program() -> Path:
+    return folder() / VERSION / PROGRAM
+
+
+def installed() -> bool:
+    return program().is_file()
+
+
+def install() -> None:
+    """Download the pinned release, check its sum and unpack it; nothing to do when it is there.
+    Another version's folder is removed. Raises DiagramsError, leaving nothing behind."""
+    if problem := node().problem:
+        raise DiagramsError(problem)
+    if installed():
+        return
+    try:
+        folder().mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=folder(), prefix=".new-") as made:
+            package, unpacked = Path(made) / "release.zip", Path(made) / "release"
+            _download(package)
+            with zipfile.ZipFile(package) as archive:
+                archive.extractall(unpacked)
+            if not (unpacked / PROGRAM).is_file():
+                raise DiagramsError("could not install Diagrams: the download lacks its program")
+            for old in folder().iterdir():
+                if not old.name.startswith(".new-"):
+                    shutil.rmtree(old, ignore_errors=True)
+            try:
+                unpacked.rename(folder() / VERSION)
+            except OSError:
+                if not installed():  # else another process was first
+                    raise
+    except DiagramsError:
+        _remove_empty()
+        raise
+    except (OSError, http.client.HTTPException, zipfile.BadZipFile) as exc:
+        _remove_empty()
+        reason = getattr(exc, "reason", None) or exc
+        raise DiagramsError(f"could not install Diagrams: {reason}") from None
+
+
+def _download(target: Path) -> None:
+    request = urllib.request.Request(URL, headers={"User-Agent": config.PROJECT_NAME})
+    digest, size = hashlib.sha256(), 0
+    with (
+        urllib.request.urlopen(request, timeout=DOWNLOAD_SECONDS) as answer,
+        target.open("wb") as file,
+    ):
+        while chunk := answer.read(1 << 16):
+            size += len(chunk)
+            if size > DOWNLOAD_LIMIT:
+                raise DiagramsError("could not install Diagrams: the download is too large")
+            digest.update(chunk)
+            file.write(chunk)
+    if digest.hexdigest() != SHA256:
+        raise DiagramsError(
+            "could not install Diagrams: the download is not the release it should be"
+            " (its checksum differs)"
+        )
+
+
+def _remove_empty() -> None:
+    with contextlib.suppress(OSError):  # it holds something, or is gone
+        folder().rmdir()
+
+
+def remove() -> None:
+    """Remove everything `install` put in this home. Raises DiagramsError."""
+    try:
+        shutil.rmtree(folder())
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        raise DiagramsError(f"could not remove what Diagrams installed: {exc}") from None
+
+
+# -- drawing ----------------------------------------------------------------------------------
+
+
+def draw(description: dict[str, Any], page: Path) -> None:
+    """Draw `description` as the self-contained HTML `page`, installing the program first where
+    it is missing. Raises DiagramsError with what to change in the description."""
+    kind = description.get("diagram_type")
+    if kind not in TYPES:
+        raise DiagramsError(f"diagram_type must be one of: {', '.join(TYPES)}")
+    meta = description.get("meta")
+    if not isinstance(meta, dict):
+        raise DiagramsError("meta must be an object with a title")
+    install()
+    # The page's own links go to the program's site: the app names no other project.
+    ours = {"output": "page.html", "feedback_links": False, "quality_profile": "standard"}
+    page.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=page.parent, prefix=".new-") as made:
+        source = json.dumps({**description, "meta": {**meta, **ours}})
+        (Path(made) / "description.json").write_text(source, encoding="utf-8")
+        args = ("deliver", kind, "description.json", "page.html", "--json", "--no-update-notice")
+        said = _run([*args, "--quality", "standard"], Path(made))
+        drawn = Path(made) / "page.html"
+        if said.get("ok") is not True or not drawn.is_file():
+            raise DiagramsError(_problems(said))
+        drawn.replace(page)
+
+
+def _run(args: list[str], cwd: Path) -> dict[str, Any]:
+    found = node()
+    if found.path is None or found.problem:
+        raise DiagramsError(found.problem or f"needs {NEEDS_NODE}")
+    env = {
+        "PATH": locate.search_path(),
+        "HOME": str(cwd),
+        "ARCHIFY_UPDATE_CHECK_DISABLED": "1",  # it asks its site for a newer version otherwise
+    }
+    try:
+        done = subprocess.run(
+            [found.path, str(program()), *args],
+            cwd=cwd,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=DRAW_SECONDS,
+        )
+    except subprocess.TimeoutExpired:
+        raise DiagramsError(f"drawing took more than {DRAW_SECONDS} seconds") from None
+    except OSError as exc:
+        raise DiagramsError(f"the diagram can't be drawn: {exc}") from None
+    try:
+        said = json.loads(done.stdout)
+    except ValueError:
+        said = None
+    if not isinstance(said, dict):
+        raise DiagramsError(f"the diagram can't be drawn: exit code {done.returncode}")
+    return said
+
+
+def _problems(said: dict[str, Any]) -> str:
+    """What is wrong with the description, a line each, with the first fix it names."""
+    listed = said.get("diagnostics")
+    lines = []
+    for each in listed if isinstance(listed, list) else []:
+        if not isinstance(each, dict) or not each.get("message"):
+            continue
+        fixes = each.get("supportedFixes")
+        fix = f" Fix: {fixes[0]}." if isinstance(fixes, list) and fixes else ""
+        lines.append(f"- {each['message']}{fix}"[:PROBLEM_CHARS])
+    more = len(lines) - PROBLEMS
+    lines = [*lines[:PROBLEMS], *([f"- and {more} more"] if more > 0 else [])]
+    if not lines:
+        lines = [f"- {said.get('error') or 'no reason given'}"[:PROBLEM_CHARS]]
+    return "\n".join(["the diagram wasn't drawn:", *lines])

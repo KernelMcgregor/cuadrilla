@@ -162,7 +162,8 @@ export function SkillDetails({
             Edit
           </Button>
         ) : (
-          skill.source.kind !== "repo" && (
+          // A capability's comes and goes with it.
+          !["repo", "app"].includes(skill.source.kind) && (
             <Button variant="primary" disabled={copying} onClick={() => void copy()}>
               Copy to this project
             </Button>

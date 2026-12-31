@@ -518,6 +518,16 @@ def set_capability(orch: Orchestrator, request: Request, body: dict) -> dict[str
     return {"capabilities": entries}
 
 
+def read_diagrams(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """The Diagrams capability as Settings shows it (core/diagrams.py)."""
+    return orch.diagrams()
+
+
+def switch_diagrams(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """`{"on": true|false}`, for every project. On answers while it installs: read it again."""
+    return orch.switch_diagrams(body.get("on"))
+
+
 def set_agent_capabilities(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
     """The agent's own setting, `{"<name>": true|false|null}` (null: inherit); returns what its
     next turn gets and whether a turn is running now (it keeps what it started with)."""
@@ -941,6 +951,8 @@ app = Starlette(
         Route("/api/settings/switch", api(set_switch), methods=["POST"]),
         Route("/api/capabilities", api(list_capabilities)),
         Route("/api/capabilities", api(set_capability), methods=["POST"]),
+        Route("/api/diagrams", api(read_diagrams)),
+        Route("/api/diagrams", api(switch_diagrams), methods=["POST"]),
         Route("/api/agents", api(spawn_agent), methods=["POST"]),
         Route("/api/agents/{agent_id}/messages", api(message_agent), methods=["POST"]),
         Route("/api/agents/{agent_id}/inbox", api(queue_agent_message), methods=["POST"]),

@@ -11,10 +11,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 import sys
 from collections.abc import Iterable
 from datetime import datetime
 from pathlib import Path
+
+from agentd import diagrams
 
 from . import forge
 
@@ -322,9 +325,19 @@ wait
 """
     # What the design's third terminal runs.
     python = "#!/bin/sh\nprintf '>>> '\nsleep 86400\n"
-    for name, script in (("pnpm", pnpm), ("python", python)):
+    # The design's Node, by what it says; anything else runs the real one.
+    real = shutil.which("node") or "false"
+    node = f'#!/bin/sh\n[ "$1" = "--version" ] && echo v22.11.0 && exit 0\nexec "{real}" "$@"\n'
+    for name, script in (("pnpm", pnpm), ("python", python), ("node", node)):
         (bin_ / name).write_text(script)
         (bin_ / name).chmod(0o755)
+
+
+def capabilities(home: Path) -> None:
+    """The Diagrams capability's program in place, though off: turning it on downloads nothing."""
+    program = home / "capabilities" / diagrams.NAME / diagrams.VERSION / diagrams.PROGRAM
+    program.parent.mkdir(parents=True)
+    program.write_text("// the demo draws nothing\n")
 
 
 # Ethera's draft pull requests (screen 46), by the name of the repository each is asked in.

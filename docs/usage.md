@@ -1022,6 +1022,11 @@ convenient from scripts:
   with `{"name": "chrome", "state": true, "project": "<name>", "role": "<role>"}` (`state`
   `false`: off, `null`: inherit; `project` and `role` optional) sets one and returns the
   listing of that scope.
+- `GET /api/diagrams`: the [Diagrams](capabilities.md#diagrams-diagrams) capability as Settings
+  shows it: `{"on", "installed", "installing", "error", "works_with", "needs", "node"}`; `node` is
+  `{"version", "problem"}`. `POST /api/diagrams` with `{"on": true}` turns it on for every project and
+  answers while it installs, so read it again until `installing` is `false`; `{"on": false}` turns it
+  off.
 - `POST /api/agents/<id>/capabilities` with `{"chrome": true}` (`false`: off, `null`: inherit):
   the agent's own setting; the reply has the agent's `capabilities` and `running`, whether a
   turn runs now (the change applies from the next one). `POST /api/agents` takes

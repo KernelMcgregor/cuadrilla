@@ -3358,6 +3358,84 @@ div.chat-settings-row {
   font-size: var(--text-sm);
 }
 
+/* Settings > Capabilities (docs/design/60): a card each. */
+.capabilities {
+  padding-top: 13px;
+}
+
+.capabilities p {
+  margin: 0;
+  line-height: 20px;
+}
+
+.capabilities > p {
+  color: var(--text-muted);
+}
+
+.capabilities > section {
+  margin-top: 13px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-box);
+}
+
+.capabilities header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.capabilities header > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.capabilities h3 {
+  margin: 0;
+  font-size: var(--text-md);
+  line-height: 18px;
+}
+
+.capabilities header :is(p, .capability-state) {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.capability-icon {
+  display: grid;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-row);
+  background: var(--surface-hover);
+  place-items: center;
+}
+
+.capabilities dl {
+  display: grid;
+  margin: 8px 0 0;
+  grid-template-columns: 120px minmax(0, 1fr);
+  line-height: 20px;
+  row-gap: 8px;
+}
+
+.capabilities dt {
+  color: var(--text-muted);
+}
+
+.capabilities dd {
+  margin: 0;
+}
+
+.capabilities [data-found="true"] {
+  color: var(--passed);
+}
+
+.capabilities [data-found="false"] {
+  color: var(--waiting);
+}
+
 /* Release: in the top bar, over the pull requests, and what it opens. */
 .release-button {
   flex: none;

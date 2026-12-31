@@ -220,6 +220,11 @@ first, which the image leaves out. The dragged commit steps back in colour only,
 its contrast. The line under **Branches** is a hint, which the app has nowhere else; it is here as
 approved, since nothing else says that a commit can be dragged.
 
+Screen 60 is built a part at a time: the **Diagrams** card with #788, without **Plan diagrams**, which
+comes with the drawing of plans (#790). **Code graph** waits for #792. What 60 doesn't draw: what stands
+where *Installed* is while it installs, when it is off, and when Node is missing, where the switch
+can't be turned on.
+
 ## What they settle
 
 - **Chats.** A window is a folder and a chat is a task. A chat is Working, Waiting on you, In

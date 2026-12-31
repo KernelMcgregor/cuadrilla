@@ -1,7 +1,7 @@
 """Capabilities: named extras an agent's CLI gets for its turns, beyond its role prompt and
 its loadout (a set of tools, a flag, later an MCP server). The built-in ones are `chrome`, the
-browser tools of Claude in Chrome, and `preview`, the desktop app's browser tools on its
-preview (preview.py).
+browser tools of Claude in Chrome, `preview`, the desktop app's browser tools on its
+preview (preview.py), and `diagrams`, which a chat's lead draws with (diagrams.py).
 
 The registry is data: each entry says, per provider that supports it, what it adds to a
 turn when it is on and when it is off (providers/base.Support); the providers place those
@@ -41,7 +41,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from . import config, preview, providers
+from . import config, diagrams, preview, providers
 from . import mcp as mcp_servers
 from .models import Agent
 from .providers.base import Support, Wiring
@@ -81,6 +81,11 @@ class Capability:
     # What an agent's turn gets when it is on, built for that agent, in place of its
     # provider's `on` wiring; a string is the reason it is skipped instead. None: `on` as is.
     for_agent: Callable[[Agent], Wiring | str] | None = None
+    # What it installs: `install` when it is turned on (core/grants.py; it raises
+    # `install_error`, and nothing is turned on), `remove` once nothing has it on any more.
+    install: Callable[[], None] | None = None
+    remove: Callable[[], None] | None = None
+    install_error: type[Exception] = OSError
 
 
 # Variables with which Claude Code does not use a claude.ai login (its docs: Claude in
@@ -158,9 +163,28 @@ PREVIEW = Capability(
     for_agent=preview.wiring,
 )
 
+DIAGRAMS = Capability(
+    name=diagrams.NAME,
+    label="Diagrams",
+    description="Interactive diagrams of plans, changes and the project",
+    reaches=(
+        "the description a chat's lead writes, which this service draws as a page among the"
+        " agent's own files; the first install downloads one pinned release"
+    ),
+    # Every harness: the lead writes a file and calls a tool of the `orch` server, so nothing
+    # is added to its command line, and one that reads no skills draws too (runner.py).
+    providers={cls.name: Support(on=Wiring()) for cls in providers.BUILTIN},
+    requires=(diagrams.NEEDS_NODE,),
+    check=diagrams.check,
+    docs="docs/capabilities.md#diagrams-diagrams",
+    install=diagrams.install,
+    remove=diagrams.remove,
+    install_error=diagrams.DiagramsError,
+)
+
 # The product's default: the capabilities every agent has unless a level turns them off.
 DEFAULT_ON: frozenset[str] = frozenset()
-BUILTIN: tuple[Capability, ...] = (CHROME, PREVIEW)
+BUILTIN: tuple[Capability, ...] = (CHROME, PREVIEW, DIAGRAMS)
 REGISTRY: dict[str, Capability] = {}
 PLUGINS: set[str] = set()  # names registered from ORCH_CAPABILITIES
 

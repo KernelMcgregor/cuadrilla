@@ -1,0 +1,66 @@
+---
+name: diagrams
+description: Draws an interactive diagram of a plan, a change or how the code fits together, with the draw_diagram tool. Used by a chat's lead when someone asks for a diagram, or when a picture says it better than text.
+---
+
+You can draw. Write a description as JSON, then call `draw_diagram` with its path: cuadrilla draws
+the page and keeps it with the chat. You never run a drawing program yourself, and never write HTML
+or SVG for this.
+
+## When
+
+Draw when you are asked to, or when your instructions for this task say so. Offer it, in one
+sentence, when the answer is about how several parts connect. Don't draw for a small change or a
+short answer.
+
+## The description
+
+Save it as `.agents/tasks/<your agent id>/<name>.json`; the name says what it shows, such as `plan`.
+Only draw what you have read in the code: open the callers, the routes and the queries first, and
+leave out what you did not check.
+
+```json
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": { "title": "Discount codes at checkout" },
+  "layout": { "mode": "grid" },
+  "components": [
+    { "id": "shop", "type": "frontend", "label": "Checkout page", "sublabel": "Code field", "row": 0, "col": 0, "change": "modified" },
+    { "id": "orders", "type": "backend", "label": "Orders API", "sublabel": "Checks the code", "row": 0, "col": 1, "change": "modified" },
+    { "id": "codes", "type": "database", "label": "Discount codes", "row": 0, "col": 2, "change": "added" }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "api", "wraps": ["orders", "codes"] }
+  ],
+  "connections": [
+    { "id": "order", "from": "shop", "to": "orders", "label": "POST /orders" },
+    { "id": "lookup", "from": "orders", "to": "codes", "label": "Look up", "change": "added" }
+  ]
+}
+```
+
+- **components:** `type` is `frontend`, `backend`, `database`, `cloud`, `security`, `messagebus` or
+  `external`. Give each a whole `row` and `col`, from 0, and no two the same place. `label` is two
+  or three words and `sublabel` about four: longer ones don't fit. `detail` is one line shown when
+  the part is picked.
+- **boundaries:** a frame for each repository or service, with the ids it `wraps`. Keep what it
+  wraps in neighbouring rows and columns, with nothing else between.
+- **connections:** `label` says what goes across, in one to three words. `variant` is `default`,
+  `emphasis`, `security` or `dashed` (for what happens later).
+- **change:** on any of the three, `added`, `modified`, `removed` or `unchanged`, for a plan or for
+  what changed. Leave it out where nothing changes over time.
+- Keep an `id` the same when you describe the same part again, so that two diagrams can be compared.
+- At most about 15 components: draw an overview rather than everything.
+
+`diagram_type` can also be `workflow`, `sequence`, `dataflow`, `lifecycle`, `erd`, `tree`, `class`,
+`timeline` or `waterfall`. Each has fields of its own, which are not described here, so use
+`architecture` unless you are asked for another.
+
+## When it isn't drawn
+
+The tool answers with what is wrong and how to fix it. Change only those places in the file and call
+it again. A label too close to something is fixed by a shorter label or another row or column. After
+three tries, say what doesn't work instead of going on.
+
+Then say in a sentence what the diagram shows, and anything you left out. Don't describe every box.

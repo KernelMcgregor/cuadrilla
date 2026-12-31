@@ -336,13 +336,14 @@ def memory_section(store: Store, run_id: int, agent: Agent, project: Project | N
 
 
 def routed_skills(
-    store: Store, run_id: int, agent: Agent, *, lead: bool = False
+    store: Store, run_id: int, agent: Agent, *, lead: bool = False, on: Sequence[str] = ()
 ) -> tuple[str, tuple[str, ...]]:
     """For an agent whose skills are routed (agents.skills): the system prompt section that
     preloads them, and every other skill of its working directory, to hide. Logs what was
     routed and its size against every skill's. A `lead` also gets the LEAD_SKILLS it can
-    route, its working directory's or built in (skill_routing.py), never hidden. ("", ()) for
-    an agent without routing or lead skills."""
+    route, its working directory's or built in (skill_routing.py), never hidden, and in a
+    project those of the capabilities its turn has (`on`). ("", ()) for an agent without routing
+    or lead skills."""
     if agent.skills is None and not lead:
         return "", ()
     cwd = Path(agent.cwd)
@@ -350,7 +351,10 @@ def routed_skills(
     if lead:
         registry = skill_routing.with_built_in(registry)
     routable = skill_routing.routable(registry)
-    extra = [name for name in skill_routing.LEAD_SKILLS if name in routable] if lead else []
+    wanted = list(skill_routing.LEAD_SKILLS)
+    if agent.project is not None:
+        wanted += [skill for name, skill in skill_routing.CAPABILITY_SKILLS.items() if name in on]
+    extra = [name for name in wanted if name in routable] if lead else []
     claude = getattr(providers.PROVIDERS.get(agent.provider), "claude_skills", False)
     if agent.skills is None:
         loaded = skill_routing.preload(
@@ -496,7 +500,7 @@ def execute(
     # Every kind of turn, compactions too: one is a turn of the same session, and the same
     # tools keep its prompt cache (an "off" wiring must reach it as well).
     granted = capabilities.resolve(store, agent)
-    preloaded, hidden = routed_skills(store, run.id, agent, lead=role.lead)
+    preloaded, hidden = routed_skills(store, run.id, agent, lead=role.lead, on=granted.on)
     if not compact:
         done_means.turn_starts(store, agent)
         git_steps.note(store, run.id, agent)  # before the brief, which says who commits

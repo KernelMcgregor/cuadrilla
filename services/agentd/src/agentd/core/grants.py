@@ -179,8 +179,48 @@ def set_capability(
         data[settings.ROLE_CAPABILITIES] = per_role
     else:
         data[settings.CAPABILITIES] = _changed(values, name, state)
+    capability = capabilities.registry(orch.store).get(name)
+    if state and capability:
+        _installed(capability)
     orch.update_settings(data, project)
+    if not state and capability:
+        _tidy(orch.store, capability)
     return orch.capability_list(project)
+
+
+def set_globally(store: Store, name: str) -> bool:
+    """Whether the capability is on for every project (the global setting, else the default)."""
+    on = capabilities.flags(store.get_settings(settings.GLOBAL).get(settings.CAPABILITIES))
+    return on.get(name, name in capabilities.DEFAULT_ON)
+
+
+def _installed(capability: capabilities.Capability) -> None:
+    """Install what the capability needs, before it is turned on."""
+    if capability.install is None:
+        return
+    try:
+        capability.install()
+    except capability.install_error as exc:
+        raise OrchestratorError(str(exc)) from None
+
+
+def _tidy(store: Store, capability: capabilities.Capability) -> None:
+    """Remove what the capability installed, once no setting and no agent has it on."""
+    if capability.remove is None or capability.name in capabilities.DEFAULT_ON:
+        return
+    name = capability.name
+    for scope in (settings.GLOBAL, *(project.name for project in store.list_projects())):
+        data = store.get_settings(scope)
+        if capabilities.flags(data.get(settings.CAPABILITIES)).get(name):
+            return
+        if any(_roles(data, name).values()):
+            return
+    if any(capabilities.flags(agent.capabilities).get(name) for agent in store.list_agents()):
+        return
+    try:
+        capability.remove()
+    except capability.install_error as exc:
+        raise OrchestratorError(str(exc)) from None
 
 
 def _agent(granter: Agent | None) -> bool:
@@ -241,8 +281,16 @@ def set_agent_capabilities(
     if orch.store.get_agent(agent.id) is None:  # the orchestrator's draft
         agent = orch.orchestrator()
     own = granted(orch, agent, changes, granter)
+    entries = capabilities.registry(orch.store)
+    changed = [(entries[name], on) for name, on in changes.items() if name in entries]
+    for capability, on in changed:
+        if on:
+            _installed(capability)
     orch.store.set_agent_capabilities(agent.id, own)
     agent.capabilities = json.dumps(own) if own else None
+    for capability, on in changed:
+        if not on:
+            _tidy(orch.store, capability)
     return breakdown(orch, agent)
 
 
