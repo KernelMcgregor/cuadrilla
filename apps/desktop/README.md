@@ -366,8 +366,9 @@ The colours, fonts, type sizes, spacing, radii and icons live in one folder,
 
 - `glossary.ts` explains the app's own words (lead, worker, worktree, branch, review, apply to folder,
   profile, and the kinds of memory), each once. `Term` shows a word's meaning in a tooltip, under the
-  pointer or with the keyboard's focus; a button named with one takes `useTerm`, and a row of a list
-  `useTerm(word, { beside: true })`, so that the tooltip doesn't cover the next rows.
+  pointer or with the keyboard's focus; a button named with one takes `useTerm`, and one with a text
+  of its own `useTip`. A row of a list adds `{ beside: true }`, so that the tooltip doesn't cover the
+  next rows.
 
 ### Accessibility
 
@@ -483,8 +484,8 @@ Keep awake and the notifications are yours, for every folder. The page can turn 
 
 How much agents do without you in this project ([docs/automation.md](../../docs/automation.md)),
 in `src/renderer/automation/`, over `GET` and `POST /api/automation`. The presets are cards:
-**Hands-on**, **Review** (where a project starts) and **Autopilot**. Under them is a row per dial;
-changing one makes the profile **Custom**, said on the card it is based on, and picking a card
+**Hands-on**, **Review** (where a project starts) and **Autopilot**. Under them is a row per dial,
+with a line on what it does; changing one makes the profile **Custom**, said on the card it is based on, and picking a card
 takes the changes back.
 
 - **Merge**, on **Into listed branches**, has the list of branches: with none, nothing is merged.
@@ -1509,11 +1510,13 @@ at API prices, as each program reports them; Codex reports no cost, and the mone
   task over its estimate. No program reports its plan's own limit, so none shows.
 - **By chat:** every chat's recorded spend, the costliest first, with its agents, turns, tokens
   and cost. A chat is an agent at the top of its project's tree with every agent under it;
-  deleted agents have one row per project.
+  deleted agents have one row per project. A cost with a `*` leaves out turns that reported none; a
+  line under the table says so, here and in **By model**.
 - **By model:** every model's recorded spend. **By workflow:** every workflow's chats, those merged,
   what a merged one cost on average, and its spend.
 - **Budgets and alerts:** the weekly limit, and the folder's budget (`POST /api/budgets`): its amount,
-  its period, the percent that alerts you, and whether new turns are refused at the amount
+  its period, the percent that alerts you, and, **When it is spent**, whether agents keep working or
+  start nothing new
   ([configuration.md](../../docs/configuration.md#budgets)). A budget for every project is set on the
   command line and shows here.
 
@@ -1694,7 +1697,8 @@ leave the view, and the workflow's menu has **Discard changes**.
   and a parallel step's agents are below it; loops and a branch's cases arc over the steps; an end
   with `otherwise: ask` has two ways out. A workflow without steps is one team. The buttons over
   the canvas's lower edge add an agent step, a gate or parallel steps after the picked step, and
-  sub-agents or a loop to it, or with none picked to the last that can have them. A workflow
+  sub-agents or a loop to it, or with none picked to the last that can have them. Each says what
+  it adds in a tooltip, under the pointer or with the keyboard's focus. A workflow
   without steps gets its first step and an end. Drawing from a step's right edge back to itself or
   to an earlier step makes a loop (`loop.back_to`), and from a branch forward adds a case. A new
   case, and the one a branch gets when it is added or loses its last, holds on a condition a chat

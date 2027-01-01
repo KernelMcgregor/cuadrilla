@@ -67,6 +67,22 @@ const CHECKS: Options = [
 ];
 const TRIES = [1, 3, 5];
 
+/** What each row leads to, under its name, in the words of docs/automation.md. */
+const ABOUT = {
+  "Agents may":
+    "What agents do without asking you. The deny list is what they may not do, such as a forced push.",
+  "Plan first": "Whether you approve a plan before work starts.",
+  "Preview starts by itself": "Runs the app when a change is ready to test.",
+  Commit: "Who commits: you, or cuadrilla after each step.",
+  Push: "When commits go to the remote.",
+  "Pull request": "Who opens it, and if it starts as a draft.",
+  Merge: "Whether cuadrilla may merge without you.",
+  "How work lands": "Through a pull request, or merged straight into the chat's base branch.",
+  "Done means": "What must pass before work counts as finished.",
+  "Tries before asking you": "How often agents may fix failed checks first.",
+} as const;
+type Title = keyof typeof ABOUT;
+
 export function AutomationSettings({ project }: { project?: string }) {
   const { running, starts } = useLiveState();
   const { profile, error, change } = useProfile(
@@ -84,7 +100,7 @@ export function AutomationSettings({ project }: { project?: string }) {
 
   const value = (dial: string) => profile.dials[dial]?.value;
   const set = (dial: string, next: unknown) => void change({ dials: { [dial]: next } });
-  const choice = (title: string, dial: string, options: Options, extra?: ReactNode) => {
+  const choice = (title: Title, dial: string, options: Options, extra?: ReactNode) => {
     const { source, skill } = profile.dials[dial] ?? {};
     const overnight = source === "overnight";
     const bySkill = source === "skill";
@@ -234,7 +250,7 @@ function Row({
   bySkill = false,
   children,
 }: {
-  title: string;
+  title: Title;
   extra?: ReactNode;
   bySkill?: boolean;
   children: ReactNode;
@@ -242,6 +258,7 @@ function Row({
   return (
     <section className="automation-row" data-by-skill={bySkill || undefined}>
       <h3>{title}</h3>
+      <p className="automation-about">{ABOUT[title]}</p>
       <div className="automation-control">{children}</div>
       {extra && <div className="automation-extra">{extra}</div>}
     </section>

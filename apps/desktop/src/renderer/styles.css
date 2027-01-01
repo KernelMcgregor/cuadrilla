@@ -998,7 +998,19 @@ body {
   line-height: 19px;
 }
 
+/* Read after the name, and shown under it across the row: the control keeps its place and width. */
+.automation-about {
+  grid-row: 2;
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+  line-height: 17px;
+}
+
 .automation-control {
+  grid-row: 1;
+  grid-column: 2;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -6836,6 +6848,12 @@ div.chat-settings-row {
   height: 28px;
   padding: 0 11px;
   font-size: var(--text-small);
+}
+
+.workflow-canvas .block-palette > button[aria-disabled="true"] {
+  background: var(--surface-control);
+  color: var(--text-muted);
+  cursor: default;
 }
 
 .workflow-canvas .inspector {
