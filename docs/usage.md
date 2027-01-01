@@ -1196,9 +1196,9 @@ If your work gathers in one branch and is released from another, say so once, in
 under **Branch flow**. For each repository, pick:
 
 - the **work branch**, such as `develop`: new chats start from it, and Land offers it first;
-- the **release branch**, such as `main`: agents can't push to it.
+- the **release branch**, such as `main`: where it isn't also the work branch, agents can't push to it.
 
-While the work branch is ahead, **Release** is in the top bar. It opens one pull request into the release
+While the work branch is ahead, **Release** is in the top bar, unless you turn that off. It opens one pull request into the release
 branch in every repository with something to release. What holds when you pick nothing, and when a
 skill names another branch: [automation.md](automation.md#where-chats-start-and-land).
 

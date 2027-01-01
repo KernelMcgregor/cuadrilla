@@ -17,7 +17,7 @@ gets.
 - [`chrome`: Claude in Chrome](#chrome-claude-in-chrome)
 - [`preview`: Preview browser tools](#preview-preview-browser-tools)
 - [`diagrams`: Diagrams](#diagrams-diagrams)
-- [Code graph: not available](#code-graph-not-available)
+- [Code graph: not available yet](#code-graph-not-available-yet)
 - [MCP servers](#mcp-servers)
 - [Adding a capability](#adding-a-capability)
 
@@ -447,17 +447,17 @@ Both descriptions are JSON in the chat's task folder, `.agents/tasks/<chat>/`: `
 [it does the plans](workflows.md#at-run-time); commit the files yourself, or ask the lead to, to keep
 them with the work.
 
-## Code graph: not available
+## Code graph: not available yet
 
 [ADR 0035](adr/0035-codebase-agent.md) planned a second capability beside Diagrams: an index of the code
-that agents ask who calls a function, or which route a page uses. It isn't built, so there is nothing to
-turn on and nothing is installed.
+that agents ask who calls a function, or which route a page uses. It isn't built, so for now there is
+nothing to turn on and nothing is installed.
 
-[codebase-memory-mcp](https://github.com/DeusData/codebase-memory-mcp) (MIT) was tried for it. It found
+[codebase-memory-mcp](https://github.com/DeusData/codebase-memory-mcp) (MIT) was tried for it in December 2026. It found
 callers quickly, but it missed common links between repositories, didn't see the changes in agents'
-worktrees, and saved neither time nor money over the tasks tried. The figures, what would
-change the answer, and how to add it yourself as an MCP server with those limits:
-[research/code-graph.md](research/code-graph.md).
+worktrees, and saved neither time nor money over the tasks tried. The figures, and what
+would change the answer: [research/code-graph.md](research/code-graph.md). With those limits, you can
+still [add it yourself](mcp.md#adding-a-server) as an MCP server, for Claude Code's agents.
 
 Agents search and read the code instead, and [the project map](#the-project-map) is drawn from what the
 lead read.
