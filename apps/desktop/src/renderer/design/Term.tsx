@@ -23,8 +23,9 @@ const CLOSES_MS = 120;
 const GAP = 6;
 const EDGE = 8;
 
-/** What the element that has the word takes, and the tooltip to draw beside it. */
-export function useTerm(word: Word | null) {
+/** What the element that has the word takes, and the tooltip to draw with it. `beside`: to its right,
+ *  or its left where there is no room, for a row of a list: under it, it would cover the next rows. */
+export function useTerm(word: Word | null, { beside = false }: { beside?: boolean } = {}) {
   const [anchor, setAnchor] = useState<Element | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const tip = useRef<HTMLDivElement>(null);
@@ -41,15 +42,19 @@ export function useTerm(word: Word | null) {
   }
   useEffect(() => () => clearTimeout(timer.current), []);
 
-  // Under the word, or over it where there is no room, and inside the window.
+  // Under the word, or over it where there is no room, or beside it; and inside the window.
   useLayoutEffect(() => {
     const box = tip.current;
     if (anchor === null || box === null) return;
-    const { left, top, bottom } = anchor.getBoundingClientRect();
+    const { left, right, top, bottom } = anchor.getBoundingClientRect();
+    const lowest = window.innerHeight - box.offsetHeight - EDGE;
+    const furthest = window.innerWidth - box.offsetWidth - EDGE;
     const under = bottom + GAP;
-    const fits = under + box.offsetHeight + EDGE <= window.innerHeight;
-    box.style.left = `${Math.max(EDGE, Math.min(left, window.innerWidth - box.offsetWidth - EDGE))}px`;
-    box.style.top = `${fits ? under : Math.max(EDGE, top - GAP - box.offsetHeight)}px`;
+    const after = right + GAP;
+    const x = !beside ? left : after <= furthest ? after : left - GAP - box.offsetWidth;
+    const y = beside ? Math.min(top, lowest) : under <= lowest ? under : top - GAP - box.offsetHeight;
+    box.style.left = `${Math.max(EDGE, Math.min(x, furthest))}px`;
+    box.style.top = `${Math.max(EDGE, y)}px`;
     // What scrolls takes the word from over it.
     const gone = () => setAnchor(null);
     window.addEventListener("scroll", gone, true);
@@ -58,7 +63,7 @@ export function useTerm(word: Word | null) {
       window.removeEventListener("scroll", gone, true);
       window.removeEventListener("resize", gone);
     };
-  }, [anchor]);
+  }, [anchor, beside]);
 
   if (word === null) return { props: {}, tip: null };
   return {

@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Button } from "../src/renderer/design/Button";
 import { GLOSSARY, wordOf } from "../src/renderer/design/glossary";
@@ -17,7 +17,10 @@ afterEach(cleanup);
 describe("the glossary", () => {
   it("explains the app's own words, whatever their capitals", () => {
     expect(Object.keys(GLOSSARY).sort()).toEqual(
-      ["apply to folder", "branch", "lead", "profile", "review", "worker", "worktree"],
+      [
+        "apply to folder", "branch", "code map", "convention", "decision", "fact", "gotcha", "lead",
+        "learned from you", "profile", "review", "worker", "worktree",
+      ],
     );
     expect(wordOf("Worker")).toBe("worker");
     expect(wordOf("reviewer")).toBeNull();
@@ -65,6 +68,34 @@ describe("a word's tooltip", () => {
     await userEvent.tab();
     expect(document.activeElement).toBe(document.body);
     expect(container.querySelectorAll("dfn")).toHaveLength(1);
+  });
+
+  it("opens beside a row, on the side that has room, and not over the next rows", async () => {
+    function Row() {
+      const { props, tip } = useTerm("gotcha", { beside: true });
+      return (
+        <>
+          <button {...props}>Gotchas</button>
+          {tip}
+        </>
+      );
+    }
+    const width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(280);
+    const at = vi.spyOn(HTMLButtonElement.prototype, "getBoundingClientRect");
+    try {
+      // The window is 1024 wide.
+      for (const [x, left] of [[60, "346px"], [740, "454px"]] as const) {
+        at.mockReturnValue(new DOMRect(x, 300, 280, 33));
+        render(<Row />);
+        await userEvent.tab();
+        const { style } = screen.getByRole("tooltip");
+        expect([style.left, style.top]).toEqual([left, "300px"]);
+        cleanup();
+      }
+    } finally {
+      width.mockRestore();
+      at.mockRestore();
+    }
   });
 
   it("goes away when the control that has it is used", async () => {

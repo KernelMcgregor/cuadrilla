@@ -13,6 +13,14 @@ export const GLOSSARY = {
   "apply to folder": "Writes the chat's changes from the agents' copy into your own folder.",
   profile:
     "How much agents do without asking you: when they stop for your OK, and what must pass before they are done.",
+  // The kinds of memory, by the name each has on its badge (kindName in memory/memory.ts).
+  "learned from you": "A rule kept from your corrections, so that you don't have to say it again.",
+  decision: "A choice already made, so that agents keep to it instead of choosing again.",
+  convention:
+    "How things are done here, such as names, style and tools, so that new work matches the rest.",
+  gotcha: "Something that easily goes wrong, and how to avoid it.",
+  "code map": "Where something is in the code, so that agents find it without a search.",
+  fact: "Something true and worth knowing that is none of the other kinds of memory.",
 } as const;
 
 export type Word = keyof typeof GLOSSARY;

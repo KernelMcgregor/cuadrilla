@@ -3,6 +3,7 @@
 // memory, with the flags that need a look. The Memory view sorts it into kinds, and shows the
 // memory cards that wait for the owner's OK beside it (ADR 0017).
 
+import { GLOSSARY, wordOf } from "../design/glossary";
 import { memoryEntry, type DecisionView, type LiveState } from "../tasks/state";
 
 export type MemoryScope = "user" | "project" | "learned" | "private";
@@ -103,6 +104,12 @@ export const kindName = (kind: Exclude<Kind, "all">): string =>
 
 export const typeName = (type: string): string =>
   TYPES.find(([id]) => id === type)?.[1] ?? `${type.charAt(0).toUpperCase()}${type.slice(1)}`;
+
+/** What a type a note may take means; null for an older one, which the glossary leaves out. */
+export function typeMeaning(type: string): string | null {
+  const word = wordOf(typeName(type));
+  return word === null ? null : GLOSSARY[word];
+}
 
 /** A day as an entry says it: today, the weekday within a week, else the date. */
 export function dayOf(date: string, now = new Date()): string {

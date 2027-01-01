@@ -365,8 +365,9 @@ The colours, fonts, type sizes, spacing, radii and icons live in one folder,
   meaning colours keep a contrast of 4.5:1 on every surface.
 
 - `glossary.ts` explains the app's own words (lead, worker, worktree, branch, review, apply to folder,
-  profile), each once. `Term` shows a word's meaning in a tooltip, under the pointer or with the
-  keyboard's focus; a button named with one takes `useTerm`.
+  profile, and the kinds of memory), each once. `Term` shows a word's meaning in a tooltip, under the
+  pointer or with the keyboard's focus; a button named with one takes `useTerm`, and a row of a list
+  `useTerm(word, { beside: true })`, so that the tooltip doesn't cover the next rows.
 
 ### Accessibility
 
@@ -1629,11 +1630,12 @@ The sidebar says whose memory it is, and ends with a line on where it lives.
 - **Search memory** keeps the entries with every word in their title, body or source.
 - **Kinds:** **Everything**, **Learned from you** (kept from your corrections, ADR 0017),
   **Decisions**, **Conventions** (preferences and feedback too), **Gotchas** and **Code map**, each
-  with its count; **Facts**, an older type, only while there are some (ADR 0025).
+  with its count; **Facts**, an older type, only while there are some (ADR 0025). Each says what it
+  holds in a tooltip (`design/glossary.ts`), here and on an entry's badge.
 - **Add note** writes an entry of your own (`POST /api/memory/add`): its title, its text, its
-  kind, and whether it is for this project, for all your projects, or for this project and only
-  you. One of the same title in the same place gives way to it. It is kept in that place's
-  `notes.md`.
+  kind, with what that kind holds under it, and whether it is for this project, for all your
+  projects, or for this project and only you. One of the same title in the same place gives way to
+  it. It is kept in that place's `notes.md`.
 - **Waiting for your OK**, while there are any, holds the memory cards of the folder's project: a
   correction you gave twice, or an answer an agent offers to remember. Each card shows what it
   would remember and why; **This project**, **All projects** or **Don't remember** answers it, as in

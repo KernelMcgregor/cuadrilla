@@ -243,6 +243,12 @@ The desktop app's own words, as its tooltips explain them. The list is the app's
 | **Review** | The agents are finished and it is your turn: look at the changes, test them, then land the work or ask for more. |
 | **Apply to folder** | Writes the chat's changes from the agents' copy into your own folder. |
 | **Profile** | How much agents do without asking you: when they stop for your OK, and what must pass before they are done. |
+| **Learned from you** | A rule kept from your corrections, so that you don't have to say it again. |
+| **Decision** | A choice already made, so that agents keep to it instead of choosing again. |
+| **Convention** | How things are done here, such as names, style and tools, so that new work matches the rest. |
+| **Gotcha** | Something that easily goes wrong, and how to avoid it. |
+| **Code map** | Where something is in the code, so that agents find it without a search. |
+| **Fact** | Something true and worth knowing that is none of the other kinds of memory. |
 
 How a chat uses them, from its first message to landed work:
 [usage.md](usage.md#the-desktop-app).
