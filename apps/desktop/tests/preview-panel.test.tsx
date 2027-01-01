@@ -523,6 +523,16 @@ describe("selecting an element", () => {
       await act(async () => answers[1](900));
       expect(vi.mocked(preview.api.redraw).mock.calls.map(([, area]) => area.width)).toEqual([1600, 2206]);
 
+      // One that fails changes nothing, and is asked for again at the next event.
+      vi.mocked(preview.api.redraw).mockRejectedValueOnce(new Error("no preview tab p1"));
+      await act(async () => resize(1800));
+      expect(document.querySelector<HTMLElement>(".preview-pick canvas")?.style.width).toBe("2206px");
+      await act(async () => resize(1800));
+      await act(async () => answers[2](700));
+      expect(document.querySelector<HTMLElement>(".preview-pick canvas")?.style.width).toBe("1800px");
+      await act(async () => resize(2206));
+      await act(async () => answers[3](900));
+
       const ask = await box();
       expect(document.querySelector<HTMLElement>(".preview-pick canvas")?.style.width).toBe("2206px");
       expect(document.querySelector<HTMLElement>(".preview-picked")?.style.left).toBe("895px");

@@ -214,6 +214,8 @@ function ChatPreview({ chat }: { chat: OpenChat }) {
           .redraw(askedTab, { x, y, width, height }, device.size)
           .catch(() => null);
         if (stopped) return;
+        // Not redrawn: the still it has stays, and the next change of size tries again.
+        if (again === null) break;
         drawn.current = size;
         setPick((now) => now && { ...now, of: { ...now.of, ...again, area: { width, height } } });
       }
