@@ -131,3 +131,30 @@ test("no other view, and no pull request, scrolls sideways at any width", async 
     await measure("Settings");
   });
 });
+
+test("Memory uses a wide window: cards in columns, and details in lines short enough to read", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "desktop-e2e-"));
+  const { app, page } = await open(seed(dir, "later", "light"));
+  try {
+    await view(page, "Memory");
+    const cards = page.getByRole("list", { name: "Memory entries" }).getByRole("button");
+    await expect(cards.first()).toBeVisible();
+    for (const [width, columns] of [[1440, 1], [1600, 1], [2560, 2]] as const) {
+      await size(app, width, 900);
+      await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
+      const lefts = () =>
+        cards.evaluateAll((all) => new Set(all.map((each) => each.getBoundingClientRect().left)).size);
+      await expect.poll(lefts).toBe(columns);
+      expect((await cards.first().boundingBox())!.width).toBeLessThanOrEqual(675);
+      const list = (await page.locator(".memory-list").boundingBox())!;
+      const detail = (await page.locator(".memory-detail").boundingBox())!;
+      expect(detail.x).toBeCloseTo(list.x + list.width, 0);
+      expect(detail.x + detail.width).toBeCloseTo(width, 0);
+      expect((await page.locator(".memory-body").boundingBox())!.width).toBeLessThanOrEqual(580);
+      if (width === 1440) expect(detail.width).toBeCloseTo(1440 * 0.3174, 0);
+    }
+  } finally {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
