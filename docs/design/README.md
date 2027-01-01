@@ -230,8 +230,9 @@ menu, the top bar **Overnight**, **Changes** its counts, and the tabs keep the o
 
 Screen 59 is the app's around the drawing too (#791). The page draws the boxes, icons and routes, and dims what the
 picked part has no link with; the app gives the frames the colours of **Repos**. The map isn't drawn
-from the code graph (#792), so the line at the foot says what it was drawn from: what a lead read, at which
-commit of each repository. **Export** also has *Open in browser*. What 59 doesn't draw: a map that is up to
+from the code graph (#792), so the image's line at the foot doesn't hold, and the app's replaces it: what a
+lead read, at which commit of each repository. The top bar is the app's, as on every screen: *2
+repositories* and **Overnight**. The counts of links and of the inbox are the demo's. **Export** also has *Open in browser*. What 59 doesn't draw: a map that is up to
 date, which has no line over **Repos**; one that is being drawn; a project of one repository, without
 **Repos**; and no map yet, with **Draw the map**, or the way to turn on Diagrams.
 
