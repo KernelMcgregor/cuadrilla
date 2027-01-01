@@ -1,14 +1,16 @@
 // @vitest-environment jsdom
 // The app's motion (design/motion.ts): when things may move, a list whose rows come and go, a
-// count that rolls and the tabs' underline. jsdom draws nothing, so the tests say where each row and tab is.
+// count that rolls, the tabs' underline, a live dot and the new lines of a diff. jsdom draws nothing, so the tests say where each row and tab is.
 
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { changeAppearance, DEFAULT_APPEARANCE, lessMotion } from "../src/renderer/design/appearance";
+import { Dot } from "../src/renderer/design/Badge";
 import { Count } from "../src/renderer/design/Counts";
+import { DiffTable } from "../src/renderer/design/DiffTable";
 import { Rows } from "../src/renderer/design/List";
-import { inMs, slideAway } from "../src/renderer/design/motion";
+import { inMs, newTexts, slideAway } from "../src/renderer/design/motion";
 import { Tab, Tabs } from "../src/renderer/design/Tabs";
 import { tokens } from "./fixtures/tokens";
 
@@ -248,5 +250,59 @@ describe("a details pane that closes", () => {
     ]);
     await finishAll();
     expect(container.querySelectorAll("section")).toHaveLength(1);
+  });
+});
+
+describe("a live dot", () => {
+  it("is marked to pulse only where it is an agent's, a chat's or a run's", () => {
+    const { container } = render(
+      <>
+        <Dot pulses tone="working" />
+        <Dot tone="working" />
+      </>,
+    );
+    const dots = [...container.querySelectorAll(".ui-dot")];
+    expect(dots.map((dot) => dot.hasAttribute("data-pulses"))).toEqual([true, false]);
+  });
+});
+
+describe("a diff's new lines", () => {
+  const added = (...texts: string[]) => texts.map((text) => ({ kind: "add" as const, text }));
+  const table = (texts: string[], props: { grows?: boolean; split?: boolean } = { grows: true }) => (
+    <DiffTable lines={[{ kind: "del", text: "old" }, ...added(...texts)]} {...props} />
+  );
+  /** The text of each cell that fades in; a line has three. */
+  const faded = () => animated.filter(({ from }) => from.color === "transparent").map(({ text }) => text);
+
+  it("are those put in between, also among equal ones", () => {
+    expect(newTexts(["a", "}"], ["a", "}", "b", "}"])).toEqual([2, 3]);
+    expect(newTexts(["a", "c"], ["a", "b", "c"])).toEqual([1]);
+    expect(newTexts(["a", "b", "c"], ["b", "x", "a"])).toEqual([1]);
+    expect(newTexts(["a", "b"], ["a"])).toEqual([]);
+    expect(newTexts([], ["a"])).toEqual([0]);
+  });
+
+  it.each([false, true])("fade in from their tint while the diff shows (split: %s)", (split) => {
+    const props = { grows: true, split };
+    const { rerender } = render(table(["a", "c"], props));
+    rerender(table(["a", "c"], props));
+    expect(animated).toEqual([]);
+    rerender(table(["a", "b", "c"], props));
+    expect(faded()).toEqual(["", "+", "b"]);
+    expect(animated[0].options.duration).toBe(320);
+    // Only their text: nothing moves, and the tint is there at once.
+    expect(animated.every(({ from }) => Object.keys(from).join() === "color")).toBe(true);
+  });
+
+  it("show at once in a diff that nobody is writing", () => {
+    const { rerender } = render(table(["a"], {}));
+    rerender(table(["a", "b"], {}));
+    expect(animated).toEqual([]);
+  });
+
+  it("fade no more than a hundred", () => {
+    const { rerender } = render(table([]));
+    rerender(table(Array.from({ length: 150 }, (_, n) => `line ${n}`)));
+    expect(faded()).toHaveLength(300);
   });
 });

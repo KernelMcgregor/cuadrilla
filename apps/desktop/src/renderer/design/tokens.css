@@ -247,6 +247,9 @@
   --motion-roll: 1em;
   --motion-move: var(--motion-base);
   --motion-guide: var(--motion-slow);
+  /* A live dot's: how often it dips, and how far. */
+  --motion-pulse: 2000ms;
+  --motion-dip: 0.35;
 
   font-family: var(--font-ui);
   font-size: var(--text-size);
@@ -300,6 +303,7 @@
   --motion-roll: 0px;
   --motion-move: 0ms;
   --motion-guide: 0ms;
+  --motion-pulse: 0ms;
   --motion-slide: 0px;
 }
 
@@ -315,6 +319,7 @@
     --motion-roll: 0px;
     --motion-move: 0ms;
     --motion-guide: 0ms;
+    --motion-pulse: 0ms;
     --motion-slide: 0px;
   }
 }

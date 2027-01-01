@@ -602,7 +602,7 @@ export function WorkflowsPanel({
             <Rows className="workflows-running" aria-label="Running now">
               {current.map((run) => (
                 <li key={run.chat} title={run.place === null ? undefined : `Step ${run.place}`}>
-                  <Dot tone={run.waiting ? "waiting" : "working"} aria-hidden="true" />
+                  <Dot pulses tone={run.waiting ? "waiting" : "working"} aria-hidden="true" />
                   <span className="workflows-running-title">{run.title}</span>
                   <span className="workflows-running-step">
                     {run.step === null ? workflowTitle(run.workflow) : titled(run.step)}

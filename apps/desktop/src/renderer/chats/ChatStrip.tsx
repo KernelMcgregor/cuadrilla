@@ -51,7 +51,7 @@ export function ChatStrip({
                 aria-current={chat.id === openId ? "page" : undefined}
                 onClick={() => onOpen(chat)}
               >
-                <Dot tone={dot} />
+                <Dot pulses tone={dot} />
               </button>
             );
           })}

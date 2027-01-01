@@ -86,7 +86,7 @@ export function ChatHeader({
       <div className="chat-header-line">
         {titled && <h2 title={chat.title}>{chat.title}</h2>}
         <span className="chat-stands">
-          <Dot tone={merging === null ? dot : "waiting"} />
+          <Dot pulses tone={merging === null ? dot : "waiting"} />
           {merging ??
             (toTest ? "Ready to test" : toConfirm ? "Waiting for your OK" : toApprove ? "Plan waiting for you" : label)}
         </span>

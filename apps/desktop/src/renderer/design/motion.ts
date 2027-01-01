@@ -2,8 +2,9 @@
 // whatever slides or rolls from what it was. The page has already changed when any of it plays, so nothing
 // waits on it. Its durations and easings are the tokens' (tokens.css).
 
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, type RefObject } from "react";
 
+import type { DiffLine } from "../../main/diff";
 import { lessMotion } from "./appearance";
 
 /** A CSS time in milliseconds: the build may write a token's `200ms` as `.2s`. */
@@ -202,4 +203,76 @@ export function useCountMotion<E extends HTMLElement>(value: number, shown: stri
     leave(picture, [{}, { translate: grew ? above : below, opacity: 0 }], options);
   }, [value, shown]);
   return ref;
+}
+
+/** Fades in the text of a diff's added lines from their green tint. Of very many the first do: more
+ *  than that are hardly in view. */
+function fadeLines(lines: readonly (readonly Element[])[]) {
+  const options = timing("slow", "out");
+  for (const cell of lines.slice(0, MOST).flat()) play(cell, { color: "transparent" }, options);
+}
+
+/** Which of the texts `now` were not in `was`. What both start and end with stays, so of equal
+ *  lines, such as braces, it is the one put in between that is new. */
+export function newTexts(was: readonly string[], now: readonly string[]): number[] {
+  const most = Math.min(was.length, now.length);
+  let start = 0;
+  while (start < most && was[start] === now[start]) start++;
+  let end = 0;
+  while (end < most - start && was.at(-1 - end) === now.at(-1 - end)) end++;
+  const left = new Map<string, number>();
+  for (const text of was.slice(start, was.length - end)) left.set(text, (left.get(text) ?? 0) + 1);
+  return now.slice(start, now.length - end).flatMap((text, n) => {
+    const same = left.get(text) ?? 0;
+    left.set(text, same - 1);
+    return same > 0 ? [] : [start + n];
+  });
+}
+
+/** Fades in the lines added to a diff's table (DiffTable.tsx) while it shows; those it first has
+ *  don't. `lines` is null for one that doesn't grow. */
+export function useNewLines<E extends HTMLElement>(lines: readonly DiffLine[] | null) {
+  const ref = useRef<E>(null);
+  const before = useRef<readonly string[] | null>(null);
+  useLayoutEffect(() => {
+    const was = before.current;
+    const now = lines && lines.filter(({ kind }) => kind === "add").map(({ text }) => text);
+    before.current = now;
+    if (was === null || now === null || ref.current === null) return;
+    const fresh = newTexts(was, now);
+    if (fresh.length === 0) return;
+    // A line is a row, or in the split view three cells of one.
+    const cells = [...ref.current.querySelectorAll('tr[data-kind="add"] > td, td[data-kind="add"]')];
+    fadeLines(fresh.map((n) => cells.slice(3 * n, 3 * n + 3)));
+  }, [lines]);
+  return ref;
+}
+
+/** Fades in the added lines of the edits that come while a conversation shows, in every card of
+ *  theirs in `root` that is unfolded. Those of its first read, or of an earlier page, don't.
+ *  `entries` is null until they are read; `settled`: whether an entry is an edit that is done. */
+export function useNewEdits<T extends { readonly id: number }>(
+  root: RefObject<HTMLElement | null>,
+  entries: readonly T[] | null,
+  settled: (entry: T) => boolean,
+) {
+  // Every edit seen so far: a read that answers late may take one out and the next bring it back.
+  const seen = useRef<{ first: number; edits: Set<number> } | null>(null);
+  useLayoutEffect(() => {
+    if (entries === null) return;
+    const [was, first] = [seen.current, entries[0]?.id ?? 0];
+    const edits = entries.filter(settled).map(({ id }) => id);
+    if (was === null) {
+      seen.current = { first, edits: new Set(edits) };
+      return;
+    }
+    for (const id of edits) {
+      if (was.edits.has(id)) continue;
+      was.edits.add(id);
+      if (id < was.first) continue;
+      const lines = root.current?.querySelectorAll(`[data-entry="${id}"] [data-line="add"]`) ?? [];
+      fadeLines([...lines].map((line) => [...line.children]));
+    }
+    was.first = Math.min(was.first, first);
+  }, [root, entries, settled]);
 }

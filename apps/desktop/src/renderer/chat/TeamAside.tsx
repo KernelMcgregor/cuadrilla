@@ -78,7 +78,7 @@ export function TeamAside({
                   >
                     {name}
                   </button>
-                  <Dot tone={tone} />
+                  <Dot pulses tone={tone} />
                 </div>
                 {job !== null && <p className="purpose">{shorten(job.purpose)}</p>}
                 <p className="standing">

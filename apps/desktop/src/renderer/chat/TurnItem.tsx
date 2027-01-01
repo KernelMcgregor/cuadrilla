@@ -85,7 +85,7 @@ export function TurnItem({
         <span className="turn-end">
           {turn.running ? (
             <span className="at-work">
-              <Dot tone="working" />
+              <Dot pulses tone="working" />
               working
             </span>
           ) : (

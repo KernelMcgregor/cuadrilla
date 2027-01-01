@@ -5,6 +5,7 @@
 import { Fragment, type ReactNode } from "react";
 
 import type { DiffLine } from "../../main/diff";
+import { useNewLines } from "./motion";
 
 export const SIGN = { context: " ", add: "+", del: "-", hunk: "" } as const;
 
@@ -53,6 +54,7 @@ export function DiffTable({
   under,
   onPick,
   split = false,
+  grows = false,
 }: {
   label?: string;
   lines: readonly DiffLine[];
@@ -63,7 +65,10 @@ export function DiffTable({
   onPick?(line: DiffLine, index: number): void;
   /** The file before and after side by side. */
   split?: boolean;
+  /** Lines added to it while it shows fade in. */
+  grows?: boolean;
 }) {
+  const table = useNewLines<HTMLTableElement>(grows ? lines : null);
   // The first hunk's lines say where it starts; the others are set apart.
   const first = lines.findIndex((line) => line.kind === "hunk");
   const gap = ([line, index]: At, columns: number) =>
@@ -123,7 +128,7 @@ export function DiffTable({
       );
     };
     return (
-      <table className="diff-table" data-split aria-label={label}>
+      <table ref={table} className="diff-table" data-split aria-label={label}>
         <tbody>
           {splitRows(lines).map((row, key) => {
             if ("hunk" in row) {
@@ -161,7 +166,7 @@ export function DiffTable({
   }
 
   return (
-    <table className="diff-table" aria-label={label}>
+    <table ref={table} className="diff-table" aria-label={label}>
       <tbody>
         {lines.map((line, index) => (
           <Fragment key={index}>

@@ -399,7 +399,9 @@ underline slides. Menus and popovers grow from what opened them, panels come fro
 dialogs rise. A number that changes while it shows, such as the Inbox's, is a `Count`
 (`design/Counts.tsx`), which rolls to its new value. A state's colour fades to the next, and a fold
 opens to its height. A list whose rows come and go is a `Rows` (`design/List.tsx`): a new row fades
-in as the others make room, and one that is gone fades out before the others close its gap.
+in as the others make room, and one that is gone fades out before the others close its gap. The dot
+of an agent, a chat or a run at work pulses (`pulses` of `Dot`, `design/Badge.tsx`), and the lines
+of an edit that comes while its conversation or its diff shows fade in from their green tint.
 
 Nothing waits on any of it. The page changes first and the motion plays over it, and what closes is
 gone at once. A list's details pane (`.details-pane`), a removed row and a count's old number leave
@@ -409,7 +411,8 @@ Preview's panel only fades, as its native page is placed where the panel is when
 
 With **Reduce motion**, or when the system asks for less motion, things only fade, in 120 ms:
 movement is made of tokens of its own (`--motion-shift`, `--motion-rise`, `--motion-slide`,
-`--motion-scale`, `--motion-roll`, `--motion-move`, `--motion-guide`), which are then none. What
+`--motion-scale`, `--motion-roll`, `--motion-move`, `--motion-guide`, `--motion-pulse`), which are
+then none. What
 moves in code asks `lessMotion()` (`design/appearance.ts`). While the system asks, the switch shows
 on and can't be turned off.
 

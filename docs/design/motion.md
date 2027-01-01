@@ -42,5 +42,11 @@ On purpose (#759), as #730 let things that close go at once so that nothing wait
   goes at once too.
 - An added row fades in at its full height while the others slide to make room.
 - There are no toasts: the app reports errors only, inline.
-
-Not built yet (#857): the live dot's pulse, and edits streaming in.
+- The live dot dips to 35 % and back in 320 ms, then rests until the 2 s are over, and all of them
+  dip together (#857). At rest nothing is drawn: 1 or 12 dots make the app draw 10 frames a second
+  on average, with 0.2 % of a processor in the GPU process. A pulse that never rests draws all 60,
+  with 0.9 %. A live dot is an agent's, a chat's or a run's; the service's and a terminal's are
+  still.
+- An edit comes whole once its agent has made it, so what fades in is the text of its added lines,
+  on a tint that is there at once: in a conversation that shows them, and in the Changes tab, which
+  reads a file's diff again while agents work. Of more than 100 new lines, the first 100 fade.

@@ -271,6 +271,9 @@ export function lines(
 /** Whether a tool use, or a command of a batch, has not ended yet. */
 export const isOpen = (entry: RecordEntry) => entry.ok === null && entry.duration_ms === null;
 
+/** Whether it is an edit that is done, so that its lines are known. */
+export const wroteFiles = (entry: RecordEntry) => entry.kind === "edit" && !isOpen(entry);
+
 /** What a batch of commands came to: failed, passed (all succeeded), running, or "" when not
  *  known. */
 export function outcome(entry: RecordEntry): "failed" | "passed" | "running" | "" {

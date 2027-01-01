@@ -429,6 +429,36 @@ describe("ChatPanel", () => {
     expect(within(log).queryByText("fix the login")).toBeNull();
   });
 
+  it("fades in the lines of an edit that comes while it shows, and of none it had before", async () => {
+    const faded: string[] = [];
+    HTMLElement.prototype.animate = function (this: HTMLElement, frames) {
+      if ((frames as Keyframe[])[0].color === "transparent") faded.push(this.textContent!.trim());
+      return {} as Animation;
+    };
+    try {
+      const log = await open("core-3f2a", "core used Read, Grep · 2 times");
+      const edit = (id: number, done: boolean) =>
+        entry(id, "edit", {
+          ...{ ...CORE, ok: done || null, duration_ms: done ? 5 : null },
+          edits: [{ ...RECORD[5].edits![0], path: "src/new.ts", diff: "@@ -1 +1,2 @@\n a\n+b" }],
+        });
+      // While it is written there is no card, so the lines are new only once it is done.
+      act(() => pushChat("record", { entries: [edit(12, false)] }));
+      act(() => pushChat("record", { entries: [edit(12, true)] }));
+      await within(log).findByLabelText("Changes to src/new.ts");
+      expect(faded).toEqual(["2", "+", "b"]);
+      act(() => pushChat("record", { entries: [edit(12, true)] }));
+      expect(faded).toHaveLength(3);
+      // Everyone's conversation and back shows the same edits again.
+      const bar = screen.getByRole("group", { name: "Showing" });
+      await userEvent.click(within(bar).getByRole("button", { name: /^Everyone/ }));
+      await userEvent.click(within(progress()).getByRole("button", { name: "core" }));
+      expect(faded).toHaveLength(3);
+    } finally {
+      delete (HTMLElement.prototype as { animate?: unknown }).animate;
+    }
+  });
+
   it("says a worker's role and purpose beside its name, where it has one", async () => {
     const purpose = "Show the live odds on the home page again";
     const named = structuredClone(STATE);
