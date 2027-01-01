@@ -9,7 +9,7 @@ import { expect, test, type Page } from "@playwright/test";
 import electronPath from "electron";
 
 import type { ServiceStatus } from "../src/main/service";
-import { freePort, launch, openFolder, repo, showTabs } from "./helpers";
+import { freePort, keepDesignSize, launch, openFolder, repo, showTabs } from "./helpers";
 
 async function answers(port: number): Promise<boolean> {
   try {
@@ -146,6 +146,7 @@ test("saves the layout, and opens on New chat with the sidebar as it was", async
       // From the recent folders, as the welcome screen of a second launch has it.
       await page.getByRole("button", { name: /^my-app/ }).click();
       await expect(page.getByRole("main", { name: "New chat" })).toBeVisible({ timeout: 60_000 });
+      await keepDesignSize(app, page);
       await expect(splitterOf(page)).toHaveAttribute("aria-valuenow", String(layout.sidebar));
     } finally {
       await app.close();
