@@ -169,8 +169,8 @@ class PullRequest:
     draft: bool
     state: str  # as `gh` says it: OPEN, CLOSED, MERGED (GitLab's are mapped to these)
     base: str | None = None  # the branch it goes into; None: not said
-    branch: str | None = None  # the one it brings, `head` its commit and `title`: of `pull_request`
-    head: str | None = None
+    branch: str | None = None  # the one it brings; it and `title`: only of `pull_request`
+    head: str | None = None  # that one's commit, once merged the one it was merged at
     title: str = ""
 
     @property
@@ -190,6 +190,7 @@ def _merge_requests(worktree: str | Path, branch: str, *which: str) -> list[Pull
                 bool(each.get("draft") or each.get("work_in_progress")),
                 _GITLAB_STATES.get(str(each["state"]), "CLOSED"),
                 each.get("target_branch"),
+                head=each.get("sha"),
             )
             for each in _glab_json(worktree, *args) or []
         ]
@@ -199,7 +200,7 @@ def _merge_requests(worktree: str | Path, branch: str, *which: str) -> list[Pull
 
 def _pull_requests(worktree: str | Path, branch: str, *which: str) -> list[PullRequest]:
     """The branch's pull requests on GitHub that the options `which` ask for, the newest first."""
-    fields = "url,isDraft,state,baseRefName"
+    fields = "url,isDraft,state,baseRefName,headRefOid"
     args = ("pr", "list", "--head", branch, *which, "--json", fields)
     try:
         return [
@@ -208,6 +209,7 @@ def _pull_requests(worktree: str | Path, branch: str, *which: str) -> list[PullR
                 bool(each["isDraft"]),
                 str(each["state"]),
                 each.get("baseRefName"),
+                head=each.get("headRefOid"),
             )
             for each in json.loads(_gh(worktree, *args) or "[]")
         ]

@@ -126,6 +126,98 @@ def test_one_that_cannot_be_compared_blocks_only_itself(
     assert "no merge base" in draft["blocked"] and draft["files"] == 0
 
 
+# -- after the merge --------------------------------------------------------------------------
+
+
+def merged(gh: dict[str, Any], head: str) -> None:
+    """The host has the chat's pull request as merged at the commit `head`."""
+    pull = {"url": URL, "isDraft": False, "state": "MERGED", "baseRefName": "main"}
+    gh["open"].write_text(json.dumps([pull | {"headRefOid": head}]))
+
+
+def merge_on_host(tree: Path, tmp_path: Path, how: str) -> str:
+    """Push the branch and merge it on the remote, by a merge commit or a squash, which this
+    machine has not fetched: the commit it was merged at."""
+    git(tree, "push", "-q", "origin", "orch/chat")
+    host = tmp_path / "host"
+    git(tmp_path, "clone", "-q", "-b", "main", str(tmp_path / "origin.git"), str(host))
+    for key, value in (("user.name", "Host"), ("user.email", "host@example.com")):
+        git(host, "config", key, value)
+    git(host, "merge", "-q", how, "origin/orch/chat")
+    if how == "--squash":
+        git(host, "commit", "-qm", "Build the login page (#7)")
+    git(host, "push", "-q", "origin", "main")
+    return git(tree, "rev-parse", "orch/chat")
+
+
+@pytest.mark.parametrize("how", ["--no-ff", "--squash"])
+@pytest.mark.parametrize("fetched", [False, True])
+def test_commits_after_the_merge_can_land(
+    orch: Orchestrator,
+    project: str,
+    chat: str,
+    tree: Path,
+    remote: Path,
+    gh: dict[str, Any],
+    tmp_path: Path,
+    how: str,
+    fetched: bool,
+) -> None:
+    merged(gh, merge_on_host(tree, tmp_path, how))
+    if fetched:
+        git(tree, "fetch", "-q", "origin")
+    assert only(orch, project, chat)["pull_request"]["state"] == "merged"
+    assert orch.chat_outcome(project, chat)["next"] == "mark_done"
+
+    committed(tree, "logout.py", "x\n")
+    draft = only(orch, project, chat)
+    assert draft["pull_request"] is None and draft["blocked"] is None and draft["commits"]
+    assert orch.chat_outcome(project, chat)["next"] == "land"
+    assert orch.land_options(project, chat)["repos"][0]["merge"] is None
+    assert orch.open_pull_request(project, chat, "main", "Log out", "")["opened"] is True
+
+
+def test_the_base_merged_in_after_a_squash_is_nothing_to_land(
+    orch: Orchestrator,
+    project: str,
+    chat: str,
+    tree: Path,
+    remote: Path,
+    gh: dict[str, Any],
+    tmp_path: Path,
+) -> None:
+    merged(gh, merge_on_host(tree, tmp_path, "--squash"))
+    git(tree, "fetch", "-q", "origin")
+    git(tree, "merge", "-q", "--no-edit", "origin/main")
+    assert only(orch, project, chat)["pull_request"]["state"] == "merged"
+    committed(tree, "logout.py", "x\n")
+    assert only(orch, project, chat)["pull_request"] is None
+
+
+def test_a_merged_commit_made_on_the_host_is_fetched(
+    orch: Orchestrator,
+    project: str,
+    chat: str,
+    tree: Path,
+    remote: Path,
+    gh: dict[str, Any],
+    tmp_path: Path,
+) -> None:
+    git(tree, "push", "-q", "origin", "orch/chat")
+    host = tmp_path / "host"
+    git(tmp_path, "clone", "-q", "-b", "orch/chat", str(remote), str(host))
+    for key, value in (("user.name", "Host"), ("user.email", "host@example.com")):
+        git(host, "config", key, value)
+    committed(host, "suggested.py", "x\n")  # a suggestion applied there
+    git(host, "push", "-q", "origin", "orch/chat")
+    merged(gh, git(host, "rev-parse", "HEAD"))
+    assert only(orch, project, chat)["pull_request"]["state"] == "merged"
+    committed(tree, "logout.py", "x\n")
+    assert only(orch, project, chat)["pull_request"] is None
+    merged(gh, "b" * 40)  # one the remote no longer gives: nothing to compare with
+    assert only(orch, project, chat)["pull_request"]["state"] == "merged"
+
+
 # -- opening ----------------------------------------------------------------------------------
 
 

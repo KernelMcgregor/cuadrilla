@@ -513,6 +513,21 @@ def remote_tip(repo: str | Path, remote: str, branch: str, seconds: float) -> st
     return found[0]
 
 
+def has_commit(repo: str | Path, remote: str, commit: str, seconds: float) -> bool:
+    """Whether the repository has the commit (an id), fetched from the remote if it has to be:
+    False when the remote doesn't give it in time."""
+    env = own_env()
+    if not is_commit(commit):
+        return False
+    if resolve_commit(repo, commit, env):
+        return True
+    args = ("fetch", "--quiet", "--no-write-fetch-head", remote, commit)
+    try:
+        return _run(repo, args, seconds, env)[0] == 0
+    except GitError:
+        return False
+
+
 def ready(worktree: str | Path, branch: str, env: dict[str, str]) -> None:
     """Raises GitError unless the worktree has `branch` checked out and nothing unfinished."""
     found = head_branch(worktree)
