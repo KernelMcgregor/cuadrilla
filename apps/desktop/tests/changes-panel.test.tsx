@@ -92,6 +92,8 @@ let list: object;
 let patches: Record<string, object>;
 let commits: object | Error;
 let replies: Record<string, object[]>;
+/** The requests that fail, by the last part of their path, and why: for as long as they are set. */
+let failures: Record<string, string>;
 let call: ReturnType<typeof vi.fn>;
 
 let dictation: FakeDictation;
@@ -104,10 +106,13 @@ beforeEach(() => {
   list = { base: "main", requested_base: "main", base_fallback: false, truncated: false };
   patches = { "README.md": { patch: "" }, "src/login.ts": { patch: PATCH } };
   replies = {};
+  failures = {};
   commits = { commits: [], total: 0, truncated: false, upstream: null, unpushed: null };
   call = vi.fn(async (method: string, path: string) => {
     // The main process refuses what it doesn't list.
     if (!allowed(method, path)) throw new Error(`not allowed: ${method} ${path}`);
+    const failure = failures[new URL(path, "http://x").pathname.split("/").at(-1)!];
+    if (failure !== undefined) throw new Error(failure);
     if (method === "POST") return replies[path.split("/").at(-1)!].shift();
     if (path.endsWith("/code/changes")) return { ...list, files, total: files.length };
     if (path.endsWith("/code/uncommitted")) return { message: "", repos: [] };
@@ -307,7 +312,7 @@ describe("ChangesPanel", () => {
   it("keeps the list when a later read fails, and says why", async () => {
     const { rerender } = open(inGit("running"));
     await screen.findByText(/^2 files/);
-    call.mockRejectedValueOnce(new Error("git diff: failed"));
+    failures.changes = "git diff: failed";
     rerender(<Tab chat={chatIn(inGit("done"))} />);
     expect((await screen.findByRole("alert")).textContent).toBe("git diff: failed");
     expect(screen.getByText(/^2 files/)).toBeTruthy();
@@ -541,11 +546,12 @@ describe("asking the agent", () => {
     await userEvent.click(within(table).getByRole("button", { name: "Comment on line 6" }));
     const box = within(table).getByRole("textbox", { name: "Your comment on line 6" });
     await userEvent.type(box, "Why c?");
-    call.mockRejectedValueOnce(new Error("core is archived"));
+    failures.messages = "core is archived";
     await userEvent.click(within(table).getByRole("button", { name: "Send to core" }));
     expect((await screen.findByRole("alert")).textContent).toBe("core is archived");
     expect((box as HTMLTextAreaElement).value).toBe("Why c?");
 
+    failures = {};
     replies.messages = [{}];
     await userEvent.click(within(table).getByRole("button", { name: "Send to core" }));
     const fence = "```";
@@ -618,7 +624,7 @@ describe("a folder without Git", () => {
     open(withoutGit());
     await userEvent.click(await screen.findByRole("button", { name: "Undo changes" }));
     const back = await screen.findByRole("button", { name: "Put README.md back" });
-    call.mockRejectedValueOnce(new Error("the service is down"));
+    failures.undo = "the service is down";
     await userEvent.click(back);
     expect((await screen.findByRole("alert")).textContent).toBe("the service is down");
     expect(screen.getByRole("button", { name: "Put README.md back" })).toBeTruthy();
