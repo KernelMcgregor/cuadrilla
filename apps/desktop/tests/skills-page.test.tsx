@@ -7,6 +7,9 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi, type Mock } from "vitest";
 
 import type { Inventory } from "../src/renderer/skills/inventory";
+// The page loads the writing editor when it first shows. Loaded here, before any test runs, or the
+// first wait for it races that load on a busy machine.
+import "../src/renderer/skills/Writing";
 import { WorkflowsPanel } from "../src/renderer/workflows/WorkflowsPanel";
 import { inventory, skill } from "./fixtures/inventory";
 import { agent, live } from "./fixtures/live";
