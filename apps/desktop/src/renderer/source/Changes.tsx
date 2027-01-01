@@ -1,20 +1,25 @@
-// A repository's uncommitted changes, as docs/design/29-source-two-repos.png draws them: what is
-// staged, then the rest, new files among them, each file with its folder and a letter for what
-// happened to it. A file staged and changed again since is in both. Stage, Unstage and Discard
+// The uncommitted changes of a repository of your checkout, or of a chat's worktree of it, as
+// docs/design/44-source-by-task.png draws them: what is staged, then the rest, new files among them,
+// each file with its folder and a letter for what happened to it, and the chat that it came from
+// when you applied it to the folder. While nothing is staged, the changes need no heading. A file staged and changed again since is in both. Stage, Unstage and Discard
 // show on a row with the pointer or the focus on it; Discard asks first. A click on a file opens
 // its diff (DiffView.tsx). Stash, in the heading, puts them all away (Stashes.tsx lists the stashes).
-// Above them, the message of the commit: ⌘Enter commits what is staged.
+// Above them, while something is staged, the message of the commit, a subject and a body: ⌘Enter in
+// either commits it.
 
 import { type KeyboardEvent, useState } from "react";
 
 import type { Side } from "../../main/fileDiff";
 import type { Change, ChangeKind } from "../../main/source";
+import { joinMessage, MessageBox, NO_MESSAGE } from "../changes/message";
+import { Merging } from "../conflicts/Merging";
 import { Button, IconButton } from "../design/Button";
 import { Dialog } from "../design/Dialog";
 import { Icon } from "../design/Icon";
+import { Rows } from "../design/List";
 import { useDraft } from "../layout/drafts";
 import { mac } from "../palette/keys";
-import type { Doing, Run, RunIn } from "./runs";
+import { at, type Doing, type Place, placeKey, type Run, type RunIn } from "./runs";
 
 export const LETTER: Record<ChangeKind, string> = {
   modified: "M",
@@ -54,30 +59,40 @@ export interface Picked {
 }
 
 export function Changes({
-  repo,
+  place,
   changes,
   run,
   onRun,
   picked,
   onPick,
-  commits = true,
+  onConflicts,
+  from,
+  working = false,
+  onCommitTo,
 }: {
-  /** The repository's name, in a folder that holds several. */
-  repo?: string;
-  changes: Change[];
+  place: Place;
+  changes: readonly Change[];
   run: Run;
   onRun: RunIn;
   picked: Picked | null;
   /** Opens a file's diff. */
   onPick(file: Picked): void;
-  /** With the box for a commit's message. */
-  commits?: boolean;
+  /** Opens the conflicts there: all of them, or those of one file. */
+  onConflicts(path?: string): void;
+  /** The title of the chat whose file it is, by its path; undefined for one of your own. */
+  from?(path: string): string | undefined;
+  /** An agent of the chat works there now. */
+  working?: boolean;
+  /** Goes to where your checkout's commit is pushed, or made on another branch. */
+  onCommitTo?(): void;
 }) {
   const [discarding, setDiscarding] = useState<Change | null>(null);
   const { busy, failed } = run;
   const git = window.openfleet.git;
+  const key = placeKey(place);
   const act = (action: "stage" | "unstage", paths: string[]) =>
-    void onRun(repo ?? "", "changes", () => git[action](paths, repo));
+    void onRun(key, "changes", () => git[action](paths, ...at(place)));
+  const isStaged = changes.some((change) => change.staged !== null);
   const group = (side: Side, title: string) => {
     const files = changes.filter((change) => change[side] !== null);
     if (files.length === 0) return null;
@@ -85,9 +100,12 @@ export function Changes({
     const label = side === "staged" ? "Unstage" : "Stage";
     const icon = side === "staged" ? "remove" : "add";
     // It takes both groups: in the heading of the changes, or of what is staged when that is all.
-    const stashes = side === "unstaged" || changes.every((change) => change.unstaged === null);
+    // Not in a chat's worktree: its stash would be among yours, as they are the repository's.
+    const stashes =
+      place.chat === undefined &&
+      (side === "unstaged" || changes.every((change) => change.unstaged === null));
     return (
-      <section className="source-list source-files" aria-label={title}>
+      <section className="source-list source-files" data-bare={!isStaged} aria-label={title}>
         <header>
           <h3>{title}</h3>
           {stashes && (
@@ -95,34 +113,41 @@ export function Changes({
               icon="stash"
               label="Stash all changes"
               disabled={busy !== null}
-              onClick={() => void onRun(repo ?? "", "stash", () => git.stash(repo))}
+              onClick={() => void onRun(key, "stash", () => git.stash(place.repo))}
             />
           )}
           <IconButton
             icon={icon}
             label={`${label} all`}
-            disabled={busy !== null}
-            onClick={() => act(action, files.map((change) => change.path))}
+            disabled={busy !== null || files.every((change) => change[side] === "conflicted")}
+            onClick={() =>
+              act(action, files.filter((change) => change[side] !== "conflicted").map((change) => change.path))
+            }
           />
         </header>
-        <ul>
+        <Rows>
           {files.slice(0, SHOWN).map((change) => {
-            const { path, from } = change;
+            const { path, from: was } = change;
             const kind = change[side]!;
-            const [name, folder] = split(path);
-            const whole = from !== null && side === "staged" ? `${from} → ${path}` : path;
+            const [name, inside] = split(path);
+            const folder = [place.repo, inside].filter(Boolean).join("/");
+            const whole = was !== null && side === "staged" ? `${was} → ${path}` : path;
+            const chat = from?.(path);
             return (
-              <li key={path} className="change" data-kind={kind}>
+              <li key={path} className="change" data-kind={kind} data-from={chat !== undefined}>
                 <button
                   type="button"
                   className="change-open"
                   title={whole}
                   aria-current={(picked?.path === path && picked.side === side) || undefined}
-                  onClick={() => onPick({ path, side })}
+                  onClick={() => (kind === "conflicted" ? onConflicts(path) : onPick({ path, side }))}
                 >
                   <Icon name="document" size="sm" />
                   <span className="name">{name}</span>
                   <span className="folder">{folder}</span>
+                  {chat !== undefined && (
+                    <span className="from" title={`from ${chat}`}>{`from ${chat}`}</span>
+                  )}
                 </button>
                 <span className="change-actions">
                   {side === "unstaged" && kind !== "conflicted" && (
@@ -133,12 +158,15 @@ export function Changes({
                       onClick={() => setDiscarding(change)}
                     />
                   )}
-                  <IconButton
-                    icon={icon}
-                    label={`${label} ${path}`}
-                    disabled={busy !== null}
-                    onClick={() => act(action, [path])}
-                  />
+                  {/* One in conflict is staged once it is resolved, which its view knows. */}
+                  {kind !== "conflicted" && (
+                    <IconButton
+                      icon={icon}
+                      label={`${label} ${path}`}
+                      disabled={busy !== null}
+                      onClick={() => act(action, [path])}
+                    />
+                  )}
                 </span>
                 <span className="kind" role="img" title={KIND[kind]} aria-label={KIND[kind]}>
                   {LETTER[kind]}
@@ -149,14 +177,27 @@ export function Changes({
           {files.length > SHOWN && (
             <li className="placeholder">and {files.length - SHOWN} more</li>
           )}
-        </ul>
+        </Rows>
       </section>
     );
   };
 
   return (
     <>
-      {commits && changes.length > 0 && <Message repo={repo} busy={busy !== null} onRun={onRun} />}
+      <Merging key={key} place={place} working={working} onOpen={() => onConflicts()} />
+      {isStaged && <Message place={place} busy={busy !== null} onRun={onRun} />}
+      {isStaged && onCommitTo !== undefined && (
+        <Button className="source-commit-to" variant="ghost" onClick={onCommitTo}>
+          Push it, or commit to another branch…
+        </Button>
+      )}
+      {isStaged && place.chat !== undefined && (
+        <p className="source-line placeholder">
+          {working
+            ? "Commits to the chat’s branch. It can’t be switched while its agents work here."
+            : "Commits to the chat’s branch, where its worktree stays."}
+        </p>
+      )}
       {failed !== null && CHANGING.includes(failed.doing) && (
         <p className="source-error" role="alert">
           {failed.error}
@@ -164,19 +205,14 @@ export function Changes({
       )}
       {group("staged", "Staged")}
       {group("unstaged", "Changes")}
-      {changes.length === 0 && (
-        <section className="source-list" aria-label="Changes">
-          <h3>Changes</h3>
-          <p className="source-line">No uncommitted changes</p>
-        </section>
-      )}
       {discarding !== null && (
         <Discard
           change={discarding}
+          working={working}
           onClose={() => setDiscarding(null)}
           onDiscard={() => {
             setDiscarding(null);
-            void onRun(repo ?? "", "changes", () => git.discard(discarding.path, repo));
+            void onRun(key, "changes", () => git.discard(discarding.path, ...at(place)));
           }}
         />
       )}
@@ -184,36 +220,38 @@ export function Changes({
   );
 }
 
-function Message({ repo, busy, onRun }: { repo?: string; busy: boolean; onRun: RunIn }) {
-  const [message, setMessage] = useDraft(`commit:${repo ?? ""}`, "");
+function Message({ place, busy, onRun }: { place: Place; busy: boolean; onRun: RunIn }) {
+  const [message, setMessage] = useDraft(`commit:${placeKey(place)}`, NO_MESSAGE);
   const commit = async (event: KeyboardEvent) => {
     if (event.key !== "Enter" || !(mac() ? event.metaKey : event.ctrlKey)) return;
     event.preventDefault();
     if (busy) return;
     const sent = message;
-    const done = await onRun(repo ?? "", "commit", () => window.openfleet.git.commit(sent, repo));
+    const done = await onRun(placeKey(place), "commit", () =>
+      window.openfleet.git.commit(joinMessage(sent), ...at(place)),
+    );
     // What you wrote meanwhile is the next one's.
-    if (done) setMessage((now) => (now === sent ? "" : now));
+    if (done) setMessage((now) => (now === sent ? NO_MESSAGE : now));
   };
   return (
-    <textarea
-      className="source-message"
-      aria-label="Commit message"
-      placeholder={`Message (${mac() ? "⌘↵" : "Ctrl+Enter"} to commit)`}
-      rows={1}
-      value={message}
-      onChange={(event) => setMessage(event.target.value)}
-      onKeyDown={(event) => void commit(event)}
-    />
+    <div className="source-message" onKeyDown={(event) => void commit(event)}>
+      <MessageBox
+        message={message}
+        onChange={setMessage}
+        placeholder={`Message (${mac() ? "⌘↵" : "Ctrl+Enter"} to commit)`}
+      />
+    </div>
   );
 }
 
-function Discard({
+export function Discard({
   change,
+  working,
   onClose,
   onDiscard,
 }: {
   change: Change;
+  working: boolean;
   onClose(): void;
   onDiscard(): void;
 }) {
@@ -230,6 +268,7 @@ function Discard({
               ? "It goes back to what is staged. This can't be undone."
               : "It goes back to the last commit. This can't be undone."}
         </p>
+        {working && <p>An agent of this chat is working there now.</p>}
         <div className="source-discard-actions">
           <Button onClick={onClose}>Cancel</Button>
           <Button variant="primary" onClick={onDiscard}>

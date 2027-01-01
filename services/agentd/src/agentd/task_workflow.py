@@ -15,7 +15,25 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import loadout, messages, overnight, repo_trees, roles, step_runs, step_team, workflows
+from . import (
+    automation,
+    branch_flow,
+    commit_guard,
+    config,
+    diagram_lines,
+    done_rounds,
+    loadout,
+    messages,
+    overnight,
+    plan_files,
+    plan_first,
+    repo_trees,
+    roles,
+    step_runs,
+    step_team,
+    workflow_picks,
+    workflows,
+)
 from .models import Agent
 from .store import Store
 
@@ -61,6 +79,21 @@ def lead_of(store: Store, agent: Agent) -> Agent | None:
     return None
 
 
+def chat_lead(store: Store, agent_id: str) -> Agent | None:
+    """The lead of the chat the agent is in: the top of its project's tree, started for one task
+    (core/chats.leads); None: it is in no chat."""
+    current, seen = store.get_agent(agent_id), {agent_id}
+    while current and current.parent_id and current.parent_id not in seen:
+        above = store.get_agent(current.parent_id)
+        if above is None or above.project != current.project:
+            break
+        seen.add(above.id)
+        current = above
+    if current and current.project and leads_task(current) and is_lead(store, current):
+        return current
+    return None
+
+
 def team_head(store: Store, agent: Agent) -> Agent | None:
     """Whose step rules the agents that `agent` starts, and counts them: the agent of a parallel
     step that has not ended when `agent` is it or is below it, else the task's lead (None: the
@@ -90,9 +123,11 @@ def step_starts_agents(store: Store, agent: Agent) -> bool:
 
 def crew(store: Store, head: Agent) -> list[Agent]:
     """The agents that `head` (team_head) counts as its own: the task's members for its lead,
-    the agents below it for a parallel step's agent."""
+    the agents below it for a parallel step's agent. Not the review agent cuadrilla starts
+    itself (core/done_review.py): it takes no place of the team's."""
+    reviewers = done_rounds.reviewers(store)
     if lead_of(store, head) == head:
-        return members(store, head)
+        return [agent for agent in members(store, head) if agent.id not in reviewers]
     agents = store.list_agents(head.project)
     below, found = {head.id}, True
     while found:
@@ -232,6 +267,98 @@ def finish_of(store: Store, agent: Agent) -> Finish:
     return Finish.of(workflow.finish) if workflow else Finish()
 
 
+def profile_opens(store: Store, lead: Agent) -> bool:
+    """Whether the chat's pull request and merge are its automation profile's
+    (core/git_deliver.py): not while its workflow says it opens none (`finish.pr: false`, an end
+    that delivers nothing), nor in a try of a workflow or a run the owner stopped, nor while its
+    lead asks before it opens one itself (`gates.pr`)."""
+    if (run := step_runs.latest(store, lead.id)) is not None:
+        delivers = run.end["action"] in ("pull_request", "merge")
+        return run.status == step_runs.DONE and delivers and not run.trial
+    try:
+        workflow = workflow_of(store, lead)
+    except workflows.WorkflowError:
+        return False
+    if workflow is None or not Finish.of(workflow.finish).pr:
+        return False
+    return not in_effect(store, Gates.of(workflow.gates)).pr
+
+
+def plan_dial(store: Store, agent: Agent) -> str:
+    """Whether the agent plans first now, as its chat's profile says (plan_first.value): NO for
+    any agent but a chat's lead and the agent of a parallel step, and before a chat on Auto has
+    picked its workflow."""
+    chat = chat_lead(store, agent.id)
+    if chat is None or workflow_picks.picking(store, chat.id):
+        return plan_first.NO
+    team = None
+    if agent.id == chat.id and step_runs.latest(store, chat.id) is None:
+        try:
+            team = workflow_of(store, chat)
+        except workflows.WorkflowError:  # its turn says why
+            return plan_first.NO
+    dial = plan_first.value(store, agent, chat, team)
+    # A worker's worktree: the lead judged its task small and went ahead, so no later answer of
+    # its is a plan.
+    if dial == plan_first.LARGE and agent.id == chat.id:
+        below = [each for each in members(store, chat) if each.owns_worktree]
+        return plan_first.NO if below else dial
+    return dial
+
+
+def start_planning(store: Store, agent: Agent) -> None:
+    """As the agent's work starts: put it in plan review when the dial says always."""
+    if agent.plan_state is None and plan_dial(store, agent) == plan_first.ALWAYS:
+        store.set_plan_state(agent.id, plan_files.PLANNING)
+
+
+def plans_by_answer(store: Store, agent: Agent) -> bool:
+    """Whether the answer of the agent's turn is its plan, once it has a plan's sections: in plan
+    review on a program that cannot hold a plan, and while it may judge its task large. Never for
+    an agent outside a chat's own work."""
+    if agent.plan_state is None:
+        return plan_dial(store, agent) == plan_first.LARGE
+    if plan_files.holds(agent.provider):
+        return False
+    chat = chat_lead(store, agent.id)
+    return chat is not None and (chat.id == agent.id or runs_parallel_step(store, agent))
+
+
+def plan_lines(store: Store, agent: Agent) -> list[str]:
+    """In a step's brief: what the Plan first dial asks of its agent, or the plan it had
+    approved."""
+    said = plan_first.line(store, agent, plan_dial(store, agent))
+    if said is None:
+        return []
+    after = " What this step hands over comes after that." if agent.plan_state else ""
+    return [f"- Plan: {said}.{after}"]
+
+
+OWNER_COMMITS = (
+    "none, the owner commits this work: leave every change uncommitted, unless they ask you to"
+    " commit"
+)
+
+
+COMMIT_MESSAGE = (
+    f"- Commit messages: a subject of at most {commit_guard.SUBJECT} characters in the imperative"
+    ' ("Add the export", not "Added the export"), a blank line, then a body that says why.'
+    " Co-author lines stay at the end."
+)
+
+
+def owner_commits(store: Store, lead: Agent, workflow: workflows.Workflow) -> bool:
+    """Whether the chat's profile leaves its commits to the owner. Work that is joined by its
+    commits (worktrees of their own) is committed all the same."""
+    chat = chat_lead(store, lead.id)
+    if chat != lead or Finish.of(workflow.finish).commits != LEAD_COMMITS:
+        return False
+    if not (lead.owns_worktree or shares(store, lead, workflow)):
+        return False
+    profile = automation.resolve(store, lead.project, lead.id)
+    return profile.value(automation.COMMIT) == "you"
+
+
 def commits_refused(store: Store, agent: Agent) -> bool:
     """Whether the agent may not commit: its task's lead commits (`finish.commits: lead`)
     and it works in the lead's checkout or in one of the task's shared worktrees
@@ -313,6 +440,28 @@ def workflow_of(store: Store, agent: Agent) -> workflows.Workflow | None:
 
 
 def brief(store: Store, agent: Agent) -> str:
+    """The system prompt section on the agent's task's workflow (`_brief`), and in a chat the
+    skills that the owner's profile wins over: the agents read them too."""
+    text = _brief(store, agent)
+    lead = lead_of(store, agent) if text else None
+    chat = chat_lead(store, lead.id) if lead else None
+    if chat is None:
+        return text
+    lines = []
+    if chat == agent and (workflow := workflow_of(store, agent)) is not None:
+        lines += diagram_lines.lines(store, agent, workflow, plan_dial(store, agent))
+    lines += [
+        f"- Skills: do not follow the `{each.said.skill}` skill on"
+        f" {automation.MATTERS[each.said.dial]}. The owner's settings hold instead."
+        for each in automation.resolve(store, chat.project, chat.id).conflicts
+        if each.profile_wins
+    ]
+    if project := store.get_project(chat.project or ""):
+        lines += branch_flow.overruled_lines(store, project)
+    return "\n".join([text, *lines])
+
+
+def _brief(store: Store, agent: Agent) -> str:
     """The system prompt section on the agent's task's workflow: for its lead the gates and
     the finish; for the task's other agents how they ask (member_questions) and, for one that
     may not commit (commits_refused), that rule; "" for an agent in no task. Raises
@@ -341,22 +490,36 @@ def brief(store: Store, agent: Agent) -> str:
     questions = lead_questions(gates)
     if (run := step_runs.latest(store, agent.id)) is not None:
         return step_brief(store, agent, run, workflow, questions, with_git)
-    plan = (
-        "your plan waits for the user's approval (plan mode)"
-        if gates.plan
-        else "your plan needs no approval: write it to"
+    free = (
+        "your plan needs no approval: write it to"
         f" `./.agents/tasks/{agent.id}/plans/{agent.id}-plan.md`, then go ahead"
     )
+    if gates.plan and plan_files.holds(agent.provider):
+        plan = "your plan waits for the user's approval (plan mode)"
+    else:
+        said = plan_first.line(store, agent, plan_dial(store, agent))
+        plan = free if said is None else said
+        if said == plan_first.JUDGE:
+            plan = f"{said}; {free}"
     if not finish.pr:
         pr = "this task opens none: report the checked work instead"
     elif gates.pr:
         pr = "before you open one, ask the user with request_decision and wait for the approval"
+    elif chat_lead(store, agent.id) == agent:
+        dial = automation.resolve(store, agent.project, agent.id).value(automation.PULL_REQUEST)
+        pr = (
+            "none, the owner opens it: report the checked work"
+            if dial == "you"
+            else f"open none yourself: {config.PROJECT_NAME} opens it once the task is done"
+        )
     else:
         pr = "open it when the work is checked, without asking"
     commits = (
         "none, this folder is not a Git repository: leave the task's work in your copy of it,"
         " and the user applies it to the folder"
         if not with_git
+        else OWNER_COMMITS
+        if owner_commits(store, agent, workflow)
         else lead_commits(store, agent, workflow)
         if finish.commits == LEAD_COMMITS
         else "each agent commits its own work"
@@ -378,7 +541,8 @@ def brief(store: Store, agent: Agent) -> str:
         f"- Plan: {plan}.\n"
         f"- Team: {team_line(workflow, with_git, has_repos(store, agent))}.\n"
         f"- Commits: {commits}.\n"
-        f"- Pull request: {pr}.\n"
+        + (f"{COMMIT_MESSAGE}\n" if with_git else "")
+        + f"- Pull request: {pr}.\n"
         f"- Knowledge base: {curator}."
     )
 
@@ -416,6 +580,7 @@ def step_brief(
             f"## Workflow `{run.workflow}`\n"
             f"- Its run has ended ({run.status}): do what the owner asks. Open no pull request"
             " and merge nothing unless they ask."
+            + (f"\n- Commits: {OWNER_COMMITS}." if owner_commits(store, lead, workflow) else "")
         )
     definition = run.definition_of(step)
     if "agent" not in definition:
@@ -425,11 +590,14 @@ def step_brief(
         "You lead this step in a session of its own: earlier steps hand over through files,"
         " not through this conversation, and the next step starts with a new one.",
         *_step_lines(store, run, step, f"./.agents/tasks/{lead.id}"),
+        *plan_lines(store, lead),
     ]
     sub = step_team.current(store, lead.id)
     commits = (
         "none, this folder is not a Git repository: leave the work in your copy of it"
         if not with_git
+        else OWNER_COMMITS
+        if owner_commits(store, lead, workflow)
         else lead_commits(store, lead, workflow)
         if Finish.of(workflow.finish).commits == LEAD_COMMITS
         else "each agent commits its own work"
@@ -439,6 +607,7 @@ def step_brief(
         *_starts_lines(sub),
         f"- Team: {step_team_line(workflow, sub, with_git, has_repos(store, lead))}.",
         f"- Commits: {commits}.",
+        *([COMMIT_MESSAGE] if with_git else []),
         "- Pull request and merging into the base branch: none in this step; the workflow's end"
         " does what it says.",
         "- When the step's work is done and handed over, end your turn: the next step starts"
@@ -499,9 +668,11 @@ def parallel_brief(
         f"You do this step at the same time as {', '.join(beside)}, each in {where} of its own"
         " that starts from the chat's work.",
         *_step_lines(store, run, step, str(task_dir(lead))),
+        *plan_lines(store, agent),
         member_questions(store, agent, lead),
         *_parallel_team_lines(store, agent),
         f"- Commits: {commits} {taken}",
+        *([COMMIT_MESSAGE] if has_git(store, agent) else []),
         "- Pull request and merging: none in this step.",
         "- When the step's work is done and handed over, end your turn.",
     ]

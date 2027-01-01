@@ -8,13 +8,15 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
+from .. import permissions
 from ..loadout import Loadout
 from ..models import (  # noqa: F401 (for the providers)
+    ASK,
     CHECKLIST,
     DONE,
     IN_PROGRESS,
@@ -22,6 +24,7 @@ from ..models import (  # noqa: F401 (for the providers)
     REMOVED,
     TOOL_DONE,
     Agent,
+    Ask,
     Checklist,
     Event,
     FileEdit,
@@ -36,6 +39,10 @@ from ..redact import redact
 # another turn to report that. The runner counts it as a result, but it does not end a
 # lead's turn the way the answer to the prompt does.
 NOTIFICATION_RESULT = "notification_result"
+
+# The file of a turn's scratch directory (RunContext.scratch) that the CLI's stderr goes to: a
+# provider whose CLI tells only there why it stopped may read it as the stream ends.
+STDERR_FILE = "stderr.log"
 
 
 @dataclass
@@ -138,6 +145,9 @@ class RunContext:
     # The agent's identity section (in system_prompt too), for a CLI that gets the system
     # prompt on a session's first turn only (kit.with_role_prefix).
     identity: str = ""
+    # False: the CLI's own attribution of commits and pull requests is turned off for the turn,
+    # where it has a switch (the setting `attribution`); True leaves it as the user has it.
+    attribution: bool = True
     mcp: McpServer | None = None
     lead: bool = False  # the role runs sub-agents and must stay reachable between turns
     output_schema: dict[str, Any] | None = None
@@ -164,6 +174,38 @@ class RunContext:
     # The task's workflow has its lead commit and the agent shares the lead's worktree
     # (task_workflow.commits_refused): its commits are refused, on a provider that can.
     no_commit: bool = False
+    # The command of a hook that runs as the turn ends, and may have it go on (core/done_stop.py);
+    # Claude Code runs it, other providers ignore it.
+    stop_hook: tuple[str, ...] = ()
+    # What the agent may do without asking (permissions.py), from its chat's automation profile:
+    # the provider gives its program the mode nearest to it, unless the agent has one of its own
+    # (Agent.permission), and in either case the deny list. None: the provider's default mode
+    # and no deny list (a caller that is no agent's turn).
+    may: str | None = None
+    # The shell commands the owner allowed in the chat, for a program that cannot ask in mid-turn
+    # (it refuses, and the runner asks): allowed beside the level.
+    allowed_commands: tuple[str, ...] = ()
+    # The project's release branches (branch_flow.py), which no agent pushes to.
+    protected_branches: tuple[str, ...] = ()
+
+    @property
+    def denied(self) -> tuple[str, ...]:
+        """The turn's deny list: everyone's, and the pushes to a protected branch."""
+        own = [each for name in self.protected_branches for each in permissions.pushes_to(name)]
+        return (*permissions.DENIED, *own)
+
+
+@dataclass(frozen=True)
+class QuickTurn:
+    """How a provider runs a small question of cuadrilla's own, such as a chat's title
+    (core/chat_titles.py): on a cheap model of its own, changing nothing. `model`: its name; or,
+    when the account decides which there are, what finds one, given the chat's model (None: not
+    known), which may run the CLI, and gives None when there is none. `effort`: None for a model
+    that takes none. `permission`: the mode (Agent.permission) in which it changes nothing."""
+
+    model: str | Callable[[str | None], str | None]
+    effort: str | None
+    permission: str
 
 
 @dataclass
@@ -181,6 +223,9 @@ class Invocation:
     private_files: dict[Path, str] = field(default_factory=dict)
     # Info lines the runner logs for the turn, e.g. a setting the CLI cannot take.
     notes: list[str] = field(default_factory=list)
+    # The CLI asks for approval on its stream and waits for the answer on stdin (Provider.
+    # answer_ask): the runner keeps stdin open until the turn's result.
+    asks: bool = False
 
 
 class TurnStream(Protocol):
@@ -294,6 +339,12 @@ class Provider(Protocol):
     #                                   a routed vendored skill comes with its set's
     #                                   [claude.<skill>] overlay (skill_routing.preload);
     #                                   default False
+    #   answer_ask(ask: Ask, allowed: bool) -> str
+    #                                   the stdin line that answers a request of a turn whose
+    #                                   Invocation has `asks`; refused, the CLI ends the turn
+    #   quick_turn: QuickTurn | None    how it runs a small question on a cheap model; None
+    #                                   (default): it gets none, and its chats keep their first
+    #                                   line as the title
     #   min_version: tuple[int, ...]    the oldest CLI version it supports; none: any
     # Invocation.notes (default empty) holds info lines the runner logs for the turn.
 

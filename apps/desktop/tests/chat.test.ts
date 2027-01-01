@@ -176,7 +176,7 @@ describe("lines", () => {
 
   it("shows what an agent does now in its place", () => {
     const shown = lines(record, { open: new Set([6]) });
-    expect(shown[3]).toEqual({ type: "live", key: "e6", agentId: "core-3f2a" });
+    expect(shown[3]).toMatchObject({ type: "live", key: "e6", agentId: "core-3f2a" });
   });
 });
 

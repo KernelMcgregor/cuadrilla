@@ -21,8 +21,10 @@ import {
   whereKept,
   type MemoryEntry,
 } from "../src/renderer/memory/memory";
+import { GLOSSARY, type Word } from "../src/renderer/design/glossary";
 import { MemoryView } from "../src/renderer/memory/MemoryView";
 import type { DecisionView, LiveState } from "../src/renderer/tasks/state";
+import { fakeDiagram } from "./fixtures/diagram";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
 import { noGit, noIssues } from "./fixtures/git";
@@ -113,6 +115,7 @@ beforeEach(() => {
     release: noRelease(),
     forge: noForge(),
     dictation: fakeDictation().api,
+    diagram: fakeDiagram(),
     issues: noIssues(),
     service: { status: async () => RUNNING, onStatus: () => () => {} },
     appearance: { load: async () => null, save: async () => {}, onChanged: () => () => {} },
@@ -232,6 +235,79 @@ describe("MemoryView", () => {
     expect(screen.getByRole("heading", { name: "Learned from you" })).toBeTruthy();
   });
 
+  const HELD: [string, Word][] = [
+    ["Learned from you", "learned from you"],
+    ["Decisions", "decision"],
+    ["Conventions", "convention"],
+    ["Gotchas", "gotcha"],
+    ["Code map", "code map"],
+    ["Facts", "fact"],
+  ];
+
+  it("says what each kind holds, under the pointer and with the keyboard", async () => {
+    const user = userEvent.setup();
+    entries = [entry("a-fact", { type: "fact" })];
+    render(<MemoryView />);
+    await entryList();
+    const kinds = within(screen.getByRole("list", { name: "Kinds" }));
+    for (const [name, word] of HELD) {
+      await user.hover(kinds.getByRole("button", { name: new RegExp(name) }));
+      await vi.waitFor(() => expect(screen.getByRole("tooltip").textContent).toBe(GLOSSARY[word]));
+      await user.unhover(kinds.getByRole("button", { name: new RegExp(name) }));
+      await vi.waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+    }
+    // From the search down the kinds: Everything needs no words.
+    await user.click(screen.getByLabelText("Search memory"));
+    await user.tab();
+    expect(document.activeElement?.textContent).toContain("Everything");
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    for (const [name, word] of HELD) {
+      await user.tab();
+      expect(document.activeElement?.textContent).toContain(name);
+      expect(screen.getByRole("tooltip").textContent).toBe(GLOSSARY[word]);
+    }
+  });
+
+  it("says what an entry's kind holds on its badge, a Tab stop beside the list only", async () => {
+    const user = userEvent.setup();
+    entries = [entry("mind-the-cache", { type: "gotcha" })];
+    render(<MemoryView />);
+    const onCard = within(await entryList()).getByText("Gotcha");
+    expect(onCard.hasAttribute("tabindex")).toBe(false);
+    await user.hover(onCard);
+    expect((await screen.findByRole("tooltip")).textContent).toBe(GLOSSARY.gotcha);
+    await user.unhover(onCard);
+    await vi.waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+    within(await entryList()).getByRole("button").focus();
+    await user.tab();
+    expect(document.activeElement).toBe(
+      within(screen.getByRole("region", { name: "mind the cache" })).getByText("Gotcha"),
+    );
+    expect(screen.getByRole("tooltip").textContent).toBe(GLOSSARY.gotcha);
+  });
+
+  it("says what the kind chosen holds, for a note and for an edit", async () => {
+    const user = userEvent.setup();
+    entries = [entry("fonts")];
+    render(<MemoryView />);
+    await entryList();
+    const meaning = (select: HTMLElement) =>
+      document.getElementById(select.getAttribute("aria-describedby") ?? "")?.textContent;
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    const type = screen.getByLabelText("Type");
+    // A preference, an older type.
+    expect(meaning(type)).toBeUndefined();
+    await user.selectOptions(type, "Code map");
+    expect(meaning(type)).toBe(GLOSSARY["code map"]);
+    await user.click(screen.getByRole("button", { name: "Add note" }));
+    const kind = screen.getByLabelText("Kind");
+    expect(meaning(kind)).toBe(GLOSSARY.convention);
+    for (const [name, word] of [["Decision", "decision"], ["Gotcha", "gotcha"], ["Code map", "code map"]] as const) {
+      await user.selectOptions(kind, name);
+      expect(meaning(kind)).toBe(GLOSSARY[word]);
+    }
+  });
+
   it("searches", async () => {
     const user = userEvent.setup();
     render(<MemoryView />);
@@ -291,6 +367,15 @@ describe("MemoryView", () => {
       ),
     );
     expect(screen.getByRole("region", { name: "use pnpm" })).toBeTruthy();
+  });
+
+  it("draws an entry's Markdown, in the list too", async () => {
+    entries = [entry("tabs", { body: "Use **tabs**." })];
+    render(<MemoryView />);
+    const list = await entryList();
+    expect(within(list).getByText("tabs", { selector: "strong:not(.memory-title *)" })).toBeTruthy();
+    const detail = screen.getByRole("region", { name: "tabs" });
+    expect(within(detail).getByText("tabs", { selector: "p > strong" })).toBeTruthy();
   });
 
   it("offers no other place for a private entry", async () => {

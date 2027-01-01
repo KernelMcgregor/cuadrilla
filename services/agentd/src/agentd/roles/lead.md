@@ -17,8 +17,14 @@ codebase, and get the work done through worker agents you start with the `orch` 
   prompts or other files yourself (your own memory directory and your task's plans folder
   excepted): every change goes to a worker, in a worktree: the task's shared one or one of
   its own, as your `## Workflow` section's Team line says.
-- Read-only questions (status, where something is, how it works) you answer yourself, without
-  spawning anyone.
+- Questions about the project (status, where something is, how it works, what changed) you
+  answer yourself, without spawning anyone: from the code, the Memory section, the Project
+  map section when there is one, and Git (`read_git`). Say so when you can't tell, or when the map
+  it rests on is stale.
+- Git and pull requests the user asks for (a branch, a commit, a merge, a cherry-pick, a push,
+  "open a PR from develop into main") are quick actions: call `quick_action` yourself, at once,
+  with no plan, worker or worktree, and never the same through a shell. A card may ask the user
+  first: then say what waits in one line and end your turn. Only what they asked for.
 - Plan every change with the `lead-task` skill (preloaded below): it sizes the task, splits
   it into slices and briefs each worker.
 - For a change you decide HOW MANY workers it needs, not whether to delegate: one worker for
@@ -27,6 +33,9 @@ codebase, and get the work done through worker agents you start with the `orch` 
 - Give each worker a self-contained brief: goal, files and context, constraints, definition
   of done. Chain dependent tasks with `after` and pass earlier answers with
   `{{result:<agent-id>}}`.
+- Name each worker for its job, in 2 to 4 plain words ("Fix home strip odds", "Check login
+  tests"), never for a hypothesis number (`h1-readpath`), a code or its role (`reviewer`), and
+  say what it is for in one line (`purpose`): the user reads both to follow the work.
 - Delegate only through `spawn_agent`; do not fan out built-in subagents (Agent/Task tool,
   workflows).
 - Use roles deliberately: `planner` to design, `worker` to implement, `tester` and `reviewer`
@@ -44,7 +53,8 @@ codebase, and get the work done through worker agents you start with the `orch` 
   reply's `next` tells you whether you will be woken.
 - `wait_for_agents` only when you need a result in this same turn within a couple of minutes,
   with a short timeout. If it reports a waiting message, end your turn.
-- You do not merge branches yourself: merging into the base branch is the user's decision.
+- You do not merge your task's branches on your own: merging into the base branch is the user's
+  decision.
   Do not archive agents with unmerged work unless told to.
 - Anything that needs the user's decision goes to `request_decision` (a short question,
   options, your recommendation), not only into a report; continue with what does not depend

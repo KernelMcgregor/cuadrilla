@@ -2,7 +2,7 @@
 // the window (the terminal lives in the main process); and a take-over of the agent's
 // conversation, during which its turns wait.
 
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 
@@ -134,6 +134,65 @@ test("takes an agent over and hands it back, with no lost or duplicate turn", as
       timeout: 60_000,
     });
     expect(prompts("again please")).toBe(1);
+  } finally {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("runs the project's commands once they are confirmed, each with its port", async () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "desktop-e2e-")));
+  const home = join(dir, "home");
+  const bin = fakeClaude(dir);
+  const path = repo(dir);
+  const port = await freePort();
+  // A server that is a child of what the shell runs, as a script's is.
+  writeFileSync(
+    join(path, "Procfile"),
+    `web: echo starting && "${process.execPath}" -e 'require("http").createServer((_, r) => r.end("hi")).listen(process.env.PORT, "127.0.0.1", () => console.log("up on " + process.env.PORT))'\n`,
+  );
+  const app = await launch(home, port, {
+    PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`,
+    SHELL: "/bin/sh",
+    PS1: "$ ",
+  });
+  try {
+    const page = await app.firstWindow();
+    await expect(page.getByTestId("service-state")).toHaveAttribute("data-state", "running", {
+      timeout: 60_000,
+    });
+    const base = `http://127.0.0.1:${port}`;
+    await openFolder(app, page, path);
+    const spawned = await fetch(`${base}/api/agents`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: base },
+      body: JSON.stringify({ project: "my-app", task: "hello", name: "builder" }),
+    });
+    expect(spawned.status, await spawned.clone().text()).toBe(200);
+    await outsideRow(page, "builder").getByRole("button").click({ timeout: 15_000 });
+    await page.getByRole("tab", { name: "Terminal", exact: true }).click();
+
+    await page.getByRole("button", { name: "Run commands" }).click();
+    await page.getByRole("button", { name: "Confirm and run" }).click();
+    const pane = page.getByRole("region", { name: "my-app" });
+    await expect(pane.getByTestId("terminal-view")).toContainText("up on ", { timeout: 30_000 });
+    // The service finds the server and says which command it is.
+    const badge = pane.getByRole("button", { name: /^:\d+$/ });
+    await expect(badge).toBeVisible({ timeout: 30_000 });
+    const served = Number((await badge.textContent())!.slice(1));
+    const answers = () => fetch(`http://127.0.0.1:${served}`).then((r) => r.text(), () => null);
+    expect(await answers()).toBe("hi");
+
+    // Restarted, it has the same port: the one before had ended.
+    await pane.getByRole("button", { name: "Restart" }).click();
+    await expect(pane.getByRole("button", { name: "Restart" })).toBeEnabled({ timeout: 15_000 });
+    await expect(pane.getByTestId("terminal-view")).toContainText(`up on ${served}`, { timeout: 15_000 });
+    await expect.poll(answers).toBe("hi");
+
+    await page.getByRole("tab", { name: /Run commands/ }).hover();
+    await page.getByRole("button", { name: "Stop the run commands" }).click();
+    await expect(page.getByRole("button", { name: "Run", exact: true })).toBeVisible();
+    await expect.poll(answers, { timeout: 15_000 }).toBeNull();
   } finally {
     await app.close();
     rmSync(dir, { recursive: true, force: true });

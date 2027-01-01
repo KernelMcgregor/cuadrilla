@@ -23,7 +23,8 @@ start one detached runner process (`python -m agentd.runner <run-id>`) per turn.
 runner waits for dependencies, creates the worktree if needed, runs `claude -p
 --output-format stream-json`, `codex exec --json`, `opencode run --format json`, `cursor-agent -p
 --output-format stream-json`, `gemini --output-format stream-json`, `agy --output-format
-stream-json` or `grok --prompt-file <file> --output-format streaming-json`, and turns the output into uniform events. Every turn is its own process, and the command line, the
+stream-json`, `grok --prompt-file <file> --output-format streaming-json` or `droid exec -f
+<file> -o stream-json`, and turns the output into uniform events. Every turn is its own process, and the command line, the
 dashboard and the MCP server read the same database, so they can be used side by side.
 
 The CLI runs in the runner's process group, but what it starts need not stay there. An
@@ -39,7 +40,7 @@ State lives under `~/.orchestrator/` (or `$ORCH_HOME`):
 
 - `orch.db`: projects, agents, turns, events, usage, settings, budgets, board, decisions,
   notices;
-- `worktrees/<project>/<agent-id>/`: the agents' worktrees;
+- `worktrees/<project>/<name>/`: the agents' worktrees, each named as its branch;
 - `workspace/`: the orchestrator's working directory;
 - `run/`: files about live processes: the running dashboard server's `web.json`, locks and
   markers, the browser profile of `cuadrilla app`;
@@ -56,11 +57,14 @@ macOS the background service writes to `logs/web.log`; the window of `cuadrilla 
 
 ### Permissions and providers
 
-Claude agents run with `--permission-mode auto`, Codex agents in the `workspace-write`
-sandbox, opencode agents in its `default` mode (a request that would ask for approval is
-rejected and the turn goes on), Cursor agents in Cursor's sandbox, Gemini CLI and Antigravity CLI agents with
-edits and shell commands allowed and no sandbox, Grok Build agents in its `dontAsk` mode with reads, shell
-commands and edits in the worktree allowed and no sandbox; `cuadrilla spawn --permission` overrides this per agent.
+What an agent may do without asking comes from its chat's automation profile, read once per step
+of a workflow, else per turn (`approvals.py`, table `step_permissions`). The provider turns the level
+into its program's own options and adds the deny list (`permissions.py`);
+`cuadrilla spawn --permission` overrides the mode per agent. A program that would ask yields an `ask` event: the
+runner answers it when the owner allowed the same in the chat, else it stops the turn and records
+a decision of kind `permission`. Claude Code asks on its stream and waits on stdin, which the
+runner keeps open until the result; OpenCode and Gemini CLI refuse by themselves, and the runner ends
+the turn. The table by program: [providers.md](providers.md#permissions).
 
 Providers implement a small protocol (`providers/base.py`); further providers can be
 registered with `ORCH_PROVIDERS="name=package.module:Class"`. Details:
@@ -69,7 +73,7 @@ registered with `ORCH_PROVIDERS="name=package.module:Class"`. Details:
 Which providers can run is checked per process (`core/availability.py`): each CLI is looked
 for on `PATH` and in the usual install directories and asked `--version`, opencode also
 `auth list`, Cursor `status` and Antigravity CLI `login --status` (`providers/locate.py`),
-Gemini CLI's login is read from its settings, Grok Build's from whether its login file or key is there, and the result is kept for 5 minutes, not in the database, because
+Gemini CLI's login is read from its settings, Grok Build's from whether its login file or key is there, Factory Droid's from whether its key is set, and the result is kept for 5 minutes, not in the database, because
 the command line, the service and the MCP servers can each see another `PATH`. New agents and
 projects get an available provider. Details: [providers.md](providers.md).
 
@@ -116,6 +120,11 @@ projects get an available provider. Details: [providers.md](providers.md).
   documentation and the published binary and has not run with a signed-in CLI yet. It
   reports a cost only when xAI reports a complete one, and no context size, cannot be
   compacted, and no loadout key applies to it. It has no sandbox.
+- **Factory Droid.** Its limits are listed in its `limits` attribute (`providers/droid.py`) and in
+  [providers.md](providers.md#factory-droid-droid). The provider was written from Factory's
+  documentation and the published binary and has not run with a signed-in CLI yet. It reports
+  Factory credits rather than a cost, and no context size, cannot be compacted, and no loadout
+  key applies to it. It has no sandbox, and stays at autonomy `medium` on Autopilot.
 - **Role prompts.** A Codex, Cursor, Gemini CLI, Antigravity CLI or Grok Build agent receives its role prompt in the first turn of its session
   and keeps that version; a running `cuadrilla chat` session keeps the prompt it started with.
   Headless Claude and OpenCode agents receive the current role prompt with every turn.
@@ -141,9 +150,11 @@ services/agentd/src/agentd/
   mcp_server.py    the MCP tools of the orchestrator and the leads
   web/             dashboard: one page and a JSON API
     app.py           the page and the JSON API, with the guards against other origins
+    automation_api.py  the JSON API of the automation profiles
+    run_api.py       the JSON API of the run commands
     board_api.py     the JSON API of the board view across projects
     chat_api.py      the JSON API of a folder's chats: list, search, start, rename, mark done, snooze,
-                     archive, delete, the record, the checklists
+                     archive, delete, the record, the checklists, its pull requests
     code_api.py      the JSON API of the code view of an agent's worktree (read-only)
     live.py          `/api/live`: the state, an agent's new events, a chat's checklists and record,
                      pushed as server-sent events
@@ -167,6 +178,11 @@ services/agentd/src/agentd/
     step_parallel.py the agents of parallel steps, their worktrees, and joining their work
     made_agents.py   the agents a step's lead makes itself: their role and what they may do
     step_check.py    the process that runs the commands a loop or a parallel step is judged by
+    commands.py      running the commands that check a chat's work
+    done_means.py    what *done* means for a chat's work: what to check after a turn, the tries,
+                     what goes back to the lead and what asks the owner
+    done_check.py    the process that runs those checks; done_review.py: the review agent;
+                     done_preview.py: the Preview; done_stop.py: Claude Code's Stop hook
     compaction.py    compacting a conversation, by hand and automatically
     archive.py       archiving, restoring and deleting agents; the automatic archive check
     setup.py         model and effort: settings, overrides, what the next turn uses; moving
@@ -186,11 +202,26 @@ services/agentd/src/agentd/
                      named items, an item's history
     board_git.py     the cached git state of the board items' branches
     code_view.py     an agent's worktree, read-only: changed files, patches, files, contents
+    commit_files.py  what is not committed, and a commit of the files and hunks you choose
     memories.py      memory as the owner sees it: entries with their flags, edit, delete
     corrections.py   a memory card for a correction the owner gave twice
     skill_list.py    a project's skill registry with each skill's usage, for the IDE
+    inventory.py     what shapes a project's agents: the files each harness reads, the roles and
+                     the MCP servers added in cuadrilla
     chats.py         a project's chats (its tasks) for the IDE: listing, searching, starting, renaming, archiving,
                      deleting; their states and the idle rule
+    team_view.py     what each agent of a chat is for and did: result, commits, files, time, cost
+    chat_titles.py   the process that has a cheap model write a new chat's title
+    ready.py         the chats whose change waits for the owner to try it (Ready to test)
+    open_pr.py       a chat's pull requests, opened by the owner: the draft, opening one
+    new_pull.py      a pull request between any two branches, with no chat: what it would bring
+    quick_actions.py  a lead's Git and pull request work on your checkouts: the card, the answer
+    quick_plans.py   what each quick action would do in a repository, and what does it
+    repo_reads.py    the status, log and diff that a lead reads there
+    quick_ask.py     a small question to a cheap model: a chat's title, a pull request's draft
+    land.py          a chat's work into its base without one: a merge or a push, by the owner
+    move.py          work between any two branches, by the owner: merge, rebase, cherry-pick
+    outcome.py       what happened in a chat: how it ended, repos, checks, the next step
     worktrees.py     finished chats' worktrees: removing them, checking them out again
     worktree_sweep.py  the process that removes them
     folders.py       a folder's repositories (ADR 0019); folders without Git: a chat's copy,
@@ -198,6 +229,7 @@ services/agentd/src/agentd/
     workflow_editor.py  workflow files for the IDE's editor: listing, checking, saving
     role_editor.py   roles for the IDE's Roles page: listing, saving in place or as a copy
     workflow_share.py  copying a workflow with its roles, and importing one or a subagent
+    run_commands.py  a project's run commands, and what a chat needs to run them
     devservers.py    dev servers per worktree: started on demand, stopped with the agent
     ports.py         the servers that run for each chat, and who holds a port
     state.py         backups of the state: making, listing and restoring them
@@ -210,9 +242,10 @@ services/agentd/src/agentd/
   runner.py        one turn in its own detached process
   store.py         SQLite (WAL): the only shared state
   providers/       __init__.py (the registry, `BUILTIN`), base.py (protocol), claude.py,
-                   codex.py, opencode.py, cursor.py, gemini.py, agy.py, grok.py, locate.py (finding a CLI, the `--version`
+                   codex.py, opencode.py, cursor.py, gemini.py, agy.py, grok.py, droid.py, locate.py (finding a CLI, the `--version`
                    and login checks),
                    kit.py (building blocks the providers share)
+  applied.py       which of the folder's files a chat's apply wrote, until they change again
   repo_trees.py    the worktrees of a folder's repositories in a chat's workspace (ADR 0024)
   copies.py        copies of folders without Git and their snapshots, in a private repository
   notify.py        notification turns to parents
@@ -228,6 +261,7 @@ services/agentd/src/agentd/
   memory_guard.py  hook that confines the `memory` key's file writes to the memory directory
   ownership_guard.py  hook that confines a worker's file writes to its owned paths
   plan_guard.py    hook that holds ExitPlanMode and hands the plan over for review
+  run_commands.py  what a project runs to be tried: found in its files, kept once confirmed
   launch.py        a worktree's `.claude/launch.json`: its dev servers
   devserver.py     dev server processes: a free port, a process group, `run/devservers.json`
   procstart.py     a process's start by the kernel (Linux), against a reused pid
@@ -236,10 +270,15 @@ services/agentd/src/agentd/
   settings.py      tiers and settings, global and per project
   board.py         task board: one item's rules
   decisions.py     decisions
+  plan_first.py    the profile's Plan first, read as a chat's work starts
+  plan_files.py    where a plan review is, and its files
   plans.py         plan review: the reviewer, the answers, the task folder
   record.py        the full record of every chat, in one shape for every provider: writing, search,
                    and the summary a new session starts from
   edits.py         what a tool call changed in the files it wrote: the lines and the diff
+  automation.py    automation profiles: presets, dials, and where each effective value comes from
+                   (core/git_steps.py and core/git_deliver.py take their Git steps)
+  done_rounds.py   the record of the checks that say whether a chat's work is done
   chat_state.py    what is set on a chat: marked done, back to working, snoozed
   step_team.py     the agents a workflow's step may start (`sub_agents`)
   step_runs.py     the record of a chat's runs of a workflow with steps: pinned, a row per step
@@ -247,6 +286,9 @@ services/agentd/src/agentd/
   archon.py        Archon's workflow files, converted to ours
   messages.py      messages between agents: the message bus's inbox
   skills.py        the skill registry: every skill an agent could be given
+  harness_files.py what each harness reads: its folders, files and built-in tools
+  inventory.py     what shapes a project's agents, read from those files on each call
+  skill_lines.py   what a project's skills say on an automation profile's dials
   skill_routing.py the skills of a sub-agent's slice, preloaded; the rest hidden
   redact.py        tokens of well-known formats, left out of tool input and output
   keep_awake.py    sleep inhibitor

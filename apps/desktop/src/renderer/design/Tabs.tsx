@@ -1,5 +1,6 @@
 // Tabs: a list of them, of which one is selected. The left and right arrows, Home and End move
-// between the tabs and select, as in the ARIA pattern; Tab goes on to the selected tab's panel.
+// between the tabs and select, as in the ARIA pattern; Tab goes on to the selected tab's panel. The
+// underline slides to the tab selected.
 
 import {
   useId,
@@ -9,6 +10,8 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+
+import { useUnderlineMotion } from "./motion";
 
 export function Tabs({
   label,
@@ -28,6 +31,8 @@ export function Tabs({
     const tabs = bar.current?.querySelectorAll('[role="tab"]') ?? [];
     list.current?.setAttribute("aria-owns", [...tabs].map((tab) => tab.id).join(" "));
   });
+
+  useUnderlineMotion(bar);
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (!(event.target instanceof HTMLElement) || event.target.role !== "tab") return;

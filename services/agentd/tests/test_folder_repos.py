@@ -123,6 +123,30 @@ def test_a_plain_folder_has_none(orch: Orchestrator, tmp_path: Path) -> None:
     assert orch.project_repositories(orch.add_project(str(tmp_path / "sales"))) == []
 
 
+def test_a_folder_that_cant_be_read_says_so(orch: Orchestrator, folder: Path) -> None:
+    project = orch.add_project(str(folder))
+    client = TestClient(app, base_url="http://localhost")
+
+    def refused() -> bool:
+        (listed,) = client.get("/api/state").json()["projects"]
+        return listed["refused"]
+
+    assert refused() is False
+    assert git.refused(folder / "gone") is False  # nothing there is no refusal
+    folder.chmod(0)
+    try:
+        if not git.refused(folder):
+            pytest.skip("this user may read everything")
+        assert refused() is True
+        note = orch.project_note(project) or ""
+        assert "can't be read" in note and "no Git" not in note
+        with pytest.raises(OrchestratorError, match="can't be read"):
+            orch.initialize_git("my-app")
+    finally:
+        folder.chmod(0o755)
+    assert refused() is False
+
+
 def test_initialize_git_is_refused_and_names_them(orch: Orchestrator, folder: Path) -> None:
     orch.add_project(str(folder))
     with pytest.raises(OrchestratorError, match="repositories already: backend, frontend"):

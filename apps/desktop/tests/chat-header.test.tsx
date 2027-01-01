@@ -6,12 +6,14 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { usePicked, type Picked } from "../src/renderer/changes/selection";
 import { ChatHeader } from "../src/renderer/chats/ChatHeader";
 import type { ListedChat } from "../src/renderer/chats/list";
 import { modelName } from "../src/renderer/chats/models";
-import { OpenWorkflowContext } from "../src/renderer/layout/reveal";
+import { OpenWorkflowContext, RevealContext } from "../src/renderer/layout/reveal";
 import type { AgentView } from "../src/renderer/tasks/state";
 import { agent, live } from "./fixtures/live";
+import { whole, windowOf } from "./fixtures/width";
 
 const CHAT: ListedChat = {
   id: "lead-1a2b",
@@ -28,6 +30,7 @@ let call: ReturnType<typeof vi.fn>;
 let refuse: string | null;
 
 beforeEach(() => {
+  windowOf(1440);
   refuse = null;
   call = vi.fn(async (_method: string, path: string) => {
     if (path === refuse) throw new Error("no such run");
@@ -37,20 +40,49 @@ beforeEach(() => {
   window.openfleet = { agentd: { call } } as unknown as typeof window.openfleet;
 });
 afterEach(cleanup);
+afterEach(whole);
 
 const show = (chat: ListedChat, agents: AgentView[]) =>
   render(<ChatHeader chat={chat} project="my-app" state={live(agents)} />);
-const posts = () => call.mock.calls.map(([, path]) => path);
+const posts = () =>
+  call.mock.calls.filter(([method]) => method === "POST").map(([, path]) => path);
 
 describe("ChatHeader", () => {
-  it("says the chat's title, branch, what its lead runs on and its workers", () => {
+  it("says the chat's title, branch and how it stands", () => {
     show(CHAT, [LEAD, CORE]);
     expect(screen.getByRole("heading", { name: "Fix the login" })).toBeTruthy();
     expect(screen.getByText("chat/login")).toBeTruthy();
     expect(document.getElementById("chat-actions")).toBeTruthy(); // for the open tab's actions
-    expect(screen.getByText("Lead · claude · Opus · 1 worker")).toBeTruthy();
+    expect(screen.getByText("Working")).toBeTruthy();
     // With more agents, each has its actions on its card in the Team tab.
     expect(screen.queryByRole("button", { name: /^Actions for/ })).toBeNull();
+  });
+
+  it("has its repositories in one menu on a small window, and leaves its actions to the list", async () => {
+    windowOf(1280);
+    const repo = { path: "/w", branch: "chat/login", base: "main", changed: true, added: 3, removed: 1 };
+    const repos = [
+      { ...repo, name: "backend" },
+      { ...repo, name: "frontend", changed: false, added: 0, removed: 0 },
+    ];
+    show({ ...CHAT, state: "in_review" }, [{ ...LEAD, status: "done", repos } as AgentView]);
+    expect(screen.queryByRole("button", { name: /^backend/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Chat actions" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "2 repos" }));
+    const items = screen.getAllByRole("menuitem").map((item) => item.textContent);
+    expect(items).toEqual(["backend+3 −1", "frontendno changes"]);
+  });
+
+  it("shows a chat's branch without orch/, and in full on hover", () => {
+    const branch = "orch/show-odds-every-source";
+    show({ ...CHAT, branch }, [LEAD, CORE]);
+    expect(screen.getByText("show-odds-every-source").title).toBe(branch);
+  });
+
+  it("says the title once, though the lead's name is made from it", () => {
+    show(CHAT, [{ ...LEAD, name: "fix-the-login", title: "Fix the login" }]);
+    const header = screen.getByRole("banner").textContent ?? "";
+    expect(header.match(/fix.the.login/gi)).toHaveLength(1);
   });
 
   it("says the workflow the chat runs when it is its own, with the way to its editor", async () => {
@@ -69,22 +101,83 @@ describe("ChatHeader", () => {
     expect(opened).toHaveBeenCalledWith("spec-build-approve");
   });
 
-  it("has a chip for each repository the chat changed, in a folder of several", () => {
-    const repo = (name: string) => ({
-      ...{ name, branch: "chat/login", added: 1, removed: 0, merged: false },
-      ...{ edited_by: null, tests: null },
+  describe("in a folder of several repositories", () => {
+    const repo = (name: string, added = 0, removed = 0, changed = added + removed > 0) => ({
+      ...{ name, branch: "chat/login", base: "main", added, removed, changed },
     });
-    show({ ...CHAT, branch: null, repos: [repo("backend"), repo("frontend")] }, [LEAD]);
-    expect(screen.getByText("backend · chat/login")).toBeTruthy();
-    expect(screen.getByText("frontend · chat/login")).toBeTruthy();
-    cleanup();
-    show({ ...CHAT, branch: null, repos: ["a", "b", "c", "d"].map(repo) }, [LEAD]);
-    expect(screen.getByText("4 repos").title).toContain("d · chat/login");
+    const chips = () =>
+      [...document.querySelectorAll(".chat-repo")].map((each) => each.textContent);
+    const across = { ...CHAT, branch: null };
+
+    it("has a chip for each, those it changed first, with its lines or no changes", () => {
+      show(across, [{ ...LEAD, repos: [repo("backend"), repo("docs", 0, 0, true), repo("web", 4, 1)] }]);
+      expect(chips()).toEqual(["docs changed", "web +4 −1", "backend no changes"]);
+      expect(screen.getByRole("button", { name: /^web/ }).title).toBe("web · chat/login");
+    });
+
+    it("says which the plan that waits for you changes", () => {
+      show({ ...across, planned: ["web"] }, [{ ...LEAD, repos: [repo("backend"), repo("web")] }]);
+      expect(chips()).toEqual(["backend no changes", "web planned"]);
+    });
+
+    it("shows their branch before any of them has changed", () => {
+      show(across, [{ ...LEAD, repos: [repo("backend"), repo("web")] }]);
+      expect(screen.getByTitle("chat/login").tagName).toBe("CODE");
+    });
+
+    it("counts what a worker changed in a workspace of its own", () => {
+      const lead = { ...LEAD, repos: [repo("backend"), repo("web")] };
+      show(across, [lead, { ...CORE, repos: [repo("backend"), repo("web", 3, 2)] }]);
+      expect(chips()).toEqual(["web +3 −2", "backend no changes"]);
+    });
+
+    it("shows a repository's files alone in Changes, also one from the menu of the others", async () => {
+      const reveal = vi.fn();
+      const seen: Picked[] = [];
+      const Shown = () => {
+        seen.push(usePicked(CHAT.id));
+        return null;
+      };
+      const repos = [repo("a", 1), repo("b", 1), repo("c", 1), repo("d")];
+      render(
+        <RevealContext.Provider value={reveal}>
+          <ChatHeader chat={across} project="my-app" state={live([{ ...LEAD, repos }])} />
+          <Shown />
+        </RevealContext.Provider>,
+      );
+      await userEvent.click(screen.getByRole("button", { name: /^b / }));
+      expect(seen.at(-1)).toEqual({ path: null, agent: CHAT.id, repo: "b" });
+      expect(reveal).toHaveBeenCalledWith("changes");
+      await userEvent.click(screen.getByRole("button", { name: "1 more" }));
+      await userEvent.click(screen.getByRole("menuitem", { name: /^d.*no changes/ }));
+      expect(seen.at(-1)?.repo).toBe("d");
+    });
+
+    it("says what an archived chat changed, with nothing to open", () => {
+      const row = { ...repo("web", 2, 1), merged: true, edited_by: null, tests: null };
+      show({ ...across, archived: true, repos: [row] }, []);
+      expect(chips()).toEqual(["web +2 −1"]);
+      expect(screen.getByRole("button", { name: /^web/ })).toHaveProperty("disabled", true);
+    });
   });
 
   it("says that the chat waits on you", () => {
     show({ ...CHAT, state: "waiting" }, [{ ...LEAD, status: "done" }]);
-    expect(screen.getByText("Lead · claude · Opus · waiting on you")).toBeTruthy();
+    expect(screen.getByText("Waiting on you")).toBeTruthy();
+  });
+
+  it("says that a plan waits for you", () => {
+    const plan = { id: 8, agent_id: CHAT.id, question: "The plan", kind: "plan" };
+    const state = live([{ ...LEAD, status: "done" }], { decisions: [plan] });
+    render(<ChatHeader chat={{ ...CHAT, state: "waiting" }} project="my-app" state={state} />);
+    expect(screen.getByText("Plan waiting for you")).toBeTruthy();
+  });
+
+  it("says that a chat is ready to test", () => {
+    const ready = { chat: CHAT.id, project: "my-app", round: 1, since: null, preview: true, commits: "you" };
+    const state = live([{ ...LEAD, status: "done" }, CORE], { ready: [ready] });
+    render(<ChatHeader chat={{ ...CHAT, state: "waiting" }} project="my-app" state={state} />);
+    expect(screen.getByText("Ready to test")).toBeTruthy();
   });
 
   it("stops the working agents, the workers before the lead", async () => {
@@ -101,27 +194,39 @@ describe("ChatHeader", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("core: no such run");
   });
 
-  it("offers Mark done in review, and nothing to stop", async () => {
+  it("has what you do to a chat in its menu, and nothing to stop in review", async () => {
     const done = [LEAD, CORE].map((each) => ({ ...each, status: "done" as const }));
     show({ ...CHAT, state: "in_review" }, done);
-    expect(screen.getByText(/· finished$/)).toBeTruthy();
+    expect(screen.getByText("In review")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Mark done" }));
+    await userEvent.click(screen.getByRole("button", { name: "Chat actions" }));
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "Mark done⌘D",
+      "Back to working",
+      "Snooze for a week",
+      "Rename",
+      "Archive",
+      "Delete chat…",
+    ]);
+    await userEvent.click(screen.getByRole("menuitem", { name: "Mark done" }));
     await waitFor(() => expect(posts()).toEqual(["/api/projects/my-app/chats/lead-1a2b/done"]));
   });
 
   it("has the actions of a chat's only agent", async () => {
     show({ ...CHAT, agents: 1 }, [{ ...LEAD, paused_by_user: true }]);
     expect(screen.getByText("Taken over")).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Actions for lead" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Archive" }));
-    expect(await screen.findByRole("alertdialog", { name: "Archive lead?" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Chat actions" }));
+    const items = screen.getAllByRole("menuitem").map((item) => item.textContent);
+    expect(items.filter((item) => item === "Archive")).toHaveLength(1);
+    expect(items.at(-1)).toBe("Delete chat…");
+    await userEvent.click(screen.getByRole("menuitem", { name: "Change model" }));
+    expect(screen.getByRole("form", { name: "Model of Lead" })).toBeTruthy();
   });
 
   it("shows an archived chat, whose agents the live state leaves out", () => {
     show({ ...CHAT, state: "in_review", archived: true }, []);
     expect(screen.getByRole("heading", { name: "Fix the login" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Mark done" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Land" })).toBeNull();
   });
 });
 

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ServiceStatus } from "../src/main/service";
 import { LimitSettings, parseLimit } from "../src/renderer/settings/LimitSettings";
+import { fakeDiagram } from "./fixtures/diagram";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
 import { noGit, noIssues } from "./fixtures/git";
@@ -56,6 +57,7 @@ beforeEach(() => {
     release: noRelease(),
     forge: noForge(),
     dictation: fakeDictation().api,
+    diagram: fakeDiagram(),
     issues: noIssues(),
     service: { status: async () => RUNNING, onStatus: () => () => {} },
     appearance: { load: async () => null, save: async () => {}, onChanged: () => () => {} },

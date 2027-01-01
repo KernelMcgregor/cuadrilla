@@ -17,9 +17,11 @@ from typing import Any, Protocol
 
 from .. import (
     board,
+    branch_flow,
     config,
     copies,
     decisions,
+    done_rounds,
     git,
     messages,
     notify,
@@ -33,7 +35,7 @@ from .. import (
 from ..errors import ConfirmAgents, NeedsConfirmation, OrchestratorError
 from ..models import Agent, Project, Run, RunStatus
 from ..store import ARCHIVE_AUTO, ARCHIVE_MANUAL, Store
-from . import bus, memories, steps, usage, worktrees
+from . import bus, diagram_views, memories, steps, usage, worktrees
 from .dispatch import LEAD_ROLE
 
 
@@ -93,7 +95,7 @@ def is_lead(orch: Facade, agent: Agent) -> bool:
 
 def unsaved(orch: Facade, agent: Agent, deadline: float | None = None) -> str | None:
     """What archiving would hide that is not safe: commits not merged into the
-    project's base branch (on its own branch, or at its worktree's HEAD: detached or on
+    project's base or work branch (on its own branch, or at its worktree's HEAD: detached or on
     another branch), uncommitted changes in its own worktree. None: an agent without a
     worktree of its own, or merged and clean. Never raises; a git error (a timeout, or
     `deadline` passed: see git.unsaved_work) is reported as not safe."""
@@ -111,19 +113,31 @@ def unsaved(orch: Facade, agent: Agent, deadline: float | None = None) -> str | 
         commits, changes = git.unsaved_work(
             project.path, agent.cwd, agent.branch, project.base_branch, deadline
         )
+        into = project.base_branch
+        if commits and (work := _work(orch, project)):  # it may have landed there instead
+            commits, changes = git.unsaved_work(
+                project.path, agent.cwd, agent.branch, project.base_branch, deadline, (work,)
+            )
+            into = f"{into} or {work}"
     except (git.GitError, OSError, ValueError) as exc:
         return f"its work could not be checked ({exc})"
     parts = []
     if commits:
         plural = "commit" if commits == 1 else "commits"
         parts.append(
-            f"{commits} {plural} not merged into {project.base_branch}"
+            f"{commits} {plural} not merged into {into}"
             f" (on {agent.branch} or checked out in its worktree)"
         )
     if changes:
         plural = "change" if changes == 1 else "changes"
         parts.append(f"{changes} uncommitted {plural} in {agent.cwd}")
     return " and ".join(parts) or None
+
+
+def _work(orch: Facade, project: Project) -> str | None:
+    """The project's work branch, when that is not the one it was added on."""
+    ref = branch_flow.start_ref(orch.store, project, project.path)
+    return ref if ref != project.base_branch else None
 
 
 def _held_in_workspace(
@@ -163,6 +177,8 @@ def _held(orch: Facade, agent: Agent, undelivered: bool) -> Callable[[Any], str 
             ).fetchone()
             if row:
                 return f"{row['id']} works in its worktree"
+        if done_rounds.is_checked(conn, agent.id):
+            return "its work is being checked"
         if undelivered and agent.parent_id:
             for kid in notify.children(conn, agent.parent_id):
                 if kid.id == agent.id and kid.deliverable:
@@ -628,6 +644,7 @@ def remove_project(
         config.worktrees_dir(project.name).rmdir()
     with contextlib.suppress(OSError):
         config.snapshots_dir(project.name).rmdir()
+    diagram_views.forget_map(project)
     return {
         "removed": project.name,
         "agents": removed,

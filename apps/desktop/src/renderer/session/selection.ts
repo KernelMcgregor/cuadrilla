@@ -21,5 +21,27 @@ export function onSelectAgent(listener: (id: string) => void): () => void {
   return () => listeners.delete(listener);
 }
 
+// The chat whose composer another tab or the Inbox sends you to: its Chat tab puts the cursor
+// there as it opens, or at once when it is open.
+let writing: string | null = null;
+const writers = new Set<() => void>();
+
+export function writeIn(chatId: string): void {
+  writing = chatId;
+  for (const listener of writers) listener();
+}
+
+export function onWriteIn(listener: () => void): () => void {
+  writers.add(listener);
+  return () => writers.delete(listener);
+}
+
+/** Whether you were sent to this chat's composer; once. */
+export function takeWriting(chatId: string): boolean {
+  const wanted = writing === chatId;
+  if (wanted) writing = null;
+  return wanted;
+}
+
 export const useSelectedAgent = (): string | null =>
   useSyncExternalStore(onSelectAgent, selectedAgent);

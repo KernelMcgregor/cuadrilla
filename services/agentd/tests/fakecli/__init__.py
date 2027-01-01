@@ -4,7 +4,7 @@ A provider's own command line (its invocation) runs with `python engine.py <dial
 place of its executable (`launch`); the arguments, stdin and environment are the ones the
 provider built. The engine (engine.py) records what the CLI was started with and plays the
 scenario that the words of the prompt describe; the dialect (claude.py, codex.py, opencode.py,
-cursor.py, gemini.py, agy.py, grok.py) reads the CLI's own options and input and writes the
+cursor.py, gemini.py, agy.py, grok.py, droid.py) reads the CLI's own options and input and writes the
 abstract events as the CLI's own output lines.
 
 What it records: one JSON line per launch in `fake-<dialect>.jsonl` in the run's scratch
@@ -64,6 +64,7 @@ DIALECTS = (
     "gemini",
     "agy",
     "grok",
+    "droid",
 )  # a module of this package each
 EXECUTABLES = {"cursor": "cursor-agent"}  # a CLI whose command is not its dialect's name
 
@@ -80,9 +81,18 @@ def log_file(scratch: Path, dialect: str) -> Path:
     return Path(scratch) / f"fake-{dialect}.jsonl"
 
 
+def work_counts_as_done() -> None:
+    """In a real runner, what conftest.work_counts_as_done says for the test's own process."""
+    if os.environ.get("FAKE_WORK_DONE"):
+        from agentd.core import done_means
+
+        done_means.settled = lambda *_: True
+
+
 def launch(invocation, dialect: str, scratch: Path):
     """A provider's invocation of the CLI `dialect` with the engine in place of the CLI, and
     its log in the run's scratch directory."""
+    work_counts_as_done()
     assert invocation.argv[0] == EXECUTABLES.get(dialect, dialect), invocation.argv
     missing = os.environ.get(f"FAKE_{dialect.upper()}_MISSING") == "1"
     start = [f"fake-{dialect}-not-installed"] if missing else [sys.executable, str(ENGINE), dialect]

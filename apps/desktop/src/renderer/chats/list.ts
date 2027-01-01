@@ -5,7 +5,7 @@
 import { chatOf, type Checklist, type ChatSummary } from "../chat/record";
 import type { Dot, Tone } from "../design/Badge";
 import type { AgentView, DecisionView } from "../tasks/state";
-import { chatIdOf } from "../team/team";
+import { chatIdOf, shownName } from "../team/team";
 
 export interface ListedChat extends ChatSummary {
   /** Set once you (`manual`) or the idle rule (`auto`) marked it done, also while its agents
@@ -27,8 +27,15 @@ export interface ListedChat extends ChatSummary {
   repos?: ChatRepo[];
   /** Its copy of a folder without Git, or of a folder's files outside its repositories. */
   copy?: { /** A turn ever changed it. */ changed?: boolean } | null;
+  /** What you asked changes no file, so it runs no workflow yet; older agentd: none. */
+  needs_no_workflow?: boolean;
   /** Its workflow has the lead plan for your review first; older agentd: none. */
   plans?: boolean;
+  /** When its last diagram was drawn; null or missing: it has none, or an older agentd. */
+  diagrams?: string | null;
+  /** While its plan waits for you: the repositories its diagram changes something in; older agentd:
+   *  none. */
+  planned?: string[];
   last_activity?: string;
 }
 
@@ -170,7 +177,7 @@ function across(chat: ListedChat, team: readonly AgentView[], { total, pulls }: 
 
 /** One line of what is happening in the chat. `checklists`: its agents', when they are known;
  *  `pull`: the number of its open pull request; `several`: set in a folder of several
- *  repositories. */
+ *  repositories; `ready`: its change waits for you to try it. */
 export function summary(
   chat: ListedChat,
   agents: readonly AgentView[],
@@ -178,7 +185,9 @@ export function summary(
   checklists: readonly Checklist[] = [],
   pull: number | null = null,
   several: Across | null = null,
+  ready = false,
 ): string {
+  if (ready) return "Ready to test";
   const team = teamOf(chat.id, agents);
   const said = several === null ? "" : across(chat, team, several);
   if (said !== "") return said;
@@ -186,7 +195,7 @@ export function summary(
     case "working": {
       const busy = atWork(chat.id, team);
       return [
-        working(busy, team),
+        working(chat.id, busy, team),
         steps(busy, checklists),
         chat.marked_done ? "done once finished" : "",
       ]
@@ -222,8 +231,12 @@ export function atWork(chatId: string, team: readonly AgentView[]): AgentView[] 
   return workers.length > 0 ? workers : running;
 }
 
-function working(busy: readonly AgentView[], team: readonly AgentView[]): string {
-  const names = busy.map((agent) => agent.name);
+function working(
+  chatId: string,
+  busy: readonly AgentView[],
+  team: readonly AgentView[],
+): string {
+  const names = busy.map((agent) => shownName(agent, chatId));
   if (names.length > 2) return `${names.length} agents working`;
   if (names.length > 0) return `${names.join(" and ")} working`;
   // Nobody runs: a turn is about to start, or you moved the chat back to working.
@@ -252,6 +265,7 @@ function steps(busy: readonly AgentView[], checklists: readonly Checklist[]): st
 
 function asked(decision: DecisionView | undefined): string {
   if (decision?.kind === "plan") return "Plan ready for review";
+  if (decision?.kind === "quick_action") return "Waiting for your OK";
   if (decision?.kind === "memory") return "A memory waits for your OK";
   return decision?.question ? "Question for you" : "Waits for your answer";
 }

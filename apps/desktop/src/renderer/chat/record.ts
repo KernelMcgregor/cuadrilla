@@ -4,6 +4,8 @@
 // lead's.
 
 import type { AgentView, LiveState } from "../tasks/state";
+import { commandNames } from "./commands";
+import { toolNow } from "./tools";
 
 export interface EditFile {
   path: string;
@@ -40,6 +42,9 @@ export interface RecordEntry {
   duration_ms: number | null;
   edits: EditFile[] | null;
   commands: RecordEntry[] | null;
+  /** Of the reply that is its turn's structured answer: the data, and what the text says around
+   *  it. Null for any other, and from an older agentd. */
+  answer: { data: unknown; said: string } | null;
 }
 
 export interface Step {
@@ -51,6 +56,9 @@ export interface Step {
 export interface Checklist {
   agent_id: string;
   name: string;
+  /** Its role and what it is for (tasks/state.ts); missing from an older agentd. */
+  role?: string;
+  purpose?: string | null;
   status: string;
   steps: Step[];
   done: number;
@@ -98,6 +106,10 @@ function asEntry(raw: unknown): RecordEntry | null {
     duration_ms: count("duration_ms"),
     edits: Array.isArray(raw.edits) ? list<EditFile>(raw.edits).filter(isObject) : null,
     commands: Array.isArray(raw.commands) ? entries(raw.commands) : null,
+    answer:
+      isObject(raw.answer) && isObject(raw.answer.data)
+        ? { data: raw.answer.data, said: typeof raw.answer.said === "string" ? raw.answer.said : "" }
+        : null,
   };
 }
 
@@ -186,7 +198,7 @@ export type Line =
   /** Consecutive tool uses of an agent that are no edit and no command. */
   | { type: "tools"; key: string; entries: RecordEntry[] }
   /** What an agent does right now, in its place in the conversation. */
-  | { type: "live"; key: string; agentId: string }
+  | { type: "live"; key: string; agentId: string; entry?: RecordEntry }
   /** A notification, an error, or a line of cuadrilla's own. */
   | { type: "note"; key: string; entry: RecordEntry };
 
@@ -217,7 +229,7 @@ export function lines(
     if (showing !== null && !isOf(entry, showing)) continue;
     const key = `e${entry.id}`;
     if (open.has(entry.id)) {
-      out.push({ type: "live", key, agentId: entry.agent_id });
+      out.push({ type: "live", key, agentId: entry.agent_id, entry });
       continue;
     }
     const last = out.at(-1);
@@ -244,7 +256,11 @@ export function lines(
         break;
       default:
         // tool, and a command or test outside a batch, which older records may hold
-        if (last?.type === "tools" && last.entries[0].agent_id === entry.agent_id) {
+        if (
+          last?.type === "tools" &&
+          last.entries[0].agent_id === entry.agent_id &&
+          last.entries[0].run_id === entry.run_id
+        ) {
           last.entries.push(entry);
         } else out.push({ type: "tools", key, entries: [entry] });
     }
@@ -254,12 +270,6 @@ export function lines(
 
 /** Whether a tool use, or a command of a batch, has not ended yet. */
 export const isOpen = (entry: RecordEntry) => entry.ok === null && entry.duration_ms === null;
-
-/** A command line's first line, cut short. */
-export function short(text: string, chars = 60): string {
-  const first = text.trim().split("\n", 1)[0] ?? "";
-  return first.length > chars ? `${first.slice(0, chars - 1)}…` : first;
-}
 
 /** What a batch of commands came to: failed, passed (all succeeded), running, or "" when not
  *  known. */
@@ -296,10 +306,22 @@ export function passedTests(entry: RecordEntry): number | null {
   return last ? Number(last[1]) : null;
 }
 
+/** What a batch did: each command once, and how many tests passed: "cargo fmt, cargo test (48)". */
+export function batchText(commands: readonly RecordEntry[]): string {
+  const passed = new Map<string, number | null>();
+  for (const command of commands) {
+    const names = commandNames(command.text);
+    for (const name of names) if (!passed.has(name)) passed.set(name, null);
+    const last = names.at(-1);
+    if (last !== undefined && command.kind === "test") passed.set(last, passedTests(command));
+  }
+  return [...passed].map(([name, tests]) => (tests === null ? name : `${name} (${tests})`)).join(", ");
+}
+
 /** What an agent does right now. */
 export interface Doing {
   agentId: string;
-  /** "editing", "running" or "using", and what; null when only its checklist's step is known,
+  /** "editing", "running", "using" or what one of cuadrilla's tools does, and what; null when only its checklist's step is known,
    *  which is then `what`. */
   verb: string | null;
   what: string | null;
@@ -342,8 +364,8 @@ function doing(entry: RecordEntry): [verb: string, what: string] {
   if (entry.kind === "edit") {
     return ["editing", (entry.edits ?? []).map((file) => base(file.path)).join(", ") || "files"];
   }
-  if (entry.kind === "tool") return ["using", entry.tool ?? "a tool"];
-  return ["running", short(entry.text)];
+  if (entry.kind === "tool") return toolNow(entry.tool);
+  return ["running", commandNames(entry.text).join(", ") || "a command"];
 }
 
 /** "editing Ticker.ts"; the step in progress when that is all there is to say. */

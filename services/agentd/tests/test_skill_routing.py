@@ -510,7 +510,8 @@ def test_the_built_in_lead_task_skill_reads_without_problems() -> None:
 
 
 def test_the_lead_task_skill_covers_sizing_slices_models_the_plan_and_briefs() -> None:
-    (skill,) = skill_routing.with_built_in(skills.Registry()).skills
+    registry = skill_routing.with_built_in(skills.Registry())
+    (skill,) = [s for s in registry.skills if s.name == "lead-task"]
     text = skills.body(skill_routing.location(skill, Path("."), Path(".")))
 
     for section in plan_guard.SECTIONS:

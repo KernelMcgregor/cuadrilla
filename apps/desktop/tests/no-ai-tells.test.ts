@@ -24,9 +24,11 @@ const TELL = /(?:^|-)(?:hints?|notice|sent|saved|success|toast|snackbar)(?:-|$)/
 /** Progress and what a screen reader needs, never "it worked". Add a file only for those. */
 const STATUS = [
   "design/Announce.tsx", // read out, never drawn
-  "dictation/Dictation.tsx", // the model's download
+  "dictation/Dictation.tsx", // Connecting…, Listening
   "forge/SignIn.tsx", // the code to type while the sign-in waits
   "palette/Palette.tsx", // how many results
+  "settings/CapabilitySettings.tsx", // Installing…
+  "settings/DictationSettings.tsx", // the model's download
   "welcome/StartDialog.tsx", // Cloning…
   "welcome/Welcome.tsx", // Opening…
 ];
@@ -80,10 +82,24 @@ describe("the app says errors only", () => {
     expect(status.map(({ name }) => name).sort()).toEqual(STATUS);
   });
 
-  it("shows no raw JSON", () => {
+  it("puts no reply's status, and no internal name of the service, in an error", () => {
+    const main = join(__dirname, "../src/main");
+    const errors = readdirSync(main, { encoding: "utf8" })
+      .filter((name) => name.endsWith(".ts") && name !== "stackSource.ts") // never shown
+      .map((name) => ({ name, text: readFileSync(join(main, name), "utf8") }))
+      .concat(sources)
+      .flatMap(({ name, text }) =>
+        (text.match(/new Error\([^;]*;/g) ?? []).map((error) => ({ name, error })),
+      )
+      .filter(({ error }) => /\$\{[^}]*\.status\b|["'`]agentd [a-z]/.test(error));
+    expect(errors).toEqual([]);
+  });
+
+  it("shows no raw JSON, but where you ask for it", () => {
+    const asked = "chat/ResultCard.tsx"; // Show raw, on a worker's result
     expect(
       found(({ name, text }) =>
-        name.endsWith(".tsx") ? (text.match(/>\s*\{\s*JSON\.stringify\(/g) ?? []) : [],
+        name.endsWith(".tsx") && name !== asked ? (text.match(/>\s*\{\s*JSON\.stringify\(/g) ?? []) : [],
       ),
     ).toEqual([]);
   });

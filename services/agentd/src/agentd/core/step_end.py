@@ -4,14 +4,16 @@ core/steps.py's.
 
 - `none` does nothing, and `report` writes the run's report (`report_text`) to the task folder.
 - `pull_request` pushes the chat's branch and opens a pull request into its base branch with
-  `gh` (hosts.py). It looks for an open one first, so an end that runs again, after a crash or a
-  Try again, opens none twice. With no remote, no Git or nothing changed, it opens none and says
-  why.
+  `gh` or `glab` (hosts.py), unless the chat's automation profile leaves that to the owner. It opens a
+  draft: the profile may take it out of draft once the checks pass (core/git_deliver.py). It
+  looks for an open one first, so an end that runs again, after a crash or a Try again, opens
+  none twice. With no remote, no Git or nothing changed, it opens none and says why.
 - `merge` merges the chat's branch into its base branch, only with the project's permission
   (`allow_merge`) and never into a protected branch: one the project lists
   (`protected_branches`, names or patterns), or one the host protects; a host that cannot be
   asked protects it. Both are read as the default branch has them (rules.settings), never from
-  the chat's worktree. The base as it is now is merged into the chat's branch first, the rules
+  the chat's worktree. The chat's automation profile must let it merge too, into a branch it
+  lists, still when the rules have passed. The base as it is now is merged into the chat's branch first, the rules
   are checked on that commit, and the base then moves on to it: pushed to the remote, or, with
   none, moved on in the repository. A base that moved meanwhile is merged and checked again, up
   to MERGE_TRIES times. A branch the base has already is not merged twice.
@@ -33,10 +35,10 @@ import contextlib
 import fnmatch
 import sqlite3
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
-from .. import copies, git, hosts, repo_trees, rules, step_runs
+from .. import automation, branch_flow, copies, git, hosts, landing, repo_trees, rules, step_runs
 from ..models import Agent, Project
 from ..step_runs import StepRun, WorkflowRun
 from ..store import Store
@@ -116,21 +118,62 @@ def _deliveries(store: Store, run: WorkflowRun) -> list[Delivery]:
     """What the end delivers: the chat's branch, or in a folder of several repositories the one
     in each repository it changed; [] when it changed nothing. Raises EndError."""
     lead, project = _chat(store, run)
-    tree = steps.worktree_of(store, run, None)
+    return deliveries_of(store, lead, project, steps.worktree_of(store, run, None))
+
+
+def deliveries_of(
+    store: Store, lead: Agent, project: Project, tree: Agent | None
+) -> list[Delivery]:
+    """`_deliveries`, of the chat `lead` leads; `tree`: the agent whose worktree is the chat's."""
     if tree is None or not Path(tree.cwd).is_dir():
         return []
     if project.git:
         if not tree.branch:
             return []
-        return [Delivery(project.path, tree.cwd, tree.branch, lead.base_ref or project.base_branch)]
+        own = lead.base_ref or project.base_branch
+        return [_into_chosen(store, lead, Delivery(project.path, tree.cwd, tree.branch, own))]
     try:
         changed = steps.changed_trees(store, lead, tree)
     except (git.GitError, OSError) as exc:
         raise EndError(f"the chat's worktrees cannot be read: {exc}") from None
     return [
-        Delivery(str(each.repo), str(each.path), each.branch, each.base_ref, each.name)
+        _into_chosen(
+            store,
+            lead,
+            Delivery(str(each.repo), str(each.path), each.branch, each.base_ref, each.name),
+        )
         for each in changed
     ]
+
+
+def _into_chosen(store: Store, lead: Agent, each: Delivery) -> Delivery:
+    """Into the branch the owner chose for the chat's work (landing.py), where the repository has
+    it. Raises EndError."""
+    chosen = landing.base_of(store, lead.id)
+    if chosen is None or chosen == each.branch:
+        return each
+    try:
+        ref = landing.ref_in(each.repo, git.remote_of(each.repo), chosen)
+    except git.GitError as exc:
+        raise EndError(str(exc)) from None
+    return replace(each, base=ref) if ref else each
+
+
+def base_missing(each: Delivery, remote: str, into: str) -> bool:
+    """Whether the remote lacks the branch a pull request goes into: another chat's, which work is
+    stacked on, may be only here. Raises GitError."""
+    if git.resolve_commit(each.repo, f"refs/remotes/{remote}/{into}", git.own_env()):
+        return False
+    return git.remote_tip(each.repo, remote, into, hosts.PUSH_SECONDS) is None
+
+
+def must_have_base(each: Delivery, remote: str, into: str) -> None:
+    """Raise EndError when it does: cuadrilla by itself pushes no other chat's branch."""
+    if base_missing(each, remote, into):
+        raise EndError(
+            f"`{into}`{each.where} is not on {remote} yet, so no pull request into it: open it"
+            " yourself, which pushes that branch first"
+        )
 
 
 def _measure(store: Store, run: WorkflowRun) -> None:
@@ -215,6 +258,10 @@ def _held_back(store: Store, run: WorkflowRun) -> str:
     )
 
 
+NOTES = (".md", ".markdown", ".mdx", ".txt", ".rst")  # what the app calls so too (changes.ts)
+OTHERS_NAMED = 3
+
+
 def _others(store: Store, run: WorkflowRun) -> str:
     """In a folder of several repositories, that the changes to its other files are left to the
     owner; "" when there are none."""
@@ -222,11 +269,17 @@ def _others(store: Store, run: WorkflowRun) -> str:
     if project.git or not lead.owns_copy:
         return ""
     try:
-        count = copies.changed(copies.of(project.name, lead.id, lead.cwd))
+        paths = copies.changed_files(copies.of(project.name, lead.id, lead.cwd))
     except copies.CopyError, git.GitError, OSError:
         return ""
-    files = "1 file" if count == 1 else f"{count} files"
-    return f" The chat also changed {files} outside the repositories: apply them." if count else ""
+    if not paths:
+        return ""
+    kind = "note" if all(path.lower().endswith(NOTES) for path in paths) else "file"
+    count = f"{len(paths)} {kind}{'' if len(paths) == 1 else 's'}"
+    names = ", ".join(f"`{path}`" for path in paths[:OTHERS_NAMED])
+    more = len(paths) - OTHERS_NAMED
+    rest = f" and {more} more" if more > 0 else ""
+    return f" {count} in the folder, outside any repo, for you to apply: {names}{rest}."
 
 
 def _pull_request(store: Store, run: WorkflowRun, lead: Agent, project: Project) -> str:
@@ -244,8 +297,54 @@ def _pull_request(store: Store, run: WorkflowRun, lead: Agent, project: Project)
             else f"{done}. The chat changed no repository, so there is no pull request to open."
             f"{_others(store, run)}"
         )
+    profile = automation.resolve(store, project.name, lead.id)
+    if profile.value(automation.LAND) == landing.MERGE:
+        names = " and ".join(f"`{each.branch}`{each.where}" for each in deliveries)
+        return f"{done}. Your profile lands work without a pull request: land {names}." + _others(
+            store, run
+        )
+    dial = profile.value(automation.PULL_REQUEST)
+    ready, said = openable(deliveries)
+    if dial == "you" and ready:
+        names = " and ".join(f"`{each.branch}`{each.where}" for each, _ in ready)
+        first = f"{done}. The pull request of {names} is yours to open."
+        return " ".join([first, *said]) + _others(store, run)
+    opened: list[str] = []
+    for each, remote in ready:
+        into = each.base.removeprefix(f"{remote}/")
+        try:
+            hosts.push(each.tree, remote, each.branch)
+            found = hosts.open_pull_request(each.tree, each.branch)
+            if found:
+                opened.append(
+                    f"`{each.branch}`{each.where} is pushed to its open pull request {found}"
+                )
+                continue
+            title = title_of(lead, run.task)
+            body = report_text(store, run)
+            must_have_base(each, remote, into)
+            url = hosts.new_pull_request(each.tree, each.branch, into, title, body, draft=True)
+        except (hosts.HostError, git.GitError, EndError) as exc:
+            raise EndError(
+                _so_far(f"{exc}{f' ({each.name})' if each.name else ''}", opened)
+            ) from None
+        opened.append(
+            f"it opened the draft pull request {url} of `{each.branch}` into `{into}`{each.where}"
+        )
+    first = f"{done}: {'; '.join(opened)}." if opened else f"{done}."
+    return " ".join([first, *said]) + _others(store, run)
+
+
+def title_of(lead: Agent, task: str) -> str:
+    """A pull request's title."""
+    return fit_line(lead.title or lead.name or task, 120)
+
+
+def openable(deliveries: list[Delivery]) -> tuple[list[tuple[Delivery, str]], list[str]]:
+    """Those a pull request can be opened for, each with its remote, and why for each other one.
+    Raises EndError."""
     said: list[str] = []
-    ready: list[tuple[Delivery, str]] = []  # each with its remote
+    ready: list[tuple[Delivery, str]] = []
     for each in deliveries:
         try:
             remote = git.remote_of(each.repo)
@@ -271,29 +370,7 @@ def _pull_request(store: Store, run: WorkflowRun, lead: Agent, project: Project)
             )
         else:
             ready.append((each, remote))
-    opened: list[str] = []
-    for each, remote in ready:
-        into = each.base.removeprefix(f"{remote}/")
-        try:
-            hosts.push(each.tree, remote, each.branch)
-            found = hosts.open_pull_request(each.tree, each.branch)
-            if found:
-                opened.append(
-                    f"`{each.branch}`{each.where} is pushed to its open pull request {found}"
-                )
-                continue
-            title = fit_line(lead.title or lead.name or run.task, 120)
-            body = report_text(store, run)
-            url = hosts.new_pull_request(each.tree, each.branch, into, title, body)
-        except hosts.HostError as exc:
-            raise EndError(
-                _so_far(f"{exc}{f' ({each.name})' if each.name else ''}", opened)
-            ) from None
-        opened.append(
-            f"it opened the pull request {url} of `{each.branch}` into `{into}`{each.where}"
-        )
-    first = f"{done}: {'; '.join(opened)}." if opened else f"{done}."
-    return " ".join([first, *said]) + _others(store, run)
+    return ready, said
 
 
 def _so_far(why: str, done: list[str]) -> str:
@@ -303,7 +380,7 @@ def _so_far(why: str, done: list[str]) -> str:
 
 def _merge(store: Store, run: WorkflowRun, rules_fail: Check) -> str:
     done = f"The workflow `{run.workflow}` is done"
-    _, project = _chat(store, run)
+    lead, project = _chat(store, run)
     deliveries = _deliveries(store, run)
     if not _has_repos(store, run):
         if why := rules_fail():
@@ -318,12 +395,34 @@ def _merge(store: Store, run: WorkflowRun, rules_fail: Check) -> str:
             f"{done}. The chat changed {nothing}, so there is nothing to merge."
             f"{_others(store, run)}"
         )
+    merged = merge_all(store, lead, deliveries, rules_fail)
+    return f"{done}: {'; '.join(merged)}.{_others(store, run)}"
+
+
+def merge_all(
+    store: Store, lead: Agent, deliveries: list[Delivery], rules_fail: Check
+) -> list[str]:
+    """Merge each into its base branch (module doc), once `rules_fail` finds nothing wrong with
+    the commits that would become the bases: what happened to each. Raises EndError."""
     # Everything that can refuse is asked in every repository before the first one is merged.
-    targets = [(each, *_may_merge(each)) for each in deliveries]
+    profile = automation.resolve(store, lead.project, lead.id)
+    project = store.get_project(lead.project or "")
+    flows = {each.name: each for each in branch_flow.flows(store, project)} if project else {}
+    targets = []
+    for each in deliveries:
+        remote, into = _may_merge(each, profile)
+        flow = flows.get(each.name or "")
+        if flow and into in branch_flow.protected(flow):
+            raise EndError(
+                f"`{into}`{each.where} is the release branch, which nothing is merged into by"
+                " itself: merge it yourself, or change it under Branch flow in Settings"
+            )
+        targets.append((each, remote, into))
     merged: list[str] = []
     left = targets
     for _ in range(MERGE_TRIES):
         tips: dict[str, str] = {}
+        heads: dict[str, str] = {}  # what the rules are checked on, and so what is merged
         pending = []
         for each, remote, into in left:
             try:
@@ -344,19 +443,26 @@ def _merge(store: Store, run: WorkflowRun, rules_fail: Check) -> str:
                                 merged,
                             )
                         )
+                heads[each.name or ""] = git.git(
+                    each.tree, "rev-parse", "HEAD", timeout=git.CHECK_TIMEOUT
+                )
             except git.GitError as exc:
                 raise EndError(_so_far(_not_merged(each, into, exc), merged)) from None
             tips[each.name or ""] = tip
             pending.append((each, remote, into))
         if not pending:
-            return f"{done}: {'; '.join(merged)}.{_others(store, run)}"
+            return merged
         if why := rules_fail(tips if pending[0][0].name else tips[""]):
             raise EndError(_so_far(why, merged))
+        # The rules may take long: the owner may have taken the permission back meanwhile.
+        profile = automation.resolve(store, lead.project, lead.id)
+        for each, _, into in pending:
+            if why := _not_listed(each, into, profile):
+                raise EndError(_so_far(why, merged))
         left = []
         for each, remote, into in pending:
-            tip = tips[each.name or ""]
+            tip, head = tips[each.name or ""], heads[each.name or ""]
             try:
-                head = git.git(each.tree, "rev-parse", "HEAD", timeout=git.CHECK_TIMEOUT)
                 if remote:
                     moved = git.push_commit(each.tree, remote, head, into, hosts.PUSH_SECONDS)
                 else:
@@ -368,7 +474,7 @@ def _merge(store: Store, run: WorkflowRun, rules_fail: Check) -> str:
             else:
                 left.append((each, remote, into))
         if not left:
-            return f"{done}: {'; '.join(merged)}.{_others(store, run)}"
+            return merged
     names = ", ".join(f"`{into}`{each.where}" for each, _, into in left)
     raise EndError(
         _so_far(f"{names} kept moving while the rules were checked: try the end again", merged)
@@ -379,9 +485,10 @@ def _not_merged(each: Delivery, into: str, exc: Exception) -> str:
     return f"`{each.branch}` could not be merged into `{into}`{each.where}: {exc}"
 
 
-def _may_merge(each: Delivery) -> tuple[str | None, str]:
-    """The remote and the branch the end merges into, once the repository lets it: its
-    `allow_merge`, and no protected branch, its own or the host's. Raises EndError."""
+def _may_merge(each: Delivery, profile: automation.Profile) -> tuple[str | None, str]:
+    """The remote and the branch the end merges into, once the repository lets it, its
+    `allow_merge` and no protected branch, its own or the host's, and the chat's profile does, with
+    the branch on its list. Raises EndError."""
     branch = each.branch
     try:
         settings, where = rules.settings(each.repo)
@@ -404,6 +511,8 @@ def _may_merge(each: Delivery) -> tuple[str | None, str]:
             f"`{into}` is a protected branch of {each.name or 'the project'}"
             f" (`protected_branches` in {where}): merge it yourself"
         )
+    if why := _not_listed(each, into, profile):
+        raise EndError(why)
     if remote:
         try:
             on_host = hosts.protected(each.tree, into)
@@ -417,6 +526,21 @@ def _may_merge(each: Delivery) -> tuple[str | None, str]:
                 f"`{into}`{each.where} is a protected branch on the host: merge it yourself"
             )
     return remote, into
+
+
+def _not_listed(each: Delivery, into: str, profile: automation.Profile) -> str | None:
+    """Why the chat's profile does not let cuadrilla merge into the branch; None: it does."""
+    if profile.value(automation.MERGE) != "listed":
+        return (
+            f"the automation profile never merges by itself: merge `{each.branch}` into `{into}`"
+            f"{each.where} yourself, or change its Merge setting"
+        )
+    if into not in profile.merge_branches["value"]:
+        return (
+            f"`{into}`{each.where} is not one of the branches your automation profile may merge"
+            f" into: merge `{each.branch}` yourself, or add `{into}` to them"
+        )
+    return None
 
 
 def _tip(repo: str, remote: str | None, into: str) -> str:

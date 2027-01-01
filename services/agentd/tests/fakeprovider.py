@@ -96,6 +96,7 @@ from agentd.providers.base import NOTIFICATION_RESULT, Invocation, RunContext
 from agentd.providers.claude import ClaudeProvider, loadout_flags, stream_json_prompt
 from agentd.providers.codex import CodexProvider
 from agentd.providers.cursor import CursorProvider
+from agentd.providers.droid import DroidProvider
 from agentd.providers.gemini import GeminiProvider
 from agentd.providers.grok import GrokProvider
 from agentd.providers.opencode import OpencodeProvider
@@ -251,6 +252,7 @@ class FakeProvider:
         return ["fake-small", "fake-large"]
 
     def invocation(self, ctx: RunContext) -> Invocation:
+        fakecli.work_counts_as_done()
         resumed = "resumed" if ctx.agent.session_id else "new"
         config = f"{ctx.model}/{ctx.effort}"
         canary = ctx.scratch / "canary" if ctx.loadout.memory else None
@@ -427,3 +429,19 @@ def agy_runs(scratch) -> list[dict]:
 def grok_runs(scratch) -> list[dict]:
     """What FakeGrok's CLI saw, one entry per launch (fake-grok.jsonl)."""
     return fakecli.runs(scratch, "grok")
+
+
+class FakeDroid(DroidProvider):
+    """Factory Droid's provider with the fake CLI (fakecli, its droid dialect) in place of
+    `droid`."""
+
+    def models(self) -> list[str]:
+        return ["fake-droid-model"]
+
+    def invocation(self, ctx: RunContext) -> Invocation:
+        return fakecli.launch(super().invocation(ctx), "droid", ctx.scratch)
+
+
+def droid_runs(scratch) -> list[dict]:
+    """What FakeDroid's CLI saw, one entry per launch (fake-droid.jsonl)."""
+    return fakecli.runs(scratch, "droid")

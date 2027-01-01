@@ -27,6 +27,7 @@ import {
 } from "../src/renderer/usage/usage";
 import { UsageView } from "../src/renderer/usage/UsageView";
 import { REFRESH_MS } from "../src/renderer/usage/useRefresh";
+import { fakeDiagram } from "./fixtures/diagram";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
 import { noGit, noIssues } from "./fixtures/git";
@@ -93,6 +94,7 @@ function reportBody(): { report: Report } {
         row("sonnet", "sonnet", 4),
         row("opus", "opus", 20),
         row("haiku", "haiku", 1),
+        row("claude-opus-5-5", "claude-opus-5-5", 3),
         row("gpt-5", "gpt-5", 2),
         row("old", "old", 50, { removed: true }),
       ],
@@ -163,6 +165,7 @@ beforeEach(() => {
     release: noRelease(),
     forge: noForge(),
     dictation: fakeDictation().api,
+    diagram: fakeDiagram(),
     issues: noIssues(),
     service: {
       status: async () => RUNNING,
@@ -429,7 +432,14 @@ describe("UsageView", () => {
     expect(at.getAttribute("aria-pressed")).toBe("true");
     await user.click(within(alert).getByRole("button", { name: "At 90%" }));
     expect(call).toHaveBeenCalledWith("POST", "/api/budgets", { project: "my-app", warn_at: 90 });
-    await user.click(screen.getByRole("button", { name: "Refuse new turns" }));
+    // What happens at the amount says that the budget is spent, in words that need no glossary.
+    const spent = screen.getByRole("group", { name: "When it is spent" });
+    expect(within(spent).getAllByRole("button").map((each) => each.textContent)).toEqual([
+      "Keep working",
+      "Start nothing new",
+    ]);
+    expect(screen.getByText("Agents already at work are never stopped")).toBeTruthy();
+    await user.click(within(spent).getByRole("button", { name: "Start nothing new" }));
     expect(call).toHaveBeenCalledWith("POST", "/api/budgets", { project: "my-app", hard_stop: true });
     usage = usageBody();
     const own = screen.getByLabelText("Budget (USD)").closest("form")!;
@@ -456,7 +466,11 @@ describe("UsageView", () => {
     expect(within(rows[0]).getByTitle("2 turns without a reported cost")).toBeTruthy();
     expect(within(rows[1]).getByText("3")).toBeTruthy();
     await user.click(within(periods).getByRole("button", { name: "By model" }));
-    expect(await screen.findByRole("table", { name: "Spend by model" })).toBeTruthy();
+    const models = await screen.findByRole("table", { name: "Spend by model" });
+    // By the name people know, the id on its hover.
+    expect(within(models).getByRole("rowheader", { name: "Opus 5.5" }).title).toBe("claude-opus-5-5");
+    expect(within(models).getByRole("rowheader", { name: "GPT-5" })).toBeTruthy();
+    expect(within(models).queryByText("claude-opus-5-5")).toBeNull();
     expect(paths().at(-1)).toBe("/api/cost?by=model");
     await user.click(within(periods).getByRole("button", { name: "By workflow" }));
     const workflows = await screen.findByRole("table", { name: "Spend by workflow" });
@@ -464,6 +478,34 @@ describe("UsageView", () => {
       "Default10—$23.00",
       "Solo12$0.70$4.00",
     ]);
+  });
+
+  it("explains the asterisk under a table that has one, and only there", async () => {
+    const user = userEvent.setup();
+    const note = /^\* Some turns reported no cost, so the real cost is higher\. A turn is /;
+    view();
+    await screen.findByRole("region", { name: "This week" });
+    const periods = screen.getByRole("list", { name: "Show" });
+    await user.click(within(periods).getByRole("button", { name: "By chat" }));
+    await screen.findByRole("table", { name: "Spend by chat" });
+    expect(screen.getByText(note)).toBeTruthy();
+    await user.click(within(periods).getByRole("button", { name: "By model" }));
+    await screen.findByRole("table", { name: "Spend by model" });
+    expect(screen.queryByText(note)).toBeNull();
+  });
+
+  it("explains the asterisk when only the total has one", async () => {
+    const user = userEvent.setup();
+    const { report } = reportBody();
+    const total = { ...report.total, unpriced: 1 };
+    call.mockImplementation(async (_method: string, path: string) =>
+      path === "/api/ledger" ? ledger : path === COST_PATH ? { report: { ...report, total } } : usage,
+    );
+    view();
+    await screen.findByRole("region", { name: "This week" });
+    await user.click(screen.getByRole("button", { name: "By model" }));
+    await screen.findByRole("table", { name: "Spend by model" });
+    expect(screen.getByText(/^\* Some turns reported no cost/)).toBeTruthy();
   });
 
   it("keeps a late answer for the period shown before off the one shown now", async () => {
@@ -524,9 +566,11 @@ describe("UsageView", () => {
   });
 
   it("says when agentd can't be reached, and when the spend may be old", async () => {
-    call.mockRejectedValueOnce(new Error("agentd is not reachable"));
+    call.mockRejectedValueOnce(new Error("The service can't be reached."));
     view();
-    expect((await screen.findByRole("alert")).textContent).toMatch(/not reachable/);
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Usage couldn’t be loaded. The service can't be reached.",
+    );
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("region", { name: "By day" })).toBeTruthy();
     cleanup();

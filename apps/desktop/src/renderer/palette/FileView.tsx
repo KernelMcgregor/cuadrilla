@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 
+import { isMarkdownFile, Markdown } from "../design/Markdown";
+
 export function FileView({ path }: { path: string }) {
   const [read, setRead] = useState<{ text: string } | { error: string } | null>(null);
 
@@ -27,6 +29,13 @@ export function FileView({ path }: { path: string }) {
     );
   }
   if (read.text === "") return <p className="placeholder">This file is empty.</p>;
+  if (isMarkdownFile(path)) {
+    return (
+      <div className="file-text" role="document" aria-label={path} tabIndex={0}>
+        <Markdown text={read.text} file />
+      </div>
+    );
+  }
   return (
     <pre className="file-text" aria-label={path} tabIndex={0}>
       {read.text}

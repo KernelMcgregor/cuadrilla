@@ -4,14 +4,18 @@
 // finished agent's card is only its head. Picking an agent shows its own conversation, and this
 // panel then holds that agent alone (AgentPanel). A checklist step that gets done is also read out.
 
-import { useState, type ReactNode } from "react";
+import { useContext, useState, type ReactNode } from "react";
 
 import { Announce } from "../design/Announce";
 import type { Tone } from "../design/Badge";
 import { Counts } from "../design/Counts";
 import { Icon } from "../design/Icon";
+import { Term } from "../design/Term";
 import { took, type WorkflowRun } from "../workflows/runs";
+import type { Checks } from "./checks";
+import { CheckList } from "./CheckList";
 import { Face, the, type Who } from "./Lines";
+import { ShortenContext } from "./paths";
 import {
   base,
   doingText,
@@ -23,7 +27,7 @@ import {
   type EditFile,
   type Step,
 } from "./record";
-import { clock, spoken } from "./words";
+import { spoken } from "./words";
 
 export const TONES: Record<string, Tone> = { running: "working", waiting: "waiting", failed: "failed" };
 
@@ -48,23 +52,15 @@ export interface Changed {
   removed: number;
 }
 
-/** A repository the chat changed, in a folder of several. */
-export interface RepoCard {
-  name: string;
-  branch: string;
-  added: number;
-  removed: number;
-  /** How it stands: who is editing it, what its tests say, or that it is merged. */
-  standing: { text: string; tone: "good" | "bad" | "busy" } | null;
-}
-
 export function Progress({
   chat,
-  workers: everyone,
+  workers,
   who,
   run,
-  repos = [],
+  checks = null,
+  repos = 0,
   changed,
+  picked = null,
   onShow,
 }: {
   chat: ChatSummary;
@@ -72,45 +68,48 @@ export function Progress({
   who: Who;
   /** The chat's workflow run with steps; null: it runs none. */
   run: WorkflowRun | null;
-  repos?: readonly RepoCard[];
+  /** The latest checks of its work; null: none ran. */
+  checks?: Checks | null;
+  /** How many repositories it changed, in a folder of several. */
+  repos?: number;
   /** What the chat changed so far; null while nothing, or not known. */
   changed: Changed | null;
-  /** Shows the agent's own conversation. */
+  /** Whose details are beside it. */
+  picked?: string | null;
+  /** Shows the agent's own conversation, or its details beside this. */
   onShow(id: string): void;
 }) {
   const workflow = run?.workflow ?? chat.workflow;
   const stepped = run !== null && run.steps.length > 0;
-  // Beside the repositories, a lead that only waits for its workers says nothing they don't.
-  const workers =
-    repos.length === 0
-      ? everyone
-      : everyone.filter((each) => each.id !== chat.id || each.waits.length === 0);
   return (
     <aside className="progress" aria-label="Progress">
       <header>
         <h3>Progress</h3>
         <span>
-          {repos.length > 0 && `${repos.length} ${repos.length === 1 ? "repo" : "repos"} · `}
-          {everyone.length} {everyone.length === 1 ? "agent" : "agents"}
+          {workers.length} {workers.length === 1 ? "agent" : "agents"}
         </span>
       </header>
       <div className="progress-body">
         {stepped && <Stepper run={run} />}
-        {/* The steps name the workflow, and each repository has its own counts. */}
-        {!(stepped && repos.length > 0) && (
-          <p className="workflow">
-            Workflow <strong>{workflow === null ? PICKING : spoken(workflow)}</strong>
-            {run && ` · ${took(run.created_at, run.ended_at)}`}
-            {run?.status === "stopped" && " · stopped"}
-            {changed !== null && (
-              <>
-                {` · ${changed.files} ${changed.files === 1 ? "file" : "files"} `}
-                <Counts added={changed.added} removed={changed.removed} />
-              </>
-            )}
-          </p>
-        )}
-        {repos.length > 0 && <Repos repos={repos} />}
+        <p className="workflow">
+          {/* In several repositories, how far they reach says more than the steps' own name. */}
+          {!(stepped && repos > 0) && (
+            <>
+              Workflow <strong>{workflow === null ? PICKING : spoken(workflow)}</strong>
+              {run && " · "}
+            </>
+          )}
+          {run && took(run.created_at, run.ended_at)}
+          {run?.status === "stopped" && " · stopped"}
+          {repos > 0 && ` · ${repos} ${repos === 1 ? "repo" : "repos"}`}
+          {changed !== null && (
+            <>
+              {` · ${changed.files} ${changed.files === 1 ? "file" : "files"} `}
+              <Counts added={changed.added} removed={changed.removed} />
+            </>
+          )}
+        </p>
+        {checks !== null && <CheckList checks={checks} />}
         {workers.length === 0 ? (
           <p className="placeholder">No agents yet.</p>
         ) : (
@@ -121,7 +120,8 @@ export function Progress({
                 worker={worker}
                 who={who}
                 listed={!FINISHED.has(worker.status)}
-                others={everyone}
+                others={workers}
+                picked={worker.id === picked}
                 onShow={() => onShow(worker.id)}
               />
             ))}
@@ -129,34 +129,6 @@ export function Progress({
         )}
       </div>
     </aside>
-  );
-}
-
-function Repos({ repos }: { repos: readonly RepoCard[] }) {
-  return (
-    <section className="in-repos" aria-label="Repositories">
-      <h4>Repositories</h4>
-      <ul className="cards">
-        {repos.map(({ name, branch, added, removed, standing }) => (
-          <li key={name} className="card" aria-label={name}>
-            <div className="card-head">
-              <Icon name="folder" size="sm" />
-              <strong className="name">{name}</strong>
-              <code title={branch}>{branch}</code>
-            </div>
-            <p className="standing">
-              <Counts added={added} removed={removed} />
-              {standing !== null && (
-                <>
-                  {" · "}
-                  <span data-tone={standing.tone}>{standing.text}</span>
-                </>
-              )}
-            </p>
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }
 
@@ -168,16 +140,16 @@ const STATES: Record<string, string> = {
   pending: "to come",
 };
 
-const ENDS: Record<string, string> = { pull_request: "PR", merge: "Merge" };
+/** The ends that bring the work into its base, by a pull request or a merge. */
+const LANDS: ReadonlySet<string> = new Set(["pull_request", "merge"]);
 
 /** The run's steps in a row, then what its end does. A gate shows only while it waits: once
  *  passed, it is part of the step before it. */
 function Stepper({ run }: { run: WorkflowRun }) {
   const steps = run.steps.filter((step) => step.kind !== "gate" || step.current);
-  const end = ENDS[run.end ?? ""];
   const all = [
     ...steps.map((step) => ({ ...step, name: spoken(step.id) })),
-    ...(end ? [{ id: "end", name: end, state: run.status === "done" ? "done" : "pending", current: false }] : []),
+    ...(LANDS.has(run.end ?? "") ? [{ id: "end", name: "Land", state: run.status === "done" ? "done" : "pending", current: false }] : []),
   ];
   return (
     <ol className="stepper" aria-label={`Steps of ${spoken(run.workflow)}`}>
@@ -192,12 +164,12 @@ function Stepper({ run }: { run: WorkflowRun }) {
   );
 }
 
-/** What the agent does, or how it ended and when. */
-function standing({ status, doing, waits, last }: Worker, who: Who): string {
+/** What the agent does, or how it ended and how long it took. */
+function standing({ status, doing, waits, since, last }: Worker, who: Who): string {
   if (waits.length > 0) return `Waiting for ${waits.map(who.name).join(" and ")}`;
   // A step is said as the agent wrote it: it may start with a name.
   if (doing !== null) return doing.verb === null && doing.what ? doing.what : capital(doingText(doing));
-  const at = last === null ? "" : ` · ${clock(last)}`;
+  const at = since === null || last === null || since === last ? "" : ` · ${took(since, last)}`;
   if (status === "waiting") return "Waiting on you";
   return FINISHED.has(status) ? `${capital(status)}${at}` : "Not started";
 }
@@ -208,7 +180,7 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 function under(worker: Worker, others: readonly Worker[], who: Who): string | undefined {
   if (worker.waits.length > 0) {
     return others
-      .filter((each) => each.id !== worker.id)
+      .filter((each) => each.id !== worker.id && each.status !== "new")
       .map(({ id, status, doing }) =>
         doing?.step ? `${who.name(id)} on step ${doing.step.at}` : `${who.name(id)} ${status}`,
       )
@@ -223,6 +195,7 @@ function Card({
   listed,
   others = [],
   since,
+  picked = false,
   onShow,
 }: {
   worker: Worker;
@@ -232,17 +205,30 @@ function Card({
   others?: readonly Worker[];
   /** How long it has been at work, in words. */
   since?: string;
+  picked?: boolean;
   onShow?(): void;
 }) {
+  const shorten = useContext(ShortenContext);
   const name = who.name(worker.id);
   const total = worker.checklist?.total ?? 0;
   const done = worker.checklist?.done ?? 0;
   return (
-    <li className="card" aria-label={name} data-status={worker.status}>
+    <li
+      className="card"
+      aria-label={name}
+      data-status={worker.status}
+      data-picked={picked || undefined}
+    >
       <div className="card-head">
         <Face who={who} id={worker.id} size="md" />
         {onShow ? (
-          <button type="button" className="name" title={`Show ${name}'s conversation`} onClick={onShow}>
+          <button
+            type="button"
+            className="name"
+            title={`Show what ${name} did`}
+            aria-current={picked || undefined}
+            onClick={onShow}
+          >
             {name}
           </button>
         ) : (
@@ -259,7 +245,7 @@ function Card({
         <progress value={done} max={total} aria-label={`${name}: ${done} of ${total} steps done`} />
       )}
       <p className="standing">
-        {standing(worker, who)}
+        {shorten(standing(worker, who))}
         {since && ` · ${since}`}
       </p>
       {listed && worker.checklist !== null && total > 0 && (
@@ -270,6 +256,7 @@ function Card({
 }
 
 export function Steps({ steps, under }: { steps: Step[]; under?: string }) {
+  const shorten = useContext(ShortenContext);
   const current = steps.findIndex((step) => step.state === "in_progress");
   return (
     <ol className="checklist">
@@ -277,8 +264,8 @@ export function Steps({ steps, under }: { steps: Step[]; under?: string }) {
         <li key={n} data-state={step.state}>
           <span className="mark">{step.state === "done" && <Icon name="check" size="sm" />}</span>
           <span className="text">
-            {step.text}
-            {n === current && under && <span className="under">{under}</span>}
+            {shorten(step.text)}
+            {n === current && under && <span className="under">{shorten(under)}</span>}
           </span>
         </li>
       ))}
@@ -308,6 +295,7 @@ export function AgentPanel({
   /** The conversation has earlier entries that are not read: the counts are of the rest. */
   more: boolean;
 }) {
+  const shorten = useContext(ShortenContext);
   const name = who.name(worker.id);
   const may = owned?.filter((path) => !path.startsWith("!")) ?? [];
   const mayNot = owned?.filter((path) => path.startsWith("!")).map((path) => path.slice(1)) ?? [];
@@ -317,7 +305,11 @@ export function AgentPanel({
     <aside className="progress one" aria-label={`About ${name}`}>
       <header>
         <h3>{name}</h3>
-        <span>{worker.id === lead ? "lead" : "worker"}</span>
+        <span>
+          <Term word={worker.id === lead ? "lead" : "worker"}>
+            {worker.id === lead ? "lead" : "worker"}
+          </Term>
+        </span>
       </header>
       <div className="progress-body">
         <ul className="cards">
@@ -328,7 +320,7 @@ export function AgentPanel({
             <ul className="files">
               {files.map(({ path, added, removed }) => (
                 <li key={path}>
-                  <code title={path}>{base(path)}</code>
+                  <code title={shorten(path)}>{base(path)}</code>
                   {(added !== null || removed !== null) && (
                     <Counts added={added ?? 0} removed={removed ?? 0} />
                   )}
@@ -384,26 +376,27 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 /** Reads out the steps that got done with the latest change, in words; what was done before the
  *  chat showed is no news. */
-export function StepsDone({ checklists }: { checklists: Checklist[] }) {
+export function StepsDone({ checklists, who }: { checklists: Checklist[]; who: Who }) {
+  const shorten = useContext(ShortenContext);
   const [seen, setSeen] = useState(checklists);
   const [text, setText] = useState("");
   if (seen !== checklists) {
     setSeen(checklists);
-    const news = ticks(seen, checklists);
+    const news = ticks(seen, checklists, who);
     if (news !== "") setText(news);
   }
-  return <Announce label="Steps done" text={text} />;
+  return <Announce label="Steps done" text={shorten(text)} />;
 }
 
-function ticks(before: readonly Checklist[], now: readonly Checklist[]): string {
+function ticks(before: readonly Checklist[], now: readonly Checklist[], who: Who): string {
   return now
-    .flatMap(({ agent_id, name, steps, done, total }) => {
+    .flatMap(({ agent_id, steps, done, total }) => {
       const old = before.find((each) => each.agent_id === agent_id);
       if (old === undefined) return [];
       const was = new Set(old.steps.filter((step) => step.state === "done").map((step) => step.text));
       const fresh = steps.filter((step) => step.state === "done" && !was.has(step.text));
       if (fresh.length === 0) return [];
-      return [`${name}: ${fresh.map((step) => step.text).join(", ")}, ${done} of ${total} steps done`];
+      return [`${who.name(agent_id)}: ${fresh.map((step) => step.text).join(", ")}, ${done} of ${total} steps done`];
     })
     .join(". ");
 }

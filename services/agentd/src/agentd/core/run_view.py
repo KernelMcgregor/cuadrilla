@@ -22,7 +22,7 @@ from ..errors import OrchestratorError
 from ..models import Agent, Project
 from ..step_runs import StepRun, WorkflowRun
 from ..store import Store
-from . import access, chats
+from . import access, chats, done_means
 
 PENDING = "pending"
 RUNS_PAGE = 20  # a workflow's runs, newest first
@@ -45,6 +45,13 @@ def chat_run(orch: Facade, project_name: str, chat_id: str) -> dict[str, Any] | 
     lead = chats.chat_lead(orch, project_name, chat_id)
     run = step_runs.latest(orch.store, lead.id)
     return view(orch.store, run, lead) if run else None
+
+
+def chat_checks(orch: Facade, project_name: str, chat_id: str) -> dict[str, Any] | None:
+    """The chat's latest checks of what *done* means, as done_means.view gives them; None: none
+    ran."""
+    lead = chats.chat_lead(orch, project_name, chat_id)
+    return done_means.view(orch.store, lead.id)
 
 
 def workflow_runs(

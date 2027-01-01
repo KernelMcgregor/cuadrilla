@@ -92,25 +92,40 @@
   height: var(--icon-sm);
 }
 
-/* What an agent wrote (Markdown.tsx). */
+/* Text that is Markdown (Markdown.tsx). Its line height is that of the view around it. */
 .ui-markdown {
   display: grid;
   gap: 8px;
-  line-height: 1.45;
+  white-space: normal;
   overflow-wrap: anywhere;
 }
 
 .ui-markdown > * {
   min-width: 0;
+}
+
+.ui-markdown :is(p, ul, ol, pre, table, blockquote, hr) {
   margin: 0;
 }
 
-.ui-markdown p {
-  white-space: pre-wrap;
+.ui-markdown :is(li, blockquote) > :is(p, ul, ol, pre, table, blockquote):not(:first-child) {
+  margin-top: 6px;
+}
+
+.ui-markdown li > :is(ul, ol):not(:first-child) {
+  margin-top: 3px;
 }
 
 .ui-markdown :is(strong, .md-title) {
   font-weight: var(--weight-strong);
+}
+
+.ui-markdown .md-title[data-level="1"] {
+  font-size: var(--text-xl);
+}
+
+.ui-markdown .md-title[data-level="2"] {
+  font-size: var(--text-lg);
 }
 
 .ui-markdown :is(ul, ol) {
@@ -119,15 +134,56 @@
   padding-left: 20px;
 }
 
-.ui-markdown > pre {
+.ui-markdown .task-list-item {
+  list-style: none;
+}
+
+/* In the place of the item's bullet. */
+.ui-markdown .task-list-item input {
+  margin: 0 5px 0 -18px;
+  vertical-align: -2px;
+}
+
+.ui-markdown a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.ui-markdown pre {
   padding: 8px 10px;
   overflow: auto;
   border: 1px solid var(--line);
   border-radius: var(--radius-row);
   background: var(--surface-bar);
+  font-size: var(--text-fine);
+  white-space: pre;
+  overflow-wrap: normal;
 }
 
-.ui-markdown > table {
+.ui-markdown pre code {
+  font-size: inherit;
+}
+
+.ui-markdown blockquote {
+  padding-left: 10px;
+  border-left: 2px solid var(--line);
+  color: var(--text-muted);
+}
+
+.ui-markdown hr {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.ui-markdown img {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-row);
+}
+
+.ui-markdown table {
   justify-self: start;
   border: 1px solid var(--line);
   border-collapse: collapse;
@@ -182,12 +238,14 @@
   padding: var(--space-2);
 }
 
-/* A count on an icon button's corner: drawn, as the button's description says it. */
-.ui-count::after {
+/* A count on an icon button's corner, which its number rolls in: drawn, as the button's description
+   says it. */
+.ui-count [data-count]::after {
   content: attr(data-count);
 }
 
 .ui-count {
+  overflow: clip;
   box-sizing: border-box;
   min-width: 20px;
   height: 15px;
@@ -208,6 +266,7 @@
   color: var(--text-muted);
 }
 
+.ui-field-about,
 .ui-field-error {
   margin: 0;
   font-size: var(--text-sm);
@@ -238,6 +297,43 @@
 
 .ui-segmented > button[aria-pressed="true"] {
   color: var(--text);
+}
+
+/* Switch: on or off, its knob drawn. */
+.ui-switch {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-start;
+  box-sizing: border-box;
+  width: 32px;
+  height: 18px;
+  min-height: 0;
+  padding: 2px;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--mark);
+}
+
+.ui-switch::before {
+  width: 14px;
+  height: 14px;
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  content: "";
+}
+
+.ui-switch:hover:enabled {
+  background: var(--text-faint);
+}
+
+.ui-switch[aria-checked="true"],
+.ui-switch[aria-checked="true"]:hover:enabled {
+  background: var(--accent);
+}
+
+.ui-switch[aria-checked="true"]::before {
+  translate: 14px;
 }
 
 /* Badge */
@@ -276,6 +372,13 @@
   line-height: 1;
 }
 
+/* The lead's icon, at any size of the square. */
+.ui-avatar .ui-icon {
+  width: 65%;
+  height: 65%;
+  stroke-width: 2.5;
+}
+
 .ui-avatar[data-size="sm"] {
   width: 14px;
   height: 14px;
@@ -297,6 +400,11 @@
   height: 24px;
   border-radius: var(--radius-avatar);
   font-size: var(--text-xs);
+}
+
+.ui-avatar[data-look="person"] {
+  background: var(--text-faint);
+  color: var(--surface);
 }
 
 .ui-avatar[data-look="0"] {
@@ -462,6 +570,7 @@
 }
 
 .ui-tab {
+  position: relative;
   flex: none;
   padding: var(--space-3) var(--space-5);
   border: 0;
@@ -473,9 +582,19 @@
 }
 
 .ui-tab[aria-selected="true"] {
-  border-bottom-color: var(--accent);
   color: var(--text);
   font-weight: var(--weight-strong);
+}
+
+/* Drawn over the border's room, so that it can slide from one tab to the next (motion.ts). */
+.ui-tab[aria-selected="true"]::after {
+  position: absolute;
+  bottom: -2px;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  background: var(--accent);
+  content: "";
 }
 
 /* Menu */
@@ -551,6 +670,67 @@
 .ui-menu-check {
   display: inline-flex;
   width: var(--icon-sm);
+}
+
+/* What a menu is about, over its items. */
+.ui-menu-head {
+  padding: 6px 9px 8px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 17px;
+}
+
+.ui-menu-head code {
+  display: block;
+  overflow: hidden;
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-menu-item > code {
+  overflow: hidden;
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-menu-item[aria-haspopup="menu"] > .ui-icon:last-child {
+  margin-left: auto;
+  color: var(--text-faint);
+}
+
+.ui-menu-item[aria-expanded="true"] {
+  background: var(--surface-selected);
+}
+
+.ui-menu-head ~ .ui-menu-item,
+.ui-menu-sub > .ui-menu-item {
+  gap: 8px;
+}
+
+/* Beside the menu it is of; Menu.tsx says where. */
+.ui-menu-sub {
+  right: auto;
+  z-index: 6;
+  width: max-content;
+  max-width: 360px;
+  max-height: min(420px, calc(100vh - 16px));
+  margin: 0;
+  overflow-y: auto;
+}
+
+.ui-menu-none {
+  margin: 0;
+  padding: 8px 10px;
+  color: var(--text-muted);
+  font-size: var(--text-small);
+}
+
+.ui-menu-footer {
+  margin-top: 5px;
+  padding: 10px 9px 9px;
+  border-top: 1px solid var(--line);
 }
 
 /* Empty: a page with nothing in it. */
@@ -630,9 +810,23 @@
   box-shadow: var(--shadow-dialog);
 }
 
+.ui-dialog[data-size="wide"] {
+  width: min(684px, calc(100vw - 32px));
+  padding: 17px 21px 19px;
+  border-radius: var(--radius-window);
+}
+
+.ui-dialog[data-size="wide"] .ui-dialog-head {
+  margin: 0 -4px 13px 0;
+}
+
+.ui-dialog[data-size="wide"] h2 {
+  font-size: var(--text-xl);
+}
+
 .ui-dialog[data-size="window"] {
-  width: min(900px, calc(100vw - 32px));
-  height: min(620px, calc(100vh - 32px));
+  width: min(980px, calc(100vw - 32px));
+  height: min(780px, calc(100vh - 32px));
   padding: 0;
   overflow: hidden;
   border: 0;
@@ -859,4 +1053,29 @@
   color: var(--on-accent);
   font-size: var(--text-xs);
   line-height: 18px;
+}
+
+/* A word the glossary explains (Term.tsx), and what it means. */
+.term {
+  font-style: inherit;
+}
+
+.term[data-marked="true"] {
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
+
+.term-tip {
+  position: fixed;
+  z-index: 40;
+  box-sizing: border-box;
+  max-width: 280px;
+  padding: 8px 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-menu);
+  color: var(--text);
+  font-size: var(--text-small);
+  line-height: 1.45;
 }

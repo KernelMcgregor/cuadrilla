@@ -18,10 +18,11 @@ runner ending a turn and a sweep (`resume`) may drive the same chat at once. It 
   written but not started, a step done but the next one not written, a turn queued but never
   launched. These wait GRACE_SECONDS, so that they never race the process that is writing.
 
-A step is done when its team is idle, the owner has nothing open from it, and its lead's last
-turn succeeded with what the step declares: one of its `results` (given with the step_result
-tool, as data) and its `output` file. Missing either, the lead is asked once more. A failed
-turn is retried once. A cap, a second failure or a second miss put the chat in Waiting on you
+A step is done when its team is idle, the owner has nothing open from it, its lead's last turn
+succeeded with what the step declares: one of its `results` (given with the step_result
+tool, as data) and its `output` file, no plan of it is still to be approved (plan_first.py), and
+its work passes what *done* means in the chat's profile (core/done_means.py). Missing any, the
+lead is asked once more. A failed turn is retried once. A cap, a second failure or a second miss put the chat in Waiting on you
 with a decision of kind step_runs.KIND: Retry starts the step again, Stop ends the run.
 
 A gate (`_open_gate`) waits with a decision of the same kind: Approve goes on, Send back runs the
@@ -59,11 +60,14 @@ from pathlib import Path
 from typing import Any
 
 from .. import (
+    branch_names,
     copies,
     decisions,
     git,
     overnight,
     ownership_guard,
+    plan_first,
+    plans,
     providers,
     record,
     repo_trees,
@@ -72,13 +76,14 @@ from .. import (
     settings,
     step_runs,
     task_workflow,
+    workflow_picks,
     workflows,
 )
 from ..models import Agent, Project, Run, RunStatus
 from ..step_runs import StepRun, WorkflowRun
 from ..store import Store, pid_alive
 from ..textfmt import fit_line
-from . import access, launcher, memories, read_only, step_parallel
+from . import access, done_means, git_steps, launcher, memories, read_only, step_parallel
 from .compaction import Launch
 
 GRACE_SECONDS = 60  # before a sweep takes over what another process may be writing
@@ -200,7 +205,14 @@ def begin(
     assert step is not None
     if "agent" in run.definition_of(step):
         seat(store, run, step, lead)
+        _plan_first(store, lead)
     return step
+
+
+def _plan_first(store: Store, seated: Agent) -> None:
+    """The step's agent plans first when the chat's profile says so (plan_first.py)."""
+    if (agent := store.get_agent(seated.id)) is not None:  # with the step's program
+        task_workflow.start_planning(store, agent)
 
 
 def first_message(store: Store, lead: Agent, task: str, launch: Launch) -> Run:
@@ -512,12 +524,20 @@ def _drive_step(
         if capped:
             _wait(store, step, lead, capped)
         return False
+    if plans.record_of(last.id).exists():
+        return False  # it submitted a plan, and the answer to that starts its next turn
     missing = _missing(store, run, step, lead)
     if not missing:
         if why := _changed(store, step, lead):
             _wait(store, step, lead, why)
             return False
-        return step_runs.finish(store, step, _session(store, lead))
+        if step.block is None and not done_means.settled(store, lead, last.id, launch):
+            return False
+        if not step_runs.finish(store, step, _session(store, lead)):
+            return False
+        if step.block is None:  # a parallel step's agent commits its own work, to be joined
+            git_steps.step_done(store, run, step, lead)
+        return True
     if capped:
         _wait(store, step, lead, f"{capped}, without {missing}")
     elif _claim(store, step, "nudged"):
@@ -537,6 +557,7 @@ def _start(store: Store, run: WorkflowRun, step: StepRun, lead: Agent, launch: L
     except (StepError, OSError) as exc:
         _wait(store, step, lead, str(exc))
         return
+    _plan_first(store, lead)
     _queue(store, run, step, lead, launch, _start_prompt(run, step))
 
 
@@ -615,10 +636,14 @@ def _drive_end(store: Store, run: WorkflowRun, row: StepRun, lead: Agent, sweep:
         _release(store, run)
         if row.note:
             _note(store, run, row.note)
+        git_steps.run_done(store, run, lead)
 
 
 def _release(store: Store, run: WorkflowRun) -> None:
-    """After the run ended: the chat's lead goes on without the owned paths of its last step."""
+    """After the run ended: the chat's lead goes on without the owned paths of its last step, and
+    out of the plan review a stopped run left it in."""
+    store.set_plan_state(run.chat_id, None)
+    decisions.withdraw_kind(store, run.chat_id, plans.KIND, "the workflow has ended")
     store.set_owned_paths(run.chat_id, None)
 
 
@@ -985,11 +1010,13 @@ def _fan_out(store: Store, run: WorkflowRun, block: StepRun, lead: Agent) -> boo
     """Add the agents of the block's steps; False when that failed, or another process did it."""
     step_parallel.retire(store, run)  # an earlier try's, so that these do not start from it
     try:
-        agents, host = step_parallel.agents(store, run, block, lead)
+        step_parallel.prepare(store, lead)
+        with branch_names.lock():
+            agents, host = step_parallel.agents(store, run, block, lead)
+            return step_runs.fan_out(store, block, agents, host.id if host else None)
     except step_parallel.JoinError as exc:
         _wait(store, block, lead, str(exc))
         return False
-    return step_runs.fan_out(store, block, agents, host.id if host else None)
 
 
 def _first(
@@ -1048,6 +1075,7 @@ def _join(
         step_runs.set_work(store, block, None)
         raise
     if step_runs.finish(store, block):  # which gives the claim back, so nobody joins it again
+        git_steps.step_done(store, run, block, lead)
         _advance(store, run, _again(store, block), lead, launch)
 
 
@@ -1107,6 +1135,19 @@ def _busy(store: Store, lead: Agent) -> bool:
     )
 
 
+def at_rest(store: Store, agent_id: str) -> Agent | None:
+    """The lead of the agent's chat while no workflow with steps runs in it, its lead is not
+    picking one, and nobody of its team works or waits on the owner; None otherwise, and for an
+    agent of no chat."""
+    lead = task_workflow.chat_lead(store, agent_id)
+    if lead is None or workflow_picks.picking(store, lead.id):
+        return None
+    run = step_runs.latest(store, lead.id)
+    if (run and run.status == step_runs.RUNNING) or _busy(store, lead):
+        return None
+    return lead
+
+
 def team_ids(store: Store, lead: Agent) -> list[str]:
     """The chat's lead and every agent below it."""
     agents = store.list_agents(lead.project)
@@ -1119,6 +1160,8 @@ def _missing(store: Store, run: WorkflowRun, step: StepRun, lead: Agent) -> str 
     `lead`: its agent."""
     definition = run.definition_of(step)
     chat = lead if step.block is None else store.get_agent(run.chat_id)
+    if lead.plan_state is not None:  # what it hands over comes after its approval
+        return f"a plan for the owner's approval, with its `##` sections ({plan_first.SECTIONS})"
     missing = []
     if definition.get("results") and step.result is None:
         missing.append(f"a result ({', '.join(definition['results'])}) given with step_result")
@@ -1174,8 +1217,11 @@ def cap_reached(
 
 
 def _ended(turns: list[step_runs.Turn]) -> int:
-    """How many of the turns have ended (a turn cap counts those)."""
-    return sum(1 for turn in turns if not turn.status.active)
+    """How many of the turns have ended (a turn cap counts those), but for one that submitted a
+    plan: the owner's approval has the work itself still to come."""
+    return sum(
+        1 for turn in turns if not turn.status.active and not plans.record_of(turn.id).exists()
+    )
 
 
 def minutes_left(step: StepRun, minutes: int) -> float:
@@ -1386,6 +1432,23 @@ def prepare(
                 step_runs.answered(conn, step, outcome, comment or None)
 
     return recorded, decisions.Delivery(None, move)
+
+
+def prepare_stop(
+    store: Store, decision: decisions.Decision, agent: Agent
+) -> tuple[str, decisions.Delivery]:
+    """The owner stops the workflow where its step's work was not done (done_means.STOP). Raises
+    ValueError."""
+    led = step_runs.led_by(store, agent.id)
+    if led is None:
+        raise ValueError(f"decision #{decision.id}: the workflow has ended")
+    return STOP, _stopping(store, *led, agent, decision.id)
+
+
+def unfinished(store: Store, lead: Agent) -> bool:
+    """Whether the lead's step still has to hand over what it declares (core/done_stop.py)."""
+    led = step_runs.led_by(store, lead.id)
+    return led is not None and bool(_missing(store, *led, lead))
 
 
 def _stopping(

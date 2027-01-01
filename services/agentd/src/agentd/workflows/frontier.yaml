@@ -52,6 +52,7 @@ steps:
       instructions: >-
         Build the approved plan with your workers, check their work with the project's tests,
         and commit it. Before you finish, have the curator record what the task learned.
+    done_means: {skip: [review]}  # the next step is the review
   - id: review
     agent:
       role: reviewer

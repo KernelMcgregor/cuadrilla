@@ -10,7 +10,18 @@ import { delimiter, join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { chatList, fakeClaude, freePort, launch, openChat, openFolder, repo, startTask } from "./helpers";
+import {
+  chatList,
+  fakeClaude,
+  freePort,
+  inTurns,
+  launch,
+  leadSays,
+  openChat,
+  openFolder,
+  repo,
+  startTask,
+} from "./helpers";
 
 test("follows a chat: its message, edits, commands, progress and reply, then a follow-up", async () => {
   // A cold service start (up to a minute) and two turns of the fake CLI.
@@ -48,16 +59,20 @@ test("follows a chat: its message, edits, commands, progress and reply, then a f
     await expect(log.locator(".line.you").first()).toContainText("build the login form", {
       timeout: 15_000,
     });
+    await inTurns(log, log.locator(".line.edit"));
     await expect(log.locator(".line.edit")).toContainText("Lead edited", {
       timeout: 30_000,
     });
     const commands = log.locator(".line.commands");
     await expect(commands).toContainText("Ran 1 command");
-    await expect(commands).toContainText("echo checked");
+    await expect(commands.locator(".last")).toHaveText("echo");
+    // The command as it ran is in the details.
+    await commands.getByRole("button", { name: "Output of 1 command" }).click();
+    await expect(commands.locator(".command")).toHaveText("$ echo checked");
     // What it does now, while it works; alone and with no checklist, it has no Progress panel.
-    await expect(log.locator(".line.live")).toContainText("Lead is working");
+    await expect(log.locator(".line.live")).toContainText("Working");
     // The fake CLI answers `done: <prompt>` when the turn ends.
-    await expect(log.locator(".line.agent")).toContainText("done:", { timeout: 60_000 });
+    await expect(leadSays(log, "done:")).toBeVisible({ timeout: 60_000 });
 
     const box = chat.getByRole("textbox", { name: "Message to lead" });
     await box.fill("use the v2 API");
@@ -73,11 +88,11 @@ test("follows a chat: its message, edits, commands, progress and reply, then a f
       timeout: 30_000,
     });
     // The turn read the queued message: the fake CLI echoes the prompt it got.
-    await expect(log.locator(".line.agent").last()).toContainText("[from user]: use the v2 API", {
+    await expect(leadSays(log, "[from user]: use the v2 API")).toBeVisible({
       timeout: 60_000,
     });
   } finally {
     await app.close();
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
   }
 });

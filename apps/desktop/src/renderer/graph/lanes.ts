@@ -1,5 +1,5 @@
 // Where each commit of the graph is drawn: the order of the rows, and the lanes that run through
-// each, as docs/design/16-view-source-control.png draws them. The lanes follow VS Code's Source
+// each, as docs/design/45-history-commit-detail.png draws them. The lanes follow VS Code's Source
 // Control Graph (microsoft/vscode, src/vs/workbench/contrib/scm/browser/scmHistory.ts, MIT; see
 // NOTICE): each row takes the lanes the row above left, ends those that wait for its commit, and
 // leaves one for each of its parents.
@@ -27,7 +27,7 @@ export interface Row {
 }
 
 /** The commits these reach, among those read. */
-function reach(byHash: ReadonlyMap<string, GraphCommit>, heads: readonly string[]): Set<string> {
+export function reach(byHash: ReadonlyMap<string, GraphCommit>, heads: readonly string[]): Set<string> {
   const seen = new Set<string>();
   const next = [...heads];
   for (let hash = next.pop(); hash !== undefined; hash = next.pop()) {
@@ -49,21 +49,33 @@ function headsOf(graph: GitGraph, name: string): string[] {
   return ofRemote === undefined ? [branch.head] : [branch.head, ofRemote.hash];
 }
 
-/** The base's commits first, as far as its history allows, then the newest: a commit always
- *  comes after its children. `only`: the commits of that branch alone. */
-export function orderCommits(graph: GitGraph, only: string | null = null): GraphCommit[] {
-  const byHash = new Map(graph.commits.map((commit) => [commit.hash, commit]));
-  const wanted = only === null ? null : reach(byHash, headsOf(graph, only));
-  const commits = graph.commits.filter(({ hash }) => wanted === null || wanted.has(hash));
-  const ofBase = reach(byHash, headsOf(graph, graph.base));
+/** What of the graph to draw: the history of some branches, or some commits wherever they are.
+ *  Null: all of it. */
+export type Shown = { branches: readonly string[] } | { hashes: ReadonlySet<string> } | null;
+
+function pick(graph: GitGraph, shown: Shown): GraphCommit[] {
+  if (shown === null) return graph.commits;
+  if ("branches" in shown) {
+    const byHash = new Map(graph.commits.map((commit) => [commit.hash, commit]));
+    const wanted = reach(byHash, shown.branches.flatMap((name) => headsOf(graph, name)));
+    return graph.commits.filter(({ hash }) => wanted.has(hash));
+  }
+  // A line only goes from a commit to its own parent, never over those left out.
+  return graph.commits
+    .filter(({ hash }) => shown.hashes.has(hash))
+    .map((commit) => ({ ...commit, parents: commit.parents.filter((each) => shown.hashes.has(each)) }));
+}
+
+/** The newest first, but a commit always after its children. */
+export function orderCommits(graph: GitGraph, shown: Shown = null): GraphCommit[] {
+  const commits = pick(graph, shown);
+  const byHash = new Map(commits.map((commit) => [commit.hash, commit]));
 
   const children = new Map<string, number>();
   for (const { parents } of commits)
     for (const parent of parents) children.set(parent, (children.get(parent) ?? 0) + 1);
   const time = new Map(commits.map(({ hash, committerDate }) => [hash, Date.parse(committerDate)]));
-  const before = (a: GraphCommit, b: GraphCommit) =>
-    Number(ofBase.has(b.hash)) - Number(ofBase.has(a.hash)) ||
-    time.get(b.hash)! - time.get(a.hash)!;
+  const before = (a: GraphCommit, b: GraphCommit) => time.get(b.hash)! - time.get(a.hash)!;
 
   const ready = commits.filter(({ hash }) => !children.has(hash));
   const ordered: GraphCommit[] = [];
@@ -82,8 +94,9 @@ export function orderCommits(graph: GitGraph, only: string | null = null): Graph
   return ordered;
 }
 
-/** Each branch's colour, in the order they are drawn: a remote branch has its local one's. */
-function colours(graph: GitGraph, commits: readonly GraphCommit[]): (branch: string) => number {
+/** Each branch's colour, in the order the whole graph draws them, whatever part of it shows: a
+ *  remote branch has its local one's. */
+export function laneColours(graph: GitGraph): (branch: string) => number {
   const localOf = new Map(
     graph.branches.flatMap(({ name, upstream }) => (upstream === null ? [] : [[upstream, name]])),
   );
@@ -96,7 +109,7 @@ function colours(graph: GitGraph, commits: readonly GraphCommit[]): (branch: str
     given.set(name, next);
     return next;
   };
-  for (const { branch } of commits) colourOf(branch);
+  for (const { branch } of orderCommits(graph)) colourOf(branch);
   return colourOf;
 }
 
@@ -131,9 +144,9 @@ interface Lane {
   drawn: boolean;
 }
 
-export function layOut(graph: GitGraph, only: string | null = null): Row[] {
-  const commits = orderCommits(graph, only);
-  const colourOf = colours(graph, commits);
+export function layOut(graph: GitGraph, shown: Shown = null): Row[] {
+  const commits = orderCommits(graph, shown);
+  const colourOf = laneColours(graph);
   const byHash = new Map(commits.map((commit) => [commit.hash, commit]));
   const own = ownCommits(graph);
   const tip = commits.find((commit) => colourOf(commit.branch) === 0);

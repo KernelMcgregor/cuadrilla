@@ -1,4 +1,4 @@
-"""The skill registry as the IDE's Skills panel shows it: a project's skills (skills.scan, read
+"""The skill registry with its use: a project's skills (skills.scan, read
 fresh and not written to registry.json), the ones that could not be read, and each skill's
 usage in the project: how many of its agents it was routed to (agents.skills), and how many
 times its agents invoked it (`skill` events). The facade binds skill_list."""

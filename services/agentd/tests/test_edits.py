@@ -15,6 +15,7 @@ from fakeprovider import (
     FakeClaude,
     FakeCodex,
     FakeCursor,
+    FakeDroid,
     FakeGemini,
     FakeGrok,
     FakeOpencode,
@@ -43,6 +44,7 @@ FAKES = {
     "claude": FakeClaude,
     "codex": FakeCodex,
     "cursor": FakeCursor,
+    "droid": FakeDroid,
     "gemini": FakeGemini,
     "grok": FakeGrok,
     "opencode": FakeOpencode,
@@ -80,7 +82,13 @@ def test_a_turns_edits_and_commands(
     tmp_path: Path,
     name: str,
 ) -> None:
-    for variable in ("CODEX_HOME", "CURSOR_CONFIG_DIR", "GROK_HOME", "XDG_DATA_HOME"):
+    for variable in (
+        "CODEX_HOME",
+        "CURSOR_CONFIG_DIR",
+        "GROK_HOME",
+        "FACTORY_HOME_OVERRIDE",
+        "XDG_DATA_HOME",
+    ):
         monkeypatch.setenv(variable, str(tmp_path / variable))
     cls = FAKES[name]
     fakes = f"fake=fakeprovider:FakeProvider,{name}=fakeprovider:{cls.__name__}"
@@ -132,7 +140,7 @@ def test_a_turns_edits_and_commands(
     # Measured as the runner reads the lines, so a busy machine shortens it: how long, below.
     assert slept.duration_ms is not None and failed.duration_ms is not None
     assert "no" in failed.output
-    if name in ("agy", "gemini"):  # no exit code (Gemini CLI: of a command with output)
+    if name in ("agy", "gemini", "droid"):  # no exit code (Gemini CLI: of a command with output)
         assert (slept.exit_code, slept.ok, failed.exit_code, failed.ok) == (None,) * 4
         assert batch.ok is None and last.ok is None
     else:

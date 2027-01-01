@@ -1,25 +1,34 @@
-// The open chat's header, over its tabs: its title, its branch (in a folder of several repositories,
-// the one in each it changed), what its lead runs on and how many workers it has, or the workflow
-// it runs, with the way to its editor; then Stop while its agents work, or Mark done once it is in review. A chat with
-// one agent has that agent's actions here; with more, each has them on its card in the Team tab.
+// The open chat's header, over its tabs: its title, how it stands, its branch (in a folder of several
+// repositories, a chip for each with what the chat changed there), and the workflow it runs, with the way to its editor; then Land, Stop while
+// its agents work, and the menu of what you do to a chat. A chat with one agent has that agent's actions
+// in it too; with more, each has them on its card in the Team tab.
 
 import { useState } from "react";
 
 import { agentsOf, PICKING } from "../chat/record";
+import { AbortButton } from "../conflicts/AbortButton";
+import { doing, useConflicts } from "../conflicts/conflicts";
+import { LEAD } from "../design/Avatar";
+import { Dot } from "../design/Badge";
 import { Button } from "../design/Button";
+import { Menu, type MenuItem } from "../design/Menu";
+import { openDecisions } from "../inbox/inbox";
 import { useOpenWorkflow } from "../layout/reveal";
+import { useNarrow } from "../layout/width";
+import { type Ask, branchItems, useTargets } from "../move/move";
+import { useMove } from "../move/MoveDialog";
+import { readyOf } from "../preview/ReadyBar";
 import type { AgentView, LiveState } from "../tasks/state";
 import { AgentMarks, useAgentActions } from "../team/AgentActions";
 import { shownName } from "../team/team";
 import { workflowTitle } from "../workflows/library";
 import { showsRun } from "../workflows/runs";
-import { useChatActions } from "./actions";
+import { chatItems, useChatActions } from "./actions";
 import { problem } from "./api";
-import { teamOf, type ListedChat } from "./list";
-import { runsOn } from "./models";
-
-/** The most repositories the header has a chip each for. */
-const CHIPS = 3;
+import { stateOf, teamOf, type ListedChat } from "./list";
+import { HeaderLand } from "./OpenPull";
+import { RepoChips } from "./RepoChips";
+import { shortBranch } from "../source/shortBranch";
 
 export function ChatHeader({
   chat,
@@ -35,55 +44,78 @@ export function ChatHeader({
 }) {
   const team = teamOf(chat.id, agentsOf(state));
   const lead = team.find((agent) => agent.id === chat.id);
-  const { act, failed, dialog } = useChatActions(project);
+  const { act, rename, failed, dialog } = useChatActions(project);
+  const move = useMove(project);
+  const items = [
+    ...useChatMoves(chat, project, state, move.ask),
+    ...chatItems(chat, (action, body) => void act(chat, action, body), () => rename(chat)),
+  ];
   const stop = useStop(chat.id, team);
   const workers = Math.max(team.length, chat.agents ?? 1) - 1;
+  const alone = team.length === 1 && workers === 0 && lead !== undefined;
   const openWorkflow = useOpenWorkflow();
+  const narrow = useNarrow();
   // A chat that runs a workflow of its own is about that; the others, about their lead.
-  const running = showsRun(chat) && (chat.state === "working" || chat.state === "waiting");
+  const active = chat.state === "working" || chat.state === "waiting";
+  const running = showsRun(chat) && active;
   const about = [
     running && `Workflow: ${workflowTitle(chat.workflow as string)}`,
-    !running && lead && shownName(lead.name),
-    !running && lead && runsOn(state, lead),
-    chat.workflow === null && PICKING,
-    chat.state === "in_review" || chat.state === "done"
-      ? "finished"
-      : chat.state === "waiting"
-        ? "waiting on you"
-        : !running && workers > 0 && `${workers} ${workers === 1 ? "worker" : "workers"}`,
+    chat.workflow === null && !chat.needs_no_workflow && PICKING,
   ].filter(Boolean);
-  const repos = (chat.repos ?? []).map(({ name, branch }) => `${name} · ${branch}`);
-  const error = stop.error ?? failed?.text ?? null;
+  // In several repositories it is mostly the same in each; the chips say it where it isn't.
+  // Its row has those it changed; before that, its workspace has the branch already.
+  const inRepos = chat.repos?.length ? chat.repos : (lead?.repos ?? []);
+  const branches = new Set(inRepos.map((repo) => repo.branch));
+  const branch = chat.branch ?? (branches.size === 1 ? [...branches][0] : null);
+  const { label, dot } = stateOf(chat);
+  const toTest = chat.state === "waiting" && readyOf(state, chat.id) !== null;
+  const family = new Set(team.map((agent) => agent.id));
+  const waitsFor = (kind: string) =>
+    chat.state === "waiting" &&
+    openDecisions(state).some((each) => each.kind === kind && family.has(each.agent_id));
+  const toConfirm = waitsFor("quick_action");
+  const toApprove = waitsFor("plan");
+  // The open chat's, which a header with its title is of.
+  const { unfinished } = useConflicts();
+  const merging = titled && unfinished.some(({ place }) => place.chat === chat.id) ? doing(unfinished) : null;
+  const [refused, setRefused] = useState<string | null>(null);
+  const error = refused ?? stop.error ?? failed?.text ?? null;
 
   return (
-    <header className="chat-header">
+    <header className="chat-header" data-narrow={narrow || undefined}>
       <div className="chat-header-line">
         {titled && <h2 title={chat.title}>{chat.title}</h2>}
-        {chat.branch && <code title={chat.branch}>{chat.branch}</code>}
-        {repos.length > CHIPS ? (
-          <code title={repos.join("\n")}>{repos.length} repos</code>
-        ) : (
-          repos.map((each) => (
-            <code key={each} title={each}>
-              {each}
-            </code>
-          ))
-        )}
-        <span className="about">{about.join(" · ")}</span>
+        <span className="chat-stands">
+          <Dot tone={merging === null ? dot : "waiting"} />
+          {merging ??
+            (toTest ? "Ready to test" : toConfirm ? "Waiting for your OK" : toApprove ? "Plan waiting for you" : label)}
+        </span>
+        <RepoChips chat={chat} team={team} folded={narrow} />
+        {branch && <code title={branch}>{shortBranch(branch)}</code>}
+        {about.length > 0 && <span className="about" title={about.join(" · ")}>{about.join(" · ")}</span>}
         <span className="chat-header-end">
-          {team.length === 1 && workers === 0 && lead && <Alone agent={lead} state={state} />}
+          {alone && <AgentMarks agent={lead} />}
           {/* The open tab's own actions, which it draws here (the Plan tab's: #584). */}
           {titled && <div id="chat-actions" />}
+          {merging !== null && (
+            <AbortButton all={unfinished} project={project} disabled={stop.working} onDone={setRefused} />
+          )}
+          {titled && merging === null && !chat.archived && (chat.branch || (chat.repos ?? []).length > 0) && (
+            <HeaderLand chat={chat} project={project} />
+          )}
           {running && titled && (
             <Button onClick={() => openWorkflow(chat.workflow as string)}>Edit workflow</Button>
           )}
-          {stop.working ? (
+          {stop.working && (
             <Button onClick={() => void stop.run()} disabled={stop.stopping}>
               {stop.stopping ? "Stopping…" : "Stop"}
             </Button>
+          )}
+          {alone ? (
+            <AloneMenu agent={lead} state={state} items={items} />
           ) : (
-            chat.state === "in_review" &&
-            !chat.archived && <Button onClick={() => void act(chat, "done")}>Mark done</Button>
+            // On a small window they are on its row in the list; Mark done is in What happened too.
+            !narrow && <Menu label="Chat actions" items={items} />
           )}
         </span>
       </div>
@@ -93,18 +125,51 @@ export function ChatHeader({
         </p>
       )}
       {dialog}
+      {move.dialog}
     </header>
   );
 }
 
-/** The chat's only agent: its marks, its menu, and what the menu opens. */
-function Alone({ agent, state }: { agent: AgentView; state: LiveState | null }) {
-  const { menu, below } = useAgentActions(agent, state);
+/** Merge, Rebase and Cherry-pick of the chat's branch, in each repository it changed; none while it
+ *  has no branch of its own. */
+function useChatMoves(
+  chat: ListedChat,
+  project: string,
+  state: LiveState | null,
+  ask: (ask: Ask) => void,
+): MenuItem[] {
+  const targets = useTargets(project, state);
+  const repos = chat.repos ?? [];
+  const branch = chat.branch ?? repos[0]?.branch;
+  if (chat.archived || targets === undefined || !branch || repos.some((repo) => repo.branch !== branch)) return [];
+  const names = chat.branch ? [""] : repos.map(({ name }) => name);
+  const all = new Map(names.flatMap((name) => targets.get(name) ?? []).map((each) => [each.name, each]));
+  // Before its first commit in a folder of several, or with an older service.
+  if (!all.has(branch)) return [];
+  return branchItems(branch, [...all.values()], ask, { repos: chat.branch ? undefined : names });
+}
+
+/** What its agent's menu has that the chat's own says already, or its Stop button does. */
+const SAID = ["Stop", "Archive"];
+
+/** The chat's menu with what its only agent offers, and what that opens. */
+function AloneMenu({
+  agent,
+  state,
+  items,
+}: {
+  agent: AgentView;
+  state: LiveState | null;
+  items: MenuItem[];
+}) {
+  const own = useAgentActions(agent, state, LEAD);
   return (
     <>
-      {below}
-      <AgentMarks agent={agent} />
-      {menu}
+      {own.below}
+      <Menu
+        label="Chat actions"
+        items={[...items.slice(0, -1), ...own.items.filter(([label]) => !SAID.includes(label)), ...items.slice(-1)]}
+      />
     </>
   );
 }
@@ -122,11 +187,11 @@ function useStop(chatId: string, team: readonly AgentView[]) {
     // the others going.
     const lead = working.filter((agent) => agent.id === chatId);
     const failures: string[] = [];
-    for (const { id, name } of working.filter((agent) => agent.id !== chatId).concat(lead)) {
+    for (const agent of working.filter((agent) => agent.id !== chatId).concat(lead)) {
       try {
-        await window.openfleet.agentd.call("POST", `/api/agents/${encodeURIComponent(id)}/stop`, {});
+        await window.openfleet.agentd.call("POST", `/api/agents/${encodeURIComponent(agent.id)}/stop`, {});
       } catch (failure) {
-        failures.push(`${name}: ${problem(failure)}`);
+        failures.push(`${shownName(agent, chatId)}: ${problem(failure)}`);
       }
     }
     setError(failures.length > 0 ? failures.join("; ") : null);

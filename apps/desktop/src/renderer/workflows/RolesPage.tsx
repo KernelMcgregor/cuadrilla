@@ -11,7 +11,9 @@ import { Button } from "../design/Button";
 import { Empty } from "../design/Empty";
 import { Field } from "../design/Field";
 import { Icon } from "../design/Icon";
+import { Markdown } from "../design/Markdown";
 import { useDraft } from "../layout/drafts";
+import { useInventory, type SkillRow } from "../skills/inventory";
 import type { LiveState } from "../tasks/state";
 import { copyName, listed, SOURCE_LABEL, workflowTitle, type Source } from "./library";
 import {
@@ -31,6 +33,7 @@ import {
   type RoleRow,
 } from "./roles";
 import { Side, type PageProps } from "./Side";
+import { SkillPicker } from "./SkillPicker";
 import type { Target } from "./workflows";
 
 /** A role being made, which has no file yet, is kept as `+1`, `+2`: no role has such a name. */
@@ -69,6 +72,8 @@ export function RolesPage({
   show?: { name: string };
 }) {
   const [list, setList] = useState<RoleList | null>(null);
+  // Without it, a skill is typed whole.
+  const { inventory } = useInventory(project, starts);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [source, setSource] = useDraft<Source>("roles:source", "all");
   /** The role picked, by name, or the key of one being made; null for the first. */
@@ -91,7 +96,7 @@ export function RolesPage({
       const query = project ? `?${new URLSearchParams({ project })}` : "";
       const next = asRoleList(await window.openfleet.agentd.call("GET", `/api/roles${query}`));
       if (ticket !== latest.current) return;
-      if (next === null) throw new Error("agentd sent no list of roles");
+      if (next === null) throw new Error("The service sent no list of roles");
       setList(next);
       setLoadError(null);
     } catch (failure) {
@@ -255,6 +260,7 @@ export function RolesPage({
               edit={edits[picked] ?? { base: picked, form: formOf(shown as RoleRow), to: null }}
               changed={edits[picked] !== undefined}
               state={state}
+              skills={inventory?.skills ?? []}
               targets={targets}
               error={errors?.of === picked ? errors.said : null}
               saving={saving}
@@ -306,7 +312,7 @@ function Card({
           <span className="workflow-tag">{model === "" ? "default" : modelFamily(model)}</span>
         </span>
         <span className="role-card-description" title={description}>
-          {description}
+          <Markdown text={description} inline links={false} />
         </span>
       </button>
     </li>
@@ -318,6 +324,7 @@ function Detail({
   edit,
   changed,
   state,
+  skills,
   targets,
   error,
   saving,
@@ -332,6 +339,7 @@ function Detail({
   /** It has something not saved. */
   changed: boolean;
   state: LiveState | null;
+  skills: readonly SkillRow[];
   targets: Target[];
   error: string | null;
   saving: boolean;
@@ -467,11 +475,7 @@ function Detail({
         />
       </Field>
       <Field label="Tools and skills" error={errorOf("tools")}>
-        <input
-          spellCheck={false}
-          value={form.tools}
-          onChange={(event) => set({ tools: event.target.value })}
-        />
+        <SkillPicker value={form.tools} skills={skills} onChange={(tools) => set({ tools })} />
       </Field>
       {row !== null && <About row={row} />}
     </form>

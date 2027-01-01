@@ -18,7 +18,7 @@ import { delimiter, join, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 
 import { checkScreen, walk } from "./axe";
-import { fakeClaude, freePort, launch, openFolder, repo, startChat } from "./helpers";
+import { fakeClaude, freePort, inTurns, launch, openFolder, repo, startChat } from "./helpers";
 
 const RECORDED = resolve(__dirname, "../tests/fixtures/forge/github.json");
 
@@ -30,6 +30,23 @@ created: 2026-12-01T09:00:00.000Z
 updated: 2026-12-01T09:00:00.000Z
 ---
 Signing in fails after a password reset.
+`;
+
+const SKILL = `---
+name: deploy
+description: Ships it.
+---
+# Deploy
+
+1. Run \`pnpm ship\`
+
+| Don't | Because |
+|---|---|
+| Skip the tests | They find bugs |
+
+\`\`\`sh
+pnpm ship
+\`\`\`
 `;
 
 const MEMORY = `## use-pnpm: Install with pnpm
@@ -45,8 +62,9 @@ The lockfile is pnpm's, so npm would write a second one.
 `;
 
 test("every screen passes axe in both themes and shows the focus", async () => {
-  // A cold service start (up to a minute), four turns of the fake CLI and every screen four times.
-  test.setTimeout(420_000);
+  // A cold service start (up to a minute), four turns of the fake CLI and every screen four times:
+  // close to 7 minutes in CI.
+  test.setTimeout(600_000);
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "desktop-e2e-")));
   const bin = fakeClaude(dir);
   const path = repo(dir);
@@ -57,6 +75,8 @@ test("every screen passes axe in both themes and shows the focus", async () => {
   writeFileSync(join(path, ".agents", "issues", "T-1-fix-the-login.md"), ISSUE);
   mkdirSync(join(path, ".knowledge", "learned"), { recursive: true });
   writeFileSync(join(path, ".knowledge", "learned", "tools.md"), MEMORY);
+  mkdirSync(join(path, ".claude", "skills", "deploy"), { recursive: true });
+  writeFileSync(join(path, ".claude", "skills", "deploy", "SKILL.md"), SKILL);
   writeFileSync(join(path, "notes.md"), "The first note.");
   const recordings = join(dir, "forge.json");
   writeFileSync(recordings, "{}");
@@ -137,8 +157,9 @@ test("every screen passes axe in both themes and shows the focus", async () => {
       .getByRole("textbox", { name: /^Message to/ })
       .fill(`CALL spawn_agent ${JSON.stringify(spawn)}`);
     await chat.getByRole("button", { name: "Send now" }).click();
-    await expect(log.locator(".line.edit")).toContainText("src/login.ts", { timeout: 60_000 });
-    await expect(log.locator(".line.commands")).toBeVisible({ timeout: 30_000 });
+    // In one wait each: the worker's turn may end, and fold, between two.
+    await inTurns(log, log.locator(".line.edit").filter({ hasText: "src/login.ts" }));
+    await inTurns(log, log.locator(".line.commands"));
     await check("Chat");
 
     const sidebar = page.getByRole("region", { name: "Chats", exact: true });
@@ -232,10 +253,11 @@ test("every screen passes axe in both themes and shows the focus", async () => {
     const draft = source.getByRole("button", { name: "draft.txt", exact: true });
     await expect(draft).toBeVisible({ timeout: 30_000 });
     await check("Source control");
-    const commit = source.getByRole("list", { name: "Commits" }).getByRole("listitem").first();
-    await commit.getByRole("button").first().click();
-    await expect(commit.getByRole("list", { name: "Files changed" })).toBeVisible();
-    await check("Source control's commit");
+    await source.getByRole("button", { name: "History", exact: true }).click();
+    await source.getByRole("list", { name: "Commits" }).getByRole("button").first().click();
+    await expect(source.getByRole("list", { name: "Files changed" })).toBeVisible();
+    await check("Source control's history");
+    await source.getByRole("button", { name: "Changes", exact: true }).click();
     await draft.click();
     await expect(source.locator(".counts")).toHaveText("+2 −0", { timeout: 15_000 });
     await check("Source control's diff");
@@ -262,7 +284,19 @@ test("every screen passes axe in both themes and shows the focus", async () => {
     await workflows.getByRole("button", { name: "Roles", exact: true }).click();
     await expect(workflows.getByRole("form", { name: "lead" })).toBeVisible();
     await check("Roles");
-    await workflows.getByRole("button", { name: "Workflows", exact: true }).click();
+    await workflows.getByRole("button", { name: "Skills", exact: true }).click();
+    await workflows.getByRole("button", { name: /^Tools/ }).click();
+    await expect(workflows.getByRole("region", { name: "Tools: Claude Code" })).toBeVisible();
+    await check("Skills and tools");
+    await workflows.getByRole("button", { name: /^Skills/ }).last().click();
+    await workflows.getByRole("button", { name: /^deploy/ }).click();
+    await check("A skill");
+    await workflows.getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(workflows.getByRole("toolbar", { name: "Formatting" })).toBeVisible();
+    await page.mouse.move(0, 0); // off Save, which is where Edit was
+    await check("A skill's editor");
+    await workflows.getByRole("button", { name: "Cancel" }).click();
+    await workflows.getByRole("tab", { name: "Workflows" }).click();
     await standard.click();
     await check("Workflow editor");
     await workflows.getByLabel("Workflow canvas").getByText("Build", { exact: true }).click();
@@ -283,9 +317,11 @@ test("every screen passes axe in both themes and shows the focus", async () => {
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     const settings = page.getByRole("dialog", { name: "Settings" });
     for (const section of [
+      "Automation",
       "General",
       "Appearance",
       "Agents and models",
+      "Automation defaults",
       "Workflows",
       "Chats",
       "Git and GitHub",
@@ -294,7 +330,7 @@ test("every screen passes axe in both themes and shows the focus", async () => {
       "Usage and limits",
       "Advanced",
     ]) {
-      await settings.getByRole("button", { name: new RegExp(`^${section}`) }).click();
+      await settings.getByRole("button", { name: section, exact: true }).click();
       await check(`Settings: ${section}`);
     }
   } finally {

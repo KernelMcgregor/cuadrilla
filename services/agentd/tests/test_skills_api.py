@@ -1,4 +1,4 @@
-"""The skill registry as the IDE's Skills panel reads it: the facade (core/skill_list.py) and
+"""The skill registry with its use: the facade (core/skill_list.py) and
 `GET /api/skills`, with each skill's usage."""
 
 from __future__ import annotations

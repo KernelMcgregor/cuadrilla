@@ -16,10 +16,11 @@ import {
 } from "../src/renderer/inbox/inbox";
 import { InboxButton } from "../src/renderer/inbox/InboxButton";
 import { InboxPanel } from "../src/renderer/inbox/InboxPanel";
-import { RevealContext } from "../src/renderer/layout/reveal";
+import { RevealContext, TryContext } from "../src/renderer/layout/reveal";
 import { selectedPlan, writingPlan } from "../src/renderer/plan/selection";
-import { selectedAgent } from "../src/renderer/session/selection";
+import { selectAgent, selectedAgent, takeWriting } from "../src/renderer/session/selection";
 import type { DecisionView } from "../src/renderer/tasks/state";
+import { fakeDiagram } from "./fixtures/diagram";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
 import { noGit, noIssues } from "./fixtures/git";
@@ -107,6 +108,7 @@ beforeEach(() => {
     release: noRelease(),
     forge: noForge(),
     dictation: fakeDictation().api,
+    diagram: fakeDiagram(),
     issues: noIssues(),
     service: { status: async () => RUNNING, onStatus: () => () => {} },
     appearance: { load: async () => null, save: async () => {}, onChanged: () => () => {} },
@@ -362,6 +364,86 @@ describe("InboxPanel", () => {
 
     expect(selectedAgent()).toBe("fix-login-3f2a");
     expect(reveal).toHaveBeenCalledWith("chat");
+  });
+
+  describe("a finished chat's next step", () => {
+    const OUTCOME_PATH = "/api/projects/my-app/chats/fix-login-3f2a/outcome";
+    const REPO = {
+      ...{ name: null, files: 1, added: 2, removed: 1, commits: 1, uncommitted: 0 },
+      pull_request: null,
+    };
+    const OUTCOME = { state: "in_review", ended: "done", said: "", repos: [REPO], next: null };
+    const STEPS = ["Test it", "Land", "Mark done", "Commit the changes", "Tell the lead how to go on"];
+
+    /** The row once its outcome was read, and what its buttons open and mark as read. */
+    async function finished(outcome: object | null) {
+      decisions = [];
+      selectAgent("another-5e6f");
+      call.mockImplementation(async (_method: string, path: string) => {
+        if (path === OUTCOME_PATH && outcome !== null) return outcome;
+        throw new Error("no route");
+      });
+      const [reveal, tryIt, onRead] = [vi.fn(), vi.fn(), vi.fn()];
+      render(
+        <RevealContext.Provider value={reveal}>
+          <TryContext.Provider value={tryIt}>
+            <InboxPanel finished={[FINISHED]} onRead={onRead} />
+          </TryContext.Provider>
+        </RevealContext.Provider>,
+      );
+      const row = await screen.findByRole("listitem", { name: "Chat Fix the login" });
+      await waitFor(() => expect(call).toHaveBeenCalledWith("GET", OUTCOME_PATH));
+      return { row: within(row), reveal, tryIt, onRead };
+    }
+
+    it.each([
+      ["Land", { next: "land" }, "chat"],
+      ["Mark done", { next: "mark_done" }, "chat"],
+      ["Commit the changes", { repos: [{ ...REPO, uncommitted: 2 }] }, "changes"],
+      ["Tell the lead how to go on", { ended: "failed" }, "chat"],
+    ])("is %s, which opens the chat there and does nothing else", async (name, fields, tab) => {
+      const { row, reveal, onRead } = await finished({ ...OUTCOME, ...fields });
+      await userEvent.click(await row.findByRole("button", { name }));
+
+      expect(row.getAllByRole("button")).toHaveLength(2); // its title, and the one step
+      expect(selectedAgent()).toBe("fix-login-3f2a");
+      expect(reveal.mock.calls).toEqual([[tab]]);
+      expect(Object.keys(onRead.mock.calls[0][0])).toEqual(["chat:fix-login-3f2a"]);
+      expect(call).not.toHaveBeenCalledWith("POST", expect.anything(), expect.anything());
+      // Only what is yours to write puts the cursor in the composer.
+      expect(takeWriting("fix-login-3f2a")).toBe(name === "Tell the lead how to go on");
+    });
+
+    it("is Test it, in the Preview of that chat", async () => {
+      const { row, reveal, tryIt } = await finished({ ...OUTCOME, next: "test" });
+      await userEvent.click(await row.findByRole("button", { name: "Test it" }));
+
+      expect(tryIt.mock.calls).toEqual([["fix-login-3f2a"]]);
+      expect(reveal).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["nothing is left to do", OUTCOME],
+      ["the chat has moved on since", { ...OUTCOME, state: "working", next: "land" }],
+      ["it is a step this app doesn't know", { ...OUTCOME, next: "open_pr" }],
+      ["it can't be read", null],
+    ])("is not there when %s", async (_why, outcome) => {
+      const { row } = await finished(outcome);
+      await new Promise((resolve) => setTimeout(resolve)); // the answer is in
+      for (const name of STEPS) expect(row.queryByRole("button", { name })).toBeNull();
+      expect(row.getByRole("button", { name: "Fix the login: agents finished" })).toBeTruthy();
+    });
+  });
+
+  it("draws a question's Markdown, and answers with an option as the agent wrote it", async () => {
+    decisions = [decision(2, { question: "Which **port**?", options: ["`8790`"], recommendation: "`8790`" })];
+    render(<InboxPanel />);
+    expect(within(await card(2)).getByText("port").tagName).toBe("STRONG");
+    const row = await answering(2);
+    expect(within(row).getByText("port").tagName).toBe("STRONG");
+    await userEvent.click(within(row).getByRole("button", { name: "8790" }));
+    await userEvent.click(within(row).getByRole("button", { name: "Send" }));
+    expect(call).toHaveBeenCalledWith("POST", "/api/decisions/2/answer", { answer: "`8790`" });
   });
 
   it("says so when nothing waits", async () => {

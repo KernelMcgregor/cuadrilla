@@ -1,5 +1,6 @@
 // Settings > Git and GitHub: whether agents may change the status of the folder's GitHub issues,
-// which others see (ADR 0015). The Board's columns have the same switch, for every source at once.
+// which others see (ADR 0015), and whether agents sign their commits and pull requests. The
+// Board's columns have the first switch too, for every source at once.
 
 import { useEffect, useState } from "react";
 
@@ -7,9 +8,23 @@ import type { TrackerSettings } from "../../main/trackers";
 import { problem } from "../chats/api";
 import { Setting } from "../design/AppearanceSettings";
 import { Segmented } from "../design/Segmented";
-import { ON_OFF } from "./ServiceSwitch";
+import { ON_OFF, ServiceSwitch } from "./ServiceSwitch";
 
 export function GitSettings() {
+  return (
+    <div>
+      <IssueSettings />
+      <ServiceSwitch
+        name="attribution"
+        title="Attribution"
+        about="Agents sign commits and pull requests"
+        off
+      />
+    </div>
+  );
+}
+
+function IssueSettings() {
   const [settings, setSettings] = useState<TrackerSettings | null>(null);
   const [error, setError] = useState<string | null>(null);
 

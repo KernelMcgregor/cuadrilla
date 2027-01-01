@@ -7,10 +7,12 @@ import fcntl
 import os
 import re
 import selectors
+import shutil
 import signal
 import subprocess
 import tempfile
 import time
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -91,7 +93,8 @@ def repository_of(folder: str | Path) -> Path | None:
 def repositories_in(folder: str | Path) -> list[Path]:
     """The repositories one level down in a folder that is in none itself, by name, as VS Code
     finds them (ADR 0019): its directories with a `.git`, a directory or, for a worktree or a
-    submodule, a file. Reads the disk only; none in a folder that is gone or can't be read."""
+    submodule, a file. Reads the disk only; none in a folder that is gone or
+    can't be read (`refused` tells)."""
     try:
         names = sorted(os.listdir(folder))
     except OSError:
@@ -101,6 +104,18 @@ def repositories_in(folder: str | Path) -> list[Path]:
         for name in names
         if name != "node_modules" and os.path.exists(Path(folder, name, ".git"))
     ]
+
+
+def refused(folder: str | Path) -> bool:
+    """Whether the system doesn't let this process list the folder: its permissions, or macOS's
+    privacy settings. What it holds is then not known, which is not the same as nothing."""
+    try:
+        with os.scandir(folder):
+            return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
 
 
 def head_branch(repo: str | Path) -> str | None:
@@ -156,6 +171,17 @@ def default_branch(repo: str | Path, env: dict[str, str] | None = None) -> str:
     return out.strip()
 
 
+def knows_default(repo: str | Path, remote: str) -> bool:
+    """Whether the remote's default branch is known here (default_branch)."""
+    ref = ("symbolic-ref", "--quiet", f"refs/remotes/{remote}/HEAD")
+    return _run(repo, ref, CHECK_TIMEOUT, own_env())[0] == 0
+
+
+def ask_default(repo: str | Path, remote: str, seconds: float) -> None:
+    """Ask the remote for its default branch, and keep it. Raises GitError."""
+    git(repo, "remote", "set-head", remote, "--auto", timeout=seconds, env=own_env())
+
+
 def has_commits(repo: str | Path) -> bool:
     proc = subprocess.run(
         ["git", "-C", str(repo), "rev-parse", "--verify", "--quiet", "HEAD"], capture_output=True
@@ -190,12 +216,31 @@ def branch_exists(repo: str | Path, branch: str, timeout: float | None = None) -
     return _run(repo, args, timeout)[0] == 0
 
 
+def branches_under(repo: str | Path, prefix: str) -> list[str]:
+    """The branches whose names begin with `prefix` (`orch/`), here and on the remotes as last
+    fetched, each without its remote's name. Raises GitError."""
+    where = (f"refs/heads/{prefix}**", f"refs/remotes/*/{prefix}**")
+    args = ("for-each-ref", "--format=%(refname)", *where)
+    refs = git(repo, *args, timeout=CHECK_TIMEOUT, env=own_env()).splitlines()
+    return [ref.split("/", 2 if ref.startswith("refs/heads/") else 3)[-1] for ref in refs]
+
+
+def branch_names(repo: str | Path, remote: str | None) -> set[str]:
+    """The names of the branches here and, as last fetched, on the remote. Raises GitError."""
+    tops = ["refs/heads/", *([f"refs/remotes/{remote}/"] if remote else [])]
+    args = ("for-each-ref", "--format=%(refname)", *tops)
+    refs = git(repo, *args, timeout=CHECK_TIMEOUT, env=own_env()).splitlines()
+    names = {ref.removeprefix(top) for ref in refs for top in tops if ref.startswith(top)}
+    return names - {"HEAD"}
+
+
 def add_worktree(repo: str | Path, path: str | Path, branch: str, base_ref: str) -> None:
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     if branch_exists(repo, branch):
         git(repo, "worktree", "add", str(path), branch)
     else:
-        git(repo, "worktree", "add", "-b", branch, str(path), base_ref)
+        # From a remote's branch it would track that one, and a plain `git push` go there.
+        git(repo, "worktree", "add", "--no-track", "-b", branch, str(path), base_ref)
 
 
 def remove_worktree(repo: str | Path, path: str | Path, branch: str | None = None) -> None:
@@ -235,6 +280,404 @@ def merge_commit(worktree: str | Path, commit: str, message: str) -> list[str]:
     return files.splitlines()
 
 
+def merging(worktree: str | Path) -> str | None:
+    """The commit that an unfinished merge there merges in; None: no merge is unfinished. Raises
+    GitError only when git gives no answer in time."""
+    args = ("rev-parse", "--quiet", "--verify", "MERGE_HEAD")
+    code, out, _ = _run(worktree, args, CHECK_TIMEOUT, own_env())
+    return out.strip() if code == 0 else None
+
+
+UNFINISHED = {
+    "MERGE_HEAD": "merge",
+    "CHERRY_PICK_HEAD": "cherry-pick",
+    "REVERT_HEAD": "revert",
+}
+
+
+def unfinished(worktree: str | Path) -> tuple[str, str] | None:
+    """What Git left unfinished there, and the commit that it brings in: `merge`, `cherry-pick`,
+    `revert` or `rebase`. In a rebase the commit is the one being replayed. None: nothing is.
+    Raises GitError only when git gives no answer in time."""
+    env = own_env()
+    # A rebase first: what it replays may be a cherry-pick too.
+    for name in ("rebase-merge", "rebase-apply"):
+        path = ("rev-parse", "--path-format=absolute", "--git-path", name)
+        code, out, _ = _run(worktree, path, CHECK_TIMEOUT, env)
+        if code == 0 and Path(out.strip()).is_dir():
+            return "rebase", _ref(worktree, "REBASE_HEAD", env) or ""
+    for name, what in UNFINISHED.items():
+        if commit := _ref(worktree, name, env):
+            return what, commit
+    return None
+
+
+def _ref(worktree: str | Path, name: str, env: dict[str, str]) -> str | None:
+    code, out, _ = _run(worktree, ("rev-parse", "--quiet", "--verify", name), CHECK_TIMEOUT, env)
+    return out.strip() if code == 0 else None
+
+
+def unmerged(worktree: str | Path) -> list[str]:
+    """The files in conflict that are not marked resolved (staged) yet. Raises GitError."""
+    args = ("diff", "--name-only", "--diff-filter=U", "-z")
+    found = git(worktree, *args, timeout=CHECK_TIMEOUT, env=own_env())
+    return [path for path in found.split("\0") if path]
+
+
+def begin_merge(worktree: str | Path, commit: str, message: str) -> list[str]:
+    """Merge `commit` into the branch checked out in `worktree` and leave it unfinished: the files
+    in conflict. Raises GitError, with nothing left there, also when none is."""
+    args = ("merge", "--no-commit", "--no-ff", "-m", message, commit)
+    try:
+        _, out, err = _run(worktree, args, MERGE_TIMEOUT, own_env())
+    except GitError:  # it took too long, perhaps half-way
+        if merging(worktree):
+            abort_merge(worktree)
+        raise
+    began = merging(worktree) is not None
+    if began and (files := unmerged(worktree)):
+        return files
+    if began:
+        abort_merge(worktree)
+        raise GitError("nothing conflicts any more")
+    raise GitError(f"git merge {commit}: {err.strip() or out.strip()}")
+
+
+def abort_merge(worktree: str | Path) -> None:
+    git(worktree, "merge", "--abort", timeout=CHECK_TIMEOUT, env=own_env())
+
+
+def merged_tree(
+    repo: str | Path, base: str, head: str, since: str | None = None
+) -> tuple[str, list[str]]:
+    """The files of the merge of the commit `head` into the commit `base`, as a tree, without a
+    checkout; and those both changed in ways git cannot join ([]: none). `since`: the commit to
+    count both sides' changes from, in place of where they parted (git 2.40). Raises GitError."""
+    from_ = (f"--merge-base={since}",) if since else ()
+    args = ("merge-tree", "--write-tree", *from_, "-z", "--name-only", "--no-messages", base, head)
+    found = feed(repo, own_env(), *args, timeout=MERGE_TIMEOUT).decode("utf-8", "replace")
+    tree, *files = found.split("\0")
+    return tree, [name for name in files if name]
+
+
+def commit_merge(repo: str | Path, tree: str, base: str, head: str, message: str) -> str:
+    """The commit of a merge with the files `tree` (merged_tree), as `git merge --no-ff` makes it:
+    nothing points to it yet. It is signed where the owner signs commits; the repository's merge
+    and commit hooks don't run. Raises GitError."""
+    env = own_env()
+    args = ("commit-tree", *_sign(repo, env), tree, "-p", base, "-p", head, "-m", message)
+    return git(repo, *args, timeout=MERGE_TIMEOUT, env=env)
+
+
+def _sign(repo: str | Path, env: dict[str, str]) -> tuple[str, ...]:
+    signs = _run(repo, ("config", "--type=bool", "commit.gpgsign"), CHECK_TIMEOUT, env)[1].strip()
+    return ("-S",) if signs == "true" else ()
+
+
+@dataclass(frozen=True)
+class Replay:
+    """Commits made again on another one. `tip`: the last one made; `stopped`: the commit that
+    conflicts there, in `files`, after which none was made; `dropped`: those that would change
+    nothing there."""
+
+    tip: str
+    stopped: str | None = None
+    files: tuple[str, ...] = ()
+    dropped: tuple[str, ...] = ()
+
+
+def replay(repo: str | Path, onto: str, commits: list[str], sign: bool = False) -> Replay:
+    """Make `commits`, none of them a merge, again on the commit `onto`, in this order, as a
+    cherry-pick or a rebase would, without a checkout: nothing points to them yet. Each keeps its
+    author, date and message. One that changes nothing there is dropped, unless it was made empty.
+    `sign`: where the owner signs commits. The repository's hooks don't run. Raises GitError."""
+    env = own_env()
+    signs = _sign(repo, env) if sign else ()
+    tip, dropped = onto, []
+    for commit in commits:
+        parent = _ref(repo, f"{commit}^", env) or _nothing(repo, env)
+        tree, files = merged_tree(repo, tip, commit, parent)
+        if files:
+            return Replay(tip, commit, tuple(files), tuple(dropped))
+        before, own, since = git(
+            repo, "rev-parse", f"{tip}^{{tree}}", f"{commit}^{{tree}}", f"{parent}^{{tree}}",
+            timeout=CHECK_TIMEOUT, env=env,
+        ).splitlines()  # fmt: skip
+        if tree == before and own != since:
+            dropped.append(commit)
+            continue
+        said = git(
+            repo, "show", "--no-patch", "--no-show-signature", "--format=%an%x00%ae%x00%ad",
+            "--date=raw", commit, timeout=CHECK_TIMEOUT, env=env,
+        ).split("\0")  # fmt: skip
+        names = ("GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_AUTHOR_DATE")
+        by = env | dict(zip(names, (*said[:2], f"@{said[2]}"), strict=True))
+        message = feed(repo, env, "log", "-1", "--no-show-signature", "--format=%B", commit)
+        # git log ends what it prints with a line end of its own.
+        args = ("commit-tree", *signs, tree, "-p", tip, "-F", "-")
+        tip = feed(repo, by, *args, data=message.removesuffix(b"\n")).decode().strip()
+    return Replay(tip, dropped=tuple(dropped))
+
+
+def _nothing(repo: str | Path, env: dict[str, str]) -> str:
+    """A commit without files: what a first commit is counted from."""
+    tree = feed(repo, env, "hash-object", "-w", "-t", "tree", "--stdin").decode().strip()
+    who = {"GIT_AUTHOR_NAME": "x", "GIT_AUTHOR_EMAIL": "x", "GIT_COMMITTER_NAME": "x"}
+    by = env | who | {"GIT_COMMITTER_EMAIL": "x"}
+    return git(repo, "commit-tree", tree, "-m", "nothing", timeout=CHECK_TIMEOUT, env=by)
+
+
+def to_replay(repo: str | Path, onto: str, head: str) -> list[str]:
+    """The commits of `head` that a rebase onto the commit `onto` makes again, the oldest first:
+    no merges, and none whose change `onto` has already. Raises GitError."""
+    args = ("rev-list", "--reverse", "--topo-order", "--no-merges", "--right-only", "--cherry-pick")
+    return git(
+        repo, *args, f"{onto}...{head}", "--", timeout=MERGE_TIMEOUT, env=own_env()
+    ).splitlines()
+
+
+def begin(worktree: str | Path, what: str, *args: str) -> list[str]:
+    """Run `git merge`, `git rebase` or `git cherry-pick` (`what`) in the worktree and leave it
+    where it stops at a conflict: the files in conflict. Raises GitError, with everything put back,
+    when it stops for anything else; [] when it didn't stop."""
+    env = own_env() | {"GIT_EDITOR": "true"}
+    try:
+        code, out, err = _run(worktree, (what, *args), MERGE_TIMEOUT, env)
+    except GitError:  # it took too long, perhaps half-way
+        abort(worktree)
+        raise
+    if code == 0:
+        return []
+    if files := unmerged(worktree):
+        return files
+    abort(worktree)
+    raise GitError(f"git {what}: {err.strip() or out.strip()}")
+
+
+def abort(worktree: str | Path) -> None:
+    """Put back what an unfinished merge, rebase, cherry-pick or revert found there, if any."""
+    if found := unfinished(worktree):
+        git(worktree, found[0], "--abort", timeout=CHECK_TIMEOUT, env=own_env())
+
+
+def rebasing(repo: str | Path) -> dict[str, Path]:
+    """The branches that an unfinished rebase is of, each with its worktree. Git lists that one as
+    having none checked out, but the branch is not free to move. Raises GitError."""
+    listing = git(repo, "worktree", "list", "--porcelain", timeout=CHECK_TIMEOUT)
+    found: dict[str, Path] = {}
+    for block in listing.split("\n\n"):
+        lines = block.splitlines()
+        if "detached" not in lines or not lines[0].startswith("worktree "):
+            continue
+        path = Path(lines[0].removeprefix("worktree "))
+        if not path.is_dir():
+            continue
+        for name in ("rebase-merge", "rebase-apply"):
+            args = ("rev-parse", "--path-format=absolute", "--git-path", f"{name}/head-name")
+            with contextlib.suppress(OSError):
+                ref = Path(git(path, *args, timeout=CHECK_TIMEOUT)).read_text().strip()
+                found[ref.removeprefix("refs/heads/")] = path
+    return found
+
+
+def changed_files(worktree: str | Path) -> list[str]:
+    """The files git tracks there that have changes not committed. Raises GitError."""
+    args = ("status", "--porcelain=v1", "-z", "--untracked-files=no", "--no-renames")
+    found = feed(worktree, own_env(), *args, timeout=CHECK_TIMEOUT).decode("utf-8", "replace")
+    return [entry[3:] for entry in found.split("\0") if len(entry) > 3]
+
+
+def replace_branch(repo: str | Path, branch: str, old: str, new: str) -> bool:
+    """Have `branch` be at `new`, which need not have the commit `old` it is at: in the worktree
+    that has it checked out, whose files follow, else its ref alone. False when it is no longer at
+    `old`. Raises GitError when a file there is in the way, with nothing changed."""
+    where = checked_out(repo, branch)
+    if where is None:
+        args = ("update-ref", "-m", "rebase", f"refs/heads/{branch}", new, old)
+        return _run(repo, args, CHECK_TIMEOUT)[0] == 0
+    if git(where, "rev-parse", "HEAD", timeout=CHECK_TIMEOUT) != old:
+        return False
+    git(where, "reset", "--quiet", "--keep", new, timeout=MERGE_TIMEOUT)
+    return True
+
+
+def remote_tip(repo: str | Path, remote: str, branch: str, seconds: float) -> str | None:
+    """The commit the remote's `branch` is at now, fetched; None when it has no such branch.
+    Raises GitError when the remote can't be asked."""
+    ref = f"refs/heads/{branch}"
+    found = git(repo, "ls-remote", remote, ref, timeout=seconds, env=own_env()).split()
+    if not found:
+        return None
+    quiet = ("--quiet", "--no-write-fetch-head")  # the owner's own FETCH_HEAD stays
+    git(repo, "fetch", *quiet, remote, ref, timeout=seconds, env=own_env())
+    return found[0]
+
+
+def has_commit(repo: str | Path, remote: str, commit: str, seconds: float) -> bool:
+    """Whether the repository has the commit (an id), fetched from the remote if it has to be:
+    False when the remote doesn't give it in time."""
+    env = own_env()
+    if not is_commit(commit):
+        return False
+    if resolve_commit(repo, commit, env):
+        return True
+    args = ("fetch", "--quiet", "--no-write-fetch-head", remote, commit)
+    try:
+        return _run(repo, args, seconds, env)[0] == 0
+    except GitError:
+        return False
+
+
+def ready(worktree: str | Path, branch: str, env: dict[str, str]) -> None:
+    """Raises GitError unless the worktree has `branch` checked out and nothing unfinished."""
+    found = head_branch(worktree)
+    if found != branch:
+        raise GitError(f"{worktree} has {f'`{found}`' if found else 'no branch'} checked out")
+    if left := unfinished(worktree):
+        raise GitError(f"a {left[0]} is not finished there")
+
+
+def new_secrets(root: str | Path, secrets: tuple[str, ...], env: dict[str, str]) -> list[str]:
+    """The files that git does not know yet, not ignored, that one of the ignore patterns
+    `secrets` matches, from the repository's top (`root`)."""
+    if not secrets:
+        return []
+    new = ("ls-files", "--others", "-z")
+    shown = git(root, *new, "--exclude-standard", timeout=CHECK_TIMEOUT, env=env)
+    match = [f"--exclude={pattern}" for pattern in secrets]
+    named = git(root, *new, "--ignored", *match, timeout=CHECK_TIMEOUT, env=env)
+    return sorted(set(filter(None, shown.split("\0"))) & set(named.split("\0")))
+
+
+def commit_all(
+    worktree: str | Path,
+    branch: str,
+    message: str,
+    leave: tuple[str, ...] = (),
+    secrets: tuple[str, ...] = (),
+) -> tuple[str, int, list[str]] | None:
+    """Commit every change in the worktree on `branch`, untracked files included, but nothing below
+    the folders `leave` and no new file that one of the ignore patterns `secrets` matches: the
+    commit, how many files it has and the secret ones left out; None: nothing to commit. The project's own hooks run. Raises GitError, also when another branch or none is
+    checked out there, or a merge is not finished: its conflicts would be committed."""
+    env = own_env()
+    ready(worktree, branch, env)
+    # Mostly nothing is left: seen without the index's lock, which others may want.
+    if not _changes(worktree, CHECK_TIMEOUT, env):
+        return None
+    # What an agent staged is unstaged first: it may be among what is left out.
+    git(worktree, "reset", "--quiet", timeout=CHECK_TIMEOUT, env=env)
+    root = git(worktree, "rev-parse", "--show-toplevel", timeout=CHECK_TIMEOUT, env=env)
+    left = new_secrets(root, secrets, env)
+    kept = [f":(exclude,top){folder}" for folder in leave]
+    kept += [f":(exclude,top,literal){path}" for path in left]
+    git(worktree, "add", "--all", "--", ":/", *kept, timeout=MERGE_TIMEOUT, env=env)
+    staged = ("diff", "--cached", "--name-only", "--no-renames", "-z")
+    files = git(worktree, *staged, timeout=CHECK_TIMEOUT, env=env).split("\0")
+    if not any(files):
+        return None
+    git(worktree, "commit", "--quiet", "-m", message, timeout=MERGE_TIMEOUT, env=env)
+    head = git(worktree, "rev-parse", "HEAD", timeout=CHECK_TIMEOUT, env=env)
+    return head, len([name for name in files if name]), left
+
+
+@contextlib.contextmanager
+def head_index(worktree: str | Path, env: dict[str, str]) -> Iterator[str]:
+    """An index of its own, for GIT_INDEX_FILE, thrown away after: it has HEAD's files, whatever
+    is staged in the worktree's, which is left as it is. Made from that one, so git knows which
+    files are unchanged without reading them. Raises GitError."""
+    with tempfile.TemporaryDirectory(prefix="agentd-index-") as folder:
+        index = str(Path(folder, "index"))
+        with contextlib.suppress(FileNotFoundError):
+            shutil.copy2(_index(worktree, env), index)  # its time too: git compares with it
+        own = env | {"GIT_INDEX_FILE": index}
+        git(worktree, "read-tree", "--reset", "HEAD", timeout=CHECK_TIMEOUT, env=own)
+        yield index
+
+
+def work_tree_id(
+    worktree: str | Path, leave: tuple[str, ...] = (), secrets: tuple[str, ...] = ()
+) -> str:
+    """The id of the tree that `commit_all` would commit, with the same left out, whatever is
+    committed already: the same for the same files. Nothing of the worktree changes. Raises
+    GitError."""
+    env = own_env()
+    root = git(worktree, "rev-parse", "--show-toplevel", timeout=CHECK_TIMEOUT, env=env)
+    kept = [f":(exclude,top){folder}" for folder in leave]
+    with head_index(worktree, env) as index:
+        own = env | {"GIT_INDEX_FILE": index}
+        kept += [f":(exclude,top,literal){path}" for path in new_secrets(root, secrets, own)]
+        git(worktree, "add", "--all", "--", ":/", *kept, timeout=MERGE_TIMEOUT, env=own)
+        return git(worktree, "write-tree", timeout=CHECK_TIMEOUT, env=own)
+
+
+def _index(worktree: str | Path, env: dict[str, str]) -> Path:
+    args = ("rev-parse", "--path-format=absolute", "--git-path", "index")
+    return Path(git(worktree, *args, timeout=CHECK_TIMEOUT, env=env))
+
+
+HOOK_SAID = 2000  # characters kept of what a refused commit printed, its end
+
+
+def commit_chosen(
+    worktree: str | Path, branch: str, message: str, choose: Callable[[str], None]
+) -> tuple[str, int] | None:
+    """Commit on `branch` what `choose` puts in the index it is given, one that has HEAD's files:
+    the commit and how many files it has; None: nothing differs. The project's own hooks run.
+    What was not chosen stays in the worktree, and what was staged of other files stays staged.
+    The worktree's index is locked meanwhile, as git does, so no other commit gets in between.
+    Raises GitError, also as `commit_all` does for a branch or a merge."""
+    env = own_env()
+    index = _index(worktree, env)
+    lock = Path(f"{index}.lock")
+    try:
+        os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o666))
+    except FileExistsError:
+        raise GitError(
+            "another git command is running in this worktree: try again. If none is, one was cut"
+            f" short and left {lock}, which can be deleted"
+        ) from None
+    held = True
+    try:
+        ready(worktree, branch, env)
+        with head_index(worktree, env) as scratch:
+            own = env | {"GIT_INDEX_FILE": scratch}
+            before = git(worktree, "rev-parse", "HEAD", timeout=CHECK_TIMEOUT, env=env)
+            choose(scratch)
+            same = ("diff", "--cached", "--quiet", "--no-ext-diff", "--ignore-submodules=none")
+            code, _, err = _run(worktree, same, CHECK_TIMEOUT, own)
+            if code == 0:
+                return None
+            if code != 1:
+                raise GitError(f"git diff: {err.strip()}")
+            args = ("commit", "--quiet", "-m", message)
+            code, out, err = _run(worktree, args, MERGE_TIMEOUT, own, lenient=True)
+            if code != 0:
+                said = "\n".join(filter(None, (out.strip(), err.strip())))
+                raise GitError(f"git did not commit: {said[-HOOK_SAID:] or 'it gave no reason'}")
+            head = git(worktree, "rev-parse", "HEAD", timeout=CHECK_TIMEOUT, env=env)
+            # As the commit has them: a hook may have changed or added some.
+            names = ("diff-tree", "-r", "-z", "--no-renames", "--name-only", before, head)
+            files = feed(worktree, env, *names)
+            try:
+                with contextlib.suppress(FileNotFoundError):
+                    shutil.copy2(index, scratch)
+                listed = ("--pathspec-from-file=-", "--pathspec-file-nul")
+                feed(worktree, own, "reset", "--quiet", *listed, data=files)
+                shutil.copy2(scratch, lock)
+                os.replace(lock, index)
+                held = False  # from here on such a lock is someone else's
+            except (GitError, OSError) as exc:
+                raise GitError(
+                    f"committed as {head[:12]}, but the worktree's index was not updated"
+                    f" (run `git reset` there): {exc}"
+                ) from None
+            return head, files.count(b"\0")
+    finally:
+        if held:
+            lock.unlink(missing_ok=True)
+
+
 def is_ancestor(repo: str | Path, commit: str, tip: str) -> bool:
     """Whether `tip` has `commit` in its history. Raises GitError."""
     code, _, err = _run(repo, ("merge-base", "--is-ancestor", commit, tip), CHECK_TIMEOUT)
@@ -266,7 +709,8 @@ def checked_out(repo: str | Path, branch: str) -> Path | None:
         if line.startswith("worktree "):
             path = Path(line.removeprefix("worktree "))
         elif line == f"branch refs/heads/{branch}":
-            return path
+            # One gone from the disk is listed until git prunes it.
+            return path if path and path.is_dir() else None
     return None
 
 
@@ -307,19 +751,29 @@ def uncommitted(path: str | Path) -> int:
 
 
 def _unmerged(
-    repo: str | Path, tips: list[str], base: str, timeout: float, env: dict[str, str] | None = None
+    repo: str | Path,
+    tips: list[str],
+    base: str,
+    timeout: float,
+    env: dict[str, str] | None = None,
+    also: tuple[str, ...] = (),
 ) -> int:
     """The number of commits reachable from any of `tips` that are not in `base`; 0: nothing
-    there is missing from the base (for `unsaved_work` and `branch_state` alike)."""
-    args = ("rev-list", "--count", *tips, "--not", base, "--")
+    there is missing from the base, or from those of `also` (for `unsaved_work` and `branch_state` alike)."""
+    args = ("rev-list", "--count", *tips, "--not", base, *also, "--")
     return int(git(repo, *args, timeout=timeout, env=env))
 
 
 def unsaved_work(
-    repo: str | Path, path: str | Path, branch: str, base: str, deadline: float | None = None
+    repo: str | Path,
+    path: str | Path,
+    branch: str,
+    base: str,
+    deadline: float | None = None,
+    also: tuple[str, ...] = (),
 ) -> tuple[int, int]:
     """What would be lost without the branch and the worktree at `path`: the number of
-    commits not in `base` that are reachable from `branch` or from the worktree's HEAD
+    commits not in `base`, nor in those of `also`, that are reachable from `branch` or from the worktree's HEAD
     (detached, or on another branch), and of uncommitted changes (untracked files count)
     in the worktree. A branch or worktree that no longer exists has none. Every git call
     ends within CHECK_TIMEOUT and, with `deadline` (time.monotonic()), by then. Raises
@@ -336,7 +790,7 @@ def unsaved_work(
         where = path
     commits = 0
     if tips:
-        commits = _unmerged(where, tips, base, _left(deadline))
+        commits = _unmerged(where, tips, base, _left(deadline), also=also)
     return commits, changes
 
 
@@ -405,6 +859,7 @@ def feed(
 # or control characters and none of ~^:?*[\ (so it can only ever name refs/heads/<name>).
 _BAD_BRANCH = re.compile(r"^-|\.\.|@\{|[\s\x00-\x1f\x7f~^:?*\[\\]")
 _COMMIT = re.compile(r"[0-9a-f]{40}([0-9a-f]{24})?")
+_ABBREVIATED = re.compile(r"[0-9a-f]{7,64}")
 
 
 def valid_branch(name: object) -> bool:
@@ -714,7 +1169,7 @@ def _run_capped(
         proc.stderr.close()
 
 
-def _view(worktree: str | Path, env: dict[str, str], *args: str, cap: int = VIEW_CAP) -> Output:
+def view(worktree: str | Path, env: dict[str, str], *args: str, cap: int = VIEW_CAP) -> Output:
     """git with VIEW_FLAGS in `worktree`, at most `cap` bytes of its output."""
     code, out, err, cut = _run_capped(worktree, (*VIEW_FLAGS, *args), CHECK_TIMEOUT, env, cap)
     if not cut and code != 0:
@@ -802,6 +1257,18 @@ def count_commits(worktree: str | Path, since: str, env: dict[str, str]) -> int:
     return int(out.strip())
 
 
+def commits_since(
+    repo: str | Path, since: str, tip: str, leaving: tuple[str, ...], env: dict[str, str]
+) -> int:
+    """How many commits `tip` has that `since` (both ids) does not, without merges and those that only
+    touch files below the folders `leaving`."""
+    if not _COMMIT.fullmatch(since) or not _COMMIT.fullmatch(tip):
+        raise GitError(f"not commit ids: {since!r}, {tip!r}")
+    paths = [".", *(f":(exclude){folder}" for folder in leaving)]
+    args = ("rev-list", "--count", "--no-merges", f"{since}..{tip}", "--", *paths)
+    return int(git(repo, *args, timeout=CHECK_TIMEOUT, env=env))
+
+
 @dataclass(frozen=True)
 class Commit:
     """One commit: its id, author's name, author date (ISO 8601), subject and the paths it
@@ -822,10 +1289,40 @@ def branch_commits(
     (the last commit read may then miss paths, and is left out)."""
     if not _COMMIT.fullmatch(since):
         raise GitError(f"not a commit id: {since!r}")
+    return _log(worktree, env, f"--max-count={limit}", f"{since}..HEAD", cap=cap)
+
+
+def landed_commits(
+    repo: str | Path, ids: list[str], tips: list[str], env: dict[str, str], cap: int = VIEW_CAP
+) -> list[Commit]:
+    """Those of the commits `ids` (whole or abbreviated) that one of `tips` (branches or other
+    revisions; the ones that are gone are left out) has in its history. Raises GitError."""
+    known = [tip for name in tips if (tip := resolve_commit(repo, name, env))]
+    # One by one: git refuses all of them for one that is ambiguous.
+    whole = [
+        sha
+        for each in ids
+        if known and _ABBREVIATED.fullmatch(each) and (sha := resolve_commit(repo, each, env))
+    ]
+    if not whole:
+        return []
+    found, _ = _log(repo, env, "--no-walk", *dict.fromkeys(whole), cap=cap)
+    args = ("rev-list", *(commit.sha for commit in found), "--not", *known, "--")
+    output = view(repo, env, *args, cap=cap)
+    if output.cut:
+        raise GitError("git rev-list: too many commits")
+    elsewhere = set(output.text.split())
+    return [commit for commit in found if commit.sha not in elsewhere]
+
+
+def _log(
+    worktree: str | Path, env: dict[str, str], *revisions: str, cap: int
+) -> tuple[list[Commit], bool]:
+    """The commits `git log` lists for `revisions`, and whether its output was cut at `cap`."""
     # Each commit is a header entry starting with RS, then its paths, the first after a newline.
-    log = ("log", f"--max-count={limit}", "-z", "--name-only", "--no-renames", "--no-color")
+    log = ("log", "-z", "--name-only", "--no-renames", "--no-color")
     head = "--format=%x1e%H%x1f%an%x1f%aI%x1f%s"
-    output = _view(worktree, env, *log, head, f"{since}..HEAD", "--", cap=cap)
+    output = view(worktree, env, *log, head, *revisions, "--", cap=cap)
     commits: list[Commit] = []
     first = False
     for entry in _entries(output):
@@ -900,7 +1397,7 @@ def listed_files(
     the listing was cut at `cap` bytes."""
     kinds = ("-o",) if untracked else ("-c", "-o")
     args = ("ls-files", *kinds, "--exclude-standard", "-z", "--", *([path] if path else []))
-    output = _view(worktree, env, *args, cap=cap)
+    output = view(worktree, env, *args, cap=cap)
     return sorted(set(_paths(output))), output.cut
 
 
@@ -909,7 +1406,7 @@ def tracked_files(
 ) -> tuple[list[tuple[str, bool]], bool]:
     """The files in the index: (path, whether it is a submodule); with whether the listing
     was cut at `cap` bytes."""
-    output = _view(worktree, env, "ls-files", "-c", "-s", "-z", cap=cap)
+    output = view(worktree, env, "ls-files", "-c", "-s", "-z", cap=cap)
     found = []
     for entry in _entries(output):
         info, tab, name = entry.partition("\t")
@@ -943,14 +1440,14 @@ def diff_stat(
     if not _COMMIT.fullmatch(commit):
         raise GitError(f"not a commit id: {commit!r}")
     spec = ("--", *([path] if path else []))
-    raw = _view(worktree, env, "diff", *DIFF_FLAGS, "--raw", "-z", commit, *spec, cap=cap)
+    raw = view(worktree, env, "diff", *DIFF_FLAGS, "--raw", "-z", commit, *spec, cap=cap)
     fields = _entries(raw)
     kinds: dict[str, tuple[str, bool]] = {}
     for i in range(0, len(fields) - 1, 2):
         info = fields[i].lstrip(":").split(" ")
         if len(info) >= 5:
             kinds[fields[i + 1]] = (info[4][:1], SUBMODULE in info[:2])
-    counts = _view(worktree, env, "diff", *DIFF_FLAGS, "--numstat", "-z", commit, *spec, cap=cap)
+    counts = view(worktree, env, "diff", *DIFF_FLAGS, "--numstat", "-z", commit, *spec, cap=cap)
     found = []
     for entry in _entries(counts):
         added, _, rest = entry.partition("\t")
@@ -969,7 +1466,7 @@ def status_paths(worktree: str | Path, env: dict[str, str]) -> list[str]:
     """The paths, from the repository's top, whose worktree file may differ from HEAD's: changed,
     staged, deleted or untracked, not ignored. Raises GitError when there are too many to list."""
     args = ("status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames")
-    output = _view(worktree, env, *args, "--ignore-submodules=all")
+    output = view(worktree, env, *args, "--ignore-submodules=all")
     if output.cut:
         raise GitError("git status: too many changed files")
     return [entry[3:] for entry in _entries(output) if len(entry) > 3]
@@ -1021,7 +1518,84 @@ def diff_patch(
     bytes of it (a submodule: its commit change only)."""
     if not _COMMIT.fullmatch(commit):
         raise GitError(f"not a commit id: {commit!r}")
-    return _view(worktree, env, "diff", *DIFF_FLAGS, "--patch", commit, "--", path, cap=cap)
+    return view(worktree, env, "diff", *DIFF_FLAGS, "--patch", commit, "--", path, cap=cap)
+
+
+def patch_bytes(
+    worktree: str | Path, commit: str, path: str, env: dict[str, str], cap: int
+) -> tuple[bytes, bool]:
+    """`diff_patch` as it is, for its hunks (`hunks`), whatever the configuration says of how a
+    patch looks; and whether it was cut at `cap` bytes."""
+    if not _COMMIT.fullmatch(commit):
+        raise GitError(f"not a commit id: {commit!r}")
+    looks = ("--patch", "--unified=3", "--inter-hunk-context=0")
+    args = (*VIEW_FLAGS, "diff", *DIFF_FLAGS, *looks, commit, "--", path)
+    code, out, err, cut = _run_capped(worktree, args, CHECK_TIMEOUT, env, cap)
+    if not cut and code != 0:
+        raise GitError(f"git diff: {err.strip() or 'failed'}")
+    return out, cut
+
+
+@dataclass(frozen=True)
+class Hunk:
+    """One hunk of a patch: where it starts in the old file and how many of its lines it has,
+    its `@@` line and the lines below, each with its mark and without its newline."""
+
+    start: int
+    count: int
+    header: bytes
+    lines: list[bytes]
+
+
+_HUNK = re.compile(rb"@@ -(\d+)(?:,(\d+))? \+\d+(?:,\d+)? @@")
+
+
+def hunks(patch: bytes) -> list[Hunk]:
+    """The hunks of one file's patch, in order."""
+    found: list[Hunk] = []
+    inside = False
+    for line in patch.removesuffix(b"\n").split(b"\n"):
+        if match := _HUNK.match(line):
+            count = 1 if match[2] is None else int(match[2])
+            found.append(Hunk(int(match[1]), count, line, []))
+            inside = True
+        elif line.startswith(b"diff --git "):
+            inside = False
+        elif inside:
+            found[-1].lines.append(line)
+    return found
+
+
+def with_hunks(before: bytes, chosen: list[Hunk]) -> bytes:
+    """`before`, the old file, with only these hunks of its patch, in order. Raises GitError when
+    they are not of a patch of it."""
+    lines = _lines(before)
+    done: list[bytes] = []
+    at = 0
+    for hunk in chosen:
+        start = hunk.start - 1 if hunk.count else hunk.start  # with no old line: after that one
+        old: list[bytes] = []
+        new: list[bytes] = []
+        sides: tuple[list[bytes], ...] = ()
+        for line in hunk.lines:
+            if line.startswith(b"\\"):  # no newline at the end of the file
+                for side in sides:
+                    side[-1] = side[-1].removesuffix(b"\n")
+                continue
+            sides = {b"-": (old,), b"+": (new,)}.get(line[:1], (old, new))
+            for side in sides:
+                side.append(line[1:] + b"\n")
+        if start < at or lines[start : start + hunk.count] != old:
+            raise GitError("the hunks are not of this file")
+        done += [*lines[at:start], *new]
+        at = start + hunk.count
+    return b"".join([*done, *lines[at:]])
+
+
+def _lines(data: bytes) -> list[bytes]:
+    """Its lines as git sees them, which end in a newline only, each with it."""
+    parts = data.split(b"\n")
+    return [part + b"\n" for part in parts[:-1]] + ([parts[-1]] if parts[-1] else [])
 
 
 # -- writing one file of a worktree (code_view.revert_file) ----------------------------------
@@ -1035,7 +1609,7 @@ def tree_entry(
     """How `commit` has `path`: (mode, object id); None when it has no such entry."""
     if not _COMMIT.fullmatch(commit):
         raise GitError(f"not a commit id: {commit!r}")
-    output = _view(worktree, env, "ls-tree", "-z", "--full-tree", commit, "--", path)
+    output = view(worktree, env, "ls-tree", "-z", "--full-tree", commit, "--", path)
     for entry in _entries(output):
         info, _, name = entry.partition("\t")
         fields = info.split(" ")
@@ -1074,3 +1648,33 @@ def put_entry(worktree: str | Path, path: str, mode: str, oid: str, env: dict[st
         feed(worktree, scratch, "update-index", "--add", "-z", "--index-info", data=line)
         args = ("checkout-index", "--force", "-z", "--stdin")
         feed(worktree, scratch, *args, data=os.fsencode(path) + b"\0")
+
+
+def choose_files(worktree: str | Path, paths: list[str], env: dict[str, str]) -> None:
+    """Put these files in the index of `env` (GIT_INDEX_FILE) as the worktree has them, or take
+    out those it no longer has, as `git add` does: the project's filters run."""
+    listed = b"".join(os.fsencode(path) + b"\0" for path in paths)
+    feed(
+        worktree,
+        env,
+        "update-index",
+        "--add",
+        "--remove",
+        "--replace",
+        "-z",
+        "--stdin",
+        data=listed,
+    )
+
+
+def choose_blob(worktree: str | Path, path: str, mode: str, oid: str, env: dict[str, str]) -> None:
+    """Put the blob `oid` as `path` in the index of `env` (GIT_INDEX_FILE)."""
+    line = f"{mode} {oid}\t".encode() + os.fsencode(path) + b"\0"
+    feed(worktree, env, "update-index", "--add", "-z", "--index-info", data=line)
+
+
+def filtered(worktree: str | Path, path: str, env: dict[str, str]) -> bool:
+    """Whether the attributes name a filter driver for `path` (Git LFS, say): what is committed
+    is then not what the file holds."""
+    out = feed(worktree, env, "check-attr", "-z", "filter", "--", path)
+    return out.split(b"\0")[2:3] not in ([b"unspecified"], [b"unset"])

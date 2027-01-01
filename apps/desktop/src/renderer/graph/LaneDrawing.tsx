@@ -3,15 +3,15 @@
 
 import type { Line, Row } from "./lanes";
 
-export const ROW_HEIGHT = 40;
-const MIDDLE = ROW_HEIGHT / 2;
-const STEP = 22;
-const EDGE = 20;
+export const ROW_HEIGHT = 47;
+const MIDDLE = 23;
+const STEP = 24;
+const EDGE = 24;
 
 const x = (column: number) => EDGE + column * STEP;
 
 /** How wide the lanes are, up to where the rows' text starts. */
-export const lanesWidth = (columns: number): number => Math.max(122, x(columns - 1) + 14);
+export const lanesWidth = (columns: number): number => Math.max(110, x(columns - 1) + 16);
 
 /** As large a corner as half a row allows. */
 const R = MIDDLE;
@@ -45,22 +45,8 @@ export function Lanes({ row, columns }: { row: Row; columns: number }) {
         data-sync={row.commit.sync ?? undefined}
         cx={x(row.column)}
         cy={MIDDLE}
-        r={5}
+        r={5.5}
       />
     </svg>
-  );
-}
-
-/** The lanes that go on below the row, beside its commit's details, as tall as those are. */
-export function LanesOn({ row, columns }: { row: Row; columns: number }) {
-  const on = new Map(row.lines.flatMap(({ kind, to, colour }) => (kind === "in" ? [] : [[to, colour]])));
-  return (
-    <div className="lanes-on" style={{ width: lanesWidth(columns) }}>
-      <svg className="lanes" width="100%" height="100%" aria-hidden>
-        {[...on].map(([column, colour]) => (
-          <line key={column} data-lane={colour} x1={x(column)} x2={x(column)} y1="0" y2="100%" />
-        ))}
-      </svg>
-    </div>
   );
 }

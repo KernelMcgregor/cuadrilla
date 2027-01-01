@@ -9,8 +9,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/renderer/App";
 import { closeNewChat } from "../src/renderer/chats/newChatStore";
 import { DEFAULT_LAYOUT } from "../src/renderer/layout/model";
+import { FileView } from "../src/renderer/palette/FileView";
 import { selectAgent } from "../src/renderer/session/selection";
 import "./fixtures/resize";
+import { fakeDiagram } from "./fixtures/diagram";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
 import { noGit, noIssues } from "./fixtures/git";
@@ -69,6 +71,7 @@ beforeEach(() => {
   });
   window.openfleet = {
     dictation: fakeDictation().api,
+    diagram: fakeDiagram(),
     issues: noIssues(),
     folder: {
       ...fakeFolder(),
@@ -229,7 +232,9 @@ describe("the keyboard in the palette", () => {
   it("does nothing on Enter when nothing is found", async () => {
     await open();
     await userEvent.type(box(), "nowhere{ArrowDown}{Enter}");
-    expect(screen.getByText("Nothing found.")).toBeTruthy();
+    expect(
+      screen.getByText("Nothing found. Try fewer letters, or type > to see every command."),
+    ).toBeTruthy();
     expect(dialog()).not.toBeNull();
   });
 
@@ -332,6 +337,16 @@ describe("what Enter opens", () => {
     expect(screen.queryByRole("tab", { name: "README.md" })).toBeNull();
   });
 
+  it("a Markdown file drawn, and any other as its text", async () => {
+    window.openfleet.folder.readFile = async () => "# Setup\n\nRun **this**.";
+    await open();
+    await userEvent.type(box(), "readme{Enter}");
+    expect((await screen.findByText("this")).tagName).toBe("STRONG");
+    cleanup();
+    render(<FileView path="notes.txt" />);
+    expect((await screen.findByLabelText("notes.txt")).textContent).toBe("# Setup\n\nRun **this**.");
+  });
+
   it("why a file can't be shown", async () => {
     window.openfleet.folder.readFile = async () => {
       throw new Error("README.md is not a text file.");
@@ -373,25 +388,34 @@ describe("commands", () => {
       "Go to Issues",
       "Go to Memory",
       "Go to Workflows",
+      "Go to Map",
       "Go to Usage",
       "Show Chat",
       "Show Changes",
       "Show TerminalCtrl+`",
       // No chat is open: no Plan.
       "Show Pull request",
+      "Settings: automation",
+      "Settings: branch flow",
+      "Settings: run commands",
       "Settings: general",
       "Settings: appearanceCtrl+,",
+      "Settings: capabilities",
       "Settings: agents and models",
+      "Settings: automation defaults",
       "Settings: workflows",
       "Settings: chats",
       "Settings: Git and GitHub",
       "Settings: notifications",
       "Settings: keyboard",
+      "Settings: dictation",
       "Settings: usage and limits",
       "Settings: advanced",
       "Settings: overnight mode",
       "Settings: accent colourCtrl+,",
       "Settings: skills",
+      "Settings: diagrams",
+      "Settings: release branch",
     ]);
   });
 

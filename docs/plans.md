@@ -5,8 +5,9 @@ worker, its lead) read the plan and approve it, approve it with your edits, or s
 comments. This works like Claude Code's plan mode, but the review happens outside the agent's
 session, so nothing waits on an open terminal.
 
-Plan review needs Claude Code. An agent in plan review cannot be created on another provider
-or moved to one.
+`--plan` and `spawn_agent(..., plan: true)` need Claude Code, and an agent in plan review cannot be
+moved to another provider. A chat whose profile says [Plan first](automation.md#plan-first) has its
+plan reviewed on every provider ([below](#a-plan-given-as-an-answer)).
 
 ## Starting an agent in plan mode
 
@@ -17,6 +18,9 @@ cuadrilla spawn "Fix the login redirect, issue #12" -p my-app -r lead --plan
 A lead starts a worker the same way, with `spawn_agent(..., plan: true)`. A lead whose
 workflow has the plan gate starts in plan mode without `--plan`; the built-in `default` has it
 ([workflows.md](workflows.md#gates)).
+
+A chat's lead also starts this way when the project's profile says **Plan first**: *Always*, and its
+workflow has no plan of its own ([automation.md](automation.md#plan-first)).
 
 Until its plan is approved, every turn of the agent runs with `--permission-mode plan`. Plan
 mode lets it read and explore but not edit files or run commands that change anything. Its
@@ -68,6 +72,15 @@ turn. The agent then waits for review:
 The hook is required. If hooks are disabled in the session (`disableAllHooks`, or a policy that
 allows only managed hooks), the planning turn does not start, so no plan bypasses review.
 
+### A plan given as an answer
+
+On a provider without plan mode, and when a lead judged its task large
+([automation.md](automation.md#plan-first)), the agent ends its turn with the plan as its answer. An
+answer with every required section is taken as the plan: it stays in the chat, is written to
+`<agent id>-plan-<n>.md` with its untouched copy, and waits for you as above. An answer that lacks a
+section is no plan. In a workflow, an agent that has to plan is then asked for it once more, and
+after that the chat asks you.
+
 ## Answering
 
 Answer with `cuadrilla decide <number> <answer>`. The first line of the answer names the
@@ -89,7 +102,7 @@ cuadrilla decide 12 $'3\n> None.\nName the API change.'
   comments. Each comment starts with the plan line it is about, quoted as `> line`, followed by
   the comment on the lines below it. A quote that is not a line of the plan is refused, so
   every comment points at something in the plan. The agent revises the plan and calls
-  `ExitPlanMode` again, which writes `<agent id>-plan-<n+1>.md`.
+  `ExitPlanMode` again (without plan mode, it answers with the whole plan), which writes `<agent id>-plan-<n+1>.md`.
 
 In the desktop app, **Review plan** in the Inbox opens the
 [Plan tab](../apps/desktop/README.md#the-plan-tab). Its comments, edits and
@@ -110,7 +123,9 @@ Only the lead that started the worker may answer its plan.
 
 ## Limits
 
-- Claude Code only.
+- Plan mode is Claude Code's only. On another provider nothing but its instructions, and the
+  file-writing tools it doesn't get where the provider takes a tool list, keeps a planning agent from
+  changing something.
 - The plan-file write through the guards is checked with the test suite's fake Claude Code,
   which writes the plan file and then calls `ExitPlanMode` as 2.1.330 does. It has not been
   run with a real Claude Code for a worker with owned paths or an agent with `memory`.

@@ -4,9 +4,9 @@
 import { execFile, spawn as spawnProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, realpathSync } from "node:fs";
-import { access, lstat, mkdir, readFile, readlink, realpath, rmdir, stat, symlink, writeFile } from "node:fs/promises";
+import { access, lstat, mkdir, readdir, readFile, readlink, realpath, rmdir, stat, symlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 
 import type { AgentdDeps } from "./agentd";
 import type { SetupDeps } from "./bundle";
@@ -149,6 +149,19 @@ export const setupDeps: SetupDeps = {
       return false;
     }
   },
+  async digest(dir) {
+    const entries = await readdir(dir, { recursive: true, withFileTypes: true });
+    const files = entries
+      .filter((entry) => entry.isFile())
+      .map((entry) => join(entry.parentPath, entry.name))
+      .sort();
+    const hash = createHash("sha256");
+    for (const file of files) {
+      const content = createHash("sha256").update(await readFile(file)).digest("hex");
+      hash.update(`${relative(dir, file)}\0${content}\n`);
+    }
+    return hash.digest("hex");
+  },
   run(spec) {
     return new Promise((resolve) => {
       let output = "";
@@ -219,6 +232,10 @@ export const cliToolDeps: CliToolDeps = {
   },
 };
 
+/** The command a failure names, not a setting before it (`-c core.fsmonitor=false`). */
+const commandOf = (args: readonly string[]) =>
+  `git ${args.find((arg, i) => !arg.startsWith("-") && args[i - 1] !== "-c")}`;
+
 /** `git` for the graph. Optional locks are off, so a read never blocks an agent's commit. The
  *  error names only the subcommand: stderr may hold the repo's paths. */
 export const runGit: GitRunner = (args, cwd) =>
@@ -233,7 +250,7 @@ export const runGit: GitRunner = (args, cwd) =>
         maxBuffer: 32 * 1024 * 1024,
         timeout: 15_000,
       },
-      (error, stdout) => (error ? reject(new Error(`git ${args[0]} failed`)) : resolve(stdout)),
+      (error, stdout) => (error ? reject(new Error(`${commandOf(args)} failed`)) : resolve(stdout)),
     );
   });
 
@@ -257,7 +274,7 @@ export const runGitRemote: GitRunner = (args, cwd) =>
       },
       (error, stdout, stderr) => {
         if (!error) return resolve(stdout);
-        const name = `git ${args.find((arg) => !arg.startsWith("-"))}`;
+        const name = commandOf(args);
         if (error.killed) return reject(new Error(`${name} took too long and was stopped.`));
         reject(new Error(gitReason(stderr, reasonLines(args)) || `${name} failed.`));
       },

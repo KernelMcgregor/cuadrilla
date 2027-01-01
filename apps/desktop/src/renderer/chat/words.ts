@@ -26,3 +26,9 @@ export function longAgo(iso: string | null | undefined, now = Date.now()): strin
   if (minutes < 24 * 60) return count(Math.floor(minutes / 60), "hour");
   return count(Math.floor(minutes / (24 * 60)), "day");
 }
+
+/** A text's first line, cut short. */
+export function short(text: string, chars = 60): string {
+  const first = text.trim().split("\n", 1)[0] ?? "";
+  return first.length > chars ? `${first.slice(0, chars - 1)}…` : first;
+}

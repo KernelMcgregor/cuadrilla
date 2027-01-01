@@ -11,6 +11,7 @@ from typing import Any
 
 from . import (
     app_open,
+    approvals,
     board,
     decisions,
     desktop,
@@ -18,6 +19,7 @@ from . import (
     git,
     messages,
     overnight,
+    owner,
     plans,
     providers,
     step_runs,
@@ -34,34 +36,54 @@ from .core import (
     bus,
     chats,
     compaction,
+    conflicts,
     costs,
     delivery,
+    diagram_views,
     dispatch,
+    done_means,
     folders,
     grants,
     inbox,
     launcher,
     lifecycle,
     memories,
+    new_pull,
+    open_pr,
+    outcome,
+    quick_actions,
     reads,
+    ready,
+    repo_reads,
     role_editor,
     run_view,
+    skill_editor,
     skill_list,
     steps,
     takeover,
+    team_view,
     upgrade,
     views,
     workflow_editor,
     workflow_share,
 )
 from .core import archive as archiving
+from .core import automation as automation_ops
+from .core import branch_flow as flow_ops
 from .core import code_view as code_views
+from .core import commit_files as commit_ops
 from .core import devservers as dev_server_ops
+from .core import diagrams as diagram_ops
+from .core import inventory as inventories
+from .core import land as land_ops
 from .core import ledger as ledgers
 from .core import mcp as mcp_entries
+from .core import move as move_ops
 from .core import notices as notice_reads
 from .core import overnight as overnight_ops
 from .core import ports as port_ops
+from .core import project_map as map_ops
+from .core import run_commands as run_command_ops
 from .core import setup as agent_setup
 from .core import state as state_backups
 from .core import usage as usages
@@ -125,7 +147,9 @@ class Orchestrator:
     def project_note(self, project: Project) -> str | None:
         """What a person should know about a project right after registering it."""
         notes = [availability.default_note(project.default_provider)]
-        if not project.git and (repos := folders.repositories(project)):
+        if self.project_refused(project):
+            notes.append(folders.UNREADABLE.format(folder=project.path))
+        elif not project.git and (repos := folders.repositories(project)):
             held = "a Git repository" if len(repos) == 1 else f"{len(repos)} Git repositories"
             notes.append(
                 f"This folder holds {held}: {', '.join(str(repo['name']) for repo in repos)}. Each"
@@ -227,7 +251,13 @@ class Orchestrator:
         launcher.launch(self.store, run)
 
     stop = launcher.stop
-    stop_runs = launcher.stop_runs
+
+    def stop_runs(self, agent_id: str) -> list[int]:
+        """Stop every queued and running turn of an agent, and the checks of the work of a chat
+        it leads; the ids of the turns (launcher.stop_runs)."""
+        done_means.stop(self.store, self.agent(agent_id).id)
+        return launcher.stop_runs(self, agent_id)
+
     _kill = staticmethod(launcher._kill)
 
     def run_ended(self, run_id: int, agent_id: str, recheck: bool = False) -> None:
@@ -308,9 +338,10 @@ class Orchestrator:
         of its project, every other agent only its own. A requester other than the caller
         is told with a user message, unless it is archived."""
         asked = decisions.get(self.store, decision_id)
-        if asked is not None and asked.kind == step_runs.KIND and asked.state == decisions.OPEN:
+        held = (step_runs.KIND, done_means.KIND)
+        if asked is not None and asked.kind in held and asked.state == decisions.OPEN:
             raise OrchestratorError(
-                f"decision #{decision_id} holds a workflow until the owner answers it; it cannot"
+                f"decision #{decision_id} holds the chat's work until the owner answers it; it cannot"
                 " be withdrawn"
             )
         caller = self.store.get_agent(agent_id) if agent_id else None
@@ -378,14 +409,23 @@ class Orchestrator:
         return {decision.id for decision in decisions.listing(self.store)}
 
     def answer_decision(
-        self, decision_id: int, answer: Any, by: str | None = None
+        self,
+        decision_id: int,
+        answer: Any,
+        by: str | None = None,
+        proof: str | None = None,
+        version: str | None = None,
     ) -> dict[str, Any]:
         """Answer an open decision (an option number picks that option); the answer goes
         to the agent as a user message. A plan review's answer is checked and worded by
         plans.prepare, a memory card's by memories.prepare (which writes the entry). A
         question's answers are then proposed for memory (memories.propose_answers), unless
-        `by` says who answered instead of the owner (overnight.BY)."""
+        `by` says who answered instead of the owner (overnight.BY). `proof`: what the caller
+        gave of the owner's secret, which an answer for a workflow's step or to a request for
+        approval needs from a service that holds one (owner.py). `version`: of the quick action's
+        card that was answered (core/quick_actions.py)."""
         asked = decisions.get(self.store, decision_id)
+        owners = by == overnight.BY or owner.confirmed(proof)
         prepare = None
         if asked is not None and asked.kind == memories.KIND:
 
@@ -395,6 +435,10 @@ class Orchestrator:
         elif asked is not None and asked.kind == step_runs.KIND:
             if os.environ.get(devserver.TURN_ENV):  # the command line, run by an agent's turn
                 raise OrchestratorError("only the owner answers for a workflow's step")
+            if not owners:
+                raise OrchestratorError(
+                    f"only the owner answers for a workflow's step: {owner.IN_THE_APP}"
+                )
             if isinstance(answer, list):  # the command line gives a list of answers
                 if len(answer) != 1:
                     raise OrchestratorError("a step's question takes one answer")
@@ -402,6 +446,44 @@ class Orchestrator:
 
             def prepare(decision: decisions.Decision, agent: Agent, given: Any) -> Any:
                 return steps.prepare(self.store, decision, agent, given)
+
+        elif asked is not None and asked.kind == done_means.KIND:
+            if os.environ.get(devserver.TURN_ENV):  # the command line, run by an agent's turn
+                raise OrchestratorError("only the owner says whether the work is done")
+            if isinstance(answer, list):  # the command line gives a list of answers
+                if len(answer) != 1:
+                    raise OrchestratorError("this question takes one answer")
+                answer = answer[0]
+
+            def prepare(decision: decisions.Decision, agent: Agent, given: Any) -> Any:
+                if decisions.choose(decision.options, given) == done_means.STOP:
+                    return steps.prepare_stop(self.store, decision, agent)
+                return done_means.prepare(self.store, decision, given, by)
+
+        elif asked is not None and asked.kind == approvals.KIND:
+            if os.environ.get(devserver.TURN_ENV):  # the command line, run by an agent's turn
+                raise OrchestratorError("only the owner answers what an agent may do")
+            if not owners:
+                raise OrchestratorError(
+                    f"only the owner answers what an agent may do: {owner.IN_THE_APP}"
+                )
+            if isinstance(answer, list):  # the command line gives a list of answers
+                if len(answer) != 1:
+                    raise OrchestratorError("a request for approval takes one answer")
+                answer = answer[0]
+
+            def prepare(decision: decisions.Decision, _: Agent, given: Any) -> Any:
+                return approvals.prepare(decision, given, overnight=by == overnight.BY)
+
+        elif asked is not None and asked.kind == quick_actions.KIND:
+            open_pr.owner_only(proof)
+            if isinstance(answer, list):  # the command line gives a list of answers
+                if len(answer) != 1:
+                    raise OrchestratorError("a quick action takes one answer")
+                answer = answer[0]
+
+            def prepare(decision: decisions.Decision, agent: Agent, given: Any) -> Any:
+                return quick_actions.prepare(self, decision, agent, given, version)
 
         elif asked is not None and asked.kind == plans.KIND:
             if isinstance(answer, list):  # the command line gives a list of answers
@@ -437,6 +519,8 @@ class Orchestrator:
             memories.propose_answers(self, decision)  # a question's answers, for memory
         if decision.kind == step_runs.KIND and run_id is None:
             steps.answered(self.store, decision.agent_id, self._launch)
+        if decision.kind == done_means.KIND and run_id is None:
+            lifecycle.answered(self.store, decision.agent_id, self._launch)
         return {"decision": decision.to_dict(), "agent_id": decision.agent_id, "run_id": run_id}
 
     def overnight(self) -> dict[str, Any]:
@@ -719,6 +803,16 @@ class Orchestrator:
 
     skill_list = skill_list.skill_list
 
+    # -- what shapes a project's agents, read from the disk (core/inventory.py) --
+
+    inventory = inventories.inventory
+    instruction_text = inventories.instruction_text
+
+    # the IDE's skill editor (core/skill_editor.py)
+    skill_text = skill_editor.skill_text
+    skill_save = skill_editor.skill_save
+    skill_copy = skill_editor.skill_copy
+
     # -- settings (core/setup.py) ----------------------------------------
 
     settings = agent_setup.stored_settings
@@ -737,6 +831,23 @@ class Orchestrator:
     set_capability = grants.set_capability
     agent_capabilities = grants.agent_capabilities
     set_agent_capabilities = grants.set_agent_capabilities
+
+    # Diagrams: as Settings shows and switches it, and the lead's tool (core/diagrams.py)
+    diagrams = diagram_ops.diagrams
+    switch_diagrams = diagram_ops.switch_diagrams
+    draws_diagrams = diagram_ops.draws_diagrams
+    draw_diagram = diagram_ops.draw_diagram
+    # What is drawn, for the desktop app: a chat's, and the project's map (core/diagram_views.py)
+    chat_diagrams = diagram_views.chat_diagrams
+    chat_diagram_page = diagram_views.chat_diagram_page
+    project_map = diagram_views.project_map
+    project_map_page = diagram_views.project_map_page
+    map_drawn_at = staticmethod(diagram_views.map_drawn_at)
+    # The map with its sources and its age, asked for, and the lead's tool (core/project_map.py)
+    map_view = map_ops.map_view
+    ask_map = map_ops.ask_map
+    refresh_map = map_ops.refresh_map
+    draw_map = map_ops.draw_map
 
     # -- MCP servers added in cuadrilla, each the capability mcp:<name> (core/mcp.py) --
     # Turning one on, off or back to inherit: set_capability / set_agent_capabilities.
@@ -766,6 +877,12 @@ class Orchestrator:
     code_file = code_views.code_file
     revert_file = code_views.revert_file
 
+    # -- committing the files and hunks the owner chooses (core/commit_files.py) ------
+
+    code_uncommitted = commit_ops.code_uncommitted
+    code_hunks = commit_ops.code_hunks
+    commit_files = commit_ops.commit_files
+
     # -- memory: user, project and private entries (core/memories.py) --------
 
     memory_list = memories.memory_list
@@ -791,6 +908,23 @@ class Orchestrator:
     detect_servers = port_ops.detect_servers
     running_servers = port_ops.running_servers
     port_holder = port_ops.port_holder
+
+    # -- what a project runs to be tried, and what a chat needs to run it (core/run_commands.py) --
+
+    project_commands = run_command_ops.project_commands
+    confirm_project_commands = run_command_ops.confirm_project_commands
+    commands_to_run = run_command_ops.commands_to_run
+
+    # -- automation profiles: defaults, projects, chats (core/automation.py) --
+
+    automation_profile = automation_ops.automation_profile
+    set_automation_profile = automation_ops.set_automation_profile
+
+    # -- where chats start and land, and releases (core/branch_flow.py) --
+
+    project_branch_flow = flow_ops.project_branch_flow
+    set_branch_flow = flow_ops.set_branch_flow
+    release = flow_ops.release
 
     # -- plain reads (core/reads.py) --------------------------------------
 
@@ -879,7 +1013,13 @@ class Orchestrator:
     search_chats = chats.search_chats
     chat_record = chats.chat_record
     chat_checklists = chats.chat_checklists
+    chat_team = team_view.chat_team
     chat_run = run_view.chat_run
+    chat_checks = run_view.chat_checks
+    chat_outcome = outcome.chat_outcome
+    checking = chats.checking
+    ready_to_test = ready.ready_to_test
+    looks_good = ready.looks_good
     gate_file = run_view.gate_file
     workflow_runs = run_view.workflow_runs
     start_chat = chats.start_chat
@@ -893,12 +1033,39 @@ class Orchestrator:
     delete_chat = chats.delete_chat
     auto_done = chats.auto_done
     chat_lead = chats.chat_lead
+    # its pull requests, opened by the owner (core/open_pr.py)
+    pull_request_drafts = open_pr.pull_request_drafts
+    open_pull_request = open_pr.open_pull_request
+    mark_drafts_ready = open_pr.mark_drafts_ready
+    # and those between any two branches, with no chat (core/new_pull.py)
+    new_pull_options = new_pull.new_pull_options
+    open_new_pull = new_pull.open_new_pull
+    draft_new_pull = new_pull.draft_new_pull
+    # and work moved between branches: merge, rebase, cherry-pick (core/move.py)
+    branches = move_ops.branches
+    move_plan = move_ops.move_plan
+    move = move_ops.move
+    # what a chat's lead does and reads in the owner's checkouts (core/quick_actions.py, repo_reads.py)
+    quick_action = quick_actions.act
+    retitle_quick_action = quick_actions.retitle
+    read_git = repo_reads.read_git
+    # and where its work lands, by a merge or a push of the owner's (core/land.py)
+    land_options = land_ops.land_options
+    set_land_base = land_ops.set_land_base
+    land = land_ops.land
+    # the conflicts of the two, resolved in its worktree (core/conflicts.py)
+    start_merge = conflicts.start_merge
+    resolve_conflicts = conflicts.resolve_conflicts
+    resolution = conflicts.resolution
+    merge_over = conflicts.merge_over
     # in a folder without Git (core/folders.py)
     chat_snapshots = folders.chat_snapshots
     undo_file = folders.undo_file
     apply_chat = folders.apply_chat
+    applied_files = folders.applied_files
     initialize_git = folders.initialize_git
     project_repositories = folders.project_repositories
+    project_refused = folders.project_refused
     settle_chats = chats.settle_chats  # auto_done when it is due
     clear_worktrees = chats.clear_worktrees
     tidy_worktrees = chats.tidy_worktrees  # clear_worktrees when due, in a process

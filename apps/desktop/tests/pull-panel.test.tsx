@@ -17,6 +17,7 @@ import { PullPanel } from "../src/renderer/pr/PullPanel";
 import { lasted } from "../src/renderer/pr/Side";
 import { selectAgent } from "../src/renderer/session/selection";
 import type { LiveState } from "../src/renderer/tasks/state";
+import { fakeDiagram } from "./fixtures/diagram";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
 import { BRANCH, recordedView } from "./fixtures/forge";
@@ -98,6 +99,7 @@ beforeEach(() => {
     release: noRelease(),
     forge: noForge(),
     dictation: fakeDictation().api,
+    diagram: fakeDiagram(),
     issues: noIssues(),
     service: { status: async () => RUNNING, onStatus: () => () => {} },
     appearance: { load: async () => null, save: async () => {}, onChanged: () => () => {} },
@@ -236,6 +238,12 @@ describe("PullPanel", () => {
     expect(await screen.findByText("Synced with GitHub, live")).toBeTruthy();
   });
 
+  it("draws a comment's Markdown", async () => {
+    render(inChat(<PullPanel />));
+    const heading = await screen.findByRole("heading", { name: "Walkthrough" });
+    expect(heading.closest("article")?.textContent).not.toContain("##");
+  });
+
   it("says when the host is slow to sync", async () => {
     window.openfleet.git.syncStatus = async () => ({ delayed: true, until: null });
     render(inChat(<PullPanel />));
@@ -338,9 +346,12 @@ describe("PullPanel merges", () => {
     expect(await button()).toBeTruthy();
   });
 
-  it("merges no draft, and offers nothing once it is merged", async () => {
+  it("marks a draft ready and merges it, and offers nothing once it is merged", async () => {
     render(inChat(<PullPanel />));
-    expect(await button()).toHaveProperty("disabled", true);
+    await userEvent.click(await screen.findByRole("button", { name: "Mark ready and merge" }));
+    expect(within(card()).getByRole("alert").textContent).toContain(
+      "Mark it ready and merge feat/dark-theme into main on github.com?",
+    );
     cleanup();
     open().pull.state = "merged";
     render(inChat(<PullPanel />));
@@ -618,7 +629,7 @@ describe("PullPanel asks before an agent gets an outsider's words", () => {
     readPull.mockResolvedValue({ ok: true, branch: BRANCH, view: byVisitor() });
     render(inChat(<PullPanel />));
     const bar = await askForChanges();
-    await userEvent.click(within(bar).getByRole("button", { name: "Send to lead" }));
+    await userEvent.click(within(bar).getByRole("button", { name: "Send to Lead" }));
     expect(posts()).toEqual([]);
     await userEvent.click(within(bar).getByRole("button", { name: /^Send only the 1/ }));
     const { message } = posts()[0][2] as { message: string };
@@ -661,7 +672,7 @@ describe("PullPanel sends review threads to an agent", () => {
     const bar = await askForChanges();
     await userEvent.click(screen.getByRole("checkbox", { name: "Agents may resolve" }));
     await userEvent.type(within(bar).getByRole("textbox"), "Keep it small.");
-    await userEvent.click(within(bar).getByRole("button", { name: "Send to lead" }));
+    await userEvent.click(within(bar).getByRole("button", { name: "Send to Lead" }));
     expect(posts()).toHaveLength(1);
     const message = sentMessage();
     expect(message).toMatch(/^Keep it small\.\n\n/);
@@ -678,7 +689,7 @@ describe("PullPanel sends review threads to an agent", () => {
     render(inChat(<PullPanel />));
     const bar = await askForChanges();
     await userEvent.click(within(bar).getByRole("checkbox", { name: "With the 2 unresolved threads" }));
-    const send = within(bar).getByRole("button", { name: "Send to lead" });
+    const send = within(bar).getByRole("button", { name: "Send to Lead" });
     expect(send).toHaveProperty("disabled", true);
     await userEvent.type(within(bar).getByRole("textbox"), "Rename it.");
     await userEvent.click(send);
@@ -700,7 +711,7 @@ describe("PullPanel sends review threads to an agent", () => {
     render(inChat(<PullPanel />));
     const bar = await askForChanges();
     await userEvent.type(within(bar).getByRole("textbox"), "Smaller.");
-    await userEvent.click(within(bar).getByRole("button", { name: "Send to lead" }));
+    await userEvent.click(within(bar).getByRole("button", { name: "Send to Lead" }));
     expect((await within(bar).findByRole("alert")).textContent).toBe("agent lead-1a2b is taken over");
     expect(within(bar).getByRole("textbox")).toHaveProperty("value", "Smaller.");
   });

@@ -2,7 +2,7 @@
 // service in a temporary home, with nothing shown on the desktop, a fake Claude CLI and a repo.
 
 import { execFileSync } from "node:child_process";
-import { chmodSync, createWriteStream, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, createWriteStream, existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 
@@ -39,7 +39,40 @@ export async function launch(home: string, port: number, env: Record<string, str
     },
   });
   keepOutput(app);
+  await mendPerformance(app);
+  await designSize(app);
   return app;
+}
+
+/** Gives the main process its `performance` back if Playwright cost it. Node loads that global when
+ *  it is first read, and keeps what it then finds. Playwright's first call into the process reads it,
+ *  and may interrupt the very load: it then stays undefined, every `fetch` of the process throws, and
+ *  the app never hears the service it started (#807). Only an inspector can interrupt so, hence the
+ *  repair is here and not in the app. */
+function mendPerformance(app: ElectronApplication): Promise<void> {
+  return app.evaluate(async () => {
+    for (let tries = 0; globalThis.performance === undefined; tries += 1) {
+      if (tries === 20) throw new Error("the main process has no performance global, and it can't be mended");
+      console.error("e2e: the main process had lost its performance global; mending it (#807)");
+      await new Promise((done) => setImmediate(done)); // the interrupted load ends first
+      // Looked up each time: this call may be the one that interrupts, and gets the half-loaded module.
+      const { performance } = process.getBuiltinModule("node:perf_hooks");
+      Object.assign(globalThis, { performance });
+    }
+  });
+}
+
+/** Gives each of the app's windows the size the app is designed at, whatever screen the tests run
+ *  on: on a smaller one the chats fold (renderer/layout/width.ts). */
+function designSize(app: ElectronApplication): Promise<void> {
+  return app.evaluate(({ app, BrowserWindow }) => {
+    const fit = (window: Electron.BrowserWindow) => {
+      // Not the one that holds the previews no window shows, which has no least size.
+      if (!window.isDestroyed() && window.getMinimumSize()[0] > 0) window.setContentSize(1440, 900);
+    };
+    BrowserWindow.getAllWindows().forEach(fit);
+    app.on("browser-window-created", (_event, window) => setImmediate(() => fit(window)));
+  });
 }
 
 /** The logs named so far: a file is created only once its stream opens. */
@@ -63,18 +96,38 @@ function keepOutput(app: ElectronApplication): void {
   child.once("close", () => log.end());
 }
 
-/** Answers the system's folder picker, which a test can't click, with `path`. */
-export function stubPicker(app: ElectronApplication, path: string): Promise<void> {
-  return app.evaluate(({ dialog }, path) => {
+/** Answers the system's folder picker, which a test can't click, with `path`. Unless `guided`, a
+ *  folder not opened before has had the first chat's guide, which would cover what a test clicks. */
+export async function stubPicker(app: ElectronApplication, path: string, guided = false): Promise<void> {
+  await app.evaluate(({ dialog }, path) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
   }, path);
+  if (guided || !existsSync(path)) return;
+  const page = await app.firstWindow();
+  await page.waitForFunction(() => window.openfleet !== undefined);
+  await page.evaluate(async (folder) => {
+    const { layout } = window.openfleet;
+    if ((await layout.load(folder)) === null) await layout.save(folder, { version: 2, guide: "done" });
+  }, realpathSync(path));
 }
 
 /** Opens `path` from the welcome screen, once the service runs: the page then shows it. */
-export async function openFolder(app: ElectronApplication, page: Page, path: string) {
-  await stubPicker(app, path);
+export async function openFolder(app: ElectronApplication, page: Page, path: string, guided = false) {
+  await stubPicker(app, path, guided);
   await page.getByRole("button", { name: "Open folder…" }).click();
   await expect(page.getByTestId("shell")).toBeVisible({ timeout: 60_000 });
+  await keepDesignSize(app, page);
+}
+
+/** Waits until the window has the size the app is designed at. On Linux a screen smaller than the
+ *  window may still cut it down after it was created, and the chats then fold: a test that opens a
+ *  folder without `openFolder` calls this once the folder shows. */
+export async function keepDesignSize(app: ElectronApplication, page: Page): Promise<void> {
+  const window = await app.browserWindow(page);
+  await expect(async () => {
+    await window.evaluate((each) => each.setContentSize(1440, 900));
+    await expect.poll(() => page.evaluate(() => innerWidth), { timeout: 1_000 }).toBe(1440);
+  }).toPass({ timeout: 15_000 });
 }
 
 const AGENTD = resolve(__dirname, "../../../services/agentd");
@@ -202,4 +255,21 @@ export async function startTask(page: Page, task: string): Promise<void> {
       worktree: true,
     });
   }, task);
+}
+
+/** The lead's reply that holds the text, whatever other agents, such as the reviewer, said since. */
+export const leadSays = (log: Locator, text: string): Locator =>
+  log.getByRole("listitem", { name: "Lead", exact: true }).filter({ hasText: text }).last();
+
+/** Waits for a line of the conversation, which may be in a turn that is over, so folded: opens
+ *  those until it shows. */
+export async function inTurns(log: Locator, line: Locator, timeout = 60_000): Promise<void> {
+  const folded = log.getByRole("button", { name: /^What .+ did$/, expanded: false });
+  await expect(async () => {
+    // The last ones first: opening one takes it out of those that are folded.
+    for (let n = await folded.count(); n > 0 && !(await line.isVisible()); n--) {
+      await folded.nth(n - 1).click({ timeout: 2_000 });
+    }
+    await expect(line).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout });
 }

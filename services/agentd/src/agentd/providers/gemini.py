@@ -28,14 +28,17 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from .. import config
+from .. import config, permissions
 from . import kit
 from .base import (
+    ASK,
     TOOL_DONE,
     Agent,
+    Ask,
     Event,
     FileEdit,
     Invocation,
+    QuickTurn,
     RunContext,
     ToolCall,
     Usage,
@@ -48,6 +51,7 @@ EXECUTABLE = "gemini"
 DEFAULT_PERMISSION = "default"
 # Permission mode -> the CLI's approval mode.
 APPROVAL_MODES = {DEFAULT_PERMISSION: "auto_edit", "yolo": "yolo"}
+ANSWER_MODE = "default"  # of kit.ANSWER, with NO_TOOLS_POLICY
 MODEL_LIST_TIMEOUT = 15
 # An hour, as Codex's and opencode's; the CLI's default of 10 minutes is shorter than the
 # longest wait of the `orch` tools (mcp_server.MAX_WAIT_SECONDS).
@@ -69,6 +73,15 @@ modes = ["autoEdit"]
 allowRedirection = true
 allowCommandSubstitution = true
 """
+# For a small question (kit.ANSWER): a tool denied whatever its arguments is not offered at all.
+NO_TOOLS_POLICY = """\
+[[rule]]
+toolName = "*"
+decision = "deny"
+priority = 999
+"""
+# How a tool fails that would ask, in headless mode (packages/core/src/scheduler/policy.ts).
+WOULD_ASK = "requires user confirmation, which is not supported in non-interactive mode"
 
 # Its todo tool, with the whole list in every call. 0.74.1 offers it to Gemini 2 models only.
 TODO_TOOL = "write_todos"
@@ -85,6 +98,33 @@ GOOGLE_LOGIN_NOTE = (
     "set to sign in with Google, which works only with a Gemini Code Assist licence"
     " (free, AI Pro and AI Ultra accounts were moved to Antigravity CLI)"
 )
+
+
+def shell_rule(expression: str, decision: str, priority: int) -> str:
+    """A policy rule for the commands the expression matches, in every approval mode."""
+    lines = ["[[rule]]", f"commandRegex = {json.dumps(expression)}", f'decision = "{decision}"']
+    lines.append(f"priority = {priority}")
+    if decision == "allow":
+        lines += ["allowRedirection = true", "allowCommandSubstitution = true"]
+    return "\n".join(lines) + "\n"
+
+
+def turn_policy(ctx: RunContext, permission: str) -> str:
+    """The turn's policy: shell commands, unless the agent may only edit, or else those the owner
+    allowed in the chat; and the deny list, above the user's own rules. The user's tier is over
+    the CLI's own rules, so the deny list holds in `yolo` mode too."""
+    if permission == kit.ANSWER:
+        return NO_TOOLS_POLICY
+    rules = []
+    if permission == DEFAULT_PERMISSION and (ctx.may != permissions.EDIT or ctx.agent.permission):
+        rules.append(SHELL_POLICY)
+    elif permission == DEFAULT_PERMISSION:
+        allowed = dict.fromkeys(p for each in ctx.allowed_commands for p in permissions.parts(each))
+        rules += [shell_rule(permissions.json_literal(each), "allow", 0) for each in allowed]
+    if ctx.may:
+        denied = (permissions.json_expression(each) for each in ctx.denied)
+        rules += [shell_rule(each, "deny", 999) for each in denied]
+    return "\n".join(rules)
 
 
 def user_dir() -> Path:
@@ -208,6 +248,8 @@ class GeminiProvider:
     credit = kit.Credit("[Gemini CLI](https://geminicli.com)", kit.TRAILER_IF_ADDED)
     cache_effect = {"model": "restarts", "effort": "keeps"}
     config_env = ("GEMINI_CLI_HOME",)
+    # The CLI's own name for the Flash-Lite model it has at the time.
+    quick_turn = QuickTurn("flash-lite", None, kit.ANSWER)
 
     model_vendor = "google"
     # An empty list (the CLI missing or failing) is asked for again.
@@ -256,8 +298,9 @@ class GeminiProvider:
 
     def invocation(self, ctx: RunContext) -> Invocation:
         agent = ctx.agent
-        permission = agent.permission or DEFAULT_PERMISSION
-        if permission not in APPROVAL_MODES:
+        free = ctx.may == permissions.ALL_BUT_DENIED
+        permission = agent.permission or ("yolo" if free else DEFAULT_PERMISSION)
+        if permission not in (*APPROVAL_MODES, kit.ANSWER):
             raise ValueError(
                 f"Gemini CLI takes the permission mode {' or '.join(APPROVAL_MODES)}, not"
                 f" {permission!r}"
@@ -265,7 +308,7 @@ class GeminiProvider:
         notes: list[str] = []
         # --skip-trust: headless mode refuses a folder nobody has trusted, as a new worktree is.
         argv = [EXECUTABLE, "--output-format", "stream-json", "--skip-trust"]
-        argv += ["--approval-mode", APPROVAL_MODES[permission]]
+        argv += ["--approval-mode", APPROVAL_MODES.get(permission, ANSWER_MODE)]
         if agent.session_id:
             argv += ["--resume", agent.session_id]
         if ctx.model:
@@ -276,9 +319,10 @@ class GeminiProvider:
         folder = config.agent_files_dir(agent.id) / FILES_DIR
         folder.mkdir(mode=config.PRIVATE_DIR_MODE, parents=True, exist_ok=True)
         files = {}
-        policy = folder / "policy.toml" if permission == DEFAULT_PERMISSION else None
+        rules = turn_policy(ctx, permission)
+        policy = folder / "policy.toml" if rules else None
         if policy:
-            files[policy] = SHELL_POLICY
+            files[policy] = rules
         defaults = folder / "system-defaults.json"
         files[defaults] = json.dumps(turn_settings(ctx, policy, notes), indent=2)
         extra_argv, extra_env = wired(ctx.wirings)  # no capability has a Gemini wiring yet
@@ -324,7 +368,7 @@ class Stream(kit.JsonLines):
         self.structured = structured
         self.pieces: list[str] = []
         self.last_text = ""
-        self.shell_calls: set[Any] = set()  # their ids
+        self.shell_calls: dict[Any, Any] = {}  # id -> the arguments
         self.edit_calls: dict[Any, str] = {}  # id -> the file's path
 
     def said(self) -> list[Event]:
@@ -351,7 +395,7 @@ class Stream(kit.JsonLines):
             name, args = str(data.get("tool_name")), data.get("parameters")
             args = args if args is not None else {}
             if name == SHELL_TOOL:
-                self.shell_calls.add(data.get("tool_id"))
+                self.shell_calls[data.get("tool_id")] = args
             elif name in EDIT_TOOLS and isinstance(args, dict) and args.get("file_path"):
                 self.edit_calls[data.get("tool_id")] = str(args["file_path"])
             call = ToolCall(name, args, data.get("tool_id"))
@@ -372,7 +416,10 @@ class Stream(kit.JsonLines):
         done = ToolCall(id=data.get("tool_id"), output=tool_output(data.get("output")))
         if data.get("status") == "error":
             done.ok, done.output = False, self._message(data)
-            return [Event("tool_result", "error: " + brief(done.output), call=done)]
+            events = [Event("tool_result", "error: " + brief(done.output), call=done)]
+            if WOULD_ASK in done.output and done.id in self.shell_calls:
+                events.append(Event(ASK, ask=Ask.of(SHELL_TOOL, self.shell_calls[done.id])))
+            return events
         done.ok = True
         if done.id in self.shell_calls:
             # `success` only says that the command ran. Its exit code is told only when it failed

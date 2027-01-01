@@ -19,7 +19,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from agentd import workflows
+from agentd import done_rounds, workflows
+from agentd.core import done_means
 from agentd.models import Agent, Project
 from agentd.store import Store
 
@@ -58,6 +59,7 @@ class Seed:
         title: str | None = None,
         workflow: str | None = None,
         owned: list[str] | None = None,
+        purpose: str | None = None,
     ) -> str:
         self.store.add_agent(
             Agent(
@@ -75,6 +77,7 @@ class Seed:
                 owned_paths=json.dumps(owned) if owned else None,
                 workflow=workflow,
                 title=title,
+                purpose=purpose,
             )
         )
         # Stamped with the real clock on insert; the demo's is its own.
@@ -320,6 +323,86 @@ class Seed:
                     f"INSERT INTO agent_repos ({', '.join(row)}) VALUES ({marks})",
                     tuple(row.values()),
                 )
+
+    def answered(self, run: int, answer: dict[str, Any]) -> None:
+        """The turn ended with this structured answer, which it was asked for."""
+        text = json.dumps(answer)
+        with self.store.transaction() as conn:
+            conn.execute(
+                "UPDATE runs SET output_schema = ?, structured = ?, result = ? WHERE id = ?",
+                ('{"type": "object"}', text, text, run),
+            )
+
+    def asks(self, agent: str, run: int, minutes: float, question: str, options: list[str]) -> None:
+        """The agent asks the owner something, still open."""
+        with self.store.transaction() as conn:
+            conn.execute(
+                "INSERT INTO decisions (agent_id, project, question, options, recommendation,"
+                " state, created_at, run_id) VALUES (?, ?, ?, ?, ?, 'open', ?, ?)",
+                (
+                    agent,
+                    self.project.name,
+                    question,
+                    json.dumps(options),
+                    options[0],
+                    self.at(minutes),
+                    run,
+                ),
+            )
+
+    def ready(self, chat: str, run: int, minutes: float) -> None:
+        """Ready to test: after the lead's turn `run`, the work only waits for the owner's OK."""
+        with self.store.transaction() as conn:
+            decision = conn.execute(
+                "INSERT INTO decisions (agent_id, project, question, options, state, created_at,"
+                " kind) VALUES (?, ?, 'Is this done?', ?, 'open', ?, ?)",
+                (
+                    chat,
+                    self.project.name,
+                    json.dumps([done_means.OK]),
+                    self.at(minutes),
+                    done_means.KIND,
+                ),
+            ).lastrowid
+            check = {"name": done_means.OWNER, "state": done_rounds.WAITING, "note": None}
+            conn.execute(
+                "INSERT INTO done_rounds (chat_id, run_id, by, attempt, tries, work, wants, checks,"
+                " status, outcome, decision, started_at, ended_at)"
+                " VALUES (?, ?, ?, 1, 1, '{}', ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    chat,
+                    run,
+                    done_rounds.TURN,
+                    json.dumps([done_means.OWNER]),
+                    json.dumps([check]),
+                    done_rounds.ASKED,
+                    done_rounds.NEEDS_OK,
+                    decision,
+                    self.at(minutes),
+                    self.at(minutes),
+                ),
+            )
+
+    def passed(self, chat: str, run: int, minutes: float, commands: list[str]) -> None:
+        """The checks after the lead's turn `run`: the project's commands, all of them passed."""
+        checks = [
+            {"name": "command", "text": text, "state": "passed", "note": None} for text in commands
+        ]
+        with self.store.transaction() as conn:
+            conn.execute(
+                "INSERT INTO done_rounds (chat_id, run_id, by, attempt, tries, work, wants, checks,"
+                " status, outcome, started_at, ended_at) VALUES (?, ?, ?, 1, 1, '{}', '[]', ?, ?, ?, ?, ?)",
+                (
+                    chat,
+                    run,
+                    done_rounds.TURN,
+                    json.dumps(checks),
+                    done_rounds.ENDED,
+                    done_rounds.PASSED,
+                    self.at(minutes),
+                    self.at(minutes),
+                ),
+            )
 
     def done(self, chat: str, minutes: float) -> None:
         """Marked done by the owner; after the chat's turns, which wake a chat."""

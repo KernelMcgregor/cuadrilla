@@ -8,6 +8,7 @@ import { issueLabel } from "../../main/issueRules";
 import { problem } from "../chats/api";
 import { Badge } from "../design/Badge";
 import { IconButton } from "../design/Button";
+import { Markdown } from "../design/Markdown";
 import { Menu } from "../design/Menu";
 import { age, isBug, type IssueRow, SOURCE_NAMES } from "./issues";
 import { StartChat } from "./StartChat";
@@ -76,8 +77,11 @@ export function IssueDetail({
         )}
       </header>
       <h3>{issue.title}</h3>
-      {/* The tracker's text, shown as text: never markup. */}
-      {issue.body.trim() !== "" && <div className="issue-body">{issue.body.trim()}</div>}
+      {issue.body.trim() !== "" && (
+        <div className="issue-body">
+          <Markdown text={issue.body} />
+        </div>
+      )}
       <ul className="issue-facts" aria-label="Facts">
         {facts.map((fact, at) => fact !== false && <li key={at}>{fact}</li>)}
       </ul>

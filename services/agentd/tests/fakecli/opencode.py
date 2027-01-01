@@ -18,6 +18,8 @@ the event shapes seen with opencode 2.3.2 (docs/providers-design.md, §2).
   unset. What each local MCP server would see, `server_config_home` (name -> value): its
   `environment`'s value with `{env:NAME}` substituted, else the one it inherits.
 - The prompt is stdin as it is.
+- `RUN <command>` goes through the `shell` rules of its permissions, the last match holding: `deny`
+  refuses it, and so does `ask` without `--auto`, with the text of REFUSED.
 - Every line carries the session of `--session`. A turn is `step_start`, a `text` part and a
   `step_finish` with the TOKENS usage (zero without; cost in USD). CODEMODE adds a Code Mode
   `execute` call of `orch.list_agents` before the text, with its `toolCalls` metadata. FAIL
@@ -28,6 +30,7 @@ the event shapes seen with opencode 2.3.2 (docs/providers-design.md, §2).
 from __future__ import annotations
 
 import difflib
+import fnmatch
 import json
 import os
 import re
@@ -39,6 +42,10 @@ from pathlib import Path
 from fakecli import private_file
 
 VERSION = "2.3.2"
+REFUSED = (
+    "This non-interactive run cannot ask the user for permission, so the request was rejected."
+    " Continue without this action."
+)
 MODELS = ("opencode/big-pickle", "openrouter/openai/gpt-4.1-mini")
 AUTH = [{"id": "openrouter", "name": "OpenRouter", "connections": [{"type": "env", "name": "X"}]}]
 SHOW_HOME = 'printf "%s" "${XDG_CONFIG_HOME-(unset)}"'
@@ -163,6 +170,19 @@ class Dialect:
         }
         given = {"path": path, "oldString": before, "newString": after}
         return self.call(call_id, "edit", given, f"Edited {name}", {"files": [file]})
+
+    def permit(self, call_id: str, command: str):
+        rules = json.loads(os.environ["OPENCODE_CONFIG_CONTENT"])["permissions"]
+        effect = "allow"
+        for each in rules:
+            if each["action"] == "shell" and fnmatch.fnmatchcase(command, each["resource"]):
+                effect = each["effect"]
+        if effect == "allow" or (effect == "ask" and "--auto" in self.argv):
+            return None
+        error = {"message": REFUSED if effect == "ask" else "The rules deny this call."}
+        state = {"status": "error", "input": {"command": command}, "error": error}
+        part = {**self.part("tool", tool="shell", state=state), "callID": call_id}
+        return [self.line("tool_use", part=part)], effect
 
     def ran(self, call_id: str, command: str, code: int, output: str):
         metadata = {"status": "exited", "truncated": False, "exit": code}

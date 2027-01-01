@@ -11,6 +11,7 @@ import {
   byCommit,
   byFolder,
   ChangesContext,
+  folderLine,
   totals,
   useReadChanges,
 } from "../src/renderer/changes/changes";
@@ -23,6 +24,7 @@ import { FOLLOW_MS } from "../src/renderer/chats/api";
 import type { ListedChat } from "../src/renderer/chats/list";
 import { openChat, OpenChatContext, type OpenChat } from "../src/renderer/chats/open";
 import type { LiveState } from "../src/renderer/tasks/state";
+import { fakeDictation, type FakeDictation } from "./fixtures/dictation";
 import { agent, live } from "./fixtures/live";
 
 const LEAD = "lead-1a2b";
@@ -90,19 +92,30 @@ let list: object;
 let patches: Record<string, object>;
 let commits: object | Error;
 let replies: Record<string, object[]>;
+/** The requests that fail, by the last part of their path, and why: for as long as they are set. */
+let failures: Record<string, string>;
 let call: ReturnType<typeof vi.fn>;
+
+let dictation: FakeDictation;
+vi.mock("../src/renderer/dictation/capture", () => ({
+  startCapture: async () => ({ stop: () => {} }),
+}));
 
 beforeEach(() => {
   files = [file("README.md", { added: 1, removed: 0 }), file("src/login.ts")];
   list = { base: "main", requested_base: "main", base_fallback: false, truncated: false };
   patches = { "README.md": { patch: "" }, "src/login.ts": { patch: PATCH } };
   replies = {};
+  failures = {};
   commits = { commits: [], total: 0, truncated: false, upstream: null, unpushed: null };
   call = vi.fn(async (method: string, path: string) => {
     // The main process refuses what it doesn't list.
     if (!allowed(method, path)) throw new Error(`not allowed: ${method} ${path}`);
+    const failure = failures[new URL(path, "http://x").pathname.split("/").at(-1)!];
+    if (failure !== undefined) throw new Error(failure);
     if (method === "POST") return replies[path.split("/").at(-1)!].shift();
     if (path.endsWith("/code/changes")) return { ...list, files, total: files.length };
+    if (path.endsWith("/code/uncommitted")) return { message: "", repos: [] };
     if (path.endsWith("/code/commits")) {
       if (commits instanceof Error) throw commits;
       return commits;
@@ -113,6 +126,7 @@ beforeEach(() => {
   window.openfleet = {
     // What the live state reads: none comes.
     agentd: { call, current: async () => null, onState: () => () => {} },
+    dictation: (dictation = fakeDictation()).api,
     service: { status: async () => null, onStatus: () => () => {} },
   } as unknown as typeof window.openfleet;
   openChange(LEAD, null, null);
@@ -298,7 +312,7 @@ describe("ChangesPanel", () => {
   it("keeps the list when a later read fails, and says why", async () => {
     const { rerender } = open(inGit("running"));
     await screen.findByText(/^2 files/);
-    call.mockRejectedValueOnce(new Error("git diff: failed"));
+    failures.changes = "git diff: failed";
     rerender(<Tab chat={chatIn(inGit("done"))} />);
     expect((await screen.findByRole("alert")).textContent).toBe("git diff: failed");
     expect(screen.getByText(/^2 files/)).toBeTruthy();
@@ -417,6 +431,7 @@ describe("grouping the files", () => {
       }
       if (path.endsWith("/code/changes")) return { ...list, files, total: files.length };
       if (path.endsWith("/code/commits")) return commits;
+      if (path.endsWith("/code/uncommitted")) return { message: "", repos: [] };
       return patches[new URL(path, "http://x").searchParams.get("path")!] ?? { patch: "" };
     });
     open(state);
@@ -452,7 +467,7 @@ describe("grouping the files", () => {
     const login = await within(listed).findByRole("button", { name: /login\.ts/ });
     expect(within(login).getByRole("img", { name: "core" })).toBeTruthy();
     const readme = within(listed).getByRole("button", { name: /README\.md/ });
-    expect(within(readme).getByRole("img", { name: "lead" })).toBeTruthy();
+    expect(within(readme).getByRole("img", { name: "Lead" })).toBeTruthy();
 
     await userEvent.click(within(listed).getByRole("button", { name: "By agent" }));
     const core = within(listed).getByRole("region", { name: "core" });
@@ -500,6 +515,22 @@ describe("asking the agent", () => {
     expect(screen.queryByText(/Sent/)).toBeNull();
   });
 
+  it("takes dictation, and sends it only once its last words are in", async () => {
+    replies.messages = [{}];
+    openChange(LEAD, "src/login.ts", CORE);
+    open(inGit());
+    await userEvent.click(await within(diff()).findByRole("button", { name: "Ask for a change" }));
+    const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "What to change in src/login.ts" });
+    const send = screen.getByRole<HTMLButtonElement>("button", { name: "Send to core" });
+    await userEvent.click(screen.getByRole("button", { name: "Dictate" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Stop dictating" }));
+    act(() => dictation.hear("Keep b at 1."));
+    expect([box.value, box.readOnly, send.disabled]).toEqual(["Keep b at 1.", false, true]);
+    act(() => dictation.end());
+    await userEvent.click(send);
+    expect(messages()).toHaveLength(1);
+  });
+
   it("comments on a line with the lines before it, and keeps it when sending fails", async () => {
     replies.messages = [];
     openChange(LEAD, "src/login.ts", CORE);
@@ -515,11 +546,12 @@ describe("asking the agent", () => {
     await userEvent.click(within(table).getByRole("button", { name: "Comment on line 6" }));
     const box = within(table).getByRole("textbox", { name: "Your comment on line 6" });
     await userEvent.type(box, "Why c?");
-    call.mockRejectedValueOnce(new Error("core is archived"));
+    failures.messages = "core is archived";
     await userEvent.click(within(table).getByRole("button", { name: "Send to core" }));
     expect((await screen.findByRole("alert")).textContent).toBe("core is archived");
     expect((box as HTMLTextAreaElement).value).toBe("Why c?");
 
+    failures = {};
     replies.messages = [{}];
     await userEvent.click(within(table).getByRole("button", { name: "Send to core" }));
     const fence = "```";
@@ -592,7 +624,7 @@ describe("a folder without Git", () => {
     open(withoutGit());
     await userEvent.click(await screen.findByRole("button", { name: "Undo changes" }));
     const back = await screen.findByRole("button", { name: "Put README.md back" });
-    call.mockRejectedValueOnce(new Error("the service is down"));
+    failures.undo = "the service is down";
     await userEvent.click(back);
     expect((await screen.findByRole("alert")).textContent).toBe("the service is down");
     expect(screen.getByRole("button", { name: "Put README.md back" })).toBeTruthy();
@@ -668,7 +700,8 @@ describe("in a folder of several repositories", () => {
     await userEvent.click(await within(diff()).findByRole("button", { name: "Undo changes" }));
     await waitFor(() => expect(posts()).toHaveLength(3));
     expect(posts()[2][1]).toBe(`/api/projects/my-app/chats/${LEAD}/undo`);
-    await userEvent.click(screen.getByRole("button", { name: "Apply to folder" }));
+    expect(screen.getByText("1 file in the folder, outside any repo: compose.yml")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Apply" }));
     await waitFor(() => expect(posts()).toHaveLength(4));
     expect(posts()[3][1]).toBe(`/api/projects/my-app/chats/${LEAD}/apply`);
   });
@@ -686,7 +719,67 @@ describe("in a folder of several repositories", () => {
     files = files.slice(1);
     open(state);
     await screen.findByRole("region", { name: "backend" });
-    expect(screen.queryByRole("button", { name: "Apply to folder" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Apply/ })).toBeNull();
+  });
+
+  it("shows one repository's files alone, until you want them all", async () => {
+    openChange(LEAD, null, LEAD, "frontend");
+    open(acrossRepos());
+    const list = await screen.findByRole("region", { name: "Changed files" });
+    await within(list).findByRole("region", { name: "frontend · src" });
+    expect(within(list).queryByRole("region", { name: "backend" })).toBeNull();
+    expect(within(list).queryByRole("button", { name: "Apply" })).toBeNull();
+    expect(within(list).getByText("1 file")).toBeTruthy();
+    // Picking a file keeps to the repository.
+    await userEvent.click(within(list).getByRole("button", { name: /login\.ts/ }));
+    expect(within(list).queryByRole("region", { name: "backend" })).toBeNull();
+    await userEvent.click(within(list).getByRole("button", { name: "Show all changes" }));
+    expect(within(list).getByRole("region", { name: "backend" })).toBeTruthy();
+  });
+
+  it("says so of a repository without changes", async () => {
+    openChange(LEAD, null, LEAD, "docs");
+    open(acrossRepos());
+    expect(await screen.findByText("No changes in docs.")).toBeTruthy();
+  });
+
+  it("commits only in the repository shown", async () => {
+    const state = acrossRepos();
+    const loose = (path: string) => ({ ...file(path), version: "v1", secret: false });
+    const read = call.getMockImplementation() as (...args: unknown[]) => Promise<unknown>;
+    call.mockImplementation(async (method: string, path: string, body: unknown) => {
+      if (path.endsWith("/code/uncommitted")) {
+        return {
+          message: "Add a login",
+          repos: [
+            { name: "backend", files: [loose("backend/api.ts")] },
+            { name: "frontend", files: [loose("frontend/src/login.ts")] },
+          ],
+        };
+      }
+      if (path.includes("/code/uncommitted/patch")) return { version: "v1", splits: false, hunks: [] };
+      if (path.endsWith("/code/commit")) return {};
+      return read(method, path, body);
+    });
+    openChange(LEAD, null, LEAD, "frontend");
+    open(state);
+    const commit = await screen.findByRole("button", { name: "Commit to frontend" });
+    await waitFor(() => expect(commit).toHaveProperty("disabled", false));
+    await userEvent.click(commit);
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    expect(posts()[0][2]).toEqual({
+      message: "Add a login",
+      files: [{ path: "frontend/src/login.ts", version: "v1" }],
+    });
+  });
+
+  it("says what the folder's other files are", () => {
+    expect(folderLine(["PLAN.md", "docs/api.md"])).toBe(
+      "2 notes in the folder, outside any repo: PLAN.md, docs/api.md",
+    );
+    expect(folderLine(["a.md", "b.yml", "c", "d", "e"])).toBe(
+      "5 files in the folder, outside any repo: a.md, b.yml, c and 2 more",
+    );
   });
 
   it("groups by the commits of every repository, and says whether all are pushed", async () => {

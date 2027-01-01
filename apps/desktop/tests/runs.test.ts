@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import type { ProviderView } from "../src/renderer/tasks/state";
 import { agentOf, asChatRun, asRuns, outcomeOf, took } from "../src/renderer/workflows/runs";
 import { runRow, workflowRun } from "./fixtures/run";
 
@@ -42,14 +43,20 @@ describe("a row in words", () => {
     expect(outcomeOf(runRow({ outcome: "sent_back", note: "add a test" }))).toBe(
       "done: sent back (add a test)",
     );
+    expect(outcomeOf(runRow({ result: "changes_needed_again" }))).toBe("done: changes needed again");
     expect(outcomeOf(runRow({ status: "waiting", why: "your approval", note: "old" }))).toBe(
       "waiting (your approval)",
     );
   });
 
   it("says who ran it", () => {
-    expect(agentOf(runRow().agent)).toBe("lead · claude opus");
-    expect(agentOf({ role: "reviewer", program: "codex", model: null })).toBe("reviewer · codex");
-    expect(agentOf(null)).toBe("");
+    const codex = { name: "codex", label: "Codex" } as ProviderView;
+    expect(agentOf(runRow().agent, [])).toBe("lead · Opus");
+    expect(agentOf({ role: "spec-writer", program: "claude", model: "claude-opus-5-5" }, [])).toBe(
+      "spec writer · Opus 5.5",
+    );
+    // On its program's own model.
+    expect(agentOf({ role: "reviewer", program: "codex", model: null }, [codex])).toBe("reviewer · Codex");
+    expect(agentOf(null, [])).toBe("");
   });
 });

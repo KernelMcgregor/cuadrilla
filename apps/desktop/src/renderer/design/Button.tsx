@@ -3,6 +3,7 @@
 
 import type { ComponentProps } from "react";
 
+import { Count } from "./Counts";
 import { Icon, type IconName } from "./Icon";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "link";
@@ -48,7 +49,11 @@ export function IconButton({
       aria-description={count > 0 ? `${count} ${counted}` : undefined}
     >
       <Icon name={icon} />
-      {count > 0 && <span className="ui-count" data-count={count > 99 ? "99+" : count} />}
+      {count > 0 && (
+        <span className="ui-count">
+          <Count value={count} most={99} drawn />
+        </span>
+      )}
     </Button>
   );
 }

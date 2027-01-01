@@ -46,6 +46,8 @@ export interface Forge {
   /** The pull request's changes as a unified diff. */
   getPullRequestDiff(repo: RepoRef, number: number): Promise<string>;
   createPullRequest(repo: RepoRef, pr: NewPullRequest): Promise<PullRequest>;
+  /** Takes the pull request out of draft. */
+  markPullRequestReady(repo: RepoRef, number: number): Promise<void>;
   /** Merges the pull request into its target branch as the signed-in user, in the way the
    *  repository allows (a merge commit first). `headSha`: the head the user saw; the host refuses
    *  any other. Throws `ForgeMergeError` when it refuses. */

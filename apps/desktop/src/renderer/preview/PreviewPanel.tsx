@@ -11,24 +11,31 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import type { PreviewTab } from "../../main/previews";
 import { NoChat } from "../chats/NoChat";
-import { useOpenChat, type OpenChat } from "../chats/open";
+import { useChatRows, useOpenChat, type OpenChat } from "../chats/open";
 import { serverName, serverOf } from "../chats/servers";
 import { Button, IconButton } from "../design/Button";
 import { Icon } from "../design/Icon";
 import { Menu, type MenuItem } from "../design/Menu";
 import { Tab, Tabs } from "../design/Tabs";
 import { ownerOf } from "../pr/review";
+import { useReveal } from "../layout/reveal";
+import { selectAgent, writeIn } from "../session/selection";
 import type { LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
+import { shownName } from "../team/team";
 import { DEVICES } from "./devices";
 import { PickBox, type Pick } from "./PickBox";
 import { PreviewDrawer, usePreviewLog } from "./PreviewDrawer";
+import { ReadyBar, readyOf } from "./ReadyBar";
 import { chatTabs } from "./shown";
 import { usePreviewTabs } from "./usePreviewTabs";
+import { shortBranch } from "../source/shortBranch";
 
 interface Worktree {
   path: string;
   label: string;
+  /** Its branch in full, for the hover. */
+  branch?: string;
 }
 
 /** Each worktree of the chat once, its own first, named after the first agent in it. */
@@ -38,8 +45,9 @@ function worktreesOf(chat: OpenChat | null): Worktree[] {
   const host = chat.team.find((agent) => agent.id === chat.host);
   for (const agent of [...(host ? [host] : []), ...chat.team]) {
     if (!agent.cwd || seen.has(agent.cwd)) continue;
-    const branch = agent.branch ? ` (${agent.branch})` : "";
-    seen.set(agent.cwd, { path: agent.cwd, label: `${agent.name}${branch}` });
+    const branch = agent.branch ? ` (${shortBranch(agent.branch)})` : "";
+    const label = `${shownName(agent, chat.id)}${branch}`;
+    seen.set(agent.cwd, { path: agent.cwd, label, branch: agent.branch ?? undefined });
   }
   return [...seen.values()];
 }
@@ -51,10 +59,8 @@ interface AgentName {
 
 /** Every agent of the chat. */
 function agentsOf(chat: OpenChat | null): AgentName[] {
-  return (chat?.team ?? []).map((agent) => ({
-    id: agent.id,
-    name: agent.name,
-  }));
+  if (chat === null) return [];
+  return chat.team.map((agent) => ({ id: agent.id, name: shownName(agent, chat.id) }));
 }
 
 /** The agent an element picked in the tab goes to: the one of its worktree that owns the
@@ -78,7 +84,9 @@ function tabName(tab: PreviewTab): string {
   return tab.url === "" || tab.url === "about:blank" ? "New tab" : tab.url;
 }
 
-const OVERLAY = '[role="menu"], [role="dialog"], [aria-modal="true"]';
+const OVERLAY = '[role="menu"], [role="dialog"], [aria-modal="true"], .sidebar[data-over]';
+
+const sizeOf = (width: number, height: number, device: string) => `${width}x${height} ${device}`;
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -94,6 +102,9 @@ export function PreviewPanel() {
 function ChatPreview({ chat }: { chat: OpenChat }) {
   const preview = window.openfleet.preview;
   const { state } = useLiveState();
+  const reveal = useReveal();
+  const ready = readyOf(state, chat.id);
+  const row = useChatRows().find((each) => each.id === chat.id);
   const worktrees = useMemo(() => worktreesOf(chat), [chat]);
   const agents = useMemo(() => agentsOf(chat), [chat]);
   // An agent the live state no longer has (archived, say) is shown by its id.
@@ -106,6 +117,8 @@ function ChatPreview({ chat }: { chat: OpenChat }) {
   const [drawer, setDrawer] = useState(false);
   const [pick, setPick] = useState<{ tab: string; url: string; of: Pick } | null>(null);
   const viewport = useRef<HTMLDivElement>(null);
+  /** The size, and the device, the open box's still was taken for. */
+  const drawn = useRef("");
 
   const active = tabs.find((tab) => tab.active) ?? null;
   const worktree = chosen ?? worktrees[0]?.path ?? null;
@@ -169,7 +182,7 @@ function ChatPreview({ chat }: { chat: OpenChat }) {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ["role", "aria-modal"],
+      attributeFilter: ["role", "aria-modal", "data-over"],
     });
     const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resized);
     sizes?.observe(element);
@@ -181,6 +194,44 @@ function ChatPreview({ chat }: { chat: OpenChat }) {
       preview.hide().catch(() => {});
     };
   }, [preview, device, ours]);
+
+  // While the box of a picked element is open, its still follows the viewport's size and the
+  // device: taken again, one at a time, until it is of the size there is now.
+  const askedTab = asking === null ? null : (pick?.tab ?? null);
+  useEffect(() => {
+    const element = viewport.current;
+    if (element === null || askedTab === null) return;
+    let stopped = false;
+    let busy = false;
+    const follow = async () => {
+      if (busy) return;
+      busy = true;
+      for (;;) {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        const size = sizeOf(width, height, device.id);
+        if (size === drawn.current || width === 0 || height === 0) break;
+        const again = await preview
+          .redraw(askedTab, { x, y, width, height }, device.size)
+          .catch(() => null);
+        if (stopped) return;
+        // Not redrawn: the still it has stays, and the next change of size tries again.
+        if (again === null) break;
+        drawn.current = size;
+        setPick((now) => now && { ...now, of: { ...now.of, ...again, area: { width, height } } });
+      }
+      busy = false;
+    };
+    void follow();
+    const resized = () => void follow();
+    const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resized);
+    sizes?.observe(element);
+    window.addEventListener("resize", resized);
+    return () => {
+      stopped = true;
+      sizes?.disconnect();
+      window.removeEventListener("resize", resized);
+    };
+  }, [preview, device, askedTab]);
 
   function run(call: Promise<unknown>) {
     call.then(
@@ -201,9 +252,21 @@ function ChatPreview({ chat }: { chat: OpenChat }) {
       const element = await preview.pick(active.id);
       if (element === null) return;
       const to = owningAgent(active, element.source, state);
-      if (to === null) throw new Error(`No agent works in ${active.worktree} to send it to.`);
+      if (to === null) throw new Error("No agent works on this page, so there is nobody to send it to.");
+      const { width = 0, height = 0 } = viewport.current?.getBoundingClientRect() ?? {};
       const still = await preview.still(active.id);
-      setPick({ tab: active.id, url: element.url, of: { element, still, to: { id: to, name: agentName(to) } } });
+      drawn.current = sizeOf(width, height, device.id);
+      setPick({
+        tab: active.id,
+        url: element.url,
+        of: {
+          element,
+          still,
+          box: element.box,
+          area: { width, height },
+          to: { id: to, name: agentName(to) },
+        },
+      });
     } catch (failure) {
       setError(message(failure));
     }
@@ -243,6 +306,20 @@ function ChatPreview({ chat }: { chat: OpenChat }) {
 
   return (
     <div className="preview">
+      {ready !== null && (
+        <ReadyBar
+          ready={ready}
+          state={state}
+          row={row}
+          project={chat.project}
+          onAsk={() => {
+            selectAgent(chat.id);
+            writeIn(chat.id);
+            reveal("chat");
+          }}
+          onShow={reveal}
+        />
+      )}
       {tabs.length > 1 && (
         <Tabs className="preview-tabs" label="Preview tabs">
           {tabs.map((tab) => (
@@ -294,7 +371,7 @@ function ChatPreview({ chat }: { chat: OpenChat }) {
             onChange={(event) => setChosen(event.target.value)}
           >
             {worktrees.map((tree) => (
-              <option key={tree.path} value={tree.path}>
+              <option key={tree.path} value={tree.path} title={tree.branch}>
                 {tree.label}
               </option>
             ))}
@@ -345,16 +422,14 @@ function ChatPreview({ chat }: { chat: OpenChat }) {
           <PickBox
             key={asking.element.screenshot ?? asking.element.selector}
             pick={asking}
-            area={{
-              width: viewport.current?.clientWidth ?? 0,
-              height: viewport.current?.clientHeight ?? 0,
-            }}
+            trying={ready !== null}
             onClose={() => setPick(null)}
           />
         )}
       </div>
       {active !== null && drawer && <PreviewDrawer key={active.id} tab={active.id} log={log} />}
-      {active !== null && (server !== null || active.owner !== null) && (
+      {/* Ready to test says what runs, over the page. */}
+      {ready === null && active !== null && (server !== null || active.owner !== null) && (
         <footer className="tab-foot">
           <span>
             {[

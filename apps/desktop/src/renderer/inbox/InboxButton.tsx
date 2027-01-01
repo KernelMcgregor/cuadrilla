@@ -7,16 +7,19 @@ import { useEffect, useRef, useState } from "react";
 import { readChats, useChatChanges } from "../chats/api";
 import type { ListedChat } from "../chats/list";
 import { Button } from "../design/Button";
+import { Count } from "../design/Counts";
 import { Icon } from "../design/Icon";
-import { RevealContext, useReveal } from "../layout/reveal";
+import { RevealContext, TryContext, useReveal, useTry } from "../layout/reveal";
 import type { LiveState } from "../tasks/state";
 import { chatMark, finishedChats, isRead, openDecisions } from "./inbox";
+import { onOpenInbox } from "./opener";
 import { InboxPanel } from "./InboxPanel";
 import { useReadMarks } from "./readMarks";
 
 export function InboxButton({ state }: { state: LiveState | null }) {
   const [open, setOpen] = useState(false);
   const reveal = useReveal();
+  const tryIt = useTry();
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const popover = useRef<HTMLDivElement>(null);
@@ -26,6 +29,8 @@ export function InboxButton({ state }: { state: LiveState | null }) {
     marks === null ? [] : finishedChats(chats).filter((chat) => !isRead(marks, chatMark(chat)));
   const morning = state?.overnight?.summary ? 1 : 0; // overnight mode's summary
   const waiting = openDecisions(state).length + finished.length + morning;
+
+  useEffect(() => onOpenInbox(() => setOpen(true)), []);
 
   useEffect(() => {
     if (!open) return;
@@ -56,7 +61,17 @@ export function InboxButton({ state }: { state: LiveState | null }) {
         onClick={() => setOpen(!open)}
       >
         <Icon name="inbox" size="sm" />
-        Inbox{waiting > 0 && ` ${waiting}`}
+        <span>
+          Inbox
+          {waiting > 0 && (
+            <>
+              {" "}
+              <span className="inbox-count">
+                <Count value={waiting} />
+              </span>
+            </>
+          )}
+        </span>
       </Button>
       {open && (
         <div
@@ -72,7 +87,14 @@ export function InboxButton({ state }: { state: LiveState | null }) {
               reveal(tab);
             }}
           >
-            <InboxPanel chats={chats} finished={finished} marks={marks ?? {}} onRead={mark} />
+            <TryContext.Provider
+              value={(chatId) => {
+                setOpen(false);
+                tryIt(chatId);
+              }}
+            >
+              <InboxPanel chats={chats} finished={finished} marks={marks ?? {}} onRead={mark} />
+            </TryContext.Provider>
           </RevealContext.Provider>
         </div>
       )}

@@ -12,20 +12,21 @@ import type { IssueMove } from "../../main/trackers";
 import { problem } from "../chats/api";
 import { agentsOf } from "../chat/record";
 import { ago, atWork, teamOf } from "../chats/list";
+import { lessMotion } from "../design/appearance";
 import { Avatar } from "../design/Avatar";
 import { Badge } from "../design/Badge";
 import { Button } from "../design/Button";
 import { Icon } from "../design/Icon";
 import { Menu } from "../design/Menu";
+import { slideFrom } from "../design/motion";
 import type { AgentView } from "../tasks/state";
 import { statusOf } from "../tasks/tree";
 import { useLiveState } from "../tasks/useLiveState";
-import { chatsWaiting, looks } from "../team/team";
+import { chatsWaiting, looks, shownName } from "../team/team";
 import {
   columnsOf,
   type Grouping,
   GROUPINGS,
-  highlightOf,
   lanesOf,
   isUnmapped,
   movedCards,
@@ -37,7 +38,6 @@ import { issueId, type IssueRow, SOURCE_NAMES } from "./issues";
 
 /** How long a card is one that just moved. */
 export const HIGHLIGHT_MS = 60_000;
-const SLIDE_MS = 280;
 const DRAGGED = "application/x-cuadrilla-issue";
 
 export function Board({
@@ -80,19 +80,12 @@ export function Board({
     const now = placesOf(all);
     const changed = places.current === null ? [] : movedCards(places.current, now, columns);
     places.current = now;
-    const highlight = highlightOf(window.matchMedia?.bind(window));
     for (const id of changed) {
       const card = cards.current.get(id);
       const was = rects.current.get(id);
-      if (highlight !== "slide" || !card || !was || typeof card.animate !== "function") continue;
+      if (!card || !was) continue;
       const is = card.getBoundingClientRect();
-      card.animate(
-        [
-          { transform: `translate(${was.left - is.left}px, ${was.top - is.top}px)` },
-          { transform: "none" },
-        ],
-        { duration: SLIDE_MS, easing: "ease-out" },
-      );
+      slideFrom(card, was.left - is.left, was.top - is.top, "slow");
     }
     rects.current = new Map(
       [...cards.current].map(([id, card]) => [id, card.getBoundingClientRect()]),
@@ -115,7 +108,7 @@ export function Board({
     [],
   );
 
-  const highlight = highlightOf(window.matchMedia?.bind(window));
+  const highlight = lessMotion() ? "fade" : "slide";
 
   async function drop(event: DragEvent, column: string) {
     event.preventDefault();
@@ -276,7 +269,7 @@ function workerOf(chats: string[], agents: AgentView[], waiting: ReadonlySet<str
   if (agent === undefined) return null;
   const status = statusOf(agent);
   return {
-    name: agent.name,
+    name: shownName(agent, chat),
     look: looks(team, chat).get(agent.id) ?? 0,
     does: agent.id === chat && waiting.has(chat) ? "waits on you" : (WORDS[status] ?? status),
   };
@@ -363,10 +356,11 @@ export function LiveList({ moves }: { moves: IssueMove[] }) {
   const { state } = useLiveState();
   const agents = agentsOf(state);
   useMinutes(moves.length > 0);
-  const who = (move: IssueMove) =>
-    move.by === "you"
-      ? "You"
-      : (agents.find((agent) => agent.id === move.agent)?.name ?? move.agent ?? "An agent");
+  const who = (move: IssueMove) => {
+    if (move.by === "you") return "You";
+    const agent = agents.find((each) => each.id === move.agent);
+    return agent === undefined ? (move.agent ?? "An agent") : shownName(agent, agent.id);
+  };
   return (
     <section className="board-live" aria-label="Live">
       <h3>Live</h3>

@@ -65,6 +65,9 @@ test("reviews a plan: an inline comment, keep planning, a second version, approv
     await version("Plan 1");
     await expect(approve).toHaveCount(0);
     await version("Plan 2 (under review)");
+    // The header's title, branch and actions give way to each other: the window never scrolls
+    // sideways.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
     await approve.click();
     await expect(review.getByText("Closed", { exact: true })).toBeVisible();
     // No plan waits in the Inbox any more. Its count may not be 0: the chat waits there once

@@ -11,15 +11,17 @@ import { agentsOf, asChecklists, chatOf, type Checklist } from "../chat/record";
 import { Dot } from "../design/Badge";
 import { Button } from "../design/Button";
 import { List, ListRow } from "../design/List";
-import { Menu, type MenuItem } from "../design/Menu";
+import { Menu } from "../design/Menu";
+import { Term } from "../design/Term";
 import { useReveal } from "../layout/reveal";
+import { readyOf } from "../preview/ReadyBar";
 import { mac, shortcut } from "../palette/keys";
 import { selectAgent, useSelectedAgent } from "../session/selection";
 import { childRepos, type AgentView, type LiveState } from "../tasks/state";
 import { statusOf, statusTone, waitingOnYou } from "../tasks/tree";
 import { useLiveState } from "../tasks/useLiveState";
 import { chatIdOf } from "../team/team";
-import { useChatActions } from "./actions";
+import { chatItems, useChatActions } from "./actions";
 import { chatPath, problem, readChats, useChatChanges } from "./api";
 import type { Action } from "./ChatDialog";
 import { noteChats } from "./open";
@@ -33,7 +35,7 @@ const NONE: ListedChat[] = [];
 /** How often a working chat's steps are read: not with each live state, one read a chat. */
 export const STEPS_MS = 10_000;
 
-export function ChatList() {
+export function ChatList({ onPick }: { /** A chat, or New chat, was picked. */ onPick?(): void }) {
   const { state, running, starts } = useLiveState();
   const creating = useNewChat() !== null;
   if (state === null) return <p className="placeholder">Waiting for the service…</p>;
@@ -45,7 +47,10 @@ export function ChatList() {
         className="new-chat"
         aria-pressed={creating}
         aria-keyshortcuts={mac() ? "Meta+N" : "Control+N"}
-        onClick={() => openNewChat()}
+        onClick={() => {
+          openNewChat();
+          onPick?.();
+        }}
         disabled={!running || project === undefined}
       >
         New chat
@@ -55,7 +60,13 @@ export function ChatList() {
       </Button>
       {!running && <p className="stale">The service is not running; this may be out of date.</p>}
       {project !== undefined && (
-        <ProjectChats key={project} project={project} state={state} starts={starts} />
+        <ProjectChats
+          key={project}
+          project={project}
+          state={state}
+          starts={starts}
+          onPick={onPick}
+        />
       )}
     </div>
   );
@@ -65,10 +76,12 @@ function ProjectChats({
   project,
   state,
   starts,
+  onPick,
 }: {
   project: string;
   state: LiveState;
   starts: number;
+  onPick?(): void;
 }) {
   const changes = useChatChanges();
   const [chats, setChats] = useState<ListedChat[] | null>(null);
@@ -160,6 +173,7 @@ function ProjectChats({
   const openChat = (chat: ListedChat) => {
     selectAgent(chat.id);
     reveal("chat");
+    onPick?.();
   };
   const row = (chat: ListedChat) => (
     <ChatRow
@@ -239,7 +253,15 @@ function ProjectChats({
             ? unread === null && <p className="placeholder">Reading the chats…</p>
             : groupChats(chats).map((group) => (
                 <section key={group.state.id} className="chat-group">
-                  <h2>{group.state.label}</h2>
+                  <h2>
+                    <Term
+                      word={group.state.id === "in_review" ? "review" : null}
+                      marked={false}
+                      stop={false}
+                    >
+                      {group.state.label}
+                    </Term>
+                  </h2>
                   <List label={group.state.label}>{group.chats.map(row)}</List>
                 </section>
               )))}
@@ -266,6 +288,7 @@ function ProjectChats({
                   onClick={() => {
                     selectAgent(agent.id);
                     reveal("chat");
+                    onPick?.();
                   }}
                 />
               ))}
@@ -427,23 +450,10 @@ function ChatRow({
         repos === 0
           ? null
           : { total: repos, pulls: pulls.flatMap(({ number, repo }) => (repo ? [{ number, repo }] : [])) },
+        readyOf(state, chat.id) !== null,
       );
 
-  const items: MenuItem[] = [];
-  if (chat.archived) items.push(["Restore", () => onAct("restore")]);
-  else {
-    if (canMarkDone(chat)) {
-      items.push(["Mark done", () => onAct("done"), undefined, { keys: "⌘D" }]);
-    }
-    if (chat.marked_done || id === "in_review") {
-      items.push(["Back to working", () => onAct("working")]);
-    }
-    if (chat.snoozed_until) items.push(["End snooze", () => onAct("snooze", { until: null })]);
-    else items.push(["Snooze for a week", () => onAct("snooze")]);
-  }
-  items.push(["Rename", onRename]);
-  if (!chat.archived) items.push(["Archive", () => onAct("archive")]);
-  items.push(["Delete chat…", () => onAct("delete"), undefined, { danger: true }]);
+  const items = chatItems(chat, onAct, onRename);
 
   return (
     <ListRow

@@ -8,7 +8,12 @@ import type { PickedElement } from "../src/main/elementPick";
 import type { ServiceStatus } from "../src/main/service";
 import { PreviewPanel } from "../src/renderer/preview/PreviewPanel";
 import { boxPlace, elementName } from "../src/renderer/preview/PickBox";
-import { selectAgent } from "../src/renderer/session/selection";
+import { noteChats } from "../src/renderer/chats/open";
+import type { TabId } from "../src/renderer/layout/model";
+import { RevealContext } from "../src/renderer/layout/reveal";
+import { selectAgent, takeWriting } from "../src/renderer/session/selection";
+import { selectedTerminal } from "../src/renderer/terminal/selection";
+import { fakeDiagram } from "./fixtures/diagram";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
 import { noGit, noIssues } from "./fixtures/git";
@@ -74,6 +79,7 @@ beforeEach(() => {
     release: noRelease(),
     forge: noForge(),
     dictation: fakeDictation().api,
+    diagram: fakeDiagram(),
     issues: noIssues(),
     service: { status: async () => RUNNING, onStatus: () => () => {} },
     appearance: { load: async () => null, save: async () => {}, onChanged: () => () => {} },
@@ -117,8 +123,8 @@ describe("PreviewPanel", () => {
       .getAllByRole("option")
       .map((option) => option.textContent);
     expect(options).toEqual([
-      "fix-login (orch/fix-login-3f2a)",
-      "add-search (orch/add-search-9c1d)",
+      "Lead (fix-login-3f2a)",
+      "add-search (add-search-9c1d)",
     ]);
   });
 
@@ -178,7 +184,7 @@ describe("PreviewPanel", () => {
   it("opens the typed URL in a tab on the chosen worktree", async () => {
     const user = userEvent.setup();
     await showPanel();
-    await user.selectOptions(screen.getByRole("combobox", { name: "Worktree" }), "add-search (orch/add-search-9c1d)");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Worktree" }), "add-search (add-search-9c1d)");
     await user.type(screen.getByRole("textbox", { name: "URL" }), "localhost:3000{Enter}");
     expect(preview.calls.find((call) => call.name === "open")?.args).toEqual([
       "/src/my-app/.worktrees/add-search-9c1d",
@@ -329,7 +335,7 @@ describe("sharing with agents", () => {
     await user.click(screen.getByRole("button", { name: "Desktop ▾" }));
     const items = screen.getAllByRole("menuitemcheckbox", { name: /^Share/ });
     expect(items.map((item) => [item.textContent, item.getAttribute("aria-checked")])).toEqual([
-      ["Share with fix-login", "false"],
+      ["Share with Lead", "false"],
       ["Share with tests", "false"],
       ["Share with add-search", "false"],
       ["Share with not-started", "false"],
@@ -449,7 +455,7 @@ describe("selecting an element", () => {
     await showPanel();
     await user.click(selectButton());
     await act(async () => preview.choose(ELEMENT));
-    expect(within(await box()).getByRole("button", { name: "Send to fix-login" })).toBeTruthy();
+    expect(within(await box()).getByRole("button", { name: "Send to Lead" })).toBeTruthy();
   });
 
   it("keeps your words when sending fails, and closes on Escape or with its page", async () => {
@@ -463,7 +469,7 @@ describe("selecting an element", () => {
     const ask = await pick();
     call.mockRejectedValueOnce(new Error("the service is not running"));
     await user.type(within(ask).getByRole("textbox"), "Bigger");
-    await user.click(within(ask).getByRole("button"));
+    await user.click(within(ask).getByRole("button", { name: /^Send/ }));
     expect((await within(ask).findByRole("alert")).textContent).toBe("the service is not running");
     expect(within(ask).getByRole<HTMLTextAreaElement>("textbox").value).toBe("Bigger");
     // A click beside it doesn't lose them.
@@ -475,6 +481,68 @@ describe("selecting an element", () => {
     await pick();
     await act(() => preview.api.navigate("p1", "localhost:3000/login"));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("takes the still again when the page's place changes size, and keeps your words", async () => {
+    const user = userEvent.setup();
+    // jsdom lays nothing out and decodes no image.
+    let width = 1086;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(354, 116, width, 700),
+    );
+    vi.stubGlobal("createImageBitmap", () => new Promise(() => {}));
+    try {
+      await withTab(FIX_LOGIN);
+      await user.click(selectButton());
+      await act(async () => preview.choose({ ...ELEMENT, box: { x: 40, y: 120, width: 120, height: 40 } }));
+      await user.type(within(await box()).getByRole("textbox"), "Make it bigger");
+      expect(preview.api.redraw).not.toHaveBeenCalled();
+
+      // Two sizes in a row: the second is asked for once the first has answered.
+      const answers: ((width: number) => void)[] = [];
+      vi.mocked(preview.api.redraw).mockImplementation(
+        (_id, area) =>
+          new Promise((done) =>
+            answers.push((x) =>
+              done({
+                still: { png: new Uint8Array(), at: { x: 0, y: 0, width: area.width, height: 700 } },
+                box: { x, y: 120, width: 120, height: 40 },
+              }),
+            ),
+          ),
+      );
+      const resize = (to: number) => {
+        width = to;
+        window.dispatchEvent(new Event("resize"));
+      };
+      await act(async () => resize(1600));
+      await act(async () => resize(2206));
+      expect(answers).toHaveLength(1);
+      await act(async () => answers[0](500));
+      expect(answers).toHaveLength(2);
+      await act(async () => answers[1](900));
+      expect(vi.mocked(preview.api.redraw).mock.calls.map(([, area]) => area.width)).toEqual([1600, 2206]);
+
+      // One that fails changes nothing, and is asked for again at the next event.
+      vi.mocked(preview.api.redraw).mockRejectedValueOnce(new Error("no preview tab p1"));
+      await act(async () => resize(1800));
+      expect(document.querySelector<HTMLElement>(".preview-pick canvas")?.style.width).toBe("2206px");
+      await act(async () => resize(1800));
+      await act(async () => answers[2](700));
+      expect(document.querySelector<HTMLElement>(".preview-pick canvas")?.style.width).toBe("1800px");
+      await act(async () => resize(2206));
+      await act(async () => answers[3](900));
+
+      const ask = await box();
+      expect(document.querySelector<HTMLElement>(".preview-pick canvas")?.style.width).toBe("2206px");
+      expect(document.querySelector<HTMLElement>(".preview-picked")?.style.left).toBe("895px");
+      expect(ask.style.left).toBe(`${900 + 120 + 69}px`);
+      expect(within(ask).getByRole<HTMLTextAreaElement>("textbox").value).toBe("Make it bigger");
+      expect(preview.placed).toBeNull();
+    } finally {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    }
   });
 
   it("puts the box beside the element, or under or over it, inside the page", () => {
@@ -512,6 +580,126 @@ describe("selecting an element", () => {
   it("can't select without a tab", async () => {
     await showPanel();
     expect(selectButton().hasAttribute("disabled")).toBe(true);
+  });
+});
+
+describe("a chat that is ready to test", () => {
+  const TREE = "/src/my-app/.worktrees/fix-login-3f2a";
+  const READY = {
+    ...{ chat: "lead-1a2b", project: "my-app", round: 4, since: "2026-12-27T10:00:00+00:00" },
+    ...{ preview: true, commits: "you" },
+  };
+  const server = (port: number, run: string | null) => ({
+    ...{ chat: "lead-1a2b", project: "my-app", port, url: `http://localhost:${port}`, name: "node" },
+    ...{ pid: port, started_by: "user", run, since: null },
+  });
+  const COMMANDS = [{ repo: "", name: "web", command: "pnpm dev", port: 5173 }];
+  let confirmed: boolean;
+  let reveal: ReturnType<typeof vi.fn<(tab: TabId) => void>>;
+
+  beforeEach(() => {
+    confirmed = true;
+    reveal = vi.fn();
+    current = live(TEAM.projects[0].agents, {
+      ready: [READY],
+      servers: [server(3001, "api"), server(5173, "web"), server(9229, null)],
+    });
+    call.mockImplementation(async (_method: string, path: string) =>
+      path.endsWith("/run-commands")
+        ? { confirmed, commands: COMMANDS, detected: COMMANDS, repos: [""] }
+        : {},
+    );
+    noteChats("my-app", [
+      { id: "lead-1a2b", title: "Fix login", state: "waiting", workflow: "default", branch: "chat/fix-login" },
+    ]);
+  });
+  afterEach(() => noteChats("my-app", []));
+
+  const show = () =>
+    render(<RevealContext.Provider value={reveal}>{inChat(<PreviewPanel />)}</RevealContext.Provider>);
+  const bar = () => screen.findByRole("region", { name: "Ready to test" });
+  const starts = () => preview.calls.filter(({ name }) => name === "start");
+
+  it("says where it runs, and has its Preview started once the commands are confirmed", async () => {
+    show();
+    expect((await bar()).textContent).toContain("api :3001 · web :5173 · chat/fix-login");
+    await waitFor(() => expect(starts()).toEqual([{ name: "start", args: ["lead-1a2b"] }]));
+    expect(within(await bar()).queryByRole("button", { name: "Run commands" })).toBeNull();
+  });
+
+  it("leads to the commands to confirm, and starts nothing", async () => {
+    confirmed = false;
+    current = live(TEAM.projects[0].agents, { ready: [READY] });
+    show();
+    await userEvent.click(await within(await bar()).findByRole("button", { name: "Run commands" }));
+    expect(reveal).toHaveBeenCalledWith("terminal");
+    expect(selectedTerminal()).toBe("runs:lead-1a2b");
+    expect(starts()).toEqual([]);
+  });
+
+  it("says why the commands could not be run", async () => {
+    vi.mocked(preview.api.start).mockRejectedValue(new Error("web: there is no folder /src/web."));
+    show();
+    expect((await within(await bar()).findByRole("alert")).textContent).toBe(
+      "web: there is no folder /src/web.",
+    );
+  });
+
+  it("takes your OK, then shows what is yours to commit", async () => {
+    show();
+    await userEvent.click(within(await bar()).getByRole("button", { name: "Looks good" }));
+    const path = "/api/projects/my-app/chats/lead-1a2b/looks-good";
+    expect(call).toHaveBeenCalledWith("POST", path, { round: 4 });
+    await waitFor(() => expect(reveal).toHaveBeenCalledWith("changes"));
+  });
+
+  it("stays where you are when the profile commits, and says what was refused", async () => {
+    current = live(TEAM.projects[0].agents, { ready: [{ ...READY, commits: "step" }] });
+    show();
+    const good = within(await bar()).getByRole("button", { name: "Looks good" });
+    await userEvent.click(good);
+    expect(reveal).not.toHaveBeenCalled();
+    call.mockRejectedValueOnce(new Error("The chat went on"));
+    await userEvent.click(good);
+    expect((await screen.findByRole("alert")).textContent).toBe("The chat went on");
+  });
+
+  it("sends you to the chat's composer when something is off", async () => {
+    show();
+    await userEvent.click(within(await bar()).getByRole("button", { name: "Something is off" }));
+    expect(reveal).toHaveBeenCalledWith("chat");
+    expect(takeWriting("lead-1a2b")).toBe(true);
+    expect(takeWriting("lead-1a2b")).toBe(false);
+  });
+
+  it("takes a comment on an element, with a way back", async () => {
+    show();
+    await bar();
+    await act(async () => void (await preview.api.open(TREE, "localhost:5173")));
+    const pick = async () => {
+      await userEvent.click(screen.getByRole("button", { name: "Pick an element" }));
+      await act(async () =>
+        preview.choose({
+          ...{ url: "http://localhost:5173/", tag: "button", selector: "button", text: "Export" },
+          ...{ html: "<button>Export</button>", styles: {}, components: [], screenshot: null },
+          ...{ box: { x: 0, y: 0, width: 10, height: 10 }, source: "src/List.tsx:58:3" },
+        }),
+      );
+      return screen.findByRole("dialog", { name: "Change this element" });
+    };
+    await userEvent.click(within(await pick()).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await userEvent.type(within(await pick()).getByRole("textbox"), "Only the filtered ones");
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    const sent = call.mock.calls.filter(([, path]) => path.endsWith("/messages"));
+    expect(sent.map(([, path]) => path)).toEqual(["/api/agents/lead-1a2b/messages"]);
+  });
+
+  it("shows nothing for a chat that is not", async () => {
+    current = live(TEAM.projects[0].agents, { ready: [{ ...READY, chat: "lead-7e8f" }] });
+    show();
+    await screen.findByRole("button", { name: "Pick an element" });
+    expect(screen.queryByRole("region", { name: "Ready to test" })).toBeNull();
   });
 });
 

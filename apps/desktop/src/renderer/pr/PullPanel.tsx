@@ -18,22 +18,28 @@ import type { ReviewThread } from "@openfleet/forge";
 import type { SyncStatus } from "../../main/pullSync";
 import type { PostResult, PullView, PullViewResult } from "../../main/pullView";
 import { reviewOf } from "../../main/task";
+import { LandButton } from "../chats/LandMenu";
 import { NoChat } from "../chats/NoChat";
 import { useOpenChat } from "../chats/open";
+import { LEAD } from "../design/Avatar";
 import { Dot } from "../design/Badge";
 import { Button, IconButton } from "../design/Button";
 import { Counts } from "../design/Counts";
+import { Dictation } from "../dictation/Dictation";
+import { useDictated } from "../dictation/useDictated";
 import { ForgeProblem } from "../forge/SignIn";
 import { useSelectedAgent } from "../session/selection";
 import { RepoSwitcher } from "../source/Repos";
 import type { AgentView, LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
+import { shownName } from "../team/team";
 import { Approver, useChatRun } from "./Approver";
 import { members, outsidersIn, recipientOf, taskLead, threadMessage } from "./review";
 import { ReviewDraftPanel } from "./ReviewDraft";
 import { ReviewRequests } from "./ReviewRequests";
 import { Checks, Linked, MergeButton, useMerge } from "./Side";
 import { Actions, AskFirst, printOf, Thread, type ThreadActions } from "./Thread";
+import { shortBranch } from "../source/shortBranch";
 
 const STATE_LABEL = { open: "Open", draft: "Draft", merged: "Merged", closed: "Closed" } as const;
 
@@ -157,7 +163,6 @@ function TaskPull({ agentId, state }: { agentId: string; state: LiveState | null
             repos={repos.map(({ name }) => ({ name }))}
             current={repo ?? null}
             onPick={setPicked}
-            all={false}
           />
         </div>
       )}
@@ -173,8 +178,16 @@ function TaskPull({ agentId, state }: { agentId: string; state: LiveState | null
       ) : result.view === null ? (
         <div className="tab-empty">
           <p>
-            No pull request from <code>{result.branch}</code> yet.
+            No pull request from <code title={result.branch}>{shortBranch(result.branch)}</code> yet.
           </p>
+          {lead && project && (
+            <LandButton
+              project={project.name}
+              chatId={lead.id}
+              variant="primary"
+              onShowPull={() => void read()}
+            />
+          )}
           {again}
         </div>
       ) : (
@@ -287,7 +300,10 @@ function Pull({
             const to = recipientOf(thread, task.lead, task.team, repo);
             return deliver(to, written([thread], to), [thread]);
           },
-    recipient: (thread) => (task === null ? "" : recipientOf(thread, task.lead, task.team, repo).name),
+    recipient: (thread) =>
+      task === null
+        ? ""
+        : shownName(recipientOf(thread, task.lead, task.team, repo), task.lead.id),
     sent: (thread) => sent.has(printOf([thread])),
     sending,
     reply: (threadId, body) => post(() => window.openfleet.git.reply(agentId, threadId, body, repo)),
@@ -367,9 +383,15 @@ function Pull({
           {pull.state === "open" && (
             <section className="pr-side-card" aria-label="Merge or ask for changes">
               <MergeButton view={view} merge={merge} />
+              {task !== null && project !== null && (
+                <LandButton
+                  project={project}
+                  chatId={task.lead.id}
+                  text="Land another way"
+                />
+              )}
               {task !== null && (
                 <AskForChanges
-                  lead={task.lead}
                   // A plain comment is never done with, so it is only sent on its own.
                   unresolved={threads.filter((thread) => !thread.resolved && !thread.plain)}
                   sending={sending}
@@ -422,12 +444,10 @@ function Synced({ host }: { host: string }) {
 
 /** What you want changed, to the lead: your words, every unresolved thread, or both. */
 function AskForChanges({
-  lead,
   unresolved,
   sending,
   onSend,
 }: {
-  lead: AgentView;
   unresolved: ReviewThread[];
   sending: boolean;
   /** Why it failed, or null once sent. */
@@ -438,6 +458,7 @@ function AskForChanges({
   const [along, setAlong] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [asked, setAsked] = useState<string | null>(null);
+  const dictated = useDictated();
   const chosen = along ? unresolved : [];
   const people = outsidersIn(chosen);
   const inside = chosen.filter((thread) => outsidersIn([thread]) === null);
@@ -460,17 +481,20 @@ function AskForChanges({
       aria-label="Ask for changes"
       onSubmit={(event) => {
         event.preventDefault();
+        if (dictated.dictating) return;
         if (people === null) void send(chosen);
         else setAsked(printOf(chosen));
       }}
     >
       <textarea
         aria-label="What to change"
-        placeholder={`What should ${lead.name} change?`}
+        placeholder={"What should the lead change?"}
         rows={3}
         autoFocus
         value={text}
+        ref={dictated.box}
         disabled={sending}
+        readOnly={dictated.writing}
         onChange={(event) => setText(event.target.value)}
       />
       {count > 0 && (
@@ -502,13 +526,16 @@ function AskForChanges({
           <Button
             type="submit"
             variant="primary"
-            disabled={sending || (chosen.length === 0 && text.trim() === "")}
+            disabled={
+              sending || dictated.dictating || (chosen.length === 0 && text.trim() === "")
+            }
           >
-            Send to {lead.name}
+            Send to {LEAD}
           </Button>
           <Button variant="ghost" onClick={() => setOpen(false)}>
             Cancel
           </Button>
+          <Dictation value={text} onChange={setText} {...dictated.mic} />
         </div>
       )}
       {error !== null && (
@@ -575,7 +602,7 @@ function CleanUp({
         </Button>
       ) : (
         <p>
-          Remove the agents under {lead.name}, and the task's worktrees and local branches? The
+          Remove the agents under the lead, and the task's worktrees and local branches? The
           chat moves to the Archive.{" "}
           <Button onClick={() => void clean()} disabled={busy}>
             Remove

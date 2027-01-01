@@ -1,4 +1,5 @@
-// The Workflows view's sidebar: Workflows or Roles, then where each one listed comes from, with
+// The Workflows view's sidebar on two of its pages, with the way to the third (Skills and tools,
+// skills/SkillsPage.tsx, has none): Workflows or Roles, then where each one listed comes from, with
 // how many, and what the page adds under it. Beside the editor (`list`), the workflows themselves.
 
 import type { ReactNode } from "react";
@@ -8,12 +9,17 @@ import { Segmented } from "../design/Segmented";
 import { countSources, SOURCES, type Source } from "./library";
 import type { Origin } from "./workflows";
 
-export type Page = "workflows" | "roles";
+export type Page = "workflows" | "roles" | "skills";
 
-const PAGES = [
+/** The view's pages. */
+export const PAGES = [
   ["workflows", "Workflows"],
   ["roles", "Roles"],
+  ["skills", "Skills and tools"],
 ] as const;
+
+/** In the sidebar, which is narrow. */
+const SHORT = PAGES.map(([page, title]) => [page, page === "skills" ? "Skills" : title] as const);
 
 export interface PageProps {
   page: Page;
@@ -40,7 +46,7 @@ export function Side({
   return (
     <aside className="workflows-side" aria-label={page === "roles" ? "Role sources" : "Workflow sources"}>
       <h2 id="view-workflows">Workflows</h2>
-      <Segmented label="Page" options={PAGES} value={page} onChange={onPage} />
+      <Segmented label="Page" options={SHORT} value={page} onChange={onPage} />
       {list ?? <List label="Sources">
         {SOURCES.map(([id, title]) => (
           <ListRow

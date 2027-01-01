@@ -7,11 +7,22 @@ from __future__ import annotations
 import contextlib
 import fcntl
 import time
+from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Protocol
 
-from .. import config, copies, git, record, repo_trees
+from .. import (
+    applied,
+    branch_flow,
+    branch_names,
+    config,
+    copies,
+    git,
+    record,
+    repo_trees,
+    workflow_picks,
+)
 from ..errors import NeedsConfirmation, OrchestratorError
 from ..models import Agent, Project
 from ..store import Store
@@ -19,6 +30,10 @@ from ..store import Store
 COPIED = (
     "Working on a copy of {folder}, which is not a Git repository; the folder changes when"
     " you apply the chat's changes to it."
+)
+UNREADABLE = (
+    "{folder} can't be read: the system refuses it. On macOS, allow it under Files and Folders in"
+    " System Settings > Privacy & Security."
 )
 NO_TREE = "The repository `{name}` could not be checked out for this chat: {why}"
 IN_REPOS = (
@@ -53,13 +68,30 @@ def project_repositories(orch: Facade, project: Project) -> list[dict[str, str |
     return repositories(project)
 
 
-def context(agent: Agent, project: Project, trees: list[repo_trees.Tree] | None = None) -> str:
+def project_refused(orch: Facade, project: Project) -> bool:
+    """Whether the project's folder can't be read, so that its repositories aren't known."""
+    return git.refused(project.path)
+
+
+def context(
+    agent: Agent,
+    project: Project,
+    trees: list[repo_trees.Tree] | None = None,
+    lead: bool = False,
+) -> str:
     """What an agent of a folder that is no repository is told about where it works; `trees`: the
-    repositories of its workspace."""
+    repositories of its workspace; `lead`: it leads the task there."""
     if trees:
-        text = repo_trees.brief(trees, project.path)
+        text = repo_trees.brief(trees, project.path, lead)
         return text + _not_copied(agent, project)
     names = [path.name for path in git.repositories_in(project.path)]
+    if names and lead and agent.cwd == project.path:
+        listed = ", ".join(f"`{name}`" for name in names)
+        return (
+            f"This folder is not a Git repository; it holds {len(names)}: {listed}. You are in the"
+            " user's own checkouts: read them, and change no file here. Branches, commits and pull"
+            " requests go through `quick_action`, in one repository or in each; do not run `git init`."
+        )
     if names:
         listed = ", ".join(f"`{name}`" for name in names)
         text = (
@@ -115,10 +147,29 @@ def _copy_owner(store: Store, agent: Agent) -> Agent | None:
     return next((each for each in team if each.owns_copy and each.cwd == agent.cwd), None)
 
 
-def make_copy(store: Store, agent: Agent, project: Project) -> list[str]:
+def _start(store: Store, project: Project) -> Callable[[Path], str | None]:
+    """What a new branch in a repository of the folder starts from: its work branch."""
+    return lambda repo: branch_flow.start_ref(store, project, repo)
+
+
+def on_checkouts(store: Store, agent: Agent, project: Project | None) -> bool:
+    """Whether the agent, a chat's lead, still works in the folder itself, where the owner's checkouts
+    are: in one of several repositories, until the chat has picked a workflow (auto_pick.py). Only
+    then are files to be written, in a workspace with a worktree of each (ADR 0035)."""
+    return (
+        project is not None
+        and agent.owns_copy
+        and workflow_picks.picking(store, agent.id)
+        and not Path(agent.cwd).exists()
+        and not copies.of(project.name, agent.id, agent.cwd).made
+        and bool(repo_trees.sources(project))
+    )
+
+
+def make_copy(store: Store, agent: Agent, project: Project, again: bool = False) -> list[str]:
     """Make the agent's copy: of the copy of the agent it starts from (base_ref) when that one
     is there, else of the folder, with a worktree of each repository in it (repo_trees.py). What
-    the chat is told of it."""
+    the chat is told of it. `again`: it had one, so its branches keep their names."""
     copy = copies.of(project.name, agent.id, agent.cwd)
     start = store.get_agent(agent.base_ref) if agent.base_ref else None
     source = Path(start.cwd) if start and start.owns_copy and Path(start.cwd).is_dir() else None
@@ -129,7 +180,11 @@ def make_copy(store: Store, agent: Agent, project: Project) -> list[str]:
         # other agent made something of itself is a part of its copy.
         names = None if held is None else held | {n for n in names if not (source / n).exists()}
     about = copies.make(copy, source or Path(project.path), names)
-    failed = repo_trees.ensure(store, agent, project)
+    failed = repo_trees.ensure(store, agent, project, _start(store, project))
+    if not again:
+        # A failure costs the better name alone: the branches keep the one they were made with.
+        with contextlib.suppress(git.GitError, copies.CopyError, OSError):
+            branch_names.follow_title(store, agent.id)
     trees = repo_trees.read(store, agent)
     if trees:
         listed = ", ".join(f"`{tree.name}`" for tree in trees)
@@ -148,7 +203,7 @@ def repo_worktrees(store: Store, agent: Agent, project: Project) -> list[repo_tr
         return []
     if owner := _copy_owner(store, agent):
         known = copies.of(project.name, owner.id, owner.cwd).repos or frozenset()
-        failed = repo_trees.ensure(store, owner, project)
+        failed = repo_trees.ensure(store, owner, project, _start(store, project))
         for name in failed.keys() - known:  # once: it is known from now on
             with store.connection() as conn:
                 record.chat_note(conn, owner.id, NO_TREE.format(name=name, why=failed[name]))
@@ -232,8 +287,13 @@ def apply_chat(
         raise OrchestratorError("'paths' must be a list of files")
     with _alone(orch.project(project_name)), _told():
         project, lead, copy = _chat_copy(orch, project_name, chat_id)
+
+        def note(written: copies.Written) -> None:
+            with orch.store.transaction() as conn:
+                applied.note(conn, project.name, lead.id, written)
+
         try:
-            done = copies.apply(copy, Path(project.path), paths, confirm)
+            done = copies.apply(copy, Path(project.path), paths, confirm, note)
         except copies.Conflict as exc:
             raise NeedsConfirmation(
                 f"changed in {project.name} since this chat copied it, and would be"
@@ -244,6 +304,13 @@ def apply_chat(
         with orch.store.transaction() as conn:
             record.chat_note(conn, lead.id, text)
     return done
+
+
+def applied_files(orch: Facade, project_name: str) -> list[dict[str, str]]:
+    """The files of the folder that came from a chat and are still as it applied them:
+    [{path, chat_id}], a deleted one too (applied.py)."""
+    project = orch.project(project_name)
+    return applied.listing(orch.store, project.name, Path(project.path))
 
 
 def initialize_git(orch: Facade, project_name: str) -> dict[str, Any]:
@@ -264,7 +331,9 @@ def _initialize(orch: Facade, project: Project) -> dict[str, Any]:
     if busy := sorted({run.agent_id for run in orch.store.active_runs()} & ids):
         raise OrchestratorError(f"{', '.join(busy)} has a queued or running turn: stop it first")
     folder = Path(project.path)
-    branches = {agent.id: f"orch/{agent.id}" for agent in owners}
+    if git.refused(folder):
+        raise OrchestratorError(UNREADABLE.format(folder=folder))
+    branches = {agent.id: repo_trees.branch_of(agent) for agent in owners}
     owned = {branches[a.id]: copies.of(project.name, a.id, a.cwd) for a in owners}
     left: list[copies.LeftOut] = []
     with _told():

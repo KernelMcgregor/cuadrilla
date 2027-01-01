@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 from conftest import SLOW_START_SECONDS
 
-from agentd import board, git
+from agentd import board, branch_flow, git
 from agentd.core import board_git
 from agentd.models import Agent, Project
 from agentd.store import SCHEMA, Store
@@ -47,6 +47,21 @@ def init_repo(path: Path) -> Path:
     run_git(path, "init", "-q", "-b", "main")
     run_git(path, "commit", "-q", "--allow-empty", "-m", "init")
     return path
+
+
+def test_an_item_merged_into_the_work_branch_is_done(
+    store: Store, project: Project, tmp_path: Path
+) -> None:
+    run_git(project.path, "branch", "develop")
+    branch_flow.choose(store, project.name, "", {"work_branch": "develop"})
+    tree = tmp_path / "w"
+    worker(store, project, tree, "feat")
+    commit(tree)
+    item = board.add(store, project.name, "Login", state=board.IN_PROGRESS, branch="feat")
+    assert board_git.check(store)["done"] == []
+    run_git(project.path, "checkout", "-q", "develop")
+    merge_into_main(project)  # into what is checked out
+    assert board_git.check(store)["done"] == [item.id]
 
 
 # Below the 30 s a database wait takes by default, so a test sees that the pass bounds it.

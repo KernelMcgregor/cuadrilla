@@ -20,8 +20,8 @@ from test_step_runner import (
     state,
 )
 
-from agentd import decisions, mcp_server, record, runner, step_runs, task_workflow
-from agentd.core import archive, folders, inbox, launcher, step_check, steps
+from agentd import decisions, mcp_server, owner, record, runner, step_runs, task_workflow
+from agentd.core import archive, commands, folders, inbox, launcher, step_check, steps
 from agentd.errors import OrchestratorError
 from agentd.models import Agent, RunStatus
 from agentd.service import Orchestrator
@@ -153,6 +153,16 @@ def test_only_the_owner_answers_a_gate(
     with pytest.raises(OrchestratorError, match="only the owner"):
         orch.answer_decision(asked.id, "Approve")
     assert current(orch, lead).status == step_runs.WAITING
+
+    # The app's service holds the owner's secret: without it, ORCH_TURN unset or not, refused.
+    monkeypatch.delenv("ORCH_TURN")
+    monkeypatch.setenv(owner.ENV, "s3cret")
+    for proof in (None, "guess"):
+        with pytest.raises(OrchestratorError, match="answer it in the app"):
+            orch.answer_decision(asked.id, "Approve", proof=proof)
+    assert current(orch, lead).status == step_runs.WAITING
+    orch.answer_decision(asked.id, "Approve", proof="s3cret")
+    assert current(orch, lead).status != step_runs.WAITING
 
 
 def test_a_message_at_a_gate_is_answered_and_the_next_step_waits_for_that_turn(
@@ -498,7 +508,7 @@ def test_a_branch_takes_a_rule_on_the_diff(
 
 def test_a_command_past_its_time_is_ended_with_what_it_started(tmp_path: Path) -> None:
     log = tmp_path / "out" / "check.log"
-    assert step_check.run_command("sleep 60 & echo $!; wait", str(tmp_path), log, 0.5) is None
+    assert commands.run_command("sleep 60 & echo $!; wait", str(tmp_path), log, 0.5) is None
     child = int(log.read_text())
     for _ in range(100):
         if subprocess.run(["ps", "-p", str(child)], capture_output=True).returncode:

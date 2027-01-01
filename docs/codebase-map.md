@@ -135,8 +135,9 @@ the results. The rules are in the docstring of `notify.py` and in
 
 ## Worktrees
 
-An agent that owns a worktree has a `branch` (`orch/<agent-id>`) and a `cwd` under
-`$ORCH_HOME/worktrees/<project>/`. The worktree is created when the agent's first turn starts.
+An agent that owns a worktree has a `branch` and a `cwd` of the same name under
+`$ORCH_HOME/worktrees/<project>/`: after the chat's title, or its id outside a chat
+(`branch_names.py`). The worktree is created when the agent's first turn starts.
 
 | What | Where |
 | --- | --- |
@@ -213,8 +214,8 @@ starts from.
 so a reconnect with that `Last-Event-ID` gets nothing until the next change. With
 `?agent=<id>` it also sends `event: events`, that agent's new events after `?after=` (default:
 its latest when the stream opens), after the `retry` and the first state frame. With
-`?chat=<id>` it also sends `event: checklists`, that chat's checklists on each change
-(`checklists.py`), and `event: record`, the latest page of its record (`record.py`) and then the
+`?chat=<id>` it also sends `event: checklists`, that chat's checklists and the checks
+of its work on each change (`checklists.py`, `done_rounds.py`), and `event: record`, the latest page of its record (`record.py`) and then the
 entries that are new or changed. Actions stay on the REST routes.
 
 ## Extension points for M1

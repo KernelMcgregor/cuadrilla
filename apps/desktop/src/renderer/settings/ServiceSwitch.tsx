@@ -17,16 +17,20 @@ export function ServiceSwitch({
   name,
   title,
   about,
+  off = false,
 }: {
   /** The setting, on unless it is stored as false (`settings.SWITCHES`). */
-  name: "keep_awake" | "desktop_notifications";
+  name: "keep_awake" | "desktop_notifications" | "attribution";
   title: string;
   about: string;
+  /** Off unless it is stored as true (`settings.OFF_SWITCHES`). */
+  off?: boolean;
 }) {
   const { state, running } = useLiveState();
   const [pending, setPending] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const stored = state?.settings?.global?.[name] !== false;
+  const value = state?.settings?.global?.[name];
+  const stored = off ? value === true : value !== false;
 
   // Once the live state has the change, it shows it.
   useEffect(() => {

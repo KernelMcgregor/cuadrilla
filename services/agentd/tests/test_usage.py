@@ -3,6 +3,7 @@ uses. Every test works in conftest's temporary home, with invented data."""
 
 from __future__ import annotations
 
+import subprocess
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
@@ -179,6 +180,20 @@ def test_the_routes(o) -> None:
         assert post("/api/budgets", project="my-app", **bad).status_code == 400
     assert post("/api/budgets/remove", project="my-app").json() == {"removed": True}
     assert post("/api/budgets/remove", project="my-app").status_code == 400
+
+
+@pytest.mark.parametrize("repos", [(), ("api", "web")])
+def test_a_folder_without_git_has_its_usage(tmp_path, repos) -> None:
+    folder = tmp_path / "my-app"
+    folder.mkdir()
+    for name in repos:
+        subprocess.run(["git", "init", "-q", str(folder / name)], check=True)
+    client = TestClient(app, base_url="http://localhost")
+    made = client.post("/api/projects", json={"path": str(folder)}, headers=ORIGIN)
+    assert made.json()["git"] is False
+    reply = client.get(f"/api/usage?since={TODAY.isoformat()}")
+    assert reply.status_code == 200
+    assert (reply.json()["chats"], reply.json()["total"]["turns"]) == ([], 0)
 
 
 def test_a_day_out_of_reach_is_refused(o) -> None:

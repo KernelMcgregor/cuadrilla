@@ -19,7 +19,8 @@ agent has a configuration folder:
   `grok --resume` finds an agent's session in the user's own list too.
 
 In the `default` permission mode the turn runs in `dontAsk`: what no allow rule covers is
-refused without asking. The rules allow reads, shell commands, edits in the agent's worktree
+refused without asking. The rules allow reads, shell commands (not on
+    a profile that only lets it edit), edits in the agent's worktree
 and the folders it may write, and the `orch` tools the agent may call.
 
 The facts about the CLI were read from docs.grok.com/build and from the reference the published
@@ -40,7 +41,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
-from .. import config
+from .. import config, permissions
 from . import kit
 from .base import (
     TOOL_DONE,
@@ -48,6 +49,7 @@ from .base import (
     Event,
     FileEdit,
     Invocation,
+    QuickTurn,
     RunContext,
     ToolCall,
     Usage,
@@ -60,6 +62,10 @@ EXECUTABLE = "grok"
 DEFAULT_PERMISSION = "default"  # dontAsk with the turn's allow rules
 ALWAYS_APPROVE = "always-approve"
 PERMISSIONS = (DEFAULT_PERMISSION, ALWAYS_APPROVE)
+# What a small question (kit.ANSWER) is denied, whatever the user's own rules allow.
+ANSWER_DENIED = ("Bash", "Edit", "Write", "MCPTool")
+# The models for one, the cheapest first: a subscription's, and an API key's.
+QUICK_MODELS = ("composer-2.5", "grok-4.3")
 MODEL_LIST_TIMEOUT = 15
 # An hour, as for the other providers: the longest wait of the `orch` tools
 # (mcp_server.MAX_WAIT_SECONDS) fits in it.
@@ -171,7 +177,9 @@ def rule_path(path: str) -> str:
 def allow_rules(ctx: RunContext) -> list[str]:
     """The default mode's allow rules: reads, shell commands, edits in the agent's worktree and
     the folders it may write, and the `orch` tools of the agent (all of them for a lead)."""
-    rules = ["Read", "Grep", "Bash"]
+    rules = ["Read", "Grep"]
+    if ctx.may != permissions.EDIT:
+        rules.append("Bash")
     for folder in [ctx.agent.cwd, *ctx.writable_dirs]:
         rules += [f"Edit({rule_path(folder)})", f"Write({rule_path(folder)})"]
     if ctx.mcp:
@@ -219,6 +227,14 @@ def _lookup_models() -> kit.Models:
         return [], None
 
 
+def quick_model(chat_model: str | None) -> str | None:
+    """The model of a small question: the login decides which there are, and the CLI's
+    documentation names none for all. Not out of the catalog: a title is asked for in a process of
+    its own, which has none yet."""
+    listed = {model for model, _ in _lookup_models()[0]}
+    return next((model for model in QUICK_MODELS if model in listed), None)
+
+
 class GrokProvider:
     name = "grok"
     efforts = ("none", "minimal", "low", "medium", "high", "xhigh", "max")  # a model may lack one
@@ -249,6 +265,7 @@ class GrokProvider:
     credit = kit.Credit("[Grok Build](https://grok.com/product/build)", kit.TRAILER_IF_ADDED)
     cache_effect = {"model": "restarts", "effort": "may restart"}
     config_env = ("GROK_HOME",)
+    quick_turn = QuickTurn(quick_model, None, kit.ANSWER)
 
     model_vendor = "xai"
     # An empty list (the CLI missing, failing or logged out) is asked for again.
@@ -272,8 +289,9 @@ class GrokProvider:
 
     def invocation(self, ctx: RunContext) -> Invocation:
         agent = ctx.agent
-        permission = agent.permission or DEFAULT_PERMISSION
-        if permission not in PERMISSIONS:
+        free = ctx.may == permissions.ALL_BUT_DENIED  # its deny rules still hold then
+        permission = agent.permission or (ALWAYS_APPROVE if free else DEFAULT_PERMISSION)
+        if permission not in (*PERMISSIONS, kit.ANSWER):
             raise ValueError(
                 f"Grok Build takes the permission mode {' or '.join(PERMISSIONS)}, not"
                 f" {permission!r}"
@@ -294,8 +312,16 @@ class GrokProvider:
             argv += ["--always-approve"]
         else:
             argv += ["--permission-mode", "dontAsk"]
-            for rule in allow_rules(ctx):
+            for rule in allow_rules(ctx) if permission != kit.ANSWER else ():
                 argv += ["--allow", rule]
+        if permission == kit.ANSWER:
+            argv.append("--no-subagents")
+            for rule in ANSWER_DENIED:
+                argv += ["--deny", rule]
+        if ctx.may:
+            for denied in ctx.denied:
+                for form in permissions.forms(denied):
+                    argv += ["--deny", f"Bash({form})"]
         if ctx.model:
             argv += ["--model", ctx.model]
         if ctx.effort:

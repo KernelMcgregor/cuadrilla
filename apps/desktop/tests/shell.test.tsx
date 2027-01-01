@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -9,17 +9,23 @@ import type { SyncStatus } from "../src/main/pullSync";
 import type { ServiceStatus } from "../src/main/service";
 import type { ListedIssue } from "../src/main/trackers";
 import { App } from "../src/renderer/App";
+import { askCommit, useAskedCommit } from "../src/renderer/graph/asked";
+import { noteChats } from "../src/renderer/chats/open";
 import { closeNewChat } from "../src/renderer/chats/newChatStore";
 import { DEFAULT_LAYOUT, type Layout } from "../src/renderer/layout/model";
-import { selectAgent } from "../src/renderer/session/selection";
+import { selectAgent, selectedAgent } from "../src/renderer/session/selection";
 import type { LiveState } from "../src/renderer/tasks/state";
+import { fakeDiagram } from "./fixtures/diagram";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder, MY_APP } from "./fixtures/folder";
+import { graph } from "./fixtures/graph";
+import { entry } from "./fixtures/record";
 import { noGit, noIssues } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
 import { noForge } from "./fixtures/signIn";
 import { fakeTerminal } from "./fixtures/terminal";
+import { whole, windowOf } from "./fixtures/width";
 
 const RUNNING: ServiceStatus = {
   state: "running",
@@ -38,6 +44,7 @@ let release: ReleaseStatus;
 let releaseListener: ((status: ReleaseStatus) => void) | null;
 
 beforeEach(() => {
+  windowOf(1440);
   stored = null;
   saved = [];
   current = null;
@@ -46,6 +53,7 @@ beforeEach(() => {
   releaseListener = null;
   window.openfleet = {
     dictation: fakeDictation().api,
+    diagram: fakeDiagram(),
     issues: noIssues(),
     forge: noForge(),
     folder: fakeFolder(),
@@ -83,7 +91,11 @@ beforeEach(() => {
   };
 });
 
-afterEach(cleanup);
+afterEach(whole);
+afterEach(() => {
+  cleanup();
+  noteChats("my-app", []); // one chat left of a test would show the first chat's guide
+});
 
 /** The window once the saved layout has loaded, past the New chat it opens on. */
 async function renderApp() {
@@ -254,6 +266,43 @@ describe("the window", () => {
     expect(shownTab()).toBe("Chat");
   });
 
+  it("goes from a commit of a worker's result to Source control's graph, with it open", async () => {
+    current = live([agent("lead-1a2b", { role: "lead" })]);
+    const data = { status: "done", commits: [{ hash: "abcdef1", subject: "fix: the token" }] };
+    const reply = entry(1, "reply", { text: JSON.stringify(data), answer: { data, said: "" } });
+    window.openfleet.agentd.call = vi.fn(async (_method: string, path: string) =>
+      path.endsWith("/chats")
+        ? { chats: [{ id: "lead-1a2b", title: "Fix the login", state: "done", workflow: "default", agents: 1 }] }
+        : path.endsWith("/record")
+          ? { entries: [reply], more: false }
+          : { checklists: [], chats: [] },
+    ) as unknown as typeof window.openfleet.agentd.call;
+    const read = graph();
+    read.commits[3].hash = `abcdef1${"0".repeat(33)}`;
+    window.openfleet.git.graph = async () => read;
+    window.openfleet.git.source = async () => ({
+      ...{ branch: "main", head: "0123456", upstream: null, remotes: [], ahead: 0, behind: 0 },
+      ...{ changes: [], toPush: [], toPull: [], stashes: [] },
+    });
+    selectAgent("lead-1a2b");
+    await renderApp();
+    await userEvent.click(await screen.findByRole("button", { name: "What Lead did" }));
+    await userEvent.click(await screen.findByRole("button", { name: "abcdef1 fix: the token" }));
+    expect(await screen.findByRole("main", { name: "Source control" })).toBeTruthy();
+    const commit = await screen.findByRole("button", { name: "c6 work" });
+    await waitFor(() => expect(commit.getAttribute("aria-expanded")).toBe("true"));
+  });
+
+  it("forgets a commit no graph took once you leave Source control", async () => {
+    await renderApp();
+    await userEvent.click(view("Source control"));
+    const { result } = renderHook(() => useAskedCommit());
+    act(() => askCommit({ hash: "abcdef1", repo: "gone" }));
+    expect(result.current).not.toBeNull();
+    await userEvent.click(view("Usage"));
+    expect(result.current).toBeNull();
+  });
+
   it("opens Issues in the layout you used last", async () => {
     await renderApp();
     await userEvent.click(view("Issues"));
@@ -302,16 +351,18 @@ describe("the window", () => {
     ).toEqual([
       "General",
       "Appearance",
+      "Capabilities",
       "Agents and models",
+      "Automation defaults",
       "Workflows",
       "Chats",
       "Git and GitHub",
       "Notifications",
       "Keyboard",
+      "Dictation",
       "Usage and limits",
       "Advanced",
     ]);
-    expect(within(sections).getByText("Saved as you go")).toBeTruthy();
     expect(screen.getByRole("group", { name: "Appearance" })).toBeTruthy();
     for (const name of ["General", "Agents and models", "Chats", "Keyboard", "Advanced"]) {
       await userEvent.click(within(sections).getByRole("button", { name }));
@@ -351,9 +402,23 @@ describe("the window", () => {
     await userEvent.click(view("Settings"));
     const settings = screen.getByRole("dialog", { name: "Settings" });
     await userEvent.click(within(settings).getByRole("button", { name: "Workflows" }));
+    expect(within(settings).getByText("Who works on a chat, and in what order")).toBeTruthy();
     await userEvent.click(within(settings).getByRole("button", { name: "Open Workflows" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(view("Workflows").getAttribute("aria-current")).toBe("page");
+  });
+
+  it("goes from Settings' Skills to Workflows' Skills and tools", async () => {
+    current = live([]);
+    await renderApp();
+    await userEvent.click(view("Settings"));
+    const settings = screen.getByRole("dialog", { name: "Settings" });
+    await userEvent.click(within(settings).getByRole("button", { name: "Agents and models" }));
+    await userEvent.click(within(settings).getByRole("button", { name: "Open Skills and tools" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(view("Workflows").getAttribute("aria-current")).toBe("page");
+    const workflows = screen.getByRole("main", { name: "Workflows" });
+    expect(within(workflows).getByRole("region", { name: "Skills and tools" })).toBeTruthy();
   });
 });
 
@@ -638,6 +703,63 @@ describe("the tabs that apply", () => {
     expect(shownTab()).toBe("Team");
   });
 
+  describe("on a small window", () => {
+    beforeEach(() => windowOf(1280));
+    const list = () => screen.queryByRole("region", { name: "Chats" });
+    const strip = () => screen.getByRole("navigation", { name: "Chats, folded" });
+
+    beforeEach(() => {
+      const chat = { id: "lead-4d4d", title: "Fix the login", state: "in_review", workflow: null, branch: null };
+      const other = { ...chat, id: "alone-9c9c", title: "Dark mode", state: "working" };
+      const call = window.openfleet.agentd.call;
+      window.openfleet.agentd.call = (async (method: Parameters<typeof call>[0], path: string) =>
+        path === "/api/projects/my-app/chats" ? { chats: [chat, other] } : call(method, path)) as typeof call;
+      current = live([agent("lead-4d4d", { role: "lead" }), agent("alone-9c9c", { role: "lead" }), agent("core-3f2a", { parent_id: "alone-9c9c" })]);
+      selectAgent("lead-4d4d");
+    });
+
+    it("folds the chats to a dot each, in the list's order, that opens its chat", async () => {
+      await renderApp();
+      expect(list()).toBeNull();
+      const dots = await within(strip()).findAllByRole("button", { name: /, / });
+      expect(dots.map((dot) => dot.getAttribute("aria-label"))).toEqual([
+        "Dark mode, Working",
+        "Fix the login, In review",
+      ]);
+      expect(dots[1].getAttribute("aria-current")).toBe("page");
+      await userEvent.click(dots[0]);
+      expect(await screen.findByRole("heading", { name: "Dark mode" })).toBeTruthy();
+      await userEvent.click(within(strip()).getByRole("button", { name: "New chat" }));
+      expect(screen.getByRole("main", { name: "New chat" })).toBeTruthy();
+    });
+
+    it("opens the list over the content until you pick a chat or leave it", async () => {
+      await renderApp();
+      const open = () => userEvent.click(within(strip()).getByRole("button", { name: "Show the chats" }));
+      await open();
+      expect(document.activeElement).toBe(list());
+      await userEvent.keyboard("{Escape}");
+      expect(list()).toBeNull();
+      await open();
+      await userEvent.click(screen.getByRole("tabpanel"));
+      expect(list()).toBeNull();
+      await open();
+      await userEvent.click(within(list()!).getByRole("button", { name: /^Dark mode/ }));
+      expect(list()).toBeNull();
+      expect(await screen.findByRole("heading", { name: "Dark mode" })).toBeTruthy();
+      // Another pane over the content takes its place.
+      act(() => selectAgent("core-3f2a"));
+      await open();
+      await userEvent.click(await screen.findByRole("button", { name: "Progress" }));
+      expect(list()).toBeNull();
+      expect(screen.getByRole("complementary", { name: "Progress" })).toBeTruthy();
+      // An open list goes back beside the content with the room for it.
+      act(() => windowOf(1440));
+      expect(list()).toBeTruthy();
+      expect(screen.queryByRole("navigation", { name: "Chats, folded" })).toBeNull();
+    });
+  });
+
   it("has no Pull request and no graph in a folder without Git", async () => {
     current = live([]);
     Object.assign((current as LiveState).projects[0], { base_branch: "", git: false });
@@ -696,6 +818,26 @@ describe("the tabs that apply", () => {
     await userEvent.click(view("Source control"));
     // The service then takes the repository over as it is.
     expect(await screen.findByRole("button", { name: "Initialize Git" })).toBeTruthy();
+  });
+
+  it("says so when the folder can't be read, and never that it has no Git", async () => {
+    current = live([]);
+    Object.assign((current as LiveState).projects[0], {
+      base_branch: "",
+      git: false,
+      repos: [],
+      refused: true,
+    });
+    window.openfleet.git.head = async () => null;
+    const openPrivacy = vi.fn(async () => {});
+    window.openfleet.folder.openPrivacy = openPrivacy;
+    await renderApp();
+    await userEvent.click(view("Source control"));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/can't read this folder/);
+    expect(screen.queryByRole("button", { name: "Initialize Git" })).toBeNull();
+    expect(screen.queryByText("not a Git repository")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Open Privacy & Security" }));
+    expect(openPrivacy).toHaveBeenCalledOnce();
   });
 
   it("shows Source control, not Initialize Git, in a folder that holds repositories", async () => {
@@ -774,6 +916,110 @@ describe("the tabs that apply", () => {
     await renderApp();
     await act(() => new Promise((done) => setTimeout(done, 50)));
     expect(tabs()).not.toContain("Plan");
+  });
+
+  it("shows the Diagram tab once the chat's lead drew one, and never offers it by hand", async () => {
+    current = live([agent("lead-1a2b"), agent("lead-5e6f")]);
+    const chats = [
+      { id: "lead-1a2b", title: "Fix login", state: "working", workflow: "solo", diagrams: "2026-01-01T10:00:00+00:00" },
+      { id: "lead-5e6f", title: "Search", state: "working", workflow: "solo", diagrams: null },
+    ];
+    vi.mocked(window.openfleet.agentd.call).mockImplementation(async (_method, path) =>
+      path === "/api/projects/my-app/chats" ? { chats } : {},
+    );
+    selectAgent("lead-1a2b");
+    await renderApp();
+    expect(await screen.findByRole("tab", { name: "Diagram" })).toBeTruthy();
+    act(() => selectAgent("lead-5e6f"));
+    expect(tabs()).not.toContain("Diagram");
+    await userEvent.click(screen.getByRole("button", { name: "Add a tab" }));
+    expect(screen.getByRole("menuitem", { name: "Preview" })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: "Diagram" })).toBeNull();
+  });
+
+  it("has Map among its views once the project has one", async () => {
+    const views = () => within(screen.getByRole("navigation", { name: "Views" }));
+    current = live([agent("lead-1a2b")]);
+    await renderApp();
+    expect(views().queryByRole("button", { name: "Map" })).toBeNull();
+
+    cleanup();
+    const state = live([agent("lead-1a2b")]);
+    current = { ...state, projects: [{ ...state.projects[0], map: "2026-01-01T10:00:00+00:00" }] };
+    await renderApp();
+    await userEvent.click(await screen.findByRole("button", { name: "Map" }));
+    expect(screen.getByRole("heading", { name: "Map", level: 2 })).toBeTruthy();
+  });
+
+  it("opens the Preview to test a chat that has none yet", async () => {
+    stored = { ...DEFAULT_LAYOUT, guide: "done" };
+    current = live([agent("lead-1a2b", { role: "lead" })]);
+    const chats = [{ id: "lead-1a2b", title: "Fix login", state: "in_review", workflow: "solo" }];
+    const outcome = { state: "in_review", ended: "done", said: "Done.", repos: [], checks: null, tests: null, next: "test" };
+    vi.mocked(window.openfleet.agentd.call).mockImplementation(async (_method, path) =>
+      path === "/api/projects/my-app/chats" ? { chats }
+      : path.endsWith("/outcome") ? outcome
+      : path.endsWith("/record") ? { entries: [], more: false }
+      : { checklists: [] },
+    );
+    selectAgent("lead-1a2b");
+    await renderApp();
+    expect(tabs()).not.toContain("Preview");
+    await userEvent.click(await screen.findByRole("button", { name: "Test it in the Preview" }));
+    expect(shownTab()).toBe("Preview");
+  });
+
+  it("opens the Preview of a finished chat from the Inbox, over a chat that shows its own", async () => {
+    stored = { ...DEFAULT_LAYOUT, guide: "done" };
+    current = live([agent("lead-1a2b", { role: "lead" }), agent("lead-5e6f", { role: "lead", launch_config: true })]);
+    const chats = [
+      { id: "lead-1a2b", title: "Fix login", state: "in_review", workflow: "solo" },
+      { id: "lead-5e6f", title: "Search", state: "working", workflow: "solo" },
+    ];
+    const outcome = { state: "in_review", ended: "done", said: "Done.", repos: [], next: "test" };
+    vi.mocked(window.openfleet.agentd.call).mockImplementation(async (_method, path) =>
+      path === "/api/projects/my-app/chats" ? { chats }
+      : path.endsWith("/outcome") ? outcome
+      : path.endsWith("/record") ? { entries: [], more: false }
+      : { checklists: [] },
+    );
+    selectAgent("lead-5e6f");
+    await renderApp();
+    await waitFor(() => expect(tabs()).toContain("Preview"));
+    await userEvent.click(await screen.findByRole("button", { name: "Inbox 1" }));
+    const inbox = screen.getByRole("dialog", { name: "Inbox" });
+    await userEvent.click(await within(inbox).findByRole("button", { name: "Test it" }));
+    expect(selectedAgent()).toBe("lead-1a2b");
+    expect(shownTab()).toBe("Preview");
+    expect(screen.queryByRole("dialog", { name: "Inbox" })).toBeNull();
+  });
+
+  it("guides you over the folder's first chat, once", async () => {
+    current = live([agent("lead-1a2b", { role: "lead" })]);
+    const chats = [{ id: "lead-1a2b", title: "Fix login", state: "working", workflow: "solo" }];
+    vi.mocked(window.openfleet.agentd.call).mockImplementation(async (_method, path) =>
+      path === "/api/projects/my-app/chats" ? { chats } : {},
+    );
+    selectAgent("lead-1a2b");
+    await renderApp();
+    const guide = await screen.findByRole("dialog", { name: "This is a chat" });
+    await userEvent.click(within(guide).getByRole("button", { name: /^Next/ }));
+    await waitFor(() => expect(saved.at(-1)?.layout.guide).toBe(1));
+
+    // Opened again, with another chat by now, it goes on where it was.
+    cleanup();
+    stored = saved.at(-1)?.layout;
+    chats.push({ ...chats[0], id: "lead-5e6f", title: "Search" });
+    await renderApp();
+    await userEvent.click(await screen.findByRole("button", { name: "Skip the guide" }));
+    await waitFor(() => expect(saved.at(-1)?.layout.guide).toBe("done"));
+
+    cleanup();
+    stored = saved.at(-1)?.layout;
+    chats.pop();
+    await renderApp();
+    await screen.findByRole("heading", { name: "Fix login" });
+    expect(screen.queryByRole("button", { name: "Skip the guide" })).toBeNull();
   });
 
   it("adds a tab that doesn't show with +, and keeps it", async () => {

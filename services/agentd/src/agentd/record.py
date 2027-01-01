@@ -13,15 +13,19 @@ when the provider's session is gone (runner.execute).
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 import sqlite3
 from collections import Counter
+from collections.abc import Collection
 from dataclasses import asdict, dataclass, replace
+from datetime import datetime, timedelta
 from typing import Any
 
-from . import config, step_runs
+from . import config, done_rounds, step_runs
 from .models import COMPACT, NOTIFICATION, Agent, FileEdit, Run, RunStatus, ToolCall
+from .providers import kit
 from .redact import redact, redact_diff
 from .store import Store, chat_of, now
 
@@ -59,6 +63,9 @@ class Entry:
     # Of an EDIT, a dict per file: path, change, old_path, added, removed, diff, truncated.
     edits: list[dict[str, Any]] | None = None
     commands: list[Entry] | None = None  # of COMMANDS, in order
+    # Of the REPLY that is its run's structured answer: `data`, and what the text says around it
+    # (`said`). Read from the run, so no column.
+    answer: dict[str, Any] | None = None
 
     @classmethod
     def from_row(cls, row: sqlite3.Row) -> Entry:
@@ -112,10 +119,14 @@ _TEST = re.compile(
 
 def is_test_run(command: str) -> bool:
     """Whether a command line runs a test suite: one of its commands is a known runner."""
+    return any(_TEST.match(part) for part in _parts(command))
+
+
+def _parts(command: str) -> list[str]:
+    """The commands of a command line."""
     if wrapped := _SHELL.match(command.strip()):
         command = wrapped.group(2)
-    parts = re.split(r"&&|\|\||[;|\n]", command)
-    return any(_TEST.match(part.strip().lstrip("( ")) for part in parts)
+    return [part.strip().lstrip("( ") for part in re.split(r"&&|\|\||[;|\n]", command)]
 
 
 # -- writing ------------------------------------------------------------------------------
@@ -171,7 +182,8 @@ def _add_message(conn: sqlite3.Connection, run: Run, kind: str, sender: str | No
     """What started the run, once: the owner's message, another agent's, or a notification."""
     if _has(conn, run.id, MESSAGE, TEAM, NOTICE):
         return
-    if kind == NOTIFICATION or step_runs.is_own(conn, run.id):  # a workflow's, core/steps.py
+    own = step_runs.is_own(conn, run.id) or done_rounds.is_own(conn, run.id)  # cuadrilla's
+    if kind == NOTIFICATION or own:
         _add(conn, run.agent_id, NOTICE, SYSTEM, run.prompt, run_id=run.id)
     elif sender and _wakes(conn, run.prompt):
         return
@@ -203,6 +215,11 @@ def note(store: Store, run: Run, text: str) -> None:
 def chat_note(conn: sqlite3.Connection, chat_id: str, text: str) -> None:
     """A line of cuadrilla's own in the chat, about no turn of it."""
     _add(conn, chat_id, NOTE, SYSTEM, text)
+
+
+def chat_error(conn: sqlite3.Connection, chat_id: str, text: str) -> None:
+    """Something of cuadrilla's own that failed in the chat, about no turn of it."""
+    _add(conn, chat_id, ERROR, SYSTEM, text)
 
 
 def _edits(edits: list[FileEdit]) -> str:
@@ -310,12 +327,48 @@ def team_message(
 # -- reading ------------------------------------------------------------------------------
 
 
+def _answer(replies: list[tuple[int, str]], structured: Any) -> tuple[int, dict[str, Any]] | None:
+    """Which of a run's replies (id, text) is its structured answer, and that as Entry.answer:
+    the one that holds the data, else the last, which the program gave the data beside. While the
+    run has no data of its own (`structured`), its last reply when that is JSON."""
+    split = [(reply_id, text, kit.split_json(text)) for reply_id, text in replies]
+    reply_id, text, found = next(
+        (each for each in reversed(split) if each[2] and each[2][1] == structured), split[-1]
+    )
+    said, data = found or (text, None)
+    data = data if structured is None else structured
+    return (reply_id, {"data": data, "said": said}) if isinstance(data, (dict, list)) else None
+
+
+def _answers(conn: sqlite3.Connection, run_ids: set[int]) -> dict[int, dict[str, Any]]:
+    """The structured answers of those of the runs that were asked for one, by their reply's id."""
+    marks = ", ".join("?" * len(run_ids))
+    asked = conn.execute(
+        f"SELECT id, structured FROM runs WHERE id IN ({marks}) AND output_schema IS NOT NULL",
+        tuple(run_ids),
+    ).fetchall()
+    replies: dict[int, list[tuple[int, str]]] = {row["id"]: [] for row in asked}
+    for row in conn.execute(
+        "SELECT id, run_id, text FROM chat_record WHERE kind = ?"
+        f" AND run_id IN ({', '.join('?' * len(replies))}) ORDER BY id",
+        (REPLY, *replies),
+    ):
+        replies[row["run_id"]].append((row["id"], row["text"]))
+    answers = {}
+    for row in asked:
+        structured = json.loads(row["structured"]) if row["structured"] else None
+        said = replies[row["id"]]
+        if said and (found := _answer(said, structured)):
+            answers[found[0]] = found[1]
+    return answers
+
+
 def entries(
     store: Store, chat_id: str, before: int | None = None, limit: int = 200
 ) -> tuple[list[Entry], bool]:
     """The chat's latest `limit` entries (before the entry id `before`), oldest first, and
     whether there are earlier ones. Consecutive commands of one agent are one entry (COMMANDS),
-    in the place of the first and always whole."""
+    in the place of the first and always whole; a notification that agents finished is in words."""
     with store.connection() as conn:
         rows = conn.execute(
             "SELECT * FROM chat_record WHERE chat_id = ? AND (? IS NULL OR id < ?)"
@@ -330,11 +383,119 @@ def entries(
             tuple(batches),
         ):
             batches[row["batch"]].append(Entry.from_row(row))
-    found = [
-        Entry.batch(batches[row["id"]]) if row["id"] in batches else Entry.from_row(row)
-        for row in reversed(shown)
-    ]
+        said = {row["run_id"] for row in shown if row["kind"] == REPLY and row["run_id"]}
+        answers = _answers(conn, said)
+        found = [
+            Entry.batch(batches[row["id"]]) if row["id"] in batches else Entry.from_row(row)
+            for row in reversed(shown)
+        ]
+        _in_words(conn, chat_id, [entry for entry in found if entry.kind == NOTICE])
+    for entry in found:
+        entry.answer = answers.get(entry.id)
     return found, len(rows) > limit
+
+
+def last_said(store: Store, agent_id: str) -> Entry | None:
+    """The agent's last reply, or why its last turn failed when that came after it."""
+    with store.connection() as conn:
+        row = conn.execute(
+            "SELECT * FROM chat_record WHERE agent_id = ? AND kind IN (?, ?)"
+            " AND run_id IS NOT NULL ORDER BY id DESC LIMIT 1",
+            (agent_id, REPLY, ERROR),
+        ).fetchone()
+        if row is None:
+            return None
+        entry = Entry.from_row(row)
+        if entry.kind == REPLY and entry.run_id is not None:
+            answers = _answers(conn, {entry.run_id})
+            entry.answer = answers.get(entry.id)
+    return entry
+
+
+def last_test(store: Store, chat_id: str, repos: Collection[str] = ()) -> Entry | None:
+    """The chat's last test run whose outcome is known, unless files were edited after it. In a
+    folder of several repositories (`repos`), only edits in those its agent edited count, and of the
+    agents' last runs one that failed comes first."""
+    with store.connection() as conn:
+        rows = conn.execute(
+            "SELECT * FROM chat_record WHERE chat_id = ? AND ((kind = ? AND ok IS NOT NULL)"
+            " OR (kind = ? AND ok IS NOT 0)) ORDER BY id DESC",
+            (chat_id, TEST, EDIT),
+        ).fetchall()
+    entries = [Entry.from_row(row) for row in rows]
+
+    def places(entry: Entry) -> set[str]:
+        tops = {str(edit["path"]).split("/")[0] for edit in entry.edits or []}
+        return (tops & set(repos)) or {""}
+
+    own: dict[str, set[str]] = {}
+    for entry in entries:
+        if entry.kind == EDIT:
+            own.setdefault(entry.agent_id, set()).update(places(entry))
+
+    def about(agent_id: str) -> set[str]:
+        """What the agent's tests are about: the repositories it edited, else all there is."""
+        return (own.get(agent_id, set()) - {""}) or {"", *repos}
+
+    edited: set[str] = set()
+    found: dict[str, Entry] = {}
+    for entry in entries:  # the newest first
+        if entry.kind == EDIT:
+            edited |= places(entry)
+        elif entry.agent_id not in found and not edited & about(entry.agent_id):
+            found[entry.agent_id] = entry
+    runs = list(found.values())
+    return next((run for run in runs if run.ok is False), runs[0] if runs else None)
+
+
+_ENDED = {"done": "finished", "failed": "failed", "stopped": "stopped"}
+
+
+def _finished(text: str) -> dict[str, Any] | None:
+    """The data of a notification that agents finished (notify.render); None for any other text."""
+    head, _, body = text.rpartition("\n")
+    if not (head.startswith("[orch notification]") and body.startswith('{"agents":')):
+        return None
+    try:
+        return json.loads(body)
+    except ValueError:  # cut short
+        return None
+
+
+def _told(data: dict[str, Any], names: dict[str, str]) -> str:
+    """Such a notification in words: "core and tests finished; still working: docs"."""
+
+    def listed(ids: list[str]) -> str:
+        named = [names.get(each, each) for each in ids]
+        return " and ".join(filter(None, [", ".join(named[:-1]), named[-1]]))
+
+    by_end: dict[str, list[str]] = {}
+    for agent in [*data["agents"], *data.get("not_shown", [])]:
+        ended = _ENDED.get(agent["status"], agent["status"])
+        by_end.setdefault(ended, []).append(agent["id"])
+    parts = [f"{listed(ids)} {ended}" for ended, ids in by_end.items()]
+    if more := data.get("not_shown_more"):
+        parts.append(f"{more} more ended")
+    if running := data.get("still_running"):
+        others = data.get("still_running_more")
+        parts.append(f"still working: {listed(running)}" + (f" (+{others})" if others else ""))
+    return "; ".join(parts)
+
+
+def _in_words(conn: sqlite3.Connection, chat_id: str, notices: list[Entry]) -> None:
+    """Have the notifications that agents finished say so in words. The agent got its JSON, and
+    each agent's answer is its own reply in the record. One of another shape stays as it is."""
+    found = [(entry, data) for entry in notices if (data := _finished(entry.text))]
+    if not found:
+        return
+    rows = conn.execute(
+        "SELECT id, name FROM agents WHERE project = (SELECT project FROM agents WHERE id = ?)",
+        (chat_id,),
+    )
+    names = {row["id"]: row["name"] for row in rows}
+    for entry, data in found:
+        with contextlib.suppress(KeyError, TypeError, AttributeError):
+            entry.text = _told(data, names) or entry.text
 
 
 SNIPPET = 160  # characters around a match
@@ -378,6 +539,112 @@ def search(store: Store, project: str, query: str) -> dict[str, dict[str, Any]]:
                 match = {key: row[key] for key in keys}
                 chat["matches"].append({**match, "snippet": snippet(shown, words[0])})
     return found
+
+
+# -- what each agent did (core/team_view.py) -------------------------------------------------
+
+# A command that makes commits, and the line git prints for each: "[main 1a2b3c4] Fix odds".
+_COMMITS = re.compile(
+    r"(?:\w+=\S*\s+)*git(?:\s+(?:-[cC]\s+\S+|-\S+))*\s+"
+    r"(?:commit|merge|cherry-pick|revert|am)(?=\s|$)"
+)
+_MADE = re.compile(r"^\[[^\]\n]* ([0-9a-f]{7,64})\] ", re.MULTILINE)
+# The line of cuadrilla's own commits (core/git_steps.py).
+_OWN_COMMIT = re.compile(r"Committed \d+ files? on `[^`]*`.*? \(([0-9a-f]{7,64})\): ")
+
+
+@dataclass(frozen=True)
+class CommitCommand:
+    """A command of an agent that makes commits: those git printed (the ids, abbreviated), and
+    when it ran (`until` None: not known to have ended)."""
+
+    agent_id: str
+    made: list[str]
+    began: datetime
+    until: datetime | None
+
+
+def commit_commands(store: Store, chat_id: str) -> list[CommitCommand]:
+    """The commands of the chat's agents that make commits, in order."""
+    with store.connection() as conn:
+        rows = conn.execute(
+            "SELECT agent_id, ts, text, output, duration_ms FROM chat_record WHERE chat_id = ?"
+            " AND kind IN (?, ?) AND instr(text, 'git') > 0 ORDER BY id",
+            (chat_id, COMMAND, TEST),
+        ).fetchall()
+    found = []
+    for row in rows:
+        if not any(_COMMITS.match(part) for part in _parts(row["text"])):
+            continue
+        began, took = datetime.fromisoformat(row["ts"]), row["duration_ms"]
+        until = None if took is None else began + timedelta(milliseconds=took)
+        made = _MADE.findall(row["output"] or "")
+        found.append(CommitCommand(row["agent_id"], made, began, until))
+    return found
+
+
+def own_commits(store: Store, chat_id: str) -> list[tuple[str, int]]:
+    """The commits cuadrilla itself made in the chat, in order: the id, abbreviated, and that of
+    the entry that says so."""
+    with store.connection() as conn:
+        rows = conn.execute(
+            "SELECT id, text FROM chat_record WHERE chat_id = ? AND kind = ? AND author = ?"
+            " ORDER BY id",
+            (chat_id, NOTE, SYSTEM),
+        ).fetchall()
+    return [
+        (found.group(1), row["id"]) for row in rows if (found := _OWN_COMMIT.match(row["text"]))
+    ]
+
+
+@dataclass(frozen=True)
+class Edited:
+    """One file of an EDIT, without its diff, which can be long."""
+
+    entry_id: int
+    agent_id: str
+    path: str
+    change: str | None
+    added: int | None
+    removed: int | None
+
+
+def edited_files(store: Store, chat_id: str) -> list[Edited]:
+    """The files the chat's agents wrote with their tools, edit by edit, in order."""
+    with store.connection() as conn:
+        rows = conn.execute(
+            "SELECT chat_record.id, agent_id, json_extract(value, '$.path'),"
+            " json_extract(value, '$.change'), json_extract(value, '$.added'),"
+            " json_extract(value, '$.removed') FROM chat_record, json_each(chat_record.edits)"
+            " WHERE chat_id = ? AND edits IS NOT NULL ORDER BY chat_record.id",
+            (chat_id,),
+        ).fetchall()
+    return [Edited(*row) for row in rows]
+
+
+def edited_in(store: Store, project: str, paths: Collection[str]) -> dict[str, list[str]]:
+    """The chats of the project whose agents wrote each of these files, the last to do so first."""
+    with store.connection() as conn:
+        rows = conn.execute(
+            "SELECT chat_id, json_extract(value, '$.path') AS file"
+            " FROM chat_record, json_each(chat_record.edits)"
+            " WHERE project = ? AND edits IS NOT NULL"
+            " AND file IN (SELECT value FROM json_each(?))"
+            " GROUP BY chat_id, file ORDER BY MAX(chat_record.id) DESC",
+            (project, json.dumps(sorted(paths))),
+        ).fetchall()
+    found: dict[str, list[str]] = {}
+    for row in rows:
+        found.setdefault(row["file"], []).append(row["chat_id"])
+    return found
+
+
+def answer_of(run: Run) -> dict[str, Any] | None:
+    """The run's structured answer as Entry.answer; None for a run not asked for one."""
+    if run.output_schema is None:
+        return None
+    found = _answer([(0, run.result or "")], run.structured)
+    return found[1] if found else None
 
 
 # -- the summary a new session starts from ---------------------------------------------------
@@ -429,11 +696,11 @@ def _turns(store: Store, agent: Agent, run_id: int) -> list[list[Entry]]:
     with store.connection() as conn:
         rows = conn.execute(
             "SELECT * FROM chat_record WHERE run_id IS NOT ?"
-            " AND NOT (kind = ? AND run_id IS NULL) AND (agent_id = ?"  # chat_note: no turn
+            " AND NOT (kind IN (?, ?) AND run_id IS NULL) AND (agent_id = ?"  # chat_note: no turn
             " OR (kind = ? AND (recipient = ? OR author = ?)))"
             " AND (message_id IS NULL OR author = ? OR message_id IN (SELECT id FROM messages"
             " WHERE delivered_at IS NOT NULL AND delivered_run_id IS NOT ?)) ORDER BY id",
-            (run_id, NOTE, agent.id, TEAM, agent.id, agent.id, agent.id, run_id),
+            (run_id, NOTE, ERROR, agent.id, TEAM, agent.id, agent.id, agent.id, run_id),
         ).fetchall()
     turns: dict[Any, list[Entry]] = {}
     for entry in map(Entry.from_row, rows):

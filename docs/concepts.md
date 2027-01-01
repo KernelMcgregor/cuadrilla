@@ -2,11 +2,15 @@
 
 - [Orchestrator](#orchestrator)
 - [Project lead](#project-lead)
+- [Your codebase's agent](#your-codebases-agent)
+- [Folders without Git](#folders-without-git)
+- [Folders with several repositories](#folders-with-several-repositories)
 - [Agents and roles](#agents-and-roles)
 - [Worktrees and branches](#worktrees-and-branches)
 - [Turns](#turns)
 - [Results and notifications](#results-and-notifications)
 - [Decisions and the task board](#decisions-and-the-task-board)
+- [Glossary](#glossary)
 
 ```
 you ── orchestrator (Maestro)
@@ -35,6 +39,31 @@ A chat of the desktop app is a task with a lead of its own ([ADR 0013](adr/0013-
 apart from the project lead. It starts without a worktree: the lead answers a question from the
 main checkout. When you ask for a change, the first worker it starts creates the task's worktree
 ([workflows.md](workflows.md#worktrees)).
+
+## Your codebase's agent
+
+A chat is any request about the project, not only a coding task
+([ADR 0035](adr/0035-codebase-agent.md)). You ask in the same message bar, and the chat's lead does the
+least that the request needs:
+
+| You ask for | What happens |
+|---|---|
+| an answer: "where are prices rounded?" | the lead reads the code, Git and what it knows of the project, and answers |
+| a [quick action](usage.md#quick-actions): "open a PR from develop into main" | cuadrilla runs it on your checkouts, after a card you confirm or as your profile allows |
+| a change to files: "round prices up" | the lead starts workers, in the chat's own worktree |
+
+Only the last makes a worktree and runs a [workflow](workflows.md), unless you started the chat with one.
+
+**What it knows** is the whole folder, however many repositories it holds: their code and Git history, the
+project's [memory](usage.md#memory), and the map.
+
+**The map** is one diagram of every repository's parts and how they connect, kept in the folder's
+`.knowledge/map/`. A chat's lead draws it when you press **Draw the map**, and again once a chat has
+landed; cuadrilla checks that each part's file exists. It remembers the commits it was drawn at, so it
+says when the code has moved on. You read it in the **Map** view, and every chat's lead reads it before it
+answers or plans. The links are what a lead understood from the code, so they can be wrong. Drawing needs
+the [Diagrams](capabilities.md#diagrams-diagrams) capability, which is off by default; a map that is there
+is read without it. More: [the project map](capabilities.md#the-project-map).
 
 ## Folders without Git
 
@@ -75,11 +104,13 @@ folder itself, as they do in a repository's main checkout: there nothing is copi
 A folder that is in no repository but holds some one level down (`my-app/frontend`,
 `my-app/backend`) is a project of those repositories
 ([ADR 0019](adr/0019-folder-with-several-repos.md)). They are found whenever the project is read,
-so one you clone into it later is there too.
+so one you clone into it later is there too. A folder the system doesn't let cuadrilla read (on
+macOS, one not allowed under Files and Folders in System Settings › Privacy & Security) is said to
+be unreadable, not to have no Git.
 
 One chat can change any of them ([ADR 0024](adr/0024-chats-across-repositories.md)). Its first turn
 makes a workspace with the folder's shape: a worktree of each repository, all on a branch of the same
-name (`orch/<agent-id>`), and a copy of the folder's other files, as in a folder without Git. Each
+name ([after the chat's title](#names-of-branches)), and a copy of the folder's other files, as in a folder without Git. Each
 branch starts from what is checked out in that repository. The lead commits in each repository the
 task changed; those it left alone are not part of the chat. Each is merged by itself, and the chat is
 cleaned up once all of them are. A chat from before cuadrilla did this keeps its plain copy.
@@ -106,8 +137,11 @@ roles available; custom roles are Markdown files, described in
 
 An agent's system prompt is its role prompt plus two sections that cuadrilla adds, even when
 the role file is your own: `Attribution` and `Context`. The `Context` section gives the agent's
-id, project, working directory and branch. The `Attribution` section tells the agent how to
-end each pull request description it writes: with
+id, project, working directory and branch. By default the `Attribution` section tells
+the agent to add no attribution lines to commits and pull requests: you are the only author.
+With `cuadrilla config attribution on`
+([configuration.md](configuration.md#attribution-attribution)) it tells the agent how to end
+each pull request description it writes: with
 `🤖 Generated with [cuadrilla](https://github.com/KernelMcgregor/cuadrilla) + [Claude Code](https://claude.com/claude-code)`,
 `+ [Codex](https://github.com/openai/codex)` for a Codex agent, or `+ [OpenCode](https://opencode.ai)`
 for an OpenCode agent. It also tells the agent to add
@@ -119,17 +153,44 @@ cuadrilla has no GitHub App bot yet, so agents add no bot trailer; once it has o
 commit message ([configuration.md](configuration.md#bot-co-author-bot_coauthor)). These rules override the
 attribution guidance of the agent's CLI, except where an organization's managed settings
 prescribe the attribution lines: then the agent uses exactly those lines, without the cuadrilla
-line, ` via cuadrilla` or the bot's trailer. The interactive `cuadrilla chat` session gets the
-Claude Code rules too.
+line, ` via cuadrilla` or the bot's trailer. That exception holds with the setting off too. The
+interactive `cuadrilla chat` session gets the Claude Code rules too.
+
+### Commit messages
+
+An agent that commits is told to write a subject of at most 72 characters in the imperative, a blank
+line, and a body that says why, with the co-author lines at the end
+([ADR 0030](adr/0030-commit-subject-and-body.md)). Its role prompt or its Workflow section says so,
+whatever program it runs on. On Claude Code a hook also reads the subject from the agent's
+`git commit` command: when it is longer, the commit goes ahead and the agent is told to reword it.
 
 ## Worktrees and branches
 
-An agent whose role works in a worktree gets `~/.orchestrator/worktrees/<project>/<agent-id>`
-on a new branch `orch/<agent-id>`, started from the project's base branch (or from another ref
-or agent's branch with `--base`). The base branch is the branch checked out when the project
-was registered (`cuadrilla project add`). Agent ids are the given name (or role) plus four hex
+An agent whose role works in a worktree gets a folder of its own in
+`~/.orchestrator/worktrees/<project>/`, on a new branch `orch/<folder>`, started from the project's [work branch](automation.md#where-chats-start-and-land)
+(or from another ref or agent's branch with `--base`). Agent ids are the given name (or role) plus four hex
 characters, e.g. `fix-login-3f2a`. An agent can also work in another agent's worktree
 (`--share`, for review, test or fix), or in the main checkout (`--no-worktree`).
+
+### Names of branches
+
+- **A chat's branch** is named after its [title](configuration.md#chat-titles): up to five words
+  of it, without small ones such as "from" and "the". *Show odds from every source* is
+  `orch/show-odds-every-source`.
+- **An agent of the chat with a branch of its own** adds its name:
+  `orch/show-odds-every-source--home-strip`. The mark is `--` and not `/`, because Git can't hold
+  a branch inside the name of another one.
+- **An agent outside a chat**, such as one you start with `cuadrilla spawn`, has its id:
+  `orch/fix-login-3f2a`.
+- A name gets `-2`, `-3` only when it is taken: by another agent, by a branch in the repository or
+  on its remote as last fetched, or by a folder left behind.
+- The worktree's folder has the same name without `orch/`, and so does the branch in the app,
+  which shows the full name when you hover it.
+
+A branch keeps its name when you rename the chat, and branches from before there were such names
+keep theirs. In a folder that holds several repositories a chat's branches are made before its title
+has been summed up, from your first line; they are renamed once, when the title comes, if nothing
+was changed on them by then. Their folder keeps the first name.
 
 The worktrees of a chat that is archived, or done for 30 days, are removed once their work is
 merged or pushed; the branches stay, and a message to the chat checks them out again
@@ -167,3 +228,27 @@ conversation; the agent carries on with what does not depend on it. Each project
 persistent task board of ideas and tasks that you and the agents keep up to date. See
 [agents.md](agents.md#decisions), [agents.md](agents.md#task-board) and
 [board.md](board.md).
+
+## Glossary
+
+The desktop app's own words, as its tooltips explain them. The list is the app's
+(`apps/desktop/src/renderer/design/glossary.ts`), and a test keeps the two the same.
+
+| word | what it means |
+|---|---|
+| **Lead** | The agent you talk to. It plans the task, gives parts of it to workers and checks the result. |
+| **Worker** | An agent the lead starts to do one part of the task. |
+| **Worktree** | A separate copy of the repository's files, in a folder of its own. Agents edit there, so your own files stay as they are until you land the work. |
+| **Branch** | A line of commits with a name, in Git. A chat's work stays on a branch of its own until it is merged. |
+| **Review** | The agents are finished and it is your turn: look at the changes, test them, then land the work or ask for more. |
+| **Apply to folder** | Writes the chat's changes from the agents' copy into your own folder. |
+| **Profile** | How much agents do without asking you: when they stop for your OK, and what must pass before they are done. |
+| **Learned from you** | A rule kept from your corrections, so that you don't have to say it again. |
+| **Decision** | A choice already made, so that agents keep to it instead of choosing again. |
+| **Convention** | How things are done here, such as names, style and tools, so that new work matches the rest. |
+| **Gotcha** | Something that easily goes wrong, and how to avoid it. |
+| **Code map** | Where something is in the code, so that agents find it without a search. |
+| **Fact** | Something true and worth knowing that is none of the other kinds of memory. |
+
+How a chat uses them, from its first message to landed work:
+[usage.md](usage.md#the-desktop-app).

@@ -3,6 +3,7 @@
 - [Commands at a glance](#commands-at-a-glance)
 - [Command reference](#command-reference)
 - [Dashboard](#dashboard)
+- [The desktop app](#the-desktop-app)
 - [Upgrading](#upgrading)
 - [Upgrading from `openfleet`](#upgrading-from-openfleet)
 - [Upgrading from `orch`](#upgrading-from-orch)
@@ -18,7 +19,7 @@ lists as `#12`. *Project lead* or *lead* is the agent with role `lead` of a proj
 |---|---|
 | `cuadrilla project add/list/rm` | register, list and unregister projects |
 | `cuadrilla project provider <project> <provider>` | the provider of a project's new agents |
-| `cuadrilla providers` | which provider CLIs (Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Antigravity CLI, Grok Build) this machine can run |
+| `cuadrilla providers` | which provider CLIs (Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Antigravity CLI, Grok Build, Factory Droid) this machine can run |
 | `cuadrilla capabilities` | capabilities such as Claude in Chrome: list, `on`/`off`/`inherit` per level, `show` an agent's |
 | `cuadrilla mcp` | MCP servers added in cuadrilla: list, `show`, `add`, `remove`, `on`/`off`/`inherit` per level |
 | `cuadrilla chat` | interactive orchestrator session (Claude Code) |
@@ -114,8 +115,9 @@ cuadrilla providers [--json]
   `cursor-agent status`, which asks Cursor for the account when logged in: no agent turn, no
   other network request, no login check for Claude Code or Codex. For Gemini CLI, its settings
   and the environment tell which login is set; for Antigravity CLI, `agy login --status` does;
-  for Grok Build, whether its login file or `XAI_API_KEY` is there. An opencode that lists no
-  login is `unknown`, which can still be chosen.
+  for Grok Build, whether its login file or `XAI_API_KEY` is there; for Factory Droid, whether
+  `FACTORY_API_KEY` is set. An opencode that lists no login, and a Factory Droid without the key,
+  are `unknown`, which can still be chosen.
   When a provider is `not_installed`, a line below the table says to run
   `cuadrilla service install` or `cuadrilla app install` again after installing a CLI.
   `--json` adds each provider's description, features, limits and models, without that line. The statuses, where
@@ -284,9 +286,9 @@ cuadrilla send AGENT MESSAGE [--after AGENT_OR_RUN ...]
   (repeatable) waits until those agents or turns (by run id) have finished successfully, and
   skips this agent if one fails. `--permission` is the Claude permission mode, the Codex
   sandbox mode, opencode's `default` or `auto`, Cursor's `default` or `force`, Gemini
-  CLI's or Antigravity CLI's `default` or `yolo`, or Grok Build's `default` or
-  `always-approve` (defaults: `auto`, `workspace-write`, `default`, `default`, `default`,
-  `default`, `default`). `--capabilities` sets the agent's own
+  CLI's or Antigravity CLI's `default` or `yolo`, Grok Build's `default` or
+  `always-approve`, or Factory Droid's `low`, `medium` or `high` (defaults: `auto`,
+  `workspace-write`, `default`, `default`, `default`, `default`, `default`, `medium`). `--capabilities` sets the agent's own
   capabilities, comma-separated: `"chrome"` turns one on, `"-chrome"` off
   ([capabilities.md](capabilities.md#turning-them-on-and-off)); one its provider does not
   support is kept, skipped in its turns, and `spawn` prints a `note: …` line about it.
@@ -496,6 +498,7 @@ cuadrilla config archive-after HOURS [-p PROJECT]
 cuadrilla config done-after DAYS [-p PROJECT]
 cuadrilla config keep-awake on|off
 cuadrilla config desktop-notifications on|off
+cuadrilla config attribution on|off
 cuadrilla config bot-coauthor on|off
 cuadrilla config fable-usage-credits on|off
 cuadrilla roles
@@ -836,15 +839,16 @@ convenient from scripts:
   leaves out too). A chat is a task: a lead started for it, with its team; the project's
   long-lived lead is not one. Each has its `id` (the lead's), `title`, `state`, `marked_done`,
   `snoozed_until`, `archived`, `lead` (`id`, `provider`, `status`: how its last turn ended),
-  `workflow` (`null` while the lead of a chat on [Auto](workflows.md#auto) picks it), `plans`
-  (its workflow has a plan gate; `false` during the pick), `branch`, `worktree`,
+  `workflow` (`null` while the lead of a chat on [Auto](workflows.md#auto) picks it, or while what you ask needs none: `needs_no_workflow`), `plans`
+  (its lead is in plan review, or its workflow has a plan gate; `false` during the pick), `planned` (while a plan is in review, the repositories its diagram changes), `branch`, `worktree`,
   `worktree_agent` (whose worktree that is), `copy`, `agents` (how many), `ports` (`first` and
   `last`, `null` until something of the chat needs them), `servers`, `created_at` and `last_activity`.
   `servers` are the ones that run for it ([Ports per chat](configuration.md#ports-per-chat)),
   each with its `port`, `url`, `name` (the program's), `pid`, `started_by` (an agent's id,
   `user`, or `null`: not known) and `since`.
   `state` is `waiting` (on you: a question or a plan review of any of its agents; memory cards
-  do not count), else `working` (a turn is queued or running, or you moved it back to working),
+  do not count), else `working` (a turn is queued or running, what follows one is checked or not decided yet,
+  or you moved it back to working),
   else `done` once it is marked done, else `in_review`: the agents have finished and you have
   not. `marked_done` is `null` or `{"at", "how"}` (`manual`: you, `auto`:
   [the idle rule](configuration.md#chats-done-by-themselves-done_after_days)), also while its
@@ -861,9 +865,12 @@ convenient from scripts:
   ended (`tests`: true, false, or `null` when none did or its command line does not tell which
   repository it ran in and how it ended itself, such as one in a pipe); elsewhere it is empty.
 - `POST /api/projects/<name>/chats` with `{"message": "How does the login work?"}` starts a
-  chat, titled from the message. Optional: `"workflow"` (default: the repo's), `"provider"`,
-  `"model"`, `"effort"` and `"branch"`, the local branch the chat's worktrees start from
-  (default: the project's base branch; refused in a folder without Git). In a folder with several
+  chat, titled from the message's first line until a model has summed it up
+  ([chat titles](configuration.md#chat-titles)). Optional: `"workflow"` (default: the repo's), `"provider"`,
+  `"model"`, `"effort"`, `"profile"` (`hands-on`, `review` or `autopilot`: this chat's own
+  [automation profile](automation.md)) and `"branch"`, the local branch the
+  chat's worktrees start from (default: the project's base branch; refused in a folder without
+  Git). In a folder with several
   repositories `"repo"` names the one the branch is in. The reply has the
   `chat`, the `run_id` and a `note` (`null`, or a provider fallback). Follow up with
   `POST /api/agents/<chat id>/messages` and `{"message": "..."}`.
@@ -887,6 +894,9 @@ convenient from scripts:
     over 1 MB, or, with a harness that reports only the path, a file outside the working
     directory, one Git ignores, or the first change of a file an agent makes in a folder
     without Git itself (not in a chat's copy of it).
+  - A `reply` that is the answer to an output schema has it in `answer`: `{"data", "said"}`, the
+    answer itself and what the text says around it. `text` stays as the agent wrote it. `answer`
+    is `null` for any other entry, also for a reply that only looks like JSON.
   - `commands` holds the shell commands an agent ran one after another in a turn, even a single
     one: each in `commands` as an entry of its own, of kind `command` or `test` (it runs a test
     suite), with its `exit_code` (`null`: not reported). The `ok` of the whole is `false` when
@@ -906,14 +916,48 @@ convenient from scripts:
   `## Team`, all of them for the lead and its own for a worker, each as far as the agent it
   names (by name, title or role). It is `null` when there are no steps
   ([which programs keep a list](providers.md#checklists)).
-- `GET /api/live?chat=<chat id>` pushes the same as server-sent events: next to the state,
-  `event: checklists` with `{"chat_id", "checklists"}`, once when the stream opens and then on
-  each change; and `event: record`, first with the record's latest 200 entries,
+- `GET /api/projects/<name>/chats/<chat id>/team`: what each agent of the chat is for and what it
+  did: `{"agents", "other_commits", "truncated", "unreadable"}`. Each of `agents`, the lead first,
+  has its `agent_id`, `name`, `role`, `purpose`, `parent_id`, `status`, `archived` and:
+  - `owned_paths`: the paths it may edit (`null`: any), and `repos`: in a folder of several
+    repositories, those it changed or, before that, owns files in;
+  - `brief`: the first message it got;
+  - `result`: its latest turn that ended (`run_id`, `status`, `text`, `answer`, `error`,
+    `ended_at`), `null` before the first one; `answer` is as in the chat's record;
+  - `commits`: `sha`, `author`, `date`, `subject`, `files` and `repo`, the newest first. They stay
+    once the work has landed in the base branch, unless it was squashed or rebased on the way and
+    the chat's branch is gone;
+  - `files`: `path`, `change`, `added` and `removed`, over all its edits. For a file it changed
+    only by a command, known from its commits, all but `path` are `null`;
+  - `worked_seconds`, the time of all its turns, and `cost_usd` (`null`: none reported one).
+
+  Agents that share a worktree also share its Git author, so whose a commit is comes from the chat's
+  record: the command that made it, the edits to its files when cuadrilla made the commit, or the
+  worker's own answer. Your own commits, and those that cannot be told, are in `other_commits`.
+  `truncated` says that a list of commits was cut, and `unreadable` names the worktrees whose
+  commits could not be read (`agent_id`, `error`).
+- `GET /api/live?chat=<chat id>` pushes the record and the checklists as server-sent
+  events: next to the state,
+  `event: checklists` with `{"chat_id", "checklists", "checks"}` (`checks`: as `/steps` gives
+  it, below), once when the stream opens and then on each change; and `event: record`, first with the record's latest 200 entries,
   `{"chat_id", "entries", "more"}`, then with only the entries that are new or changed since,
   `{"chat_id", "entries"}`: one with an `id` you have replaces it. A stream opened again starts
   with the latest 200 again.
+- `GET /api/projects/<name>/chats/<chat id>/outcome`: what happened in the chat: `said`, the lead's
+  last sentences (Markdown), or why its last turn failed (`ended`: how that turn did); `repos`, those
+  the chat changed, with their commits, lines, files not committed and pull request; `checks`, as in
+  `steps`; `tests`, the agents' last test run since their last edit; `diagram`, how many parts are
+  `added`, `modified` and `removed` in the drawing of what the chat changed, null without one; and `next`, the one next step:
+  `test`, `open_pr`, `merge`, `mark_done`, or null when what is left is none of these. It asks the Git
+  host each time.
+- `GET /api/projects/<name>/chats/<chat id>/steps`: `run`, the chat's latest
+  [workflow run](workflows.md#watching-a-run), and `checks`, the latest checks of whether its work
+  is done: `state` (`running`, `passed`, `failed`, `waiting` on you, or `let` when you let it go
+  on), `attempt` of `tries`, and `checks`, each with its `name` (`command`, `review`, `preview` or
+  `owner`), `text` (the command), `state` and `note` (why it failed). Either is `null` when there
+  is none.
 - `POST /api/projects/<name>/chats/<chat id>/rename` with `{"title": "..."}` (at most 200
-  characters); the reply has the `chat`.
+  characters); the reply has the `chat`. A title you give is never replaced.
 - `POST /api/projects/<name>/chats/<chat id>/archive` with `{}`: refused while a turn of the
   chat is queued or running; for unmerged work of any of its agents the reply is
   `{"confirm": "…"}` and nothing changes, until the request is repeated with
@@ -949,9 +993,27 @@ convenient from scripts:
     those of `"paths": [...]`: `{"applied": [...], "too_large": [...]}`. When a file changed in
     the folder since it was copied, the reply is `{"confirm": "…"}`, which files, and nothing is
     written, until the request is repeated with `"confirm": true`.
+  - `GET /api/projects/<name>/applied`: `{"files": [{"path", "chat_id"}]}`, the folder's files that
+    a chat's apply wrote or deleted, each until it changes again; the last 1000 applied.
   - `POST /api/projects/<name>/init-git` with `{}` makes the folder a Git repository:
     `{"project", "branch", "agents", "left_out"}`, `agents` those whose copies became worktrees,
     `left_out` what was not committed. Refused while a turn of the project is queued or running.
+- `GET /api/projects/<name>/new-pull-request`: what a pull request between two branches would bring,
+  with no chat. `?head=<branch>&base=<branch>` names them (default: by the project's branch
+  flow) and `&fetch=1` fetches first. `{"head", "base", "branches", "bases", "unfetched",
+  "repos"}`: `branches` can be `head`, and `bases` can be `base`; `unfetched` names the repositories
+  whose remote gave no answer. Each of `repos` has its `name` (`null`: the folder's own), `commits`
+  (the last 200, the oldest first), `count`, `files`, `unpushed` (commits that stay out), `push`
+  (the remote lacks `head`, which is pushed first), `pull_request` (the open one there is),
+  `blocked` (why there is nothing to open), `error` (why that can't be told) and `release` (it is the
+  work branch into the release branch).
+- `POST /api/projects/<name>/new-pull-request` with `{"head", "base", "title", "body", "draft",
+  "repo"}` opens one, in one repository: `{"pull_request": {"number", "url", "state", "draft",
+  "base", "opened"}}`; `opened` is `false` for one that was open already. One that would bring
+  nothing is refused. Only the app can call it when it started the service.
+- `POST /api/projects/<name>/new-pull-request/draft` with `{"head", "base", "repos"}` (`repos`: the
+  names, default all): `{"title", "body"}`, written from the commits by the quick model of the
+  project's program. Claude Code and Codex have one.
 - `GET /api/ports/<port>`: who holds a port now: `{"port", "holder"}`. `holder` is `null` for a
   free port, else it has the `chat`, its `title` and `project`, `started_by`, and the program's
   `name` and `pid`; `chat` is `null` for a program of no chat.
@@ -962,6 +1024,23 @@ convenient from scripts:
   with `{"name": "chrome", "state": true, "project": "<name>", "role": "<role>"}` (`state`
   `false`: off, `null`: inherit; `project` and `role` optional) sets one and returns the
   listing of that scope.
+- `GET /api/diagrams`: the [Diagrams](capabilities.md#diagrams-diagrams) capability as Settings
+  shows it: `{"on", "installed", "installing", "error", "works_with", "needs", "node"}`; `node` is
+  `{"version", "problem"}`. `POST /api/diagrams` with `{"on": true}` turns it on for every project and
+  answers while it installs, so read it again until `installing` is `false`; `{"on": false}` turns it
+  off.
+- `GET /api/agents/<id>/diagrams`: the diagrams a chat's lead had drawn, `{"diagrams": [{"name",
+  "title", "file", "drawn_at", "parts", "links", "bases"}]}`; of what a chat changed, `bases` is what each repository
+  was compared with, and a part's `lines` how many of its files' lines changed. `GET /api/agents/<id>/diagrams/<name>`: `{"page"}`,
+  the file of one's page. `GET /api/projects/<name>/map/<view>`: the
+  same for a view of [the project map](capabilities.md#the-project-map); the page is drawn first where it
+  isn't yet, which needs Diagrams on.
+- `GET /api/projects/<name>/map`: the map, `{"diagrams", "repos", "known", "stale", "chat", "drawing",
+  "problem"}`. Each part of its `diagrams` also has its `source` and the `chats` that changed it. `repos` is
+  `[{"name", "branch", "commit", "behind"}]`: the commit it was read at, and how many commits ago.
+  `known` is `false` for a map written by hand, `chat` is the one that draws it, and `problem` says why it
+  can't be drawn. `POST` with `{}` has it drawn, or drawn again: `{"chat"}`. In
+  `/api/state` a project's `map` is when its map last changed, or `null`.
 - `POST /api/agents/<id>/capabilities` with `{"chrome": true}` (`false`: off, `null`: inherit):
   the agent's own setting; the reply has the agent's `capabilities` and `running`, whether a
   turn runs now (the change applies from the next one). `POST /api/agents` takes
@@ -970,7 +1049,7 @@ convenient from scripts:
 - `POST /api/agents` takes `"workflow": "<name>"` for a new lead, as `spawn --workflow`; an
   unknown one is a 400 with `{"error": "…"}`.
 - `POST /api/agents` with `"role": "lead"`, `"worktree": true` and no `"name"` starts a task whose
-  chat is titled from the first line of its `task`.
+  chat is titled from its `task`, as a new chat is from its message.
 - `POST /api/agents/<id>/compact` with `{"instructions": "..."}`.
 - `GET /api/cost?by=project|day|agent|model|role&since=YYYY-MM-DD&until=YYYY-MM-DD&project=<name>`:
   the cost report (with `days`, every local day of the range, and `series`, the spend per day
@@ -1016,6 +1095,179 @@ convenient from scripts:
   removes it, and its old name stays deleted until that one is reverted too. A
   folder without Git undoes a file of the chat's copy instead
   (`POST /api/projects/<name>/chats/<id>/undo`).
+- `GET /api/agents/<id>/code/uncommitted`: what is not committed in the chat's worktree, whatever
+  its base: `repos`, each with its `name` (`null` when the project is one repository), `branch` and
+  `files`, and a `message` drafted from the chat. A file is as in `changes`, with a `version` and
+  `secret`, true for a new file whose name says that it holds one (`.env`).
+  `…/code/uncommitted/patch?path=<path>` has one file's `hunks`, numbered by `index`, and `splits`,
+  whether some of them can be committed without the others. A new, deleted or binary file, one that
+  a Git filter changes (Git LFS) and one too long to show go whole.
+  `POST /api/agents/<id>/code/commit` with
+  `{"message": "Fix the login", "files": [{"path": "src/app.ts", "version": "…", "hunks": [0, 2]}]}`
+  commits those hunks, or without `hunks` the whole file, on the chat's branch:
+  `{commit, branch, repo, files}`. The files are of one repository; the rest stays in the worktree,
+  and what was staged of other files stays staged. The project's hooks run. A file that changed since its
+  `version` was read is refused, and then nothing is committed.
+
+## The desktop app
+
+In the desktop app a chat is one task: you say what you want, agents do it, and you land the result.
+This section is how to follow a chat, bring its work in, and do the rest of your Git work, by hand or
+by asking. Every view and button is in
+[apps/desktop](../apps/desktop/README.md), and the app's words are in the
+[glossary](concepts.md#glossary).
+
+### Reading a chat
+
+The header says how the chat stands: *Working*, *Waiting on you*, *Ready to test*, *In review* or
+*Done*.
+
+- **What happened** comes first once the chat is in review or done: how the work ended, what changed in
+  each repository, the checks that passed, failed or didn't run, and what is still open; with
+  [Diagrams](capabilities.md#the-plan-and-what-changed) on, **What changed** opens the drawing of it. Its button is
+  the one next step, such as **Test it in the Preview**, **Commit the changes** or **Land**. To have
+  something done differently, **Ask for changes**.
+- **Each agent's turn is a group**, headed by the agent's name, what it is for, how long it took and
+  when. It is open while the agent works, then folds to its last message; click its head to open
+  it. A worker's result is a card with its summary, commits and tests.
+- **Showing**, over the conversation, picks whose you read: **Everyone**, **Lead only** or one agent.
+  **Fold all** folds every turn.
+- **Team**, a tab once the chat has more than one agent, has a card for each: what it is for, what it
+  changed, how long it worked and what that cost. Click one for its result, commits, files and
+  messages, and the brief it was given. **All messages** has what the agents told each other.
+- **When it waits for you**, a bar over the conversation leads to the plan to read or the question to
+  answer.
+
+More: [the Chat tab](../apps/desktop/README.md#the-chat-tab) and
+[the Team tab](../apps/desktop/README.md#the-team-tab).
+
+### Quick actions
+
+Not every request is a coding task. Ask a chat for a Git command or a pull request and its lead does it
+on your own checkouts, in one repository or in each, with no workers and no worktree:
+
+- "Open a PR from develop into main."
+- "Make a branch called `new-prices` off develop in both repos."
+- "Cherry-pick the last commit onto `hotfix`."
+- "What changed in backend this week?"
+
+A question is answered at once. What changes something shows a **card** first: what will run, in which
+repositories, and what is skipped and why. Confirm it, or press **Cancel**; nothing runs until you do. Your
+[automation profile](configuration.md#automation-profile) can allow an action without a card.
+
+Nothing is pushed by force, a protected branch takes pull requests only, and a conflict refuses the
+action before a branch moves. To resolve it, [do the move yourself](#moving-work-between-branches).
+Every action and its rules: [agents.md](agents.md#quick-actions).
+
+### Committing to a branch
+
+For changes in your own checkout, open **Source control** and pick **Your checkout** in the menu at the
+top. Each repository has a card.
+
+1. Tick the files to commit. In a folder of several repositories, untick a repository to leave it out.
+2. **Commit to** is the branch checked out. Pick another, or **New branch from…** any branch or commit,
+   and you switch to it with your changes. If they conflict with what that branch has, it names the
+   files and nothing changes.
+3. Write the message: one for all, or tick **A message for each repository**.
+4. Press **Commit**, or pick a way in **Commit and push ▾**:
+
+| Way | What it does |
+|---|---|
+| **Commit and push** | pushes to the branch's remote; a new branch gets one the first time |
+| **Commit and push to another branch…** | pushes to another remote branch, or a new one |
+| **Commit, push and open a pull request** | also opens one into the branch you pick, with the commit's message as its text |
+| **Commit only** | commits; push later with **Push**, on the repository's row |
+
+A chat's branch can't be picked here, as its agents work on it in a worktree; commit its changes in the
+chat or in its own section. More: [Commit and push](../apps/desktop/README.md#commit-and-push).
+
+### Pull requests between branches
+
+To open a pull request without a chat, press **New pull request**, beside the name of the Source control
+view. Pick the branch it is **From** and the one it goes **into**, and tick the repositories. Each says how
+many commits and files it would bring, or why there is nothing to open.
+
+Write the title and description, or press **Draft with Lead** to have them written from the commits. A
+branch is taken as the remote has it: commits you haven't pushed stay out, and the row says how many.
+It works with GitHub and GitLab.
+
+### The branch flow
+
+If your work gathers in one branch and is released from another, say so once, in the project's settings
+under **Branch flow**. For each repository, pick:
+
+- the **work branch**, such as `develop`: new chats start from it, and Land offers it first;
+- the **release branch**, such as `main`: where it isn't also the work branch, agents can't push to it.
+
+While the work branch is ahead, **Release** is in the top bar, unless you turn that off. It opens one pull request into the release
+branch in every repository with something to release. What holds when you pick nothing, and when a
+skill names another branch: [automation.md](automation.md#where-chats-start-and-land).
+
+### Landing work
+
+A chat's work stays on a branch of its own until you land it. **Land** is in the chat's header, in What
+happened, in the Pull request tab and in Source control. It lands commits only: files that aren't
+committed stay in the chat, and the panel says how many. Pick a way; each says first what it will do:
+
+| Way | What it does | Pick it when |
+|---|---|---|
+| **Open a pull request** | pushes the chat's branch and opens a pull request, or a merge request on GitLab, with a drafted title and description | someone reviews the work, or the base is protected |
+| **Merge into `main`** | merges the branch with a merge commit and pushes `main`, where there is a remote; no pull request | you work straight on `main` |
+| **Push to `main`** | moves `main` on to the branch, with no merge commit | the same, and `main` hasn't moved since |
+
+`main` stands for the chat's base. The panel starts on the way your
+[profile](configuration.md#how-work-lands) names. In a folder of several repositories, a merge or a push
+lands every changed one in one go, and you tick those that get a pull request.
+
+Once a pull request is open, the **Pull request** tab has its comments and checks, and **Merge into
+`main`** there merges it on GitHub or GitLab. On a draft the button is **Mark ready and merge**.
+
+**Stacks.** To build one chat's work on another's, pick the other chat's branch as the base in the Land
+panel. When the chat below lands, the one on top goes where that went.
+
+Nothing is ever forced, and a protected base refuses a merge or a push. All the rules:
+[automation.md](automation.md#landing-work-yourself).
+
+In a [folder without Git](concepts.md#folders-without-git) there is nothing to merge: **Apply to
+folder**, in the Changes tab, writes the chat's changes into your files.
+
+### Moving work between branches
+
+Any branch's work can go to any other, a chat's or yours. In Source control's **History**, open a
+branch's menu with a right-click or its **⋯**; the menu of a chat has the same.
+
+| Action | What changes | Pick it when |
+|---|---|---|
+| **Merge into…** | the branch you pick gets the work | a branch is done, or needs what another one has |
+| **Rebase onto…** | the branch's own commits are made again on top of the one you pick | you want it to start from there |
+| **Cherry-pick onto…** | the branch you pick gets a copy of the commits you leave ticked | only some of them should go |
+
+To pick one commit, drag it in History onto a branch, or use its own menu. A dialog says what will
+happen, and which files conflict, before anything does. Nothing is pushed.
+
+It is refused while an agent works in the worktree that has the branch, and for a protected branch.
+When files conflict, the same **Conflicts** view opens as below: in the chat for a chat's branch, else in
+Source control for your checkout.
+
+### Resolving conflicts
+
+When the chat and its base changed the same lines, the Land panel says how many files conflict.
+
+1. Press **Resolve the conflicts**. The base is merged into the chat's branch, in the chat's own
+   worktree, and the **Conflicts** tab opens. Your checkout isn't touched.
+2. For each conflict, **Keep yours** (the chat's side), **Keep theirs** (the base's), **Keep both** or
+   **Edit the result**. Or press **Let an agent resolve them** and review what it wrote; **Undo what it
+   did** puts the conflicts back.
+3. **Mark this file resolved**, for each file.
+4. **Finish the merge** commits it on the chat's branch. That lands nothing yet: press **Land** again.
+
+**Abort the merge**, in the chat's header, puts everything back as it was before. Until you finish or
+abort, cuadrilla checks, commits, pushes and merges nothing of the chat.
+
+Source control shows the same view for a merge, a pull, a rebase or a cherry-pick that conflicts in your
+own checkout.
+No agent is offered there, as agents don't work in your checkout. More:
+[Conflicts](../apps/desktop/README.md#conflicts).
 
 ## Upgrading
 

@@ -2,34 +2,40 @@
 // the left, an edit as a card with its changed lines, a batch of commands folded to one line, what
 // an agent does right now, and quiet lines for team messages and other tool uses.
 
-import { useState, type ReactNode } from "react";
+import { useContext, useState, type ReactNode } from "react";
 
 import { splitDiff, type DiffLine } from "../../main/diff";
 import { repoOf, written } from "../changes/changes";
 import { Avatar } from "../design/Avatar";
+import { Badge } from "../design/Badge";
 import { Button } from "../design/Button";
 import { Counts } from "../design/Counts";
 import { Icon } from "../design/Icon";
-import { Markdown } from "../design/Markdown";
+import { isMarkdownFile, Markdown } from "../design/Markdown";
+import type { Job } from "../team/team";
+import { ShortenContext } from "./paths";
 import {
   base,
+  batchText,
   counts,
   isOpen,
   outcome,
-  passedTests,
-  short,
   type Doing,
   type EditFile,
   type Line,
   type RecordEntry,
 } from "./record";
-import { clock } from "./words";
+import { ResultCard } from "./ResultCard";
+import { fileRead, toolsUsed } from "./tools";
+import { clock, short } from "./words";
 
 /** The chat's agents, as its lines show them. */
 export interface Who {
   name(id: string): string;
   /** Its colour (team.ts, `looks`). */
   look(id: string): number;
+  /** Its role and what it is for; null when not said. */
+  job(id: string): Job | null;
 }
 
 /** The repositories the chat works in, in a folder of several: a file is written with its own. */
@@ -45,13 +51,17 @@ export function LineItem({
   who,
   live,
   unfolded = false,
+  inTurn = false,
   repos = ONE,
   onTeam,
   onChanges,
+  onCommit,
   children,
 }: {
   line: Line;
   who: Who;
+  /** In its agent's turn (TurnItem.tsx), whose head says who it is. */
+  inTurn?: boolean;
   /** What the working agents do right now, for the live lines. */
   live: readonly Doing[];
   /** Edits show their changed lines at once: one agent's conversation is about them. */
@@ -61,26 +71,41 @@ export function LineItem({
   onTeam?(): void;
   /** Shows a file the agent edited in the Changes tab. */
   onChanges?(path: string, agentId: string): void;
+  /** Shows a commit an agent made in the graph; none in a folder without Git. */
+  onCommit?(hash: string, agentId: string): void;
   /** Under a reply. */
   children?: ReactNode;
 }) {
+  const shorten = useContext(ShortenContext);
   switch (line.type) {
     case "message":
       return (
         <li className="line you" aria-label="You" title={clock(line.entry.ts)}>
-          <div className="body">{line.entry.text}</div>
+          <div className="body">{shorten(line.entry.text)}</div>
         </li>
       );
     case "reply": {
-      const id = line.entry.agent_id;
+      const { agent_id: id, answer } = line.entry;
+      const text = answer === null ? line.entry.text : answer.said;
+      const job = who.job(id);
       return (
         <li className="line agent" aria-label={who.name(id)}>
-          <Face who={who} id={id} size="lg" />
+          {!inTurn && <Face who={who} id={id} size="lg" />}
           <div className="reply">
-            <p className="who">
-              <strong>{who.name(id)}</strong> <time>{clock(line.entry.ts)}</time>
-            </p>
-            <Markdown text={line.entry.text} />
+            {!inTurn && (
+              <p className="who">
+                <strong>{who.name(id)}</strong> {job !== null && <Badge>{job.role}</Badge>}{" "}
+                <time>{clock(line.entry.ts)}</time>
+              </p>
+            )}
+            {!inTurn && job !== null && <p className="purpose">{shorten(job.purpose)}</p>}
+            {text !== "" && <Markdown text={text} shorten={shorten} />}
+            {answer !== null && (
+              <ResultCard
+                data={answer.data}
+                onCommit={onCommit && ((hash) => onCommit(hash, id))}
+              />
+            )}
             {children}
           </div>
         </li>
@@ -92,7 +117,7 @@ export function LineItem({
           <p className="when">
             Brief from {the(who.name(line.entry.author))} · {clock(line.entry.ts)}
           </p>
-          <Markdown text={line.entry.text} />
+          <Markdown text={line.entry.text} shorten={shorten} />
         </li>
       );
     case "edit":
@@ -106,31 +131,56 @@ export function LineItem({
         />
       );
     case "commands":
-      return <Commands entry={line.entry} who={who} />;
+      return <Commands entry={line.entry} who={who} repos={repos} />;
     case "team":
       return <Team entries={line.entries} who={who} onTeam={onTeam} />;
     case "tools":
-      return <Tools entries={line.entries} who={who} />;
+      return <Tools entries={line.entries} who={who} inTurn={inTurn} />;
     case "live": {
       const doing = live.find((each) => each.agentId === line.agentId);
-      return doing ? <LiveLine doing={doing} who={who} repos={repos} /> : null;
+      return doing ? <LiveLine doing={doing} who={who} repos={repos} inTurn={inTurn} /> : null;
     }
-    case "note":
+    case "note": {
+      const said = shorten(line.entry.text);
+      // What cuadrilla tells an agent, such as what to review, is long: its first words say it.
+      if (line.entry.kind === "notification" && said.length > NOTE_CHARS) {
+        return <LongNote text={said} at={line.entry.ts} />;
+      }
       return (
         <li className={`line note ${line.entry.kind}`}>
-          {line.entry.agent_id && <Face who={who} id={line.entry.agent_id} size="line" />}
           <div className="body">
             {line.entry.kind === "error" && "Failed: "}
-            {line.entry.text}
+            {said}
           </div>
           <time>{clock(line.entry.ts)}</time>
         </li>
       );
+    }
   }
+}
+
+const NOTE_CHARS = 160;
+
+function LongNote({ text, at }: { text: string; at: string }) {
+  const [whole, setWhole] = useState(false);
+  return (
+    <li className="line note notification">
+      <div className="body">
+        {whole ? text : short(text, NOTE_CHARS)}{" "}
+        <Button variant="link" aria-expanded={whole} onClick={() => setWhole(!whole)}>
+          {whole ? "Show less" : "Show all"}
+        </Button>
+      </div>
+      <time>{clock(at)}</time>
+    </li>
+  );
 }
 
 /** "the lead" in a sentence; any other agent by its name. */
 export const the = (name: string) => (name === "Lead" ? "the lead" : name);
+
+/** What these verbs are about is a file, a command or a tool; the others', plain words. */
+const CODE = new Set(["editing", "running", "using"]);
 
 /** What an agent does right now, and which step of its checklist that is; of a file in one of
  *  several repositories, where it is. */
@@ -138,36 +188,51 @@ export function LiveLine({
   doing,
   who,
   repos = ONE,
+  inTurn = false,
 }: {
   doing: Doing;
   who: Who;
   repos?: InRepos;
+  inTurn?: boolean;
 }) {
+  const shorten = useContext(ShortenContext);
   const { agentId, verb, step } = doing;
   const inRepo = doing.where !== null && repoOf(doing.where, repos) !== null;
-  const what = inRepo ? written(doing.where!, repos) : doing.what;
+  const what = inRepo ? written(doing.where!, repos) : doing.what && shorten(doing.what);
   return (
     <li className="line live">
       <Face who={who} id={agentId} size="line" />
       <span className="ui-dot" data-tone="working" />
       <span className="body">
-        {who.name(agentId)}
-        {what === null ? (
+        {!inTurn && who.name(agentId)}
+        {inTurn ? (
+          what === null ? (
+            "Working"
+          ) : verb === null ? (
+            what
+          ) : (
+            <>
+              {capital(verb)} {CODE.has(verb) ? <code>{what}</code> : what}
+            </>
+          )
+        ) : what === null ? (
           " is working"
         ) : verb === null ? (
           `: ${what}`
         ) : (
           <>
             {" "}
-            is {verb} <code>{what}</code>
+            is {verb} {CODE.has(verb) ? <code>{what}</code> : what}
           </>
         )}
-        {step !== null && !inRepo && ` · step ${step.at} of ${step.of}`}
+        {step !== null && !inRepo && !inTurn && ` · step ${step.at} of ${step.of}`}
       </span>
       <span className="when">live</span>
     </li>
   );
 }
+
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** Whether a fold is open: as `open` says when it shows and when that changes (a batch fails, an
  *  agent finishes); in between, as you leave it. */
@@ -237,6 +302,7 @@ function EditCard({
   repos: InRepos;
   onChanges?(path: string, agentId: string): void;
 }) {
+  const shorten = useContext(ShortenContext);
   const files = entry.edits ?? [];
   const total = counts(files);
   const only = files.length === 1 ? files[0] : null;
@@ -254,7 +320,7 @@ function EditCard({
         {written(file.path, repos)}
       </button>
     ) : (
-      <span className="path">{written(file.path, repos)}</span>
+      <span className="path">{shorten(written(file.path, repos))}</span>
     );
   return (
     <Folded
@@ -298,7 +364,8 @@ const CHANGES: Record<string, string> = { add: "added", delete: "deleted", updat
 const SIGNS = { add: "+", del: "-", context: "", hunk: "" } as const;
 
 function FileDiff({ file, name }: { file: EditFile; name: ReactNode }) {
-  const change = file.old_path ? `moved from ${file.old_path}` : (CHANGES[file.change] ?? "");
+  const shorten = useContext(ShortenContext);
+  const change = file.old_path ? `moved from ${shorten(file.old_path)}` : (CHANGES[file.change] ?? "");
   // The service's diff starts at its first hunk; the reader wants a file around it.
   const all =
     file.diff === null ? null : (splitDiff(`diff --git a/x b/x\n${file.diff}`)[0]?.lines ?? []);
@@ -316,7 +383,7 @@ function FileDiff({ file, name }: { file: EditFile; name: ReactNode }) {
       {lines === null ? (
         <p className="when">No changed lines to show: a binary file, a large one, or not known.</p>
       ) : (
-        <pre className="diff" aria-label={`Changes to ${file.path}`} tabIndex={0}>
+        <pre className="diff" aria-label={`Changes to ${shorten(file.path)}`} tabIndex={0}>
           {lines.map((line, n) => (
             <span key={n} data-line={line.kind}>
               <span className="number">{line.newLine ?? line.oldLine}</span>
@@ -334,14 +401,22 @@ function FileDiff({ file, name }: { file: EditFile; name: ReactNode }) {
   );
 }
 
-function Commands({ entry, who }: { entry: RecordEntry; who: Who }) {
+/** The one repository every command of a batch names; null: none, or several. */
+function repoOfAll(commands: readonly RecordEntry[], repos: InRepos): string | null {
+  const names = commands.map(({ text }) =>
+    repos.filter(({ name }) => text.split(/[^\w.-]+/).includes(name)).map(({ name }) => name),
+  );
+  const [first] = names[0] ?? [];
+  return first !== undefined && names.every((each) => each.length === 1 && each[0] === first)
+    ? first
+    : null;
+}
+
+function Commands({ entry, who, repos }: { entry: RecordEntry; who: Who; repos: InRepos }) {
   const commands = entry.commands ?? [];
   const result = outcome(entry);
+  const repo = repoOfAll(commands, repos);
   const ran = `${commands.length} ${commands.length === 1 ? "command" : "commands"}`;
-  const said = commands.map((each) => {
-    const passed = passedTests(each);
-    return passed === null ? short(each.text, 30) : `${short(each.text, 30)} (${passed})`;
-  });
   return (
     <Folded
       className="commands"
@@ -353,7 +428,7 @@ function Commands({ entry, who }: { entry: RecordEntry; who: Who }) {
           <Icon name="prompt" size="sm" />
           <span>Ran {ran}</span>
           <span aria-hidden="true">·</span>
-          <span className="last">{said.join(", ")}</span>
+          <span className="last">{batchText(commands)}{repo !== null && ` · ${repo}`}</span>
         </>
       }
       end={
@@ -417,10 +492,21 @@ function Team({
   );
 }
 
-function Tools({ entries, who }: { entries: RecordEntry[]; who: Who }) {
-  const names = [...new Set(entries.map((each) => each.tool ?? each.kind))];
+/** What an agent used, without its name: "Read src/a.ts and 2 more", "Used Grep, Glob". */
+function used(entries: readonly RecordEntry[], shorten: (text: string) => string): string {
+  const files = entries.map((each) => fileRead(each.tool, each.text));
+  const read = [...new Set(files.filter((file) => file !== null))];
+  if (read.length > 0 && files.every((file) => file !== null)) {
+    return `Read ${shorten(read[0])}${read.length > 1 ? ` and ${read.length - 1} more` : ""}`;
+  }
+  const times = entries.length > 1 ? ` · ${entries.length} times` : "";
+  return capital(toolsUsed(entries.map((each) => each.tool ?? each.kind))) + times;
+}
+
+function Tools({ entries, who, inTurn }: { entries: RecordEntry[]; who: Who; inTurn: boolean }) {
+  const shorten = useContext(ShortenContext);
   const id = entries[0].agent_id;
-  const said = `${who.name(id)} used ${names.join(", ")}`;
+  const said = `${who.name(id)} ${toolsUsed(entries.map((each) => each.tool ?? each.kind))}`;
   return (
     <Folded
       className="quiet tools"
@@ -429,18 +515,18 @@ function Tools({ entries, who }: { entries: RecordEntry[]; who: Who }) {
       open={false}
       head={
         <>
-          <Face who={who} id={id} size="line" />
+          {!inTurn && <Face who={who} id={id} size="line" />}
           <span className="last">
-            {said}
-            {entries.length > 1 && ` · ${entries.length} times`}
+            {inTurn ? used(entries, shorten) : said}
+            {!inTurn && entries.length > 1 && ` · ${entries.length} times`}
           </span>
         </>
       }
     >
       {entries.map((each) => (
         <div key={each.id} className="use" data-ok={String(each.ok)}>
-          <code>
-            {each.tool ?? each.kind} {short(each.text, 200)}
+          <code title={each.text}>
+            {each.tool ?? each.kind} {short(shorten(each.text), 200)}
           </code>
           {each.output && (
             <pre className="output" tabIndex={0}>
@@ -454,7 +540,7 @@ function Tools({ entries, who }: { entries: RecordEntry[]; who: Who }) {
 }
 
 /** A file's text, read when it is opened; null while it is closed. */
-function useOpened(read: () => Promise<string>) {
+function useOpened(read: () => Promise<string>, markdown = true) {
   const [shown, setShown] = useState<{ text: string } | { error: string } | null>(null);
   const toggle = () => {
     if (shown !== null) return setShown(null);
@@ -471,7 +557,7 @@ function useOpened(read: () => Promise<string>) {
       </p>
     ) : (
       <div className="plan-card-text">
-        <Markdown text={shown.text} />
+        {markdown ? <Markdown text={shown.text} file /> : <pre>{shown.text}</pre>}
       </div>
     );
   return { open: shown !== null, toggle, body };
@@ -479,7 +565,7 @@ function useOpened(read: () => Promise<string>) {
 
 /** The file a step handed over for your approval, under the reply that brought it. */
 export function FileChip({ name, read }: { name: string; read(): Promise<string> }) {
-  const { open, toggle, body } = useOpened(read);
+  const { open, toggle, body } = useOpened(read, isMarkdownFile(name));
   return (
     <div className="file-chip" data-open={open}>
       <Button aria-expanded={open} onClick={toggle}>

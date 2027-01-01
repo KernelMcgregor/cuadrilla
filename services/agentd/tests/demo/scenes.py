@@ -15,12 +15,17 @@ chat is in review (screen 9).
 
 from __future__ import annotations
 
+import json
 import shutil
+import subprocess
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
-from agentd import copies
+from agentd import applied, automation, copies, decisions, run_commands, workflow_picks
+from agentd.core import quick_actions
+from agentd.core.new_pull import Repo
+from agentd.core.quick_plans import Part, Plan, Request
 
 from . import files, repo
 from .state import Seed
@@ -327,12 +332,22 @@ def espn(seed: Seed, tree: Path) -> None:
         title="Fix ESPN adapter",
         workflow="spec-build-approve",
     )
-    spec = seed.agent("espn-fix-spec", "spec", "worker", "claude", "opus", tree, 44, parent=chat)
-    w1 = seed.agent("espn-fix-w1", "w1", "backend", "claude", "sonnet", tree, 40, parent=chat)
-    w2 = seed.agent("espn-fix-w2", "w2", "worker", "claude", "sonnet", tree, 40, parent=chat)
+    spec = seed.agent(
+        "espn-fix-spec", "spec", "worker", "claude", "opus", tree, 44,
+        parent=chat, purpose="Writes the spec of the fix",
+    )  # fmt: skip
+    w1 = seed.agent(
+        "espn-fix-w1", "w1", "backend", "claude", "sonnet", tree, 40,
+        parent=chat, purpose="Parses the new scoreboard shape",
+    )  # fmt: skip
+    w2 = seed.agent(
+        "espn-fix-w2", "w2", "worker", "claude", "sonnet", tree, 40,
+        parent=chat, purpose="Retries a request after a 429",
+    )  # fmt: skip
     approver = seed.agent(
-        "espn-fix-approver", "Approver", "reviewer", "claude", "opus", tree, 6, parent=chat
-    )
+        "espn-fix-approver", "Approver", "reviewer", "claude", "opus", tree, 6,
+        parent=chat, purpose="Checks the diff against the spec and the rules",
+    )  # fmt: skip
     ask = "The ESPN adapter breaks on the new scoreboard shape. Fix it and retry on 429s."
     first = seed.run(chat, ask, 45, 40, cost=0.8, model=OPUS, tokens=19000)
     seed.record(chat, chat, first, 45, "message", "user", ask)
@@ -358,12 +373,20 @@ def espn(seed: Seed, tree: Path) -> None:
         "system",
         "Builder handed slices to worker 1 (parser) and worker 2 (retry)",
     )
+    parsed = "The adapter reads the new `events[].competitions` shape, and the old one as before."
+    retried = "A request that gets a 429 waits and tries again, up to 3 times."
     r1 = seed.run(
-        w1, "Parse the new shape.", 40, 26, cost=0.7, model=SONNET, tokens=22000, sender=chat
-    )
-    r2 = seed.run(w2, "Retry on 429.", 40, 29, cost=0.5, model=SONNET, tokens=17000, sender=chat)
+        w1, "Parse the new shape.", 40, 26,
+        result=parsed, cost=0.7, model=SONNET, tokens=22000, sender=chat,
+    )  # fmt: skip
+    r2 = seed.run(
+        w2, "Retry on 429.", 40, 29,
+        result=retried, cost=0.5, model=SONNET, tokens=17000, sender=chat,
+    )  # fmt: skip
     seed.edit(chat, w1, r1, 26, tree, "src/adapters/espn.ts")
+    seed.record(chat, w1, r1, 26, "reply", w1, parsed)
     seed.edit(chat, w2, r2, 29, tree, "src/net/retry.ts")
+    seed.record(chat, w2, r2, 29, "reply", w2, retried)
     seed.commands(
         chat,
         chat,
@@ -790,6 +813,9 @@ def two_repos(seed: Seed, folder: Path) -> None:
     seed.edit(chat, web, web_run, 2, front, "src/pages/Login.tsx", since="HEAD", within="frontend/")
     hook = "src/hooks/usePasskey.ts"
     seed.edit(chat, web, web_run, 0.5, front, hook, done=False, within="frontend/")
+    # Committed, as the profile does after a step: what Open PR has to open (screen 35).
+    repo.commit(back, "auth: passkey endpoints", {}, seed.now - timedelta(minutes=6), author="api")
+    repo.commit(front, "login: a passkey button", {}, seed.now - timedelta(minutes=2), author="web")
     seed.repos(
         chat,
         branch,
@@ -904,3 +930,508 @@ def two_repos(seed: Seed, folder: Path) -> None:
                 )
         if state == "done":
             seed.done(lead, minutes)
+
+
+def hands_on(seed: Seed, folder: Path) -> None:
+    """Ethera's chats (screens 32 to 34): Invoice export to CSV has finished its work in both repos and
+    committed none of it, since the project is worked hands-on, so it is ready to test; and the rest
+    of its list."""
+    home = Path(seed.store.path).parent
+    places = home / "worktrees" / seed.project.name
+    root, branch = places / "invoice-csv", "chat/invoice-csv"
+    copy = copies.Copy(root, home / "snapshots" / seed.project.name / "invoice-csv")
+    copies.make(copy, folder, ("backend", "frontend"))
+    starts = repo.workspace(folder, root, branch)
+    title, ask = "Invoice export to CSV", "Export the filtered invoices to CSV"
+    chat = seed.agent(
+        "invoice-csv", "lead", "lead", "claude", "opus", root, 40, branch="", title=title
+    )
+    run = seed.run(chat, ask, 40, 0, cost=0.9, model=OPUS, tokens=20000)
+    seed.record(chat, chat, run, 40, "message", "user", ask)
+    for name in ("backend", "frontend"):
+        worker = seed.agent(
+            f"invoice-csv-{name}", name, "worker", "claude", "sonnet", root, 38, parent=chat
+        )
+        seed.run(worker, f"The {name}.", 38, 4, cost=0.4, model=SONNET, tokens=9000, sender=chat)
+    repo.write(root / "backend", files.ETHERA_BACKEND_CHANGED)
+    repo.write(root / "frontend", files.ETHERA_FRONTEND_CHANGED)
+    seed.repos(
+        chat,
+        branch,
+        backend={"start": starts["backend"], "added": 103, "removed": 2},
+        frontend={"start": starts["frontend"], "added": 82, "removed": 5},
+    )
+    seed.ready(chat, run, 0)
+    automation.change(seed.store, seed.project.name, preset="hands-on")
+    ports = {"backend": 3001, "frontend": 5173}
+    run_commands.confirm(
+        seed.store,
+        seed.project,
+        [{"repo": n, "name": n, "command": "pnpm dev", "port": port} for n, port in ports.items()],
+    )
+    for id_, name, minutes, done in [
+        ("billing-seats", "Team seats on the billing page", 60, False),
+        ("trial-banner", "Fix the trial banner on mobile", 180, False),
+        ("stripe-retries", "Stripe webhook retries", 60 * 24, False),
+        ("audit-log", "Audit log for admins", 60 * 48, False),
+        ("rename-team", "Rename workspace to team", 60 * 72, True),
+        ("slow-signup", "Why is signup slow?", 60 * 24 * 4, True),
+    ]:
+        lead = seed.agent(
+            id_,
+            "lead",
+            "lead",
+            "claude",
+            "sonnet",
+            places / id_,
+            minutes + 10,
+            branch="",
+            title=name,
+        )
+        seed.repos(id_, f"chat/{id_}")
+        run = seed.run(lead, f"{name}.", minutes + 10, minutes, cost=0.2, model=SONNET, tokens=6000)
+        seed.record(lead, lead, run, minutes + 10, "message", "user", f"{name}.")
+        if done:
+            seed.done(lead, minutes)
+
+
+TRIAL_PLAN = "Show the trial banner above the page on a phone, and keep it to one line."
+
+
+def easy(seed: Seed, folder: Path, *, working: bool = False) -> None:
+    """Ethera's chats (screens 41 to 47): Invoice export to CSV, split by its lead into a route in
+    backend and a button in frontend, each committed by its worker, then reviewed; and the rest of
+    its list. `working`: the same chat before the button is done (screen 42)."""
+    home = Path(seed.store.path).parent
+    places = home / "worktrees" / seed.project.name
+    root, branch = places / "invoice-export", "orch/invoice-export"
+    copy = copies.Copy(root, home / "snapshots" / seed.project.name / "invoice-export")
+    copies.make(copy, folder, ("backend", "frontend"))
+    starts = repo.workspace(folder, root, branch)
+    back, front = root / "backend", root / "frontend"
+
+    def ago(clock: str) -> float:
+        """The minutes since that time of the scene's day."""
+        hour, minute = map(int, clock.split(":"))
+        return (seed.now.hour - hour) * 60 + seed.now.minute - minute
+
+    chat = seed.agent(
+        "invoice-export", "lead", "lead", "claude", OPUS, root, ago("13:02"), branch="",
+        title="Invoice export to CSV", purpose="Plans the task, splits it and checks the result",
+    )  # fmt: skip
+    route = seed.agent(
+        "csv-export-route", "CSV export route", "worker", "claude", SONNET, root, ago("13:05"),
+        parent=chat, purpose="Adds GET /invoices/export.csv in backend",
+    )  # fmt: skip
+    button = seed.agent(
+        "export-button", "Export button", "worker", "codex", GPT, root, ago("13:05"),
+        parent=chat, purpose="Adds the Export CSV button in frontend",
+    )  # fmt: skip
+    review = seed.agent(
+        "review-the-export", "Review the export", "reviewer", "claude", SONNET, root, ago("13:29"),
+        parent=chat, purpose="Reads both changes against the plan",
+    )  # fmt: skip
+
+    ask = "Add a CSV export to the invoice list. It should export what the list shows."
+    split = (
+        "Split it in two: **CSV export route** in backend and **Export button** in frontend. "
+        "backend first, so the button can call the route."
+    )
+    first = seed.run(
+        chat, ask, ago("13:02"), ago("13:05"), result=split, cost=0.2, model=OPUS, tokens=9000
+    )
+    seed.record(chat, chat, first, ago("13:02"), "message", "user", ask)
+    seed.record(chat, chat, first, ago("13:05"), "reply", chat, split)
+
+    def commit(
+        agent: str, run: int, tree: Path, subject: str, changed: dict, clock: str, why: str = ""
+    ) -> str:
+        """The agent's edits and its commit of them, with `why` as its body; the commit's id."""
+        repo.write(tree, changed)
+        within = f"{tree.name}/"
+        program = "codex" if agent == button else "claude"
+        for path in changed:
+            seed.edit(
+                chat, agent, run, ago(clock), tree, path, program, since="HEAD", within=within
+            )
+        when = seed.now - timedelta(minutes=ago(clock))
+        sha = repo.commit(tree, f"{subject}\n\n{why}", {}, when, author="you")
+        said = f"[{branch} {sha[:7]}] {subject}"
+        seed.commands(
+            chat, agent, run, ago(clock), [("command", f"git commit -am '{subject}'", said)]
+        )
+        return sha
+
+    def done(agent: str, run: int, clock: str, answer: dict[str, Any]) -> None:
+        seed.record(chat, agent, run, ago(clock), "reply", agent, json.dumps(answer))
+
+    def answer(summary: str, commits: dict[str, str], tests: str, still: list[str]) -> dict:
+        listed = [{"hash": sha, "subject": subject} for sha, subject in commits.items()]
+        rest = {"tests": tests, "open": still, "memory": []}
+        return {"status": "done", "summary": summary, "branch": branch, "commits": listed, **rest}
+
+    brief = files.lines(
+        "Add GET /invoices/export.csv in backend.",
+        "It takes the same query as GET /invoices.",
+        "Stream the rows: a large export must not load into memory.",
+        "Amounts keep two decimals.",
+        "Dates are ISO.",
+        "Name the file invoices.csv.",
+        "Test the filters.",
+        "Test an empty list.",
+        "Test the amounts.",
+        "Commit the route and its tests apart.",
+        "Tell Export button the route's path.",
+        "Leave frontend alone.",
+    )
+    route_run = seed.run(
+        route, brief, ago("13:05"), ago("13:19"), cost=0.62, model=SONNET, tokens=30000, sender=chat
+    )
+    seed.record(chat, route, route_run, ago("13:05"), "team", chat, brief, recipient=route)
+    start = "Start with the route; Export button waits for its path."
+    seed.message(chat, chat, route, route_run, ago("13:05"), start)
+    for read in ("app/routers/invoices.py", "app/models.py", "app/settings.py"):
+        seed.record(
+            chat, route, route_run, ago("13:06"), "tool", route,
+            json.dumps({"file_path": f"backend/{read}"}), tool="Read", call_id=seed.call_id(), ok=1,
+        )  # fmt: skip
+    subject, test_subject = (
+        "Add GET /invoices/export.csv with the list's filters",
+        "Test the export route",
+    )
+    added = commit(route, route_run, back, subject, files.EASY_ROUTE, "13:12", files.EASY_ROUTE_WHY)
+    tested = commit(route, route_run, back, test_subject, files.EASY_ROUTE_TEST, "13:17")
+    tests = "pytest tests/test_export.py"
+    seed.commands(
+        chat, route, route_run, ago("13:18"),
+        [
+            ("test", tests, "6 passed"),
+            ("command", "ruff check", "All checks passed!"),
+            ("command", "ruff format --check", "5 files already formatted"),
+            ("test", tests, "6 passed"),
+            ("command", "git status --short", ""),
+            ("test", "pytest", "54 passed"),
+        ],
+    )  # fmt: skip
+    path = "The route is GET /invoices/export.csv and takes the same query as the list."
+    seed.message(chat, route, button, route_run, ago("13:19"), path)
+    said = answer(
+        "The route streams the invoices the list shows, with the same filters, as CSV. Amounts "
+        "keep two decimals and dates are ISO.",
+        {added: subject, tested: test_subject},
+        "6 new, 48 pass · backend/tests/test_export.py",
+        ["Exports over 10,000 rows aren't paged yet."],
+    )
+    seed.answered(route_run, said)
+    done(route, route_run, "13:19", said)
+
+    if working:
+        seed.checklist(
+            route, ago("13:19"), [("Add the route", "done"), ("Test the filters", "done")]
+        )
+        easy_button(seed, chat, button, front)
+        seed.repos(
+            chat,
+            branch,
+            backend={"start": starts["backend"], "added": 103, "removed": 2, "edited_by": route},
+            frontend={"start": starts["frontend"], "added": 5, "removed": 1, "edited_by": button},
+        )
+        easy_list(seed, folder, places, ago("13:15"))
+        return
+
+    brief = "Add an Export CSV button to the invoice list in frontend. Wait for the route's path."
+    button_run = seed.run(
+        button, brief, ago("13:18"), ago("13:29"), cost=0.38, model=GPT, tokens=20000, sender=chat
+    )
+    seed.record(chat, button, button_run, ago("13:18"), "team", chat, brief, recipient=button)
+    seed.message(chat, button, route, button_run, ago("13:21"), "Thanks, using it as is.")
+    subject, second = "Add the Export CSV button", "Pass the list filters to the export"
+    made = commit(button, button_run, front, subject, files.EASY_BUTTON, "13:24")
+    passed = commit(button, button_run, front, second, files.EASY_FILTERS, "13:28")
+    said = answer(
+        "The invoice list has an Export CSV button. It passes the list's filters.",
+        {made: subject, passed: second},
+        "vitest: 31 pass",
+        [],
+    )
+    seed.answered(button_run, said)
+    done(button, button_run, "13:29", said)
+
+    brief = "Read both changes against the plan."
+    review_run = seed.run(
+        review, brief, ago("13:29"), ago("13:34"), cost=0.12, model=SONNET, tokens=9000, sender=chat
+    )
+    seed.record(chat, review, review_run, ago("13:29"), "team", chat, brief, recipient=review)
+    said = {
+        "verdict": "approve",
+        "summary": "Both changes follow the plan. No blockers.",
+        "findings": [],
+    }
+    seed.answered(review_run, said)
+    done(review, review_run, "13:34", said)
+
+    outcome = (
+        "Invoices can be exported to CSV. **backend** has a new export route that uses the list's "
+        "filters, and **frontend** has an Export CSV button on the invoice list. The reviewer "
+        "found no blockers."
+    )
+    last = seed.run(
+        chat, "Check the result.", ago("13:34"), ago("13:40"), result=outcome, cost=0.21,
+        model=OPUS, tokens=9000, sender=chat,
+    )  # fmt: skip
+    seed.record(chat, chat, last, ago("13:40"), "reply", chat, outcome)
+    seed.repos(
+        chat,
+        branch,
+        backend={
+            "start": starts["backend"],
+            "added": 103,
+            "removed": 2,
+            "edited_by": route,
+            "tests": 1,
+        },
+        frontend={"start": starts["frontend"], "added": 22, "removed": 5, "edited_by": button},
+    )
+
+    seed.passed(chat, last, ago("13:40"), ["pnpm lint"])
+    ports = {"backend": 3001, "frontend": 5173}
+    run_commands.confirm(
+        seed.store,
+        seed.project,
+        [{"repo": n, "name": n, "command": "pnpm dev", "port": port} for n, port in ports.items()],
+    )
+    easy_list(seed, folder, places, ago("13:15"))
+
+
+def easy_button(seed: Seed, chat: str, button: str, front: Path) -> None:
+    """Export button at work, eight minutes in: one edit, its tests running, and who does what."""
+    brief = "Add an Export CSV button to the invoice list in frontend."
+    run = seed.run(button, brief, 8, None, cost=0.2, model=GPT, tokens=12000, sender=chat)
+    seed.record(chat, button, run, 8, "team", chat, brief, recipient=button)
+    start = "Adding the button next to the list's filters, so it exports what the list shows."
+    seed.record(chat, button, run, 7, "reply", button, start, provider="codex")
+    repo.write(front, files.EASY_BUTTON_FIRST)
+    path = "src/InvoiceList.tsx"
+    seed.edit(chat, button, run, 0, front, path, "codex", since="HEAD", within="frontend/")
+    row = seed.record(
+        chat, button, run, 0, "test", button, "cd frontend && pnpm test",
+        provider="codex", tool="shell", call_id=seed.call_id(),
+    )  # fmt: skip
+    with seed.store.transaction() as conn:
+        conn.execute("UPDATE chat_record SET batch = id WHERE id = ?", (row,))
+    # Its lead waits for it in a turn of its own, or the workflow would start one.
+    seed.run(chat, "Go on.", 23, None, cost=0.1, model=OPUS, tokens=4000)
+    seed.checklist(
+        chat,
+        0,
+        [
+            ("Split the work in two", "done"),
+            ("Wait for both workers", "in_progress"),
+            ("Review both changes", "pending"),
+            ("Open the pull requests", "pending"),
+        ],
+    )
+    seed.checklist(
+        button,
+        0,
+        [
+            ("Read the route", "done"),
+            ("Button on the list", "done"),
+            ("Link the filters", "in_progress"),
+            ("Tests", "pending"),
+            ("Commit", "pending"),
+        ],
+    )
+    steps = [("plan", "done", 26.0), ("build", "running", 23.0)]
+    seed.workflow_run(chat, "default", "Invoice export", 26, steps, running=True)
+
+
+def easy_list(seed: Seed, folder: Path, places: Path, seats: float) -> None:
+    """The other chats of Ethera's list; `seats`: how long ago the first of them made its commit."""
+    day = 60 * 24
+    for id_, title, minutes, state in [
+        ("billing-seats", "Team seats on the billing page", 0, "working"),
+        ("trial-banner", "Fix the trial banner on mobile", 180, "waiting"),
+        ("stripe-retries", "Stripe webhook retries", day, "review"),
+        ("audit-log", "Audit log for admins", day * 2, "review"),
+        ("rename-team", "Rename workspace to team", day * 3, "done"),
+        ("slow-signup", "Why is signup slow?", day * 4, "done"),
+    ]:
+        lead = seed.agent(
+            id_, "lead", "lead", "claude", SONNET, places / id_, minutes + 10, branch="",
+            title=title,
+        )  # fmt: skip
+        if state == "working":
+            _seats(seed, folder, lead, places / id_, f"orch/{id_}", seats)
+        else:
+            seed.repos(id_, f"orch/{id_}")
+        ended = None if state == "working" else minutes
+        run = seed.run(lead, f"{title}.", minutes + 10, ended, cost=0.2, model=SONNET, tokens=6000)
+        seed.record(lead, lead, run, minutes + 10, "message", "user", f"{title}.")
+        if state == "waiting":
+            seed.asks(lead, run, minutes, TRIAL_PLAN, ["Go ahead", "Change it"])
+        if state == "done":
+            seed.done(lead, minutes)
+
+
+def _seats(seed: Seed, folder: Path, chat: str, root: Path, branch: str, minutes: float) -> None:
+    """The worktree of Team seats on the billing page, with the commit its agent made in backend
+    that long ago (screens 44 and 45)."""
+    home = Path(seed.store.path).parent
+    copies.make(
+        copies.Copy(root, home / "snapshots" / seed.project.name / root.name),
+        folder,
+        ("backend", "frontend"),
+    )
+    starts = repo.workspace(folder, root, branch)
+    worker = seed.agent(
+        "seats-button", "Export button", "worker", "codex", GPT, root, minutes + 5,
+        parent=chat, purpose="Shows the seats on the billing page",
+    )  # fmt: skip
+    run = seed.run(
+        worker, "Show the seat count.", minutes + 5, minutes, cost=0.1, model=GPT, tokens=5000,
+        sender=chat,
+    )  # fmt: skip
+    subject = "Seat count on the billing page"
+    when = seed.now - timedelta(minutes=minutes)
+    sha = repo.commit(root / "backend", subject, files.EASY_SEATS, when, author="you")
+    made = ("command", f"git commit -am '{subject}'", f"[{branch} {sha[:7]}] {subject}")
+    seed.commands(chat, worker, run, minutes, [made])
+    seed.repos(
+        chat,
+        branch,
+        backend={"start": starts["backend"], "added": 12, "removed": 0, "edited_by": worker},
+        frontend={"start": starts["frontend"], "changed": 0},
+    )
+
+
+def quick_action(seed: Seed, folder: Path) -> None:
+    """A chat asked to open a pull request from develop into main (screen 56): its lead's card waits
+    for your OK, in two of the three repositories; and the other chats of the list."""
+    places = Path(seed.store.path).parent / "worktrees" / seed.project.name
+    day = 60 * 24
+    for id_, title, minutes, state in [
+        ("invoice-export", "Invoice export to CSV", 60, "done"),
+        ("trial-banner", "Fix the trial banner on mobile", 180, "waiting"),
+        ("stripe-retries", "Stripe webhook retries", day, "review"),
+        ("audit-log", "Audit log for admins", day * 2, "review"),
+        ("rename-team", "Rename workspace to team", day * 3, "done"),
+        ("slow-signup", "Why is signup slow?", day * 4, "done"),
+    ]:
+        lead = seed.agent(
+            id_, "lead", "lead", "claude", SONNET, places / id_, minutes + 10, branch="",
+            title=title,
+        )  # fmt: skip
+        run = seed.run(lead, title, minutes + 10, minutes, cost=0.2, model=SONNET, tokens=6000)
+        seed.record(lead, lead, run, minutes + 10, "message", "user", f"{title}.")
+        if state == "waiting":
+            seed.asks(lead, run, minutes, TRIAL_PLAN, ["Go ahead", "Change it"])
+        if state == "done":
+            seed.done(lead, minutes)
+
+    asked = "open a PR from develop into main"
+    chat = seed.agent(
+        "open-pr", "lead", "lead", "claude", OPUS, places / "open-pr", 0.4, branch="",
+        title="Open a PR from develop into main",
+    )  # fmt: skip
+    workflow_picks.open_pick(seed.store, chat)
+    workflow_picks.choose(seed.store, chat, workflow_picks.NONE, "")
+    run = seed.run(chat, asked, 0.4, 0.3, cost=0.03, model=OPUS, tokens=3000)
+    seed.record(chat, chat, run, 0.4, "message", "user", asked)
+    said = (
+        "develop is ahead of main in two repos. Here's what I'll open. The description lists what"
+        " changed since 2.4, from the commits."
+    )
+    seed.record(chat, chat, run, 0.3, "reply", chat, said)
+    command = "gh pr create --base main --head develop"
+    parts = [
+        Part(
+            Repo(name, folder / name, "origin"), command, (), lambda: "", "develop", "main",
+            commits, count,
+        )
+        for name, commits, count in (("backend", 7, 12), ("frontend", 9, 15))
+    ]  # fmt: skip
+    request = Request(
+        "open_pull_request", "develop", "main", title="Release 2.5: invoice CSV export, trial banner fix"
+    )  # fmt: skip
+    same = [(Repo("admin", folder / "admin", "origin"), "develop and main are the same")]
+    card = quick_actions.card_of(
+        Plan(request, parts, same), "Your profile asks before pull requests."
+    )
+    agent = seed.store.get_agent(chat)
+    assert agent
+    question = decisions.item(quick_actions.question_of(card), [card["confirm"], "Cancel"], None)
+    with seed.store.connection() as conn:
+        asked_as = decisions.insert(conn, agent, [question], quick_actions.KIND, candidate=card)
+        conn.execute(
+            "UPDATE decisions SET created_at = ?, run_id = ? WHERE id = ?",
+            (seed.at(0.3), run, asked_as),
+        )
+
+
+def by_task(seed: Seed, folder: Path) -> None:
+    """What screen 44 has besides `easy`: files not committed in your checkout, one of them applied
+    from Invoice export to CSV, and in the worktrees of that chat and of Team seats on the billing
+    page; and the worktree of Audit log for admins."""
+    places = Path(seed.store.path).parent / "worktrees" / seed.project.name
+    back = folder / "backend"
+    repo.write(back, files.BY_TASK_YOURS)
+    knowledge = ".knowledge/invoices.md"
+    with seed.store.transaction() as conn:
+        written = {f"backend/{knowledge}": copies.held(back / knowledge)}
+        applied.note(conn, seed.project.name, "invoice-export", written)
+    repo.write(places / "invoice-export" / "backend", files.BY_TASK_EXPORT)
+
+    repo.write(places / "billing-seats" / "backend", files.BY_TASK_SEATS_MORE)
+
+    audit, branch = places / "audit-log" / "backend", "orch/audit-log"
+    start = repo.git(back, "rev-parse", "HEAD")
+    repo.git(back, "worktree", "add", "-q", "-b", branch, str(audit), "HEAD")
+    for n, subject in enumerate(files.BY_TASK_AUDIT):
+        when = seed.now - timedelta(days=2, minutes=60 - n)
+        repo.commit(audit, subject, {f"app/audit/step{n}.py": f"STEP = {n}\n"}, when, author="you")
+    seed.repos("audit-log", branch, backend={"start": start, "added": 5, "removed": 0})
+
+
+def commit_to(seed: Seed, folder: Path) -> None:
+    """What screen 52 shows of your checkout: two files of frontend staged on release/2.5, and in
+    backend a file changed on develop, which has two commits to push."""
+    automation.change(seed.store, seed.project.name, preset="hands-on")
+    when = seed.now - timedelta(hours=2)
+    for name, branch in (("frontend", "release/2.5"), ("backend", "develop")):
+        at = folder / name
+        repo.git(at, "switch", "-q", "-c", branch)
+        if name == "frontend":
+            repo.commit(at, "Show the days left", files.COMMIT_TO_FRONTEND, when, author="you")
+        repo.track(at, branch)
+    for n, subject in enumerate(files.COMMIT_TO_BACKEND):
+        change = {f"app/slow{n}.py": f"STEP = {n}\n"}
+        repo.commit(folder / "backend", subject, change, when + timedelta(minutes=n), author="you")
+    repo.write(folder / "frontend", files.COMMIT_TO_BANNER)
+    repo.git(folder / "frontend", "add", *files.COMMIT_TO_BANNER)
+    repo.write(folder / "backend", {"app/settings.py": files.BY_TASK_YOURS["app/settings.py"]})
+
+
+def conflicts(seed: Seed, folder: Path) -> None:
+    """What screen 47 has besides `easy`: main changed the same lines in both repositories, and is
+    being merged into the branch of Invoice export to CSV; one file is resolved."""
+    tree = Path(seed.store.path).parent / "worktrees" / seed.project.name / "invoice-export"
+    changed = {"backend": files.CONFLICTS_BACKEND, "frontend": files.CONFLICTS_FRONTEND}
+    for name, theirs in changed.items():
+        when = seed.now - timedelta(minutes=30)
+        repo.commit(folder / name, "Rename workspace to team", theirs, when, author="you")
+        try:
+            repo.git(tree / name, "merge", "--no-commit", "--no-ff", "main")
+        except subprocess.CalledProcessError:
+            continue  # it stopped at the conflicts
+        raise AssertionError(f"nothing conflicts in {name}")
+    repo.write(tree / "backend", {"app/csv.py": files.EASY_ROUTE["app/csv.py"]})
+    repo.git(tree / "backend", "add", "app/csv.py")
+
+
+def move(seed: Seed, folder: Path) -> None:
+    """What screen 54 shows of Ethera (repo.move made its branches): it is worked hands-on, and Team seats
+    on the billing page has made no commit yet."""
+    automation.change(seed.store, seed.project.name, preset="hands-on")
+    tree = Path(seed.store.path).parent / "worktrees" / seed.project.name / "billing-seats"
+    repo.git(tree / "backend", "reset", "-q", "--hard", "main")

@@ -1,33 +1,46 @@
-// Settings, as a window over the app (ADR 0015, docs/design/22): its sections on the left, the
-// open one beside them. Everything is saved as you go. ⌘, opens it, from the page or the app menu.
+// Settings, as a window over the app (ADR 0015, docs/design/22 and 31): its sections on the
+// left, the open project's before those of every project, and the open one beside them. Everything but the
+// run commands is saved as you go. ⌘, opens it, from the page or the app menu.
 
 import { useState, type ReactNode } from "react";
 
-import { AppearanceSettings } from "../design/AppearanceSettings";
+import { AutomationSettings } from "../automation/AutomationSettings";
+import { AppearanceSettings, Setting } from "../design/AppearanceSettings";
 import { Button, IconButton } from "../design/Button";
 import { Dialog } from "../design/Dialog";
 import { List, ListRow } from "../design/List";
-import { SkillsPanel } from "../skills/SkillsPanel";
+import { BranchFlowSettings } from "../flow/BranchFlowSettings";
 import { useLiveState } from "../tasks/useLiveState";
+import { RunCommandSettings } from "../runs/RunCommandSettings";
+import { CapabilitySettings } from "./CapabilitySettings";
 import { AdvancedSettings, ChatsSettings } from "./ChatsSettings";
+import { DictationSettings } from "./DictationSettings";
 import { FolderSettings } from "./FolderSettings";
 import { GeneralSettings, NotificationSettings } from "./GeneralSettings";
 import { GitSettings } from "./GitSettings";
 import { KeyboardSettings } from "./KeyboardSettings";
 import { LimitSettings } from "./LimitSettings";
 
-export const SECTION_TITLES = [
+/** The sections about the window's project, under its name. */
+const PROJECT_SECTIONS = ["Automation", "Branch flow", "Run commands"] as const;
+
+const EVERY_PROJECT = [
   "General",
   "Appearance",
+  "Capabilities",
   "Agents and models",
+  "Automation defaults",
   "Workflows",
   "Chats",
   "Git and GitHub",
   "Notifications",
   "Keyboard",
+  "Dictation",
   "Usage and limits",
   "Advanced",
 ] as const;
+
+const SECTION_TITLES = [...PROJECT_SECTIONS, ...EVERY_PROJECT];
 
 export type SectionTitle = (typeof SECTION_TITLES)[number];
 
@@ -37,8 +50,13 @@ export const FIRST_SECTION: SectionTitle = "Appearance";
 /** The sections whose settings the service keeps: until it has said what they are, there is nothing
  *  true to show. */
 const FROM_SERVICE: readonly SectionTitle[] = [
+  "Automation",
+  "Branch flow",
+  "Run commands",
   "General",
+  "Capabilities",
   "Agents and models",
+  "Automation defaults",
   "Chats",
   "Notifications",
   "Usage and limits",
@@ -51,35 +69,54 @@ export const SETTINGS_FOUND: readonly (readonly [name: string, section: SectionT
   ["Overnight mode", "General"],
   ["Accent colour", "Appearance"],
   ["Skills", "Agents and models"],
+  ["Diagrams", "Capabilities"],
+  ["Release branch", "Branch flow"],
 ];
 
 /** What Settings may ask of the window. */
 export interface SettingsActions {
   /** Closes Settings and shows the Workflows view. */
   openWorkflows(): void;
+  /** The same, on its Skills and tools. */
+  openSkills(): void;
 }
 
-const SECTIONS: Record<SectionTitle, (actions: SettingsActions) => ReactNode> = {
+/** What a section is drawn from. */
+interface SectionProps extends SettingsActions {
+  /** The window's project; undefined with no folder open. */
+  project: string | undefined;
+}
+
+const SECTIONS: Record<SectionTitle, (props: SectionProps) => ReactNode> = {
+  Automation: ({ project }) =>
+    project === undefined ? null : <AutomationSettings key={project} project={project} />,
+  "Branch flow": ({ project }) =>
+    project === undefined ? null : <BranchFlowSettings key={project} project={project} />,
+  "Run commands": ({ project }) =>
+    project === undefined ? null : <RunCommandSettings key={project} project={project} />,
+  "Automation defaults": () => <AutomationSettings />,
   General: () => <GeneralSettings />,
   Appearance: () => <AppearanceSettings />,
-  "Agents and models": () => (
+  Capabilities: () => <CapabilitySettings />,
+  "Agents and models": ({ openSkills }) => (
     <>
       <FolderSettings />
       <section className="settings-skills" aria-labelledby="settings-skills">
         <h3 id="settings-skills">Skills</h3>
-        <SkillsPanel />
+        <Button onClick={openSkills}>Open Skills and tools</Button>
       </section>
     </>
   ),
   Workflows: ({ openWorkflows }) => (
-    <div className="settings-workflows">
+    <Setting title="Workflows" about="Who works on a chat, and in what order">
       <Button onClick={openWorkflows}>Open Workflows</Button>
-    </div>
+    </Setting>
   ),
   Chats: () => <ChatsSettings />,
   "Git and GitHub": () => <GitSettings />,
   Notifications: () => <NotificationSettings />,
   Keyboard: () => <KeyboardSettings />,
+  Dictation: () => <DictationSettings />,
   "Usage and limits": () => <LimitSettings />,
   Advanced: () => <AdvancedSettings />,
 };
@@ -96,34 +133,45 @@ export function SettingsDialog({
 }) {
   const [shown, setShown] = useState(section);
   const { state } = useLiveState();
+  const project = state?.projects[0]?.name;
+  const rows = (names: readonly SectionTitle[]) => (
+    <List>
+      {names.map((name) => (
+        <ListRow
+          key={name}
+          title={name}
+          selected={name === shown}
+          onClick={() => setShown(name)}
+        />
+      ))}
+    </List>
+  );
   return (
     <Dialog title="Settings" size="window" onClose={onClose}>
       <div className="settings">
         <nav aria-label="Settings sections">
           <h2>Settings</h2>
-          <List>
-            {SECTION_TITLES.map((name) => (
-              <ListRow
-                key={name}
-                title={name}
-                selected={name === shown}
-                onClick={() => setShown(name)}
-              />
-            ))}
-          </List>
-          <p className="settings-foot">Saved as you go</p>
+          {project !== undefined && (
+            <>
+              <h3>{project}</h3>
+              {rows(PROJECT_SECTIONS)}
+            </>
+          )}
+          <h3>All projects</h3>
+          {rows(EVERY_PROJECT)}
         </nav>
         {/* No landmark: a section may have the name of one under the window, such as Chats. */}
         <div className="settings-section" role="group" aria-labelledby="settings-section">
           <div className="settings-header">
             <h2 id="settings-section">{shown}</h2>
+            {PROJECT_SECTIONS.some((name) => name === shown) && <span>{project}</span>}
             <IconButton icon="close" label="Close" onClick={onClose} />
           </div>
           <div className="settings-body" key={shown}>
             {state === null && FROM_SERVICE.includes(shown) ? (
               <p className="placeholder">Waiting for the service.</p>
             ) : (
-              SECTIONS[shown](actions)
+              SECTIONS[shown]({ ...actions, project })
             )}
           </div>
         </div>

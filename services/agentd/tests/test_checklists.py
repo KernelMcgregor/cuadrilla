@@ -86,6 +86,7 @@ def test_items_appear_and_change_state(
 
     assert first.pop("updated_at") and second.pop("updated_at")
     same = {"agent_id": lead, "name": first["name"], "status": "done", "source": "agent"}
+    same |= {"role": "lead", "purpose": None}
     assert first == {
         **same,
         "steps": [
@@ -154,6 +155,7 @@ def test_the_live_route_sends_a_chats_checklists_once_while_they_stay(
     assert data == {
         "chat_id": lead,
         "checklists": client.get(f"{URL}/{lead}/checklists").json()["checklists"],
+        "checks": None,
     }
     assert len(frames(both, "checklists")) == len(frames(both, "events")) == 1
     assert not frames(client.get("/api/live").text, "checklists")

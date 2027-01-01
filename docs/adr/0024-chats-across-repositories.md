@@ -26,7 +26,8 @@ Option 3.
   the folder is a worktree in it (`<workspace>/frontend`), and the folder's other files (a
   `compose.yml`, a README) are a copy with snapshots, undo and apply, as in a folder without Git. So a
   path is the same in the folder, the workspace, and what cuadrilla shows.
-- **One branch name in all of them**, `orch/<agent-id>`, from the branch checked out in your checkout
+- **One branch name in all of them**, `orch/<agent-id>` (since #727
+  [after the chat's title](../concepts.md#names-of-branches)), from the branch checked out in your checkout
   of each at that time, which is kept as its base. An agent with a workspace of its own starts from
   its lead's branches. A repository cloned in later joins at the chat's next turn.
 - **A repository is the chat's once the chat changed it**: a commit since the branch was made, or a

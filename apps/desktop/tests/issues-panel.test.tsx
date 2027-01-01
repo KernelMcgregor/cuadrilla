@@ -319,6 +319,20 @@ describe("IssuesPanel", () => {
     expect(screen.getByText("Steps: <b>sign in</b>")).toBeTruthy();
   });
 
+  it("draws the description's Markdown, and leaves the title as it is", async () => {
+    tracked.issues[0] = {
+      ...tracked.issues[0],
+      title: "Login **fails**",
+      body: "**Done when:**\n\n| Test | State |\n|---|---|\n| sign in | open |",
+    };
+    show();
+    await ready();
+    const detail = screen.getByRole("region", { name: "#12 Login **fails**" });
+    expect(within(detail).getByText("Done when:").tagName).toBe("STRONG");
+    expect(within(detail).getByRole("cell", { name: "sign in" })).toBeTruthy();
+    expect(within(detail).getByRole("heading", { name: "Login **fails**" })).toBeTruthy();
+  });
+
   it("reads the issues again when the trackers change", async () => {
     show();
     await ready();
