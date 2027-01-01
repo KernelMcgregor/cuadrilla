@@ -175,7 +175,9 @@ Screens 49 and 50 are the window at 1360 or less, and with the room for three pa
 don't draw: on a small window the arrow at the strip's foot opens the chat list over the content, and
 **Team** opens the team the same way (it is **Progress** while the agents work). The chat's ⋯ is on its
 row in the list there, unless its agent is alone, and *Mark done* is in What happened too. On a wide one the pane starts with a worker, as in Team, and a file picked in the
-conversation opens there too. The board's columns (18) are narrower than its image has them, and go
+conversation opens there too. A workflow's run (11) has the same pane from about 1500, for the step
+at work or the one picked in its cards, and no team beside it, as the cards list it (#813).
+The board's columns (18) are narrower than its image has them, and go
 under each other, so that the board never scrolls sideways. The Plan tab shows,
 as the chat's workflow plans.
 

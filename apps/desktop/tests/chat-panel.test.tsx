@@ -1244,6 +1244,77 @@ describe("the chat's workflow steps", () => {
     expect(screen.queryByRole("region", { name: "Run of Three" })).toBeNull();
   });
 
+  describe("with the room for two panes", () => {
+    const pane = (name: string) => screen.queryByRole("complementary", { name: `Details: ${name}` });
+    const strip = async () => within(await screen.findByRole("region", { name: "Run of Three" }));
+    /** The build at work, or done with the lead at its check. */
+    const at = (step: "build" | "check") => {
+      const run = workflowRun();
+      const building = step === "build";
+      run.steps = [
+        { ...run.steps[0], agents: [] },
+        { ...run.steps[1], splits: true, state: building ? "running" : "done", current: building, agents: ["core-3f2a"] },
+        { id: "check", kind: "agent", state: building ? "pending" : "running", current: !building },
+      ];
+      return { run };
+    };
+    beforeEach(() => {
+      windowOf(1600);
+      workflow = "three";
+      did = { agents: [] };
+    });
+
+    it("has the details of the step at work, and of the next one in its turn", async () => {
+      steps = at("build");
+      await open();
+      expect((await screen.findByRole("complementary", { name: "Details: Lead" })).textContent).toContain("Build");
+      expect((await strip()).getByRole("button", { name: "Build" }).getAttribute("aria-pressed")).toBe("true");
+      expect((await strip()).queryByRole("button", { name: "Check" })).toBeNull();
+      steps = at("check");
+      act(() => pushState(structuredClone(STATE)));
+      await waitFor(() => expect(pane("Lead")!.querySelector("header")!.textContent).toContain("Check"));
+    });
+
+    it("has those of the step or the worker you pick, with its checklist, and the run stays", async () => {
+      steps = at("check");
+      await open();
+      await userEvent.click((await strip()).getByRole("button", { name: "core" }));
+      expect(pane("Lead")).toBeNull();
+      expect(within(pane("core")!).getByText("Run the tests", { selector: ".checklist .text" })).toBeTruthy();
+      expect(within(pane("core")!).getByLabelText("Changes to src/api/events.ts")).toBeTruthy();
+      await userEvent.click((await strip()).getByRole("button", { name: "Spec" }));
+      expect(pane("core")).toBeNull();
+      expect(pane("Lead")!.querySelector("header")!.textContent).toContain("Spec");
+    });
+
+    it("has those of the step before a gate that waits on you", async () => {
+      steps = { run: workflowRun() };
+      await open();
+      await waitFor(() => expect(pane("Lead")!.querySelector("header")!.textContent).toContain("Build"));
+    });
+
+    it("stays closed once you close it, until you pick", async () => {
+      steps = at("build");
+      await open();
+      await userEvent.click(await screen.findByRole("button", { name: "Close Lead" }));
+      steps = at("check");
+      act(() => pushState(structuredClone(STATE)));
+      const check = await (await strip()).findByRole("button", { name: "Check" });
+      expect(pane("Lead")).toBeNull();
+      await userEvent.click(check);
+      expect(pane("Lead")).toBeTruthy();
+    });
+
+    it("has none at the design's width", async () => {
+      windowOf(1440);
+      steps = at("build");
+      await open();
+      const run = await strip();
+      expect(pane("Lead")).toBeNull();
+      expect(run.queryByRole("button", { name: "Build" })).toBeNull();
+    });
+  });
+
   it("gives a step the agent it was handed to, though that is named for its job", async () => {
     const named = structuredClone(STATE);
     Object.assign(named.projects[0].agents[1], { role: "approver", purpose: "Check the login" });

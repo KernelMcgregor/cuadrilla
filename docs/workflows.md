@@ -932,7 +932,9 @@ refused for want of Git: see [Several repositories](#several-repositories).
 
 In the app, a chat that runs a workflow with steps shows its run over the conversation while it
 works or waits on you: a card per step with its agent, its state and the file it hands over, the
-agents it started, the checklist of the one at work, and what the end will do. **Edit workflow** in
+agents it started, the checklist of the one at work, and what the end will do. On a wide window the
+details of the step at work are beside the conversation, or those of the step or worker you pick in
+the cards. **Edit workflow** in
 the chat's header opens the editor. A chat on `default`, or in several repositories, has its steps
 in a row in the Progress panel instead, the current one marked, then the end's. A gate shows
 while it waits on you; once passed, it is part of the step before it. A step the run went back

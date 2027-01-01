@@ -1,5 +1,5 @@
 // The pane beside the conversation where there is room for it (docs/design/50): the agent picked in
-// the team, with its result and its edits, or a file, with every edit of it in the chat.
+// the team or the run, with its result and its edits, or a file, with every edit of it in the chat.
 
 import { useContext, type ReactNode } from "react";
 
@@ -10,16 +10,20 @@ import { Outcome } from "../team/AgentDetail";
 import type { AgentWork } from "../team/work";
 import { Face, LineItem, LiveLine, type InRepos, type Who } from "./Lines";
 import { ShortenContext } from "./paths";
-import type { Doing, RecordEntry } from "./record";
+import { Steps } from "./Progress";
+import type { Checklist, Doing, RecordEntry } from "./record";
 import { written } from "../changes/changes";
 
+/** An agent; `step`: the workflow's step it was picked for. */
+export type AgentDetail = { agent: string; step?: { id: string; name: string } };
 /** What the pane is about. */
-export type Detail = { agent: string } | { file: string; by: string };
+export type Detail = AgentDetail | { file: string; by: string };
 
 export function DetailPane({
   detail,
   who,
   team,
+  steps = null,
   doing,
   entries,
   repos,
@@ -31,6 +35,8 @@ export function DetailPane({
   who: Who;
   /** What each agent did; undefined until it is read, null when it can't be. */
   team: ReadonlyMap<string, AgentWork> | null | undefined;
+  /** The agent's checklist, where nothing beside the pane has it. */
+  steps?: Checklist["steps"] | null;
   /** What the agent does right now. */
   doing: Doing | null;
   /** The chat's record, as far as it is read. */
@@ -93,7 +99,9 @@ export function DetailPane({
   const name = who.name(agent);
   const job = who.job(agent);
   const work = team?.get(agent) ?? null;
-  const bare = !work?.result && doing === null && edits.length === 0;
+  const listed = steps !== null && steps.length > 0;
+  const badge = job?.role ?? (detail.step?.name === name ? undefined : detail.step?.name);
+  const bare = !listed && !work?.result && doing === null && edits.length === 0;
   return (
     <Pane
       label={name}
@@ -102,15 +110,17 @@ export function DetailPane({
         <>
           <Face who={who} id={agent} size="lg" />
           <h3 title={name}>{name}</h3>
-          {job !== null && <Badge>{job.role}</Badge>}
+          {badge !== undefined && <Badge>{badge}</Badge>}
         </>
       }
     >
-      {doing !== null && (
+      {/* Without a tool call, it is the checklist's step, which the list marks. */}
+      {doing !== null && !(listed && doing.verb === null) && (
         <ol className="pane-edits">
           <LiveLine doing={doing} who={who} repos={repos} />
         </ol>
       )}
+      {listed && <Steps steps={steps} />}
       <Outcome work={work} onCommit={onCommit && ((hash) => onCommit(hash, agent))} />
       {lines}
       {bare && (
