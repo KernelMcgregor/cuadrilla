@@ -4,6 +4,7 @@ ends that, and a comment that goes to one of its workers. The repositories are r
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -83,6 +84,19 @@ def test_a_reply_ends_it_until_the_same_agents_are_done_again(
     end_turn(orch)
     check(checking)
     assert only(orch)["round"] != first["round"]
+
+
+def test_it_is_not_ready_while_what_follows_a_turn_is_not_decided(
+    orch: Orchestrator, lead: str
+) -> None:
+    assert only(orch)["chat"] == lead
+    last = orch.store.runs_of(lead)[-1]
+    orch.store.update_run(last.id, pid=os.getpid())  # its runner, which is still at it
+    orch.store.mark_settling(last.id, True)
+    assert orch.ready_to_test() == []
+
+    orch.store.mark_settling(last.id, False)
+    assert only(orch)["chat"] == lead
 
 
 def test_a_comment_to_a_worker_is_checked_and_asked_about_again(
