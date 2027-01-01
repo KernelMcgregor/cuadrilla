@@ -25,6 +25,7 @@ from agentd.core import archive, commands, folders, inbox, launcher, step_check,
 from agentd.errors import OrchestratorError
 from agentd.models import Agent, RunStatus
 from agentd.service import Orchestrator
+from agentd.store import Store
 
 SHARED = {"worktrees": "shared"}
 
@@ -397,6 +398,40 @@ def test_a_loops_command_is_run_apart_and_judges_the_step(
     review(orch, lead, "approved")
     step_check.main(checks[-1])
     assert current(orch, lead).step == "wrap"
+
+
+def test_a_chat_works_until_its_ended_check_has_moved_it_on(
+    orch: Orchestrator, project: str, checks: list[int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lead = at_review(orch, project, looped({"command": "true"}))
+    review(orch, lead, "approved")
+    row = current(orch, lead)
+    drive, seen = steps.drive, []
+
+    def driving(store: Store, chat_id: str, *args: Any) -> None:
+        outcome = step_runs.get_step(store, row.id).outcome
+        seen.append((outcome, state(orch, project, lead), orch.checking()))
+        drive(store, chat_id, *args)
+
+    monkeypatch.setattr(steps, "drive", driving)
+    monkeypatch.setattr(steps, "resume", lambda *_: None)  # the chat list's sweep drives too
+
+    step_check.main(row.id)
+
+    assert seen == [("passed", "working", [lead])]
+    assert current(orch, lead).step == "wrap"
+    assert orch.checking() == []
+
+
+def test_a_check_that_fails_to_move_its_chat_on_leaves_it_not_working(
+    orch: Orchestrator, project: str, checks: list[int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lead = at_review(orch, project, looped({"command": "true"}))
+    review(orch, lead, "approved")
+    monkeypatch.setattr(steps, "drive", lambda *_: {}["gone"])
+    with pytest.raises(KeyError):
+        step_check.main(current(orch, lead).id)
+    assert orch.checking() == []
 
 
 def test_a_result_that_fails_saves_the_command(

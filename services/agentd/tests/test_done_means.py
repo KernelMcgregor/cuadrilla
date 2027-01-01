@@ -56,6 +56,7 @@ from agentd.core import (
     launcher,
     lifecycle,
     step_check,
+    steps,
 )
 from agentd.core import overnight as overnight_ops
 from agentd.errors import OrchestratorError
@@ -63,6 +64,7 @@ from agentd.models import RunStatus
 from agentd.providers.base import Loadout
 from agentd.providers.claude import loadout_flags
 from agentd.service import Orchestrator
+from agentd.store import Store
 
 DONE_MEANS = True  # conftest.work_counts_as_done
 
@@ -147,6 +149,51 @@ def test_changed_work_is_checked_and_committed_once_it_passes(
 
     turn(orch, lead, "What did you change?")  # the same work, now committed
     assert checking == []
+
+
+@pytest.mark.parametrize("command", ["true", "false"])
+@pytest.mark.parametrize("in_step", [False, True])
+def test_a_chat_works_until_its_ended_checks_have_moved_it_on(
+    orch: Orchestrator,
+    project: str,
+    tree: Path,
+    repo: Path,
+    checking: list[int],
+    monkeypatch: pytest.MonkeyPatch,
+    command: str,
+    in_step: bool,
+) -> None:
+    names(repo, command)
+    means(orch, project, "tests")
+    if in_step:
+        lead = start(orch, project, flow("short", BUILD, team=SHARED))
+        (tree / "login.py").write_text("x\n")
+        end_turn(orch)
+    else:
+        lead = checked_now(orch, project, tree)
+    [round_id] = checking
+    seen: list[Any] = []
+
+    def seeing(name: str, follows: Any) -> Any:
+        def step(store: Store, chat_id: str, *args: Any) -> None:
+            ended = done_rounds.get(store, round_id).status != done_rounds.RUNNING
+            seen.append((name, ended, state(orch, project, lead), orch.checking()))
+            follows(store, chat_id, *args)
+
+        return step
+
+    monkeypatch.setattr(steps, "drive", seeing("drive", steps.drive))
+    monkeypatch.setattr(lifecycle, "came_to_rest", seeing("rest", lifecycle.came_to_rest))
+    # The chat list's sweeps would move the chat on themselves.
+    monkeypatch.setattr(steps, "resume", lambda *_: None)
+    monkeypatch.setattr(lifecycle, "resume_checks", lambda *_: None)
+
+    check(checking)
+
+    where = ["drive", "rest"] if in_step else ["rest"]
+    assert seen == [(name, True, "working", [lead]) for name in where]
+    assert orch.checking() == []
+    assert state(orch, project, lead) == ("in_review" if command == "true" else "working")
 
 
 def test_a_failure_goes_back_to_the_lead_up_to_the_tries_then_the_owner_is_asked(
