@@ -46,12 +46,20 @@ export async function checkScreen(
     const { violations } = await page.evaluate(async () => {
       // What takes its theme in code draws again after the root has changed.
       await new Promise((drawn) => setTimeout(drawn, 50));
-      // Colours that are still changing would be judged half way.
+      // Colours that are still changing would be judged half way. Waiting once is not enough: inside
+      // a parent that fades too, a fade can start again when the parent's ends.
       // The terminal's cursor blinks without end.
-      const ending = document
-        .getAnimations()
-        .filter((each) => each.effect?.getComputedTiming().endTime !== Infinity);
-      await Promise.allSettled(ending.map((each) => each.finished));
+      const ending = () =>
+        document
+          .getAnimations()
+          .filter(
+            (each) =>
+              each.playState !== "finished" &&
+              each.effect?.getComputedTiming().endTime !== Infinity,
+          );
+      for (let left = ending(); left.length > 0; left = ending()) {
+        await Promise.allSettled(left.map((each) => each.finished));
+      }
       const { axe } = window as unknown as {
         axe: { run(options: object): Promise<AxeResults> };
       };
