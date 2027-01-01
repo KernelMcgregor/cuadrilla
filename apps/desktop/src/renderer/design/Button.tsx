@@ -50,9 +50,8 @@ export function IconButton({
     >
       <Icon name={icon} />
       {count > 0 && (
-        // Its button's description says it.
-        <span className="ui-count" data-count={count > 99 ? "99+" : count} aria-hidden="true">
-          <Count value={count} most={99} />
+        <span className="ui-count">
+          <Count value={count} most={99} drawn />
         </span>
       )}
     </Button>

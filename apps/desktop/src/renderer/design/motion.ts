@@ -191,7 +191,8 @@ export function useCountMotion<E extends HTMLElement>(value: number, shown: stri
     // One that still rolls gives way.
     while (count.children.length > 1) count.lastElementChild!.remove();
     const picture = pictureOf(number, { left: "0", top: "0" });
-    picture.textContent = was.shown;
+    if (number.dataset.count === undefined) picture.textContent = was.shown;
+    else picture.dataset.count = was.shown;
     count.append(picture);
     const roll = getComputedStyle(count).getPropertyValue("--motion-roll").trim() || "0px";
     const [below, above] = [`0 ${roll}`, `0 calc(-1 * ${roll})`];

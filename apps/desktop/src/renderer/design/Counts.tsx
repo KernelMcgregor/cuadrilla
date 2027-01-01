@@ -2,12 +2,23 @@
 
 import { useCountMotion } from "./motion";
 
-/** A count, which rolls to its new value. Above `most` it says that it is more. */
-export function Count({ value, sign = "", most = Infinity }: { value: number; sign?: string; most?: number }) {
+/** A count, which rolls to its new value. Above `most` it says that it is more. One that is `drawn`
+ *  is no text of the page (controls.css), for a button whose label can't hold it. */
+export function Count({
+  value,
+  sign = "",
+  most = Infinity,
+  drawn = false,
+}: {
+  value: number;
+  sign?: string;
+  most?: number;
+  drawn?: boolean;
+}) {
   const shown = value > most ? `${most}+` : `${sign}${value}`;
   return (
     <span className="rolling" ref={useCountMotion<HTMLSpanElement>(value, shown)}>
-      <span>{shown}</span>
+      {drawn ? <span data-count={shown} /> : <span>{shown}</span>}
     </span>
   );
 }

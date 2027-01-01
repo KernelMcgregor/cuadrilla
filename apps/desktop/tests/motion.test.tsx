@@ -187,6 +187,14 @@ describe("a count", () => {
     expect(container.textContent).toBe("3");
   });
 
+  it("adds no text to the page when it is drawn", () => {
+    const { container, rerender } = render(<Count value={4} drawn />);
+    rerender(<Count value={5} drawn />);
+    const drawn = [...container.querySelectorAll<HTMLElement>("[data-count]")];
+    expect(drawn.map((each) => each.dataset.count)).toEqual(["5", "4"]);
+    expect(container.textContent).toBe("");
+  });
+
   it("stays still while it shows the same", () => {
     const { container, rerender } = render(<Count value={100} most={99} />);
     rerender(<Count value={101} most={99} />);
