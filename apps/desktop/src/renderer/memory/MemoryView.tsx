@@ -14,9 +14,11 @@ import { Badge } from "../design/Badge";
 import { Button } from "../design/Button";
 import { Empty } from "../design/Empty";
 import { Field } from "../design/Field";
+import { wordOf } from "../design/glossary";
 import { Icon } from "../design/Icon";
 import { List, ListRow, Rows } from "../design/List";
 import { Markdown } from "../design/Markdown";
+import { useTerm } from "../design/Term";
 import { memoryEntry, type DecisionView } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { AddNote } from "./AddNote";
@@ -36,6 +38,7 @@ import {
   lineOf,
   memoryPath,
   reasons,
+  typeMeaning,
   TYPES,
   typeName,
   usedBy,
@@ -153,12 +156,13 @@ export function MemoryView({ show }: { show?: { project: string; title: string }
         <div className="memory-kinds" data-empty={listed.length === 0 || undefined}>
           <List label="Kinds">
             {KINDS.filter(([kind]) => kind !== "fact" || counts.fact > 0).map(([kind, title]) => (
-              <ListRow
+              <KindRow
                 key={kind}
+                kind={kind}
                 title={title}
-                meta={counts[kind]}
+                count={counts[kind]}
                 selected={at === kind}
-                onClick={() => setPicked(kind)}
+                onPick={() => setPicked(kind)}
               />
             ))}
           </List>
@@ -300,6 +304,29 @@ export function MemoryView({ show }: { show?: { project: string; title: string }
   );
 }
 
+/** A kind in the sidebar, with what it holds in a tooltip. */
+function KindRow({
+  kind,
+  title,
+  count,
+  selected,
+  onPick,
+}: {
+  kind: Kind;
+  title: string;
+  count: number;
+  selected: boolean;
+  onPick(): void;
+}) {
+  const term = useTerm(kind === "all" ? null : wordOf(kindName(kind)), { beside: true });
+  return (
+    <>
+      <ListRow {...term.props} title={title} meta={count} selected={selected} onClick={onPick} />
+      {term.tip}
+    </>
+  );
+}
+
 function EntryCard({
   entry,
   selected,
@@ -336,13 +363,18 @@ function EntryCard({
   );
 }
 
-function KindBadge({ entry }: { entry: MemoryEntry }) {
+/** `stop`: Tab stops at it; not on a card, where it repeats down the list inside a button. */
+function KindBadge({ entry, stop = false }: { entry: MemoryEntry; stop?: boolean }) {
   const kind = kindOf(entry);
+  const { props, tip } = useTerm(kind === null ? null : wordOf(kindName(kind)));
   return (
     kind !== null && (
-      <span className="memory-kind" data-kind={kind}>
-        {kindName(kind)}
-      </span>
+      <>
+        <dfn {...props} className="term memory-kind" data-kind={kind} tabIndex={stop ? 0 : undefined}>
+          {kindName(kind)}
+        </dfn>
+        {tip}
+      </>
     )
   );
 }
@@ -461,7 +493,7 @@ function EntryDetail({
   return (
     <section className="memory-detail" aria-label={entry.title}>
       <header>
-        <KindBadge entry={entry} />
+        <KindBadge entry={entry} stop />
         <span className="memory-file">{whereKept(entry)}</span>
       </header>
       {mode === "edit" ? (
@@ -590,7 +622,7 @@ function EditForm({
       <Field label="Title">
         <input {...field("title")} required />
       </Field>
-      <Field label="Type">
+      <Field label="Type" about={typeMeaning(changes.type)}>
         <select {...field("type")}>
           {/* An older type stays, until you pick another. */}
           {!TYPES.some(([type]) => type === entry.type) && (

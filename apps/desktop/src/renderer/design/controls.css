@@ -264,6 +264,7 @@
   color: var(--text-muted);
 }
 
+.ui-field-about,
 .ui-field-error {
   margin: 0;
   font-size: var(--text-sm);

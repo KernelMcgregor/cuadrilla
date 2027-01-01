@@ -7,7 +7,7 @@ import { problem } from "../chats/api";
 import { Button } from "../design/Button";
 import { Field } from "../design/Field";
 import { useDraft } from "../layout/drafts";
-import { TYPES, type MemoryEntry } from "./memory";
+import { typeMeaning, TYPES, type MemoryEntry } from "./memory";
 
 const PLACES = [
   ["project", "This project"],
@@ -79,7 +79,7 @@ export function AddNote({
             onChange={(event) => setBody(event.target.value)}
           />
         </Field>
-        <Field label="Kind">
+        <Field label="Kind" about={typeMeaning(type)}>
           <select value={type} onChange={(event) => setType(event.target.value)}>
             {TYPES.map(([each, name]) => (
               <option key={each} value={each}>
