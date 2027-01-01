@@ -1640,6 +1640,9 @@ the service refuses where an entry there has its title or its text. A private en
 and how many agents were. *Stale* marks an entry not validated for 90 days, *Conflict* one whose
 title clashes with another entry's but whose body differs. The newest come first.
 
+On a wide window the list keeps the width its cards need, in two columns where they fit, and the
+entry picked takes the rest, in lines of at most 580 px.
+
 - **Edit** changes the title, type, body, paths and expiry date; an empty paths or expiry clears
   it. The service refuses what it would refuse from an agent, such as text that looks like a
   secret, and the form says why.
