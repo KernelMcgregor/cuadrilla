@@ -7,5 +7,8 @@ export default defineConfig({
   plugins: [react()],
   test: {
     include: ["tests/**/*.test.{ts,tsx}"],
+    setupFiles: ["tests/setup.ts"],
+    // Longer than one wait of tests/setup.ts, so that a wait that fails says what it waited for.
+    testTimeout: 15_000,
   },
 });
