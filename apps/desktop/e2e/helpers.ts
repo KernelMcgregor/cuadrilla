@@ -39,8 +39,25 @@ export async function launch(home: string, port: number, env: Record<string, str
     },
   });
   keepOutput(app);
+  await mendPerformance(app);
   await designSize(app);
   return app;
+}
+
+/** Gives the main process its `performance` back if Playwright cost it. Node loads that global when
+ *  it is first read, and keeps what it then finds. Playwright's first call into the process reads it,
+ *  and may interrupt the very load: it then stays undefined, every `fetch` of the process throws, and
+ *  the app never hears the service it started (#807). Only an inspector can interrupt so, hence the
+ *  repair is here and not in the app. */
+function mendPerformance(app: ElectronApplication): Promise<void> {
+  return app.evaluate(async () => {
+    const hooks = process.getBuiltinModule("node:perf_hooks");
+    while (globalThis.performance === undefined) {
+      console.error("e2e: the main process had lost its performance global; mending it (#807)");
+      await new Promise((done) => setImmediate(done)); // the interrupted load ends first
+      globalThis.performance = hooks.performance;
+    }
+  });
 }
 
 /** Gives each of the app's windows the size the app is designed at, whatever screen the tests run
