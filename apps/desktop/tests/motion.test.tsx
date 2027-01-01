@@ -1,22 +1,34 @@
 // @vitest-environment jsdom
-// The app's motion (design/motion.ts): when things may move, a list whose rows come and go, and
-// the tabs' underline. jsdom draws nothing, so the tests say where each row and tab is.
+// The app's motion (design/motion.ts): when things may move, a list whose rows come and go, a
+// count that rolls and the tabs' underline. jsdom draws nothing, so the tests say where each row and tab is.
 
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { changeAppearance, DEFAULT_APPEARANCE, lessMotion } from "../src/renderer/design/appearance";
+import { Count } from "../src/renderer/design/Counts";
 import { Rows } from "../src/renderer/design/List";
 import { inMs, slideAway } from "../src/renderer/design/motion";
 import { Tab, Tabs } from "../src/renderer/design/Tabs";
+import { tokens } from "./fixtures/tokens";
 
 const ROW = 30;
 const TAB = 80;
 
 /** What was animated: the row's or tab's text, and from what. */
-let animated: { text: string; from: Keyframe; options: KeyframeAnimationOptions }[];
+let animated: { text: string; from: Keyframe; to: Keyframe; options: KeyframeAnimationOptions }[];
+/** Ends what was animated, as the browser does when its time is over. */
+let finish: (() => void)[];
 const moves = () => animated.filter(({ from }) => from.translate !== undefined);
 const fades = () => animated.filter(({ from }) => from.opacity !== undefined);
+const fadesOut = () => animated.filter(({ to }) => to.opacity === 0);
+/** What only shows that something goes. */
+const pictures = (container: HTMLElement) => [...container.querySelectorAll('[aria-hidden="true"]')];
+async function finishAll() {
+  for (const done of finish) done();
+  await Promise.resolve();
+  await Promise.resolve();
+}
 
 const PLACES = ["offsetTop", "offsetLeft", "offsetWidth", "offsetHeight"] as const;
 const own = new Map(
@@ -37,10 +49,14 @@ beforeEach(() => {
   } as unknown as typeof window.openfleet;
   changeAppearance(DEFAULT_APPEARANCE);
   animated = [];
+  finish = [];
+  for (const [name, value] of Object.entries(tokens.light)) {
+    if (/^--(motion|ease)-/.test(name)) document.documentElement.style.setProperty(name, value);
+  }
   HTMLElement.prototype.animate = function (this: HTMLElement, frames, options) {
-    const from = (frames as Keyframe[])[0];
-    animated.push({ text: this.textContent!, from, options: options as KeyframeAnimationOptions });
-    return {} as Animation;
+    const [from, to] = frames as Keyframe[];
+    animated.push({ text: this.textContent!, from, to, options: options as KeyframeAnimationOptions });
+    return { finished: new Promise<void>((resolve) => finish.push(resolve)) } as unknown as Animation;
   };
   const place = (name: (typeof PLACES)[number], get: (this: HTMLElement) => number) =>
     Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get });
@@ -56,6 +72,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  document.documentElement.removeAttribute("style");
   delete (HTMLElement.prototype as { animate?: unknown }).animate;
   delete (window as { matchMedia?: unknown }).matchMedia;
   for (const [name, property] of own) Object.defineProperty(HTMLElement.prototype, name, property);
@@ -110,14 +127,27 @@ describe("a list's rows", () => {
     ]);
   });
 
-  it("close the gap of one that is removed, which is gone at once", () => {
-    const { rerender } = render(list(["a", "b", "c"]));
+  it("close the gap of one that is removed once its picture has faded out", async () => {
+    const { container, rerender } = render(list(["a", "b", "c"]));
     rerender(list(["b", "c"]));
-    expect(screen.queryByText("a")).toBeNull();
+    expect(screen.getAllByRole("listitem").map((row) => row.textContent)).toEqual(["b", "c"]);
+    expect(fadesOut()).toMatchObject([{ text: "a", options: { duration: 160 } }]);
+    for (const { options } of moves()) {
+      expect(options).toMatchObject({ duration: 160, delay: 160, fill: "backwards" });
+    }
+    expect(pictures(container)[0]).toMatchObject({ inert: true, tagName: "UL" });
+    await finishAll();
+    expect(pictures(container)).toEqual([]);
     expect(moves().map(({ text, from }) => [text, from.translate])).toEqual([
       ["b", `0px ${ROW}px`],
       ["c", `0px ${ROW}px`],
     ]);
+  });
+
+  it("only fade in when none of the rows before is left: it is another list", () => {
+    const { rerender } = render(list(["a", "b"]));
+    rerender(list(["c"]));
+    expect(animated).toMatchObject([{ text: "c", from: { opacity: 0 } }]);
   });
 
   it("only fade with less motion", () => {
@@ -125,12 +155,42 @@ describe("a list's rows", () => {
     const { rerender } = render(list(["a", "b"]));
     rerender(list(["b", "new"]));
     expect(fades().map(({ text }) => text)).toEqual(["new"]);
+    expect(fades()[0].options.delay).toBeUndefined();
+    expect(fadesOut().map(({ text }) => text)).toEqual(["a"]);
     expect(moves()).toEqual([]);
   });
 
   it("stay under the pointer while a menu of theirs is open", () => {
     const { rerender } = render(list(["a", "b"], "b"));
     rerender(list(["b"], "b"));
+    expect(animated).toEqual([]);
+  });
+});
+
+describe("a count", () => {
+  it("rolls to its new value, up when it grew and down when it shrank", async () => {
+    const { container, rerender } = render(<Count value={4} />);
+    expect(animated).toEqual([]);
+    rerender(<Count value={5} />);
+    const [up, down] = ["0 calc(-1 * 1em)", "0 1em"];
+    expect(animated).toMatchObject([
+      { text: "5", from: { translate: down, opacity: 0 }, options: { duration: 200 } },
+      { text: "4", to: { translate: up, opacity: 0 }, options: { duration: 200 } },
+    ]);
+    rerender(<Count value={3} />);
+    expect(animated.slice(2)).toMatchObject([
+      { text: "3", from: { translate: up } },
+      { text: "5", to: { translate: down } },
+    ]);
+    expect(pictures(container)).toHaveLength(1);
+    await finishAll();
+    expect(container.textContent).toBe("3");
+  });
+
+  it("stays still while it shows the same", () => {
+    const { container, rerender } = render(<Count value={100} most={99} />);
+    rerender(<Count value={101} most={99} />);
+    expect(container.textContent).toBe("99+");
     expect(animated).toEqual([]);
   });
 });
@@ -170,15 +230,6 @@ describe("the tabs' underline", () => {
 
 describe("a details pane that closes", () => {
   it("leaves a picture of itself, which takes no input and goes when it has slid out", async () => {
-    let done = () => {};
-    HTMLElement.prototype.animate = function (this: HTMLElement, frames, options) {
-      animated.push({
-        text: this.textContent!,
-        from: (frames as Keyframe[])[0],
-        options: options as KeyframeAnimationOptions,
-      });
-      return { finished: new Promise<void>((resolve) => (done = resolve)) } as unknown as Animation;
-    };
     const { container } = render(<section>Details</section>);
     slideAway(container.querySelector("section")!);
     const picture = container.querySelector("section:nth-of-type(2)")!;
@@ -187,9 +238,7 @@ describe("a details pane that closes", () => {
     expect(animated).toMatchObject([
       { text: "Details", from: { opacity: 0 }, options: { direction: "reverse" } },
     ]);
-    done();
-    await Promise.resolve();
-    await Promise.resolve();
+    await finishAll();
     expect(container.querySelectorAll("section")).toHaveLength(1);
   });
 });

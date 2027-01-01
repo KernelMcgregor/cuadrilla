@@ -30,3 +30,17 @@ once.
 
 **Reduce motion** (the Mac's setting, or Settings › Appearance): no movement or scaling, only
 fades of 120 ms. The live dot doesn't pulse.
+
+## Where the app differs
+
+On purpose (#759), as #730 let things that close go at once so that nothing waits:
+
+- A view or a tab's content comes down 6 px, not up: from below it would make its box scroll. The
+  Preview only fades, as its native page is placed where the panel is when it opens.
+- What closes is gone at once, except a list's details pane, a removed row and a count's old number,
+  which leave a picture that takes no input. A list that empties, or shows other rows altogether,
+  goes at once too.
+- An added row fades in at its full height while the others slide to make room.
+- There are no toasts: the app reports errors only, inline.
+
+Not built yet (#857): the live dot's pulse, and edits streaming in.

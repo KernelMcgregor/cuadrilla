@@ -104,17 +104,44 @@ describe("the motion tokens", () => {
     );
   };
 
-  it("are the three durations and the two easings", () => {
-    expect(inRule(":root {\n  color-scheme: light dark;")).toMatchObject({
-      "--motion-fast": "120ms",
-      "--motion-base": "200ms",
-      "--motion-slow": "320ms",
-    });
+  const spec = readFileSync(join(__dirname, "../../../docs/design/motion.md"), "utf8");
+  /** The cells after a row's first, by that first one. */
+  const rows = new Map(
+    [...spec.matchAll(/^\| (.+) \|$/gm)].map(([, row]) => {
+      const [name, ...cells] = row.split(" | ");
+      return [name, cells];
+    }),
+  );
+  const motion = inRule(":root {\n  color-scheme: light dark;");
+
+  it("are the durations and the easings of docs/design/motion.md", () => {
+    const ms = (name: string) => motion[name].replace("ms", " ms");
+    expect(rows.get("Fast")).toEqual([ms("--motion-fast")]);
+    expect(rows.get("Base")).toEqual([ms("--motion-base")]);
+    expect(rows.get("Slow")).toEqual([ms("--motion-slow")]);
+    expect(rows.get("Popover, menu, Land")![1]).toBe(ms("--motion-quick"));
+    expect(rows.get("Close a pane, Esc")![1]).toBe(ms("--motion-quick"));
+    expect(rows.get("List item removed")![1]).toBe(`${ms("--motion-quick")} + ${ms("--motion-quick")}`);
+    expect(rows.get("Open a details pane")![1]).toBe(ms("--motion-open"));
+    const curve = (name: string) =>
+      `\`${new RegExp(`${name}: ([^;]+);`).exec(css)![1].replaceAll("0.", ".")}\``;
+    expect(rows.get("Ease out")).toEqual([curve("--ease-out")]);
+    expect(rows.get("Ease in-out")).toEqual([curve("--ease-in-out")]);
     expect([...css.matchAll(/(--ease-[\w-]+):/g)].map(([, name]) => name)).toEqual(["--ease-out", "--ease-in-out"]);
   });
 
-  it("take movement away, and only that, when the switch or the system asks", () => {
-    const still = { "--motion-shift": "0px", "--motion-scale": "1", "--motion-pop": "1", "--motion-move": "0ms", "--motion-guide": "0ms", "--motion-slide": "0px" };
+  it("move as far as docs/design/motion.md says", () => {
+    const px = (name: string) => motion[name].replace("px", " px");
+    expect(rows.get("Switch view or tab")![0]).toContain(`rises ${px("--motion-shift")};`);
+    expect(rows.get("Dialog")![0]).toContain(`rises ${px("--motion-rise")} `);
+    expect(rows.get("Open a details pane")![0]).toContain(` ${px("--motion-slide")} `);
+    expect(rows.get("Popover, menu, Land")![0]).toContain(`${Number(motion["--motion-scale"]) * 100} %`);
+  });
+
+  it("take movement away and make every fade a fast one when the switch or the system asks", () => {
+    expect(spec).toContain(`fades of ${motion["--motion-fast"].replace("ms", " ms")}.`);
+    const fast = "var(--motion-fast)";
+    const still = { "--motion-quick": fast, "--motion-base": fast, "--motion-open": fast, "--motion-slow": fast, "--motion-shift": "0px", "--motion-rise": "0px", "--motion-scale": "1", "--motion-roll": "0px", "--motion-move": "0ms", "--motion-guide": "0ms", "--motion-slide": "0px" };
     expect(inRule(':root[data-motion="reduced"] {')).toEqual(still);
     expect(inRule("@media (prefers-reduced-motion: reduce) {\n  :root {")).toEqual(still);
   });

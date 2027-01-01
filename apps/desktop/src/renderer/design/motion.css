@@ -1,8 +1,10 @@
 /* The app's motion: one set of transitions, in the tokens' durations and easings (tokens.css).
    What shows has already changed when it moves, and what closes is gone at once (a details pane
-   leaves a picture of itself, which takes no input), so nothing waits on any of it. Movement is made only of `--motion-shift`, `--motion-scale`, `--motion-pop`,
-   `--motion-slide` and `--motion-move`, which are none when less motion is asked for: only the fades are left.
-   design/motion.ts moves what CSS can't: a list's rows and the tabs' underline. */
+   and a list's row leave a picture, which takes no input), so nothing waits on any of it. Movement is
+   made only of `--motion-shift`, `--motion-rise`, `--motion-slide`, `--motion-scale`,
+   `--motion-roll`, `--motion-move` and `--motion-guide`, which are none when less motion is asked
+   for: only the fades are left. design/motion.ts moves what CSS can't: a list's rows, the tabs'
+   underline and a count. */
 
 :root {
   /* A fold opens to the height of what it holds. */
@@ -26,7 +28,7 @@
 @keyframes rise-in {
   from {
     opacity: 0;
-    translate: 0 var(--motion-shift);
+    translate: 0 var(--motion-rise);
   }
 }
 
@@ -43,7 +45,7 @@
 
 @keyframes side-in {
   from {
-    translate: calc(2 * var(--motion-shift)) 0;
+    translate: var(--motion-slide) 0;
   }
 }
 
@@ -58,13 +60,6 @@
   from {
     opacity: 0;
     scale: var(--motion-scale);
-  }
-}
-
-@keyframes pop-in {
-  from {
-    opacity: 0;
-    scale: var(--motion-pop);
   }
 }
 
@@ -107,7 +102,7 @@
 .branch-menu,
 .skill-options {
   transform-origin: top right;
-  animation: grow-in var(--motion-fast) var(--ease-out);
+  animation: grow-in var(--motion-quick) var(--ease-out);
 }
 
 .ui-menu-items[data-at-point="true"],
@@ -123,11 +118,11 @@
 /* Panels, from their edge. The one at the window's edge holds what slides in it, which would
    make the window scroll. */
 .beside {
-  animation: hold-in var(--motion-base) var(--ease-out);
+  animation: hold-in var(--motion-open) var(--ease-out);
 }
 
 .beside > * {
-  animation: side-in var(--motion-base) var(--ease-out);
+  animation: side-in var(--motion-open) var(--ease-out);
 }
 
 /* The details of a list's picked row; slideAway (motion.ts) takes them out. */
@@ -142,7 +137,7 @@
 
 /* Dialogs and the palette. */
 .ui-overlay {
-  animation: fade-in var(--motion-fast) var(--ease-out);
+  animation: fade-in var(--motion-base) var(--ease-out);
 }
 
 .ui-dialog,
@@ -155,17 +150,22 @@
   animation: fade-in var(--motion-fast) var(--ease-out);
 }
 
-/* A count that changed: the Inbox's, and an icon button's. */
+/* A count: it fades in, and rolls to its next value (useCountMotion, motion.ts). */
 .ui-count,
 .inbox-count {
-  animation: pop-in var(--motion-slow) var(--ease-out);
+  animation: fade-in var(--motion-base) var(--ease-out);
 }
 
-.inbox-count {
+.rolling,
+.rolling > span {
   display: inline-block;
 }
 
-/* States: an agent's or a chat's, a step's, a switch's. */
+.rolling {
+  position: relative;
+}
+
+/* States: an agent's or a chat's and a step's, then a control's, which answers sooner. */
 .ui-dot,
 .ui-badge,
 .ui-switch,
@@ -174,9 +174,15 @@
 [data-tone],
 [data-state],
 .chat .checklist li {
-  transition-duration: var(--motion-base);
+  transition-duration: var(--motion-slow);
   transition-property: color, background-color, border-color, text-decoration-color;
   transition-timing-function: var(--ease-in-out);
+}
+
+.ui-switch,
+.ui-segmented > button,
+.ui-tab {
+  transition-duration: var(--motion-base);
 }
 
 .ui-switch::before {
