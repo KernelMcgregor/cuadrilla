@@ -58,6 +58,17 @@ it("shows the preset and its dials in words", async () => {
   expect(checks.map((each) => each.textContent)).toEqual(["Tests", "Lint", "Review agent"]);
 });
 
+it("says under each row's name what it does", async () => {
+  kept[PROJECT] = profile("review", { land: "pull_request" });
+  render(<AutomationSettings project="my-app" />);
+  await card("Review");
+  const rows = screen.getAllByRole("heading", { level: 3 });
+  expect(rows).toHaveLength(10);
+  for (const name of rows) {
+    expect(name.nextElementSibling?.textContent, name.textContent ?? "").toMatch(/^[A-Z].+\.$/);
+  }
+});
+
 it("says that it loads, then why it could not", async () => {
   let fail = (_: Error) => {};
   call.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)));
