@@ -17,7 +17,7 @@ gets.
 - [`chrome`: Claude in Chrome](#chrome-claude-in-chrome)
 - [`preview`: Preview browser tools](#preview-preview-browser-tools)
 - [`diagrams`: Diagrams](#diagrams-diagrams)
-- [Code graph: not available yet](#code-graph-not-available-yet)
+- [Code graph: not available](#code-graph-not-available)
 - [MCP servers](#mcp-servers)
 - [Adding a capability](#adding-a-capability)
 
@@ -447,10 +447,10 @@ Both descriptions are JSON in the chat's task folder, `.agents/tasks/<chat>/`: `
 [it does the plans](workflows.md#at-run-time); commit the files yourself, or ask the lead to, to keep
 them with the work.
 
-## Code graph: not available yet
+## Code graph: not available
 
 [ADR 0035](adr/0035-codebase-agent.md) planned a second capability beside Diagrams: an index of the code
-that agents ask who calls a function, or which route a page uses. It isn't built, so for now there is
+that agents ask who calls a function, or which route a page uses. It was dropped after a trial, so there is
 nothing to turn on and nothing is installed.
 
 [codebase-memory-mcp](https://github.com/DeusData/codebase-memory-mcp) (MIT) was tried for it in December 2026. It found

@@ -42,9 +42,10 @@ def pull_request_drafts(orch: Facade, project_name: str, chat_id: str) -> dict[s
     the description are the chat's, for all of them. `name`: null for the only one; `commits`: how
     many the branch has that its own base has not, and `files`, `added` and `removed` what they
     change; `uncommitted`: files a pull request would lack; `pull_request`: {number, url,
-    state, draft, base} or null; `flow`: the repository's work branch, or null; `landed`: {base, way, commit} once all of the branch went into `base`
-    without one (core/land.py), with what that changed, else null; `blocked`: why none can be
-    opened now (the host can't be asked, too), or null."""
+    state, draft, base} or null, also null once the branch has commits made after its merge;
+    `flow`: the repository's work branch, or null; `landed`: {base, way, commit} once all of the
+    branch went into `base` without one (core/land.py), with what that changed, else null;
+    `blocked`: why none can be opened now (the host can't be asked, too), or null."""
     lead = chat_lead(orch, project_name, chat_id)
     try:
         work = deliveries(orch, lead)
@@ -234,6 +235,8 @@ def draft_of(
     if remote:
         try:
             found = hosts.last_pull_request(each.tree, each.branch)
+            if found and _went_on(each, remote, found):
+                found = None  # what came after its merge needs another
         except hosts.HostError as exc:
             blocked = blocked or str(exc)
     changes = {"files": 0, "added": 0, "removed": 0}
@@ -255,6 +258,24 @@ def draft_of(
         "landed": {"base": last.base, "way": last.way, "commit": last.made} if last else None,
         "blocked": blocked,
     }
+
+
+def _went_on(each: Delivery, remote: str, found: hosts.PullRequest) -> bool:
+    """Whether the branch has commits made after its pull request was merged. Counting those its
+    base lacks won't do: after a squash the base has none of the old ones. False too when the
+    commit it was merged at can't be had."""
+    if found.state != "MERGED" or not found.head:
+        return False
+    if not git.has_commit(each.repo, remote, found.head, hosts.GH_SECONDS):
+        return False
+    known = [found.head, each.base]
+    # The base as last fetched: merged into the branch since, its commits are no work of the chat.
+    there = f"refs/remotes/{remote}/{found.base}"
+    if found.base and git.resolve_commit(each.repo, there, git.own_env()):
+        known.append(there)
+    span = (f"refs/heads/{each.branch}", *(f"^{commit}" for commit in known))
+    args = ("rev-list", "--count", "--no-merges", *span, "--")
+    return git.git(each.repo, *args, timeout=git.CHECK_TIMEOUT) != "0"
 
 
 def _branches(each: Delivery, remote: str) -> list[str]:

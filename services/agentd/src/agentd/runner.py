@@ -1026,7 +1026,6 @@ def without_unset_servers(
     return capabilities.Resolution(items, tuple(wirings)), unset
 
 
-PRIVATE_FILE_MODE = 0o600
 PRIVATE_RUN_FILE = re.compile(r"^mcp-(\d+)\.json\Z")  # config.mcp_config_file
 
 
@@ -1058,14 +1057,8 @@ class PrivateFiles:
 
     def write(self, files: dict[Path, str]) -> None:
         for path, content in files.items():
-            directory = config.private_dir()
-            if path.parent != directory:
-                path.parent.mkdir(mode=config.PRIVATE_DIR_MODE, parents=True, exist_ok=True)
             self.paths.add(path)
-            path.unlink(missing_ok=True)
-            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
-            with os.fdopen(os.open(path, flags, PRIVATE_FILE_MODE), "w", encoding="utf-8") as out:
-                out.write(content)
+            config.write_private_file(path, content)
         if files:
             try:
                 self.sweep()

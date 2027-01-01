@@ -273,7 +273,8 @@ Progress while the lead of a chat on Auto has yet to pick its workflow
   The last two land every changed repository in one go
   ([what they check](../../docs/automation.md#landing-work-yourself)). Files that aren't committed stay out,
   and the panel says how many. Where the base changed the same lines, **Resolve the conflicts** opens
-  [Conflicts](#conflicts). Once every pull request is merged, the button is their numbers instead.
+  [Conflicts](#conflicts). Once every pull request is merged, the button is their numbers instead;
+  it is **Land** again when the chat commits more after that.
 - **Stop**, while an agent of the chat works, stops them, the workers before the lead.
 - **⋯** has what you can do to the chat: **Mark done**, **Back to working**, **Snooze for a week**,
   **Rename**, **Archive** and **Delete chat…**, as its row in the list.

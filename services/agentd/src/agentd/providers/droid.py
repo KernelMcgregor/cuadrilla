@@ -50,6 +50,7 @@ from .base import (
     Event,
     FileEdit,
     Invocation,
+    QuickTurn,
     RunContext,
     ToolCall,
     Usage,
@@ -220,6 +221,7 @@ class DroidProvider:
     credit = kit.Credit("[Factory Droid](https://factory.ai)", kit.TRAILER_IF_ADDED)
     cache_effect = {"model": "restarts", "effort": "may restart"}
     config_env = (HOME_ENV,)
+    quick_turn = QuickTurn("claude-haiku-5-5", "low", kit.ANSWER)
 
     # What the last invocation asked for, which its stream needs: a structured answer, and
     # where the CLI's stderr goes. One turn per runner process.
@@ -240,7 +242,7 @@ class DroidProvider:
     def invocation(self, ctx: RunContext) -> Invocation:
         agent = ctx.agent
         level = agent.permission or LEVELS.get(ctx.may or "", DEFAULT_PERMISSION)
-        if level not in PERMISSIONS:
+        if level not in (*PERMISSIONS, kit.ANSWER):
             raise ValueError(
                 f"Factory Droid takes the autonomy level {', '.join(PERMISSIONS)}, not {level!r}"
             )
@@ -251,7 +253,9 @@ class DroidProvider:
         link_home(home, user)
         prompt_file, role_file = own / PROMPT_FILE, own / ROLE_FILE
         argv = [EXECUTABLE, "exec", "-f", str(prompt_file), "-o", "stream-json"]
-        argv += ["--cwd", agent.cwd, "--auto", level]
+        argv += ["--cwd", agent.cwd]
+        if level != kit.ANSWER:  # without a level, Droid only reads
+            argv += ["--auto", level]
         if agent.session_id:
             argv += ["-s", agent.session_id]
         files = {home / MCP_FILE: turn_mcp(ctx, user, notes)}

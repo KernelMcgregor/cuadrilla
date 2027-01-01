@@ -15,7 +15,7 @@ from __future__ import annotations
 import re
 import sys
 
-from .. import branch_names, copies, git, step_runs
+from .. import branch_names, copies, git, roles, settings, step_runs
 from ..models import Agent
 from ..redact import redact
 from ..store import Store
@@ -82,8 +82,16 @@ def write(store: Store, chat_id: str) -> bool:
 def ask(store: Store, chat: Agent, prompt: str) -> str:
     """The answer of the cheap model of the chat's program; "" when the turn failed."""
     project = store.get_project(chat.project) if chat.project else None
+    role = roles.load(chat.role, project.path if project else None)
     return quick_ask.ask(
-        chat.provider, chat.role, project, prompt, what="title", about=chat.id, seconds=SECONDS
+        chat.provider,
+        chat.role,
+        project,
+        prompt,
+        what="title",
+        about=chat.id,
+        seconds=SECONDS,
+        chat_model=settings.resolve(store, chat, role)["model"],
     )
 
 
