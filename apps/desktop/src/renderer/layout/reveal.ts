@@ -11,10 +11,11 @@ export const RevealContext = createContext<(id: TabId) => void>(() => {});
 
 export const useReveal = (): ((id: TabId) => void) => useContext(RevealContext);
 
-/** Shows the Preview of the open chat, whose tab may not show yet: nothing runs before you try it. */
-export const TryContext = createContext<() => void>(() => {});
+/** Shows the Preview of the open chat, or of `chatId`, which it opens; its tab may not show yet:
+ *  nothing runs before you try it. */
+export const TryContext = createContext<(chatId?: string) => void>(() => {});
 
-export const useTry = (): (() => void) => useContext(TryContext);
+export const useTry = (): ((chatId?: string) => void) => useContext(TryContext);
 
 /** Shows a workflow in its editor. */
 export const OpenWorkflowContext = createContext<(name: string) => void>(() => {});

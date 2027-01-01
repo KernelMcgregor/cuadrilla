@@ -1545,7 +1545,10 @@ is highlighted.
   counted. **Put away** removes it.
 - **Finished**, after the decisions: each of the folder's chats whose agents finished (In
   review, neither snoozed nor archived), with how it ended and its open pull request. Its title
-  opens the chat at its result.
+  opens the chat at its result. One button names its next step, the same as in *What happened*:
+  **Test it** opens its Preview, **Commit the changes** its Changes, **Tell the lead how to go on**
+  its composer, and **Land** and **Mark done** the chat, where you confirm them. There is no button
+  while the step is being read, or when there is none.
 
 **Mark all read** takes the highlights off and the finished chats out; opening one takes it out too.
 A finished chat comes back when it finishes again; one whose last turn failed stays until you open

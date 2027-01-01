@@ -16,7 +16,7 @@ import { onOpenInbox } from "../src/renderer/inbox/opener";
 import { selectedPlan } from "../src/renderer/plan/selection";
 import { offerAttachment } from "../src/renderer/session/offered";
 import { OpenCommitContext, RevealContext, TryContext } from "../src/renderer/layout/reveal";
-import { selectAgent, selectedAgent, writeIn } from "../src/renderer/session/selection";
+import { selectAgent, selectedAgent, takeWriting, writeIn } from "../src/renderer/session/selection";
 import { fakeDiagram } from "./fixtures/diagram";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
@@ -669,6 +669,15 @@ describe("ChatPanel", () => {
       );
       return happened();
     };
+
+    it("puts the cursor in the composer when another place sends you to the open chat", async () => {
+      await show();
+      const composer = screen.getByRole("textbox", { name: /^Message/ });
+      expect(document.activeElement).not.toBe(composer);
+      act(() => writeIn("lead-1a2b"));
+      expect(document.activeElement).toBe(composer);
+      expect(takeWriting("lead-1a2b")).toBe(false);
+    });
 
     it("says what happened first, with what changed and what was checked", async () => {
       const answer = { data: { status: "done", open: ["No paging yet"] }, said: "" };

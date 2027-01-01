@@ -123,8 +123,11 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
   const tabs = TAB_IDS.filter(
     (id) => applies.includes(id) || (!PASSING.includes(id) && layout?.added.includes(id)),
   );
-  const tryIt = () => {
-    if (applies.includes("preview")) return reveal("preview");
+  const tryIt = (chatId?: string) => {
+    if (chatId !== undefined) selectAgent(chatId);
+    // The tabs are still those of the chat shown until now: another chat's may have no Preview.
+    const shown = chatId === undefined || chatId === chat?.id;
+    if (shown && applies.includes("preview")) return reveal("preview");
     closeNewChat();
     update((current) => addTab(current, "preview"));
   };

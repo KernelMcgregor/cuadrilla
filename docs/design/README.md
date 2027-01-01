@@ -103,6 +103,9 @@ holds, less a title that repeats the skill's name. 48 doesn't draw the arrow bef
 
 ## Added for easy to follow (M12)
 
+In 24, a finished chat's row has one button more than the image, its next step, which opens the chat
+where you take it (#814, the owner's choice of 2027-01-01).
+
 Approved by the owner on 2026-12-29 for M12 (Easy to follow, #721). The same made-up project of
 two repos as M11, with one chat worked by four agents named for their jobs. Motion is specified in
 [motion.md](motion.md).

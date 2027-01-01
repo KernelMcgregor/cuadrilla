@@ -36,7 +36,7 @@ import { opensOver, useNarrow, useOver, useRoom } from "../layout/width";
 import { ReadyBar, readyOf } from "../preview/ReadyBar";
 import { Composer } from "../session/Composer";
 import { LeadModel } from "../session/LeadModel";
-import { onSelectAgent, selectAgent, selectedAgent, takeWriting } from "../session/selection";
+import { onSelectAgent, onWriteIn, selectAgent, selectedAgent, takeWriting } from "../session/selection";
 import { childRepos, type AgentView, type LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { MemberCard } from "../team/MemberCard";
@@ -480,7 +480,11 @@ function Conversation({
   const log = useRef<HTMLOListElement>(null);
   const pinned = useRef(true);
   useEffect(() => {
-    if (takeWriting(chat.id)) box.current?.focus();
+    const take = () => {
+      if (takeWriting(chat.id)) box.current?.focus();
+    };
+    take();
+    return onWriteIn(take);
   }, [chat.id]);
   // A chat that rests starts with what happened; one at work, with its latest line.
   useLayoutEffect(() => {
