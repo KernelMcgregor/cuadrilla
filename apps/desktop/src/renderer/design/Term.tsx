@@ -1,7 +1,7 @@
 // A word of the app's own with what it means (glossary.ts) in a tooltip: under the pointer after a
 // moment, at once with the keyboard's focus. Escape puts it away, and the pointer may go into it. A
 // screen reader has the meaning as the word's description. `Term` is for a word in a text; a control
-// that is named with one takes `useTerm`.
+// that is named with one takes `useTerm`, and one that needs a text of its own takes `useTip`.
 
 import {
   useEffect,
@@ -23,8 +23,13 @@ const CLOSES_MS = 120;
 const GAP = 6;
 const EDGE = 8;
 
-/** What the element that has the word takes, and the tooltip to draw beside it. */
+/** `useTip` with what the word means. */
 export function useTerm(word: Word | null) {
+  return useTip(word === null ? null : GLOSSARY[word]);
+}
+
+/** What the element that `text` explains takes, and the tooltip to draw beside it. */
+export function useTip(text: string | null) {
   const [anchor, setAnchor] = useState<Element | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const tip = useRef<HTMLDivElement>(null);
@@ -60,10 +65,10 @@ export function useTerm(word: Word | null) {
     };
   }, [anchor]);
 
-  if (word === null) return { props: {}, tip: null };
+  if (text === null) return { props: {}, tip: null };
   return {
     props: {
-      "aria-description": GLOSSARY[word],
+      "aria-description": text,
       onPointerEnter: (event: PointerEvent) => later(event.currentTarget, OPENS_MS),
       onPointerLeave: () => {
         pressed.current = false;
@@ -94,7 +99,7 @@ export function useTerm(word: Word | null) {
           onPointerEnter={() => clearTimeout(timer.current)}
           onPointerLeave={() => later(null, CLOSES_MS)}
         >
-          {GLOSSARY[word]}
+          {text}
         </div>,
         document.body,
       ),

@@ -366,7 +366,7 @@ The colours, fonts, type sizes, spacing, radii and icons live in one folder,
 
 - `glossary.ts` explains the app's own words (lead, worker, worktree, branch, review, apply to folder,
   profile), each once. `Term` shows a word's meaning in a tooltip, under the pointer or with the
-  keyboard's focus; a button named with one takes `useTerm`.
+  keyboard's focus; a button named with one takes `useTerm`, and one with a text of its own `useTip`.
 
 ### Accessibility
 
@@ -1692,7 +1692,8 @@ leave the view, and the workflow's menu has **Discard changes**.
   and a parallel step's agents are below it; loops and a branch's cases arc over the steps; an end
   with `otherwise: ask` has two ways out. A workflow without steps is one team. The buttons over
   the canvas's lower edge add an agent step, a gate or parallel steps after the picked step, and
-  sub-agents or a loop to it, or with none picked to the last that can have them. A workflow
+  sub-agents or a loop to it, or with none picked to the last that can have them. Each says what
+  it adds in a tooltip, under the pointer or with the keyboard's focus. A workflow
   without steps gets its first step and an end. Drawing from a step's right edge back to itself or
   to an earlier step makes a loop (`loop.back_to`), and from a branch forward adds a case. A new
   case, and the one a branch gets when it is added or loses its last, holds on a condition a chat

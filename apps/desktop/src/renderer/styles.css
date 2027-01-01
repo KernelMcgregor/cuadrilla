@@ -6838,6 +6838,12 @@ div.chat-settings-row {
   font-size: var(--text-small);
 }
 
+.workflow-canvas .block-palette > button[aria-disabled="true"] {
+  background: var(--surface-control);
+  color: var(--text-muted);
+  cursor: default;
+}
+
 .workflow-canvas .inspector {
   display: flex;
   flex-direction: column;
