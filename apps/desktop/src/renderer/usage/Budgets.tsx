@@ -1,6 +1,6 @@
 // Usage > Budgets and alerts: the weekly limit, and the folder's budget (docs/configuration.md):
-// its amount, its period, the percent that alerts you, and whether new turns stop at it. A budget
-// for every project is set on the command line; it shows here, as it counts this folder too.
+// its amount, its period, the percent that alerts you, and whether new work stops once it is spent.
+// A budget for every project is set on the command line; it shows here, as it counts this folder too.
 
 import { useState, type FormEvent } from "react";
 
@@ -146,12 +146,12 @@ function OwnBudget({
               onChange={(warn_at) => void send("/api/budgets", { warn_at })}
             />
           </Setting>
-          <Setting title="At the amount" about="Turns that run are never stopped">
+          <Setting title="When it is spent" about="Agents already at work are never stopped">
             <Segmented
-              label="At the amount"
+              label="When it is spent"
               options={[
-                ["go", "Go on"],
-                ["stop", "Refuse new turns"],
+                ["go", "Keep working"],
+                ["stop", "Start nothing new"],
               ]}
               value={budget.hard_stop ? "stop" : "go"}
               disabled={off}

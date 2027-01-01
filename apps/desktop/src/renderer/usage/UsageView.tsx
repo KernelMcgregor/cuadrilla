@@ -621,23 +621,32 @@ function SpendTable({
       </td>
     </tr>
   );
+  const starred = rows.some((each) => each.unpriced > 0) || (total?.unpriced ?? 0) > 0;
   return (
-    <table className="usage-table" aria-label={label}>
-      <thead>
-        <tr>
-          <th scope="col">{first}</th>
-          {agents && <th scope="col">Agents</th>}
-          <th scope="col">Turns</th>
-          <th scope="col">Tokens</th>
-          <th scope="col">Cost</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((each) =>
-          named === undefined ? row(each, each.label) : row(each, named(each.label), each.label),
-        )}
-      </tbody>
-      {total !== undefined && <tfoot>{row(total, "Total")}</tfoot>}
-    </table>
+    <>
+      <table className="usage-table" aria-label={label}>
+        <thead>
+          <tr>
+            <th scope="col">{first}</th>
+            {agents && <th scope="col">Agents</th>}
+            <th scope="col">Turns</th>
+            <th scope="col">Tokens</th>
+            <th scope="col">Cost</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((each) =>
+            named === undefined ? row(each, each.label) : row(each, named(each.label), each.label),
+          )}
+        </tbody>
+        {total !== undefined && <tfoot>{row(total, "Total")}</tfoot>}
+      </table>
+      {starred && (
+        <p className="usage-note">
+          * Some turns reported no cost, so the real cost is higher. A turn is one run of an agent,
+          from a message to its answer.
+        </p>
+      )}
+    </>
   );
 }

@@ -432,7 +432,14 @@ describe("UsageView", () => {
     expect(at.getAttribute("aria-pressed")).toBe("true");
     await user.click(within(alert).getByRole("button", { name: "At 90%" }));
     expect(call).toHaveBeenCalledWith("POST", "/api/budgets", { project: "my-app", warn_at: 90 });
-    await user.click(screen.getByRole("button", { name: "Refuse new turns" }));
+    // What happens at the amount says that the budget is spent, in words that need no glossary.
+    const spent = screen.getByRole("group", { name: "When it is spent" });
+    expect(within(spent).getAllByRole("button").map((each) => each.textContent)).toEqual([
+      "Keep working",
+      "Start nothing new",
+    ]);
+    expect(screen.getByText("Agents already at work are never stopped")).toBeTruthy();
+    await user.click(within(spent).getByRole("button", { name: "Start nothing new" }));
     expect(call).toHaveBeenCalledWith("POST", "/api/budgets", { project: "my-app", hard_stop: true });
     usage = usageBody();
     const own = screen.getByLabelText("Budget (USD)").closest("form")!;
@@ -471,6 +478,34 @@ describe("UsageView", () => {
       "Default10—$23.00",
       "Solo12$0.70$4.00",
     ]);
+  });
+
+  it("explains the asterisk under a table that has one, and only there", async () => {
+    const user = userEvent.setup();
+    const note = /^\* Some turns reported no cost, so the real cost is higher\. A turn is /;
+    view();
+    await screen.findByRole("region", { name: "This week" });
+    const periods = screen.getByRole("list", { name: "Show" });
+    await user.click(within(periods).getByRole("button", { name: "By chat" }));
+    await screen.findByRole("table", { name: "Spend by chat" });
+    expect(screen.getByText(note)).toBeTruthy();
+    await user.click(within(periods).getByRole("button", { name: "By model" }));
+    await screen.findByRole("table", { name: "Spend by model" });
+    expect(screen.queryByText(note)).toBeNull();
+  });
+
+  it("explains the asterisk when only the total has one", async () => {
+    const user = userEvent.setup();
+    const { report } = reportBody();
+    const total = { ...report.total, unpriced: 1 };
+    call.mockImplementation(async (_method: string, path: string) =>
+      path === "/api/ledger" ? ledger : path === COST_PATH ? { report: { ...report, total } } : usage,
+    );
+    view();
+    await screen.findByRole("region", { name: "This week" });
+    await user.click(screen.getByRole("button", { name: "By model" }));
+    await screen.findByRole("table", { name: "Spend by model" });
+    expect(screen.getByText(/^\* Some turns reported no cost/)).toBeTruthy();
   });
 
   it("keeps a late answer for the period shown before off the one shown now", async () => {
