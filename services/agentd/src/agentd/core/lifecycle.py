@@ -32,7 +32,9 @@ others after it:
   9. in a chat at rest that runs no workflow (any more), the checks of what *done* means in its
      automation profile (done_means.rested), then its Git steps (git_steps.turn_done); neither
      while a merge is unfinished in its worktree (unfinished.holds);
-  10. the desktop notification (desktop.turn_ended).
+  10. the mark that the run's runner set as it started (Store.mark_settling) comes off: what
+      follows is under way now, and until then the chat works (chats.py);
+  11. the desktop notification (desktop.turn_ended).
   A step that fails is printed and the next still runs: run_ended never raises.
 
 A runner that is killed outright runs neither; the reconcile of some later process finds the
@@ -113,6 +115,10 @@ def run_ended(
         print(f"moving the workflow of {agent_id} on failed: {exc!r}", file=sys.stderr)
     if not compacted:
         came_to_rest(store, agent_id, launch)
+    try:
+        store.mark_settling(run_id, False)
+    except Exception as exc:
+        print(f"settling run {run_id} failed: {exc!r}", file=sys.stderr)
     desktop.turn_ended(store, run_id, agent_id)  # never raises
 
 
