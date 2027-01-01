@@ -139,7 +139,7 @@ def test_antigravity_is_asked_with_every_action_denied(titled: Any, program: Pro
     assert titled(AgyProvider) == TITLE
 
     assert program.option("--model") == "gemini-helium-low" and "--effort" not in program.argv
-    assert "--dangerously-skip-permissions" not in program.argv
+    assert "--dangerously-skip-permissions" not in program.argv and "--mode" not in program.argv
     settings = json.loads(program.option("--settings") or "")
     assert settings["toolPermission"] == "strict"
     assert {"command(*)", "write_file(*)", "mcp(*)"} <= set(settings["permissions"]["deny"])
@@ -157,6 +157,7 @@ def test_grok_is_asked_with_nothing_allowed(
     assert program.option("--model") == "composer-2.5" and "--effort" not in program.argv
     assert program.option("--permission-mode") == "dontAsk"
     assert "--allow" not in program.argv and "--always-approve" not in program.argv
+    assert "--no-subagents" in program.argv
     assert program.options("--deny") == ["Bash", "Edit", "Write", "MCPTool"]
     assert MESSAGE in program.files["prompt.md"] and "config.toml" in program.files
 

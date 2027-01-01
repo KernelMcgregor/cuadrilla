@@ -209,7 +209,9 @@ class AgyProvider:
         notes: list[str] = []
         argv = [EXECUTABLE, "--input-format", "stream-json", "--output-format", "stream-json"]
         # A prompt is never read as a command of the CLI, which would end the turn.
-        argv += ["--disable-slash-commands", "--mode", "accept-edits"]
+        argv.append("--disable-slash-commands")
+        if permission != kit.ANSWER:
+            argv += ["--mode", "accept-edits"]
         if permission == DEFAULT_PERMISSION:
             argv += ["--settings", json.dumps(turn_settings(ctx, notes))]
         elif permission == kit.ANSWER:

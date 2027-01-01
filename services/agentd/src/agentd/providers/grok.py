@@ -229,7 +229,8 @@ def _lookup_models() -> kit.Models:
 
 def quick_model(chat_model: str | None) -> str | None:
     """The model of a small question: the login decides which there are, and the CLI's
-    documentation names none for all."""
+    documentation names none for all. Not out of the catalog: a title is asked for in a process of
+    its own, which has none yet."""
     listed = {model for model, _ in _lookup_models()[0]}
     return next((model for model in QUICK_MODELS if model in listed), None)
 
@@ -314,6 +315,7 @@ class GrokProvider:
             for rule in allow_rules(ctx) if permission != kit.ANSWER else ():
                 argv += ["--allow", rule]
         if permission == kit.ANSWER:
+            argv.append("--no-subagents")
             for rule in ANSWER_DENIED:
                 argv += ["--deny", rule]
         if ctx.may:
