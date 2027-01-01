@@ -144,6 +144,8 @@ it("draws the graph before the agents are read, and without them when they can't
   call.mockImplementation(() => new Promise((_, reject) => (fail = reject)));
   render(panel(live(CHAT)));
   await screen.findByText("aaa1 work");
+  // The panel asks once the graph is drawn, which can be after its rows are found.
+  await waitFor(() => expect(call).toHaveBeenCalled());
   expect(author("aaa1")).toBe("");
   await act(async () => fail(new Error("no such route")));
   expect(author("aaa1")).toBe("Not known");
