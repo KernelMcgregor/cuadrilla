@@ -4564,6 +4564,39 @@ div.chat-settings-row {
   }
 }
 
+/* On a wide window the cards keep the width their words need, and the details take the rest,
+   with lines short enough to read. */
+@container (min-width: 1480px) {
+  .main .memory-view > .memory-list:not(:last-child) {
+    flex: none;
+    width: 640px;
+  }
+
+  .main .memory-view > .memory-detail {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+
+  .main .memory-detail > * {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 580px;
+  }
+}
+
+/* With the room for it, two columns of cards. 301px is the sidebar; 1400px holds two cards of
+   675px, their gap and the padding. */
+@container (min-width: 1660px) {
+  .main .memory-view > .memory-list:not(:last-child) {
+    width: min((100cqi - 301px) * 0.62, 1400px);
+  }
+
+  .main .memory-list > :is(.memory-entries, .memory-cards) {
+    grid-template-columns: repeat(2, minmax(0, 675px));
+  }
+}
+
 .memory-scope {
   display: flex;
   align-items: center;
