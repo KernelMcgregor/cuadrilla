@@ -30,7 +30,7 @@ branch stopped (screen 47); `release`, Ethera with a third repo and a develop th
 (screen 53); `quick-action`, that folder where you asked a chat for its pull requests (screen 56);
 `move`, `easy` with a develop that chats start from and a release/2.5, so that there are branches to
 move work between (screen 54); `diagram-plan` and `diagram-changed`, the chat of `easy` while its plan
-waits for you and once it is done, with their diagrams (screens 57 and 58, diagram.py); `welcome`, no folder open (screen 21).
+waits for you and once it is done, with their diagrams (screens 57 and 58, diagram.py); `diagram-map`, the map of Ethera (screen 59); `welcome`, no folder open (screen 21).
 """
 
 from __future__ import annotations
@@ -72,6 +72,7 @@ SCENES = (
     "quick-action",
     "diagram-plan",
     "diagram-changed",
+    "diagram-map",
     "welcome",
 )
 
@@ -92,6 +93,7 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
         "move",
         "diagram-plan",
         "diagram-changed",
+        "diagram-map",
     )
     if is_easy:  # a Friday, an hour after the chat's work ended at 13:40
         now = now.replace(hour=14, minute=45) - timedelta(days=3)
@@ -170,6 +172,10 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
             diagram.plan(seed, hands_on)
         elif scene == "diagram-changed":
             diagram.changed(seed, hands_on)
+        elif scene == "diagram-map":
+            for name in ("backend", "frontend"):  # the chats started from main
+                repo.git(hands_on / name, "switch", "-q", "-c", "develop")
+            diagram.project_map(seed, hands_on)
         else:
             scenes.easy(seed, hands_on, working=scene == "easy-working")
         if scene == "by-task":

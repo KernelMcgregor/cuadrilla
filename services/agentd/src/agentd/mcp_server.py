@@ -734,6 +734,14 @@ def draw_diagram(
 
 
 @server.tool(structured_output=False)
+def draw_map(file: str) -> dict[str, Any]:
+    """Draw a view of the project's map from `file` (JSON, in your working directory; the diagrams
+    skill has its fields) and save it in the project. What is wrong comes back: fix it, call again."""
+    orch = _orch()
+    return orch.draw_map(Caller.from_env(orch).id, file)
+
+
+@server.tool(structured_output=False)
 def review_plan(agent_id: str, choice: str, comments: str = "") -> dict[str, Any]:
     """Answer the plan of an agent you spawned with `plan`. choice: Approve, Approve with
     my edits (edit its file first) or Keep planning (comments: `> plan line`, then yours)."""
@@ -1082,6 +1090,7 @@ for _tool, _first in (("quick_action", "action"), ("read_git", "what")):
     _without_titles(_tool)
 _lean("draw_diagram", "description", "before")
 _without_titles("draw_diagram")
+_without_titles("draw_map")
 _without_titles("review_plan")
 _lean("review_plan", "comments")
 _lean("send_message", "capabilities")
@@ -1105,6 +1114,7 @@ STEP_TOOL = "step_result"  # only a step's lead, while its step declares results
 MAKE_TOOL = "make_agent"  # only a step's lead, while its step lets it make agents
 PICK_TOOL = "pick_workflow"  # only the lead of a chat on Auto, until it has picked
 DRAW_TOOL = "draw_diagram"  # only a lead of a project whose turns have Diagrams
+MAP_TOOL = "draw_map"  # the same
 # What the agent of a parallel step with `sub_agents` gets besides the messaging tools: what runs
 # its own agents. It asks its lead, as any other agent of a chat does, never the owner.
 STEP_TEAM_TOOLS = (
@@ -1123,14 +1133,14 @@ def removed_tools(caller: str | None) -> list[str]:
     """The tools a caller does not get: the orchestrator's tools for any agent but the
     orchestrator, step_result for any but the lead of a workflow step that declares results,
     make_agent for any but the lead of one whose sub-agents may be its own, pick_workflow for
-    any but the lead of a chat on Auto that has yet to pick, draw_diagram for any but a lead with
-    Diagrams on, LEAD_TOOLS for the orchestrator and the
+    any but the lead of a chat on Auto that has yet to pick, draw_diagram and draw_map for any but a
+    lead with Diagrams on, LEAD_TOOLS for the orchestrator and the
     interactive session, and every tool but the messaging
     ones (and that one) for an agent that is not a lead (or that cannot be found: fail closed),
     but those that run agents (STEP_TEAM_TOOLS) for the agent of a parallel step that may start
     them."""
     if not caller or caller == ORCHESTRATOR_ID:
-        return [STEP_TOOL, MAKE_TOOL, PICK_TOOL, DRAW_TOOL, *LEAD_TOOLS]
+        return [STEP_TOOL, MAKE_TOOL, PICK_TOOL, DRAW_TOOL, MAP_TOOL, *LEAD_TOOLS]
     orch = _orch()
     try:
         lead = orch.gets_lead_tools(orch.agent(caller))
@@ -1142,7 +1152,7 @@ def removed_tools(caller: str | None) -> list[str]:
             *([] if orch.step_results(caller) else [STEP_TOOL]),
             *([] if orch.makes_agents(caller) else [MAKE_TOOL]),
             *([] if orch.picks_workflow(caller) else [PICK_TOOL]),
-            *([] if orch.draws_diagrams(orch.agent(caller)) else [DRAW_TOOL]),
+            *([] if orch.draws_diagrams(orch.agent(caller)) else [DRAW_TOOL, MAP_TOOL]),
         ]
     every = [tool.name for tool in server._tool_manager.list_tools()]
     kept = {*MESSAGING_TOOLS, *([STEP_TOOL] if orch.step_results(caller) else [])}

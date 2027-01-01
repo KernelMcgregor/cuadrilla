@@ -82,6 +82,7 @@ from .core import move as move_ops
 from .core import notices as notice_reads
 from .core import overnight as overnight_ops
 from .core import ports as port_ops
+from .core import project_map as map_ops
 from .core import run_commands as run_command_ops
 from .core import setup as agent_setup
 from .core import state as state_backups
@@ -842,6 +843,11 @@ class Orchestrator:
     project_map = diagram_views.project_map
     project_map_page = diagram_views.project_map_page
     map_drawn_at = staticmethod(diagram_views.map_drawn_at)
+    # The map with its sources and its age, asked for, and the lead's tool (core/project_map.py)
+    map_view = map_ops.map_view
+    ask_map = map_ops.ask_map
+    refresh_map = map_ops.refresh_map
+    draw_map = map_ops.draw_map
 
     # -- MCP servers added in cuadrilla, each the capability mcp:<name> (core/mcp.py) --
     # Turning one on, off or back to inherit: set_capability / set_agent_capabilities.

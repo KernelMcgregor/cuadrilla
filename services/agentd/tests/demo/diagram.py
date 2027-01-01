@@ -1,5 +1,5 @@
 """Ethera's Invoice export to CSV with its diagrams (screens 57 and 58): its plan, waiting for you
-before any file changes, and what it changed. The drawings are the real program's, which the shots
+before any file changes, and what it changed; and the map of Ethera (screen 59). The drawings are the real program's, which the shots
 download as the app would: what they show has to be what you get."""
 
 from __future__ import annotations
@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from agentd import copies, diagrams
+from agentd import branch_flow, copies, diagrams, maps
 from agentd.core import diagram_views
 from agentd.models import Agent
 
@@ -39,6 +39,30 @@ LINKS = [
     ("invoices", "seats", None, None, "unchanged"),
     ("seats", "stripe", None, None, "unchanged"),
     ("seats", "postgres", None, None, "unchanged"),
+]
+
+# The map's own: the file behind each part, what more it says of some, and its links.
+SOURCES = {
+    "list": "frontend/src/InvoiceList.tsx",
+    "button": "frontend/src/ExportButton.tsx",
+    "billing": "frontend/src/Billing.tsx",
+    "client": "frontend/src/api/client.ts",
+    "invoices": "backend/app/routers/invoices.py",
+    "csv": "backend/app/csv.py",
+    "seats": "backend/app/routers/billing.py",
+}
+ROUTER = "Lists, filters and exports invoices for the signed-in team."
+MAP_LINKS = [
+    ("list", "button", None),
+    ("list", "client", None),
+    ("billing", "client", None),
+    ("button", "invoices", "GET /export.csv"),
+    ("client", "invoices", "GET /invoices"),
+    ("client", "seats", "GET /billing"),
+    ("invoices", "csv", None),
+    ("invoices", "postgres", "invoices"),
+    ("seats", "stripe", None),
+    ("seats", "postgres", "teams"),
 ]
 
 PLAN = """\
@@ -84,6 +108,43 @@ def description(title: str) -> dict[str, Any]:
             for a, b, label, what, change in LINKS
         ],
     }  # fmt: skip
+
+
+def project_map(seed: Seed, folder: Path) -> None:
+    """The map of Ethera, drawn once the export was merged, and two commits ago in backend."""
+    scenes.easy(seed, folder)
+    store, project = seed.store, seed.project
+    store.set_settings("", {**store.get_settings(""), "capabilities": {"diagrams": True}})
+    with store.transaction() as conn:
+        conn.execute(
+            "INSERT INTO chat_merges (chat_id, project, merged_at) VALUES (?, ?, ?)",
+            (CHAT, project.name, seed.at(30)),
+        )
+    commits = {}
+    for name in ("backend", "frontend"):
+        branch_flow.choose(store, project.name, name, {"work_branch": "develop"})
+        commits[name] = ("develop", repo.git(folder / name, "rev-parse", "develop"))
+    for title, name in (
+        ("Architecture", "architecture"),
+        ("Request: export invoices", "export-request"),
+        ("Data: invoices", "invoices-data"),
+    ):
+        view = description(title)
+        view["components"].sort(key=lambda part: part["type"] != "frontend")
+        for part in view["components"]:
+            part.pop("change")
+            part.pop("detail", None)
+            if part["id"] == "invoices":
+                part["detail"] = ROUTER
+        view["connections"] = [
+            {"id": f"{a}-{b}", "from": a, "to": b, **({"label": label} if label else {})}
+            for a, b, label in MAP_LINKS
+        ]
+        if name == "architecture":
+            diagram_views.draw_map_page(project, name, view)
+        maps.write(project.path, name, view, maps.Drawn(seed.at(20), commits, SOURCES))
+    for subject, file in (("Page the invoices", "app/paging.py"), ("Cap an export", "app/caps.py")):
+        repo.commit(folder / "backend", subject, {file: "LIMIT = 1_000\n"}, seed.now)
 
 
 # What the service adds to a comparison: the lines of a part, and what each repository started from.

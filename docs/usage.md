@@ -1031,8 +1031,14 @@ convenient from scripts:
 - `GET /api/agents/<id>/diagrams`: the diagrams a chat's lead had drawn, `{"diagrams": [{"name",
   "title", "file", "drawn_at", "parts", "links", "bases"}]}`; of what a chat changed, `bases` is what each repository
   was compared with, and a part's `lines` how many of its files' lines changed. `GET /api/agents/<id>/diagrams/<name>`: `{"page"}`,
-  the file of one's page. `GET /api/projects/<name>/map` and `GET /api/projects/<name>/map/<view>`: the
-  same for the project's map; the page is drawn first where it isn't yet, which needs Diagrams on. In
+  the file of one's page. `GET /api/projects/<name>/map/<view>`: the
+  same for a view of [the project map](capabilities.md#the-project-map); the page is drawn first where it
+  isn't yet, which needs Diagrams on.
+- `GET /api/projects/<name>/map`: the map, `{"diagrams", "repos", "known", "stale", "chat", "drawing",
+  "problem"}`. Each part of its `diagrams` also has its `source` and the `chats` that changed it. `repos` is
+  `[{"name", "branch", "commit", "behind"}]`: the commit it was read at, and how many commits ago.
+  `known` is `false` for a map written by hand, `chat` is the one that draws it, and `problem` says why it
+  can't be drawn. `POST` with `{}` has it drawn, or drawn again: `{"chat"}`. In
   `/api/state` a project's `map` is when its map last changed, or `null`.
 - `POST /api/agents/<id>/capabilities` with `{"chrome": true}` (`false`: off, `null`: inherit):
   the agent's own setting; the reply has the agent's `capabilities` and `running`, whether a

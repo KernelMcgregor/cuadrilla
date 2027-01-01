@@ -150,6 +150,13 @@ def _held_against_git(
     return description, {"lines": lines, "bases": work.bases}, note
 
 
+def read_description(orch: Facade, agent: Agent, file: str) -> tuple[Path, dict[str, Any]]:
+    """The description at `file`, in the directory the agent works in, and its path from there."""
+    root = _root(orch, agent)
+    path = _path(root, file)
+    return path.relative_to(root), _described(path, file)
+
+
 def _root(orch: Facade, agent: Agent) -> Path:
     """Where the agent's turn works (runner.execute): the folder itself until its workspace is made."""
     project = orch.project(agent.project or "")

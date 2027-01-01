@@ -188,7 +188,9 @@ and the build order is [build-plan.md](build-plan.md).
     allows it, each action by the dial it is about; the deny list and protected branches always hold.
     A chat that changes no file runs no workflow. The **project map** is one diagram of
     every repository and how they connect, kept in `.knowledge/map/` and marked stale when the code has
-    moved on. With Diagrams on, the lead draws its **plan** before you review it (every time, for
+    moved on. One chat draws it, when you ask and again once a chat has landed; cuadrilla checks that
+    each part's file is in the code, and every lead reads it ([ADR 0042](adr/0042-project-map.md)).
+    With Diagrams on, the lead draws its **plan** before you review it (every time, for
     large tasks or never, as your profile says) and, once the work is done, **what changed**: the
     project before and after, compared and checked against the Git diff. **Diagrams** and the **code
     graph** are optional capabilities, off by default: turning one on installs it, turning it off

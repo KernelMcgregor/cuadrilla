@@ -18,6 +18,7 @@ import { NewChat } from "../chats/NewChat";
 import {
   closeNewChat,
   openNewChat,
+  openNewChatAbout,
   openWorkflowPick,
   useNewChat,
   type NewChatShown,
@@ -310,6 +311,11 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
                   actions={{
                     startChatOn: newChat,
                     startChat: () => newChat(),
+                    askAbout: (text) => {
+                      openNewChatAbout(text);
+                      update((current) => showView(current, "chats"));
+                    },
+                    open: openTarget,
                     issuesLayout: layout.issues,
                     showIssues: (issues) => update((current) => showIssues(current, issues)),
                     openSettings: setSettings,

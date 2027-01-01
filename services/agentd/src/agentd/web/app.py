@@ -541,8 +541,14 @@ def chat_diagram_page(orch: Orchestrator, request: Request, body: dict) -> dict[
 
 
 def project_map(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
-    """The views of the project's map, as a chat's diagrams."""
-    return {"diagrams": orch.project_map(request.path_params["name"])}
+    """The project's map: its views, as a chat's diagrams, and how old it is
+    (core/project_map.map_view)."""
+    return orch.map_view(request.path_params["name"])
+
+
+def ask_map(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """`{}`: a chat draws the map, or draws it again. Returns `{"chat": its id}`."""
+    return orch.ask_map(request.path_params["name"])
 
 
 def project_map_page(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
@@ -978,6 +984,7 @@ app = Starlette(
         Route("/api/agents/{agent_id}/diagrams", own_site(api(chat_diagrams))),
         Route("/api/agents/{agent_id}/diagrams/{diagram}", own_site(api(chat_diagram_page))),
         Route("/api/projects/{name}/map", own_site(api(project_map))),
+        Route("/api/projects/{name}/map", api(ask_map), methods=["POST"]),
         Route("/api/projects/{name}/map/{diagram}", own_site(api(project_map_page))),
         Route("/api/agents", api(spawn_agent), methods=["POST"]),
         Route("/api/agents/{agent_id}/messages", api(message_agent), methods=["POST"]),

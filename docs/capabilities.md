@@ -374,7 +374,7 @@ interactive page. You turn it on in the desktop app, in **Settings › Capabilit
 |---|---|
 | providers | `claude`, `codex`, `opencode`, `cursor`, `gemini`, `agy`, `grok`, `droid` |
 | default | off |
-| when on | a lead of a project gets the `diagrams` skill in its prompt and the `draw_diagram` tool; nothing is added to the program's command line, and other agents get nothing |
+| when on | a lead of a project gets the `diagrams` skill in its prompt and the `draw_diagram` and `draw_map` tools; nothing is added to the program's command line, and other agents get nothing |
 | when off | nothing |
 | reaches | the description a chat's lead writes, which this service draws as a page among the agent's own files; the first install downloads one pinned release |
 
@@ -398,12 +398,31 @@ So it works with every program, also where the program's sandbox could not draw.
 missing, after an update of cuadrilla for example, the first drawing installs it.
 
 **Where you see it.** In the desktop app, a chat with a drawing has a **Diagram** tab, and the **Map**
-view shows the project's map: each `.knowledge/map/<name>.json` of the folder is a view of it, in the
-same form as a chat's description, drawn when you open it. Both can be saved as PNG or PDF
+view shows [the project map](#the-project-map). Both can be saved as PNG or PDF
 ([apps/desktop](../apps/desktop/README.md#diagrams)).
 
 While it is on, **Skills and tools** lists the `diagrams` skill under *Added in the app*, with the
 programs that get it. The spike behind these choices: [research/archify.md](research/archify.md).
+
+### The project map
+
+One diagram of every repository in the folder and how they connect, with a few more views where they
+help ([ADR 0042](adr/0042-project-map.md)). **Draw the map**, in the Map view, starts a chat whose lead
+reads each repository at its [work branch](adr/0037-branch-flow.md) and calls `draw_map`. cuadrilla checks that each
+part's file is in that repository, draws the view and saves it in the folder's `.knowledge/map/`:
+
+- `<view>.json`: a view, in the same form as a chat's description; `architecture` comes first.
+- `sources.json`: the file behind each part, and the commit each repository was read at.
+
+The map is stale once a work branch has commits past the one that was read, without counting merges
+and commits that touch only `.knowledge/` or `.agents/`. **Redraw** asks the same chat to bring it up to
+date. So does a chat that lands, once for all that landed since the last time: a turn that costs like
+any other, and that turning Diagrams off stops.
+
+The lead of every chat has the map in its prompt, also while Diagrams is off: the parts, their files
+and the links, and how far behind it is. A view that you write yourself is shown and read too, but its
+age isn't known, and no landing replaces it. In a single repository, commit the map as the rest of
+`.knowledge/`; in a folder of several it is in none of them, so Git doesn't keep it.
 
 ### The plan and what changed
 

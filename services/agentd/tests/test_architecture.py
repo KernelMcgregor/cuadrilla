@@ -76,6 +76,7 @@ LAYERS = {
     "owner": "domain",  # the owner's secret, which the desktop app's calls carry
     "issues": "domain",  # issue statuses that leads set, through the desktop app
     "applied": "domain",  # owns its table: the files a chat applied to the folder
+    "maps": "domain",  # owns its table: the project's map on disk, and the chat that draws it
     "landing": "domain",  # owns its tables: where a chat's work lands, and what landed
     "repo_trees": "domain",  # owns its table: the worktrees of a folder's repositories
     "run_commands": "domain",  # owns its table: what a project runs, found and confirmed

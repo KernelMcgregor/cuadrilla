@@ -226,9 +226,15 @@ labels, frames and routes are its own, and so is how it scales. **What changed**
 drawn, and names the commit it started from when the chat changed one repository; of several, as in the
 app's shot, the branch, with each one's commit on hover (#790). As everywhere in the app, the header has its
 menu, the top bar **Overnight**, **Changes** its counts, and the tabs keep the order of 08, with
-**Terminal**: Chat, Team once there is more than one agent, Changes, Terminal, Plan, Diagram, Pull request. The shots draw with the real program, which they download. **Map** (59) shows its views and the
-picked one; the rest of 59 comes with #791. It is on the left bar once the project has a map, which no
-image shows.
+**Terminal**: Chat, Team once there is more than one agent, Changes, Terminal, Plan, Diagram, Pull request. The shots draw with the real program, which they download. **Map** is on the left bar once the project has a map, which no image shows.
+
+Screen 59 is the app's around the drawing too (#791). The page draws the boxes, icons and routes, and dims what the
+picked part has no link with; the app gives the frames the colours of **Repos**. The map isn't drawn
+from the code graph (#792), so the image's line at the foot doesn't hold, and the app's replaces it: what a
+lead read, at which commit of each repository. The top bar is the app's, as on every screen: *2
+repositories* and **Overnight**. The counts of links and of the inbox are the demo's. **Export** also has *Open in browser*. What 59 doesn't draw: a map that is up to
+date, which has no line over **Repos**; one that is being drawn; a project of one repository, without
+**Repos**; and no map yet, with **Draw the map**, or the way to turn on Diagrams.
 
 Screen 60 is built a part at a time: the **Diagrams** card with #788, and its **Plan diagrams**
 with #790. **Code graph** waits for #792. What 60 doesn't draw: what stands

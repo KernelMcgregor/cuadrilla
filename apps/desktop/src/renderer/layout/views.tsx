@@ -54,6 +54,10 @@ export interface ViewActions {
   startChatOn(branch: string, repo?: string): void;
   /** Opens New chat in the Chats view. */
   startChat(): void;
+  /** The same, its message begun with `text`. */
+  askAbout(text: string): void;
+  /** Opens a chat or a file, as the search does. */
+  open(target: Target): void;
   /** The Issues view as a list or a board, and the way to change it: the layout keeps it. */
   issuesLayout: IssuesLayout;
   showIssues(layout: IssuesLayout): void;
@@ -68,7 +72,9 @@ export const TOOLS: Record<ToolId, (opened: Opened, actions: ViewActions) => Rea
   ),
   memory: ({ memory }) => <MemoryView show={memory} />,
   workflows: ({ workflow, page }) => <WorkflowsPanel show={workflow} go={page} />,
-  map: (_opened, { startChat }) => <MapView onStartChat={startChat} />,
+  map: (_opened, { askAbout, open, openSettings }) => (
+    <MapView onAsk={askAbout} onOpen={open} onOpenSettings={() => openSettings("Capabilities")} />
+  ),
   usage: (_opened, { openSettings, startChat }) => (
     <UsageView onOpenSettings={openSettings} onStartChat={startChat} />
   ),

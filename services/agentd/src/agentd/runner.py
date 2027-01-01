@@ -68,6 +68,7 @@ from .core import (
     git_steps,
     lifecycle,
     memories,
+    project_map,
     read_only,
     steps,
     worktrees,
@@ -282,11 +283,12 @@ def system_prompt(
     memory: str = "",
     identity: str = "",
     runs: str = "",
+    project_map: str = "",
 ) -> str:
     """The role prompt, the attribution rule and the agent's context, with the project's run
     commands (`runs`, run_commands.brief), then, when given, a task lead's workflow section
-    (task_workflow.brief), its Team (bus.team_prompt), its Memory (memory_section) and its
-    Identity (identity_section)."""
+    (task_workflow.brief), its Team (bus.team_prompt), a lead's Project map (project_map.brief), its
+    Memory (memory_section) and its Identity (identity_section)."""
     context = [
         f"You are agent `{agent.id}` (role: {agent.role})"
         + (f" in project `{project.name}`." if project else "."),
@@ -309,7 +311,7 @@ def system_prompt(
         bot_coauthor=bot_coauthor,
     )
     prompt = f"{role.prompt}\n\n{credit}" if credit else role.prompt
-    sections = ["## Context\n" + "\n".join(context), workflow, team, memory, identity]
+    sections = ["## Context\n" + "\n".join(context), workflow, team, project_map, memory, identity]
     return "\n\n".join([prompt, *filter(None, sections)])
 
 
@@ -539,6 +541,7 @@ def execute(
             memory=memory_section(store, run.id, agent, project),
             identity=identity,
             runs=run_commands.brief(store, project) if project else "",
+            project_map=project_map.brief(store, project) if project and role.lead else "",
         )
         + preloaded,
         scratch=scratch,

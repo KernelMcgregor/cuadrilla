@@ -667,6 +667,15 @@ CREATE TABLE IF NOT EXISTS branch_flow_options (
     release_button INTEGER,
     prefix TEXT
 );
+-- The project's map (maps.py): the chat last asked to draw it (NULL: none yet), the commit each
+-- repository was at then, JSON {name: commit}, and the newest landing of a chat that was taken up. A
+-- table of its own, unknown to older code.
+CREATE TABLE IF NOT EXISTS project_map_asks (
+    project TEXT PRIMARY KEY,
+    chat_id TEXT,
+    commits TEXT NOT NULL,
+    landing TEXT
+);
 -- What the owner landed last of a chat in each repository, without a pull request (core/land.py).
 -- repo: '' for a project's only one; branch, head: the chat's branch and its commit then; base: the
 -- branch it went into; since: that one's commit before; made: after; way: merge | push. A table of
@@ -1363,6 +1372,7 @@ class Store:
             conn.execute("DELETE FROM run_commands WHERE project = ?", (name,))
             conn.execute("DELETE FROM chat_merges WHERE project = ?", (name,))
             conn.execute("DELETE FROM applied_files WHERE project = ?", (name,))
+            conn.execute("DELETE FROM project_map_asks WHERE project = ?", (name,))
             conn.execute("DELETE FROM projects WHERE name = ?", (name,))
 
     # -- settings ---------------------------------------------------------
