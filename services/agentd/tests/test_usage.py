@@ -14,8 +14,22 @@ from agentd.models import Agent, Project, RunStatus, Usage
 from agentd.service import Orchestrator
 from agentd.web.app import app
 
-TODAY = date.today()
+NOW = datetime(2026, 3, 18, 12, tzinfo=UTC)
+TODAY: date = NOW.astimezone().date()  # the local day, as core/usage.py counts days
 ORIGIN = {"origin": "http://localhost"}
+
+
+class Clock(datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return NOW.astimezone(tz)
+
+
+@pytest.fixture(autouse=True)
+def stopped_clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every test runs at NOW, so that none depends on the hour or crosses a midnight."""
+    monkeypatch.setattr(usage, "datetime", Clock)
+    monkeypatch.setattr("agentd.store.now", lambda: NOW.isoformat(timespec="seconds"))
 
 
 @pytest.fixture
@@ -37,7 +51,7 @@ def add(orch, agent_id, parent=None, role="lead", provider="claude", title=None,
 
 def turn(orch, agent_id, cost, minutes=10, ago=timedelta(minutes=30), running=False) -> None:
     """A turn that began `ago` and took `minutes`, with 100 tokens."""
-    begun = datetime.now(UTC) - ago
+    begun = NOW - ago
     ended = begun + timedelta(minutes=minutes)
     run = orch.store.add_run(agent_id, "x")
     with orch.store.connection() as conn:
