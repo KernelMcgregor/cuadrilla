@@ -36,6 +36,7 @@ from .base import (
     Event,
     FileEdit,
     Invocation,
+    QuickTurn,
     RunContext,
     ToolCall,
     Usage,
@@ -52,6 +53,17 @@ PERMISSIONS = (DEFAULT_PERMISSION, "yolo")
 DEFAULT_SETTINGS = {"toolPermission": "always-proceed"}
 # Only edits in the worktree: a command that would ask is skipped.
 EDIT_SETTINGS = {"toolPermission": "request-review"}
+# For a small question (kit.ANSWER): each kind of action denied, which holds in every mode, and
+# what no rule names would ask, which headless mode skips.
+ANSWER_SETTINGS = {
+    "toolPermission": "strict",
+    "permissions": {
+        "deny": [
+            f"{action}(*)"
+            for action in ("command", "write_file", "read_file", "mcp", "read_url", "execute_url")
+        ]
+    },
+}
 MODEL_LIST_TIMEOUT = 15
 # Every process of the CLI may update it; agents run several at once.
 NO_UPDATE = {"AGY_CLI_DISABLE_AUTO_UPDATE": "true"}
@@ -174,6 +186,8 @@ class AgyProvider:
     credit = kit.Credit("[Antigravity CLI](https://antigravity.google)", kit.TRAILER_IF_ADDED)
     cache_effect = {"model": "restarts", "effort": "may restart"}
     config_env = ()  # its folders are fixed under ~/.gemini
+    # The fast model that every plan has, free ones too; the name holds the effort.
+    quick_turn = QuickTurn("gemini-helium-low", None, kit.ANSWER)
 
     model_vendor = "google"
     # An empty list (the CLI missing or failing) is asked for again.
@@ -187,7 +201,7 @@ class AgyProvider:
     def invocation(self, ctx: RunContext) -> Invocation:
         agent = ctx.agent
         permission = agent.permission or DEFAULT_PERMISSION
-        if permission not in PERMISSIONS:
+        if permission not in (*PERMISSIONS, kit.ANSWER):
             raise ValueError(
                 f"Antigravity CLI takes the permission mode {' or '.join(PERMISSIONS)}, not"
                 f" {permission!r}"
@@ -195,9 +209,13 @@ class AgyProvider:
         notes: list[str] = []
         argv = [EXECUTABLE, "--input-format", "stream-json", "--output-format", "stream-json"]
         # A prompt is never read as a command of the CLI, which would end the turn.
-        argv += ["--disable-slash-commands", "--mode", "accept-edits"]
+        argv.append("--disable-slash-commands")
+        if permission != kit.ANSWER:
+            argv += ["--mode", "accept-edits"]
         if permission == DEFAULT_PERMISSION:
             argv += ["--settings", json.dumps(turn_settings(ctx, notes))]
+        elif permission == kit.ANSWER:
+            argv += ["--settings", json.dumps(ANSWER_SETTINGS)]
         else:
             argv.append("--dangerously-skip-permissions")
         if agent.session_id:

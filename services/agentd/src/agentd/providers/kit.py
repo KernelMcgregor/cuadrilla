@@ -40,6 +40,11 @@ OWN_SERVER = "orch"
 MESSAGING_TOOLS = ("post_message", "read_inbox", "list_team", "memory_read")
 
 
+# The permission mode of a small question of cuadrilla's own (base.QuickTurn), on a provider whose
+# CLI has no mode of that kind among those it offers: it answers, and changes nothing.
+ANSWER = "answer"
+
+
 # A provider's model list and its note (shown next to the picker; None: nothing to say).
 Models = tuple[list[Any], str | None]
 MODEL_LIST_RETRY_SECONDS = 600

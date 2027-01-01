@@ -38,6 +38,7 @@ from .base import (
     Event,
     FileEdit,
     Invocation,
+    QuickTurn,
     RunContext,
     ToolCall,
     Usage,
@@ -50,6 +51,7 @@ EXECUTABLE = "gemini"
 DEFAULT_PERMISSION = "default"
 # Permission mode -> the CLI's approval mode.
 APPROVAL_MODES = {DEFAULT_PERMISSION: "auto_edit", "yolo": "yolo"}
+ANSWER_MODE = "default"  # of kit.ANSWER, with NO_TOOLS_POLICY
 MODEL_LIST_TIMEOUT = 15
 # An hour, as Codex's and opencode's; the CLI's default of 10 minutes is shorter than the
 # longest wait of the `orch` tools (mcp_server.MAX_WAIT_SECONDS).
@@ -70,6 +72,13 @@ priority = 0
 modes = ["autoEdit"]
 allowRedirection = true
 allowCommandSubstitution = true
+"""
+# For a small question (kit.ANSWER): a tool denied whatever its arguments is not offered at all.
+NO_TOOLS_POLICY = """\
+[[rule]]
+toolName = "*"
+decision = "deny"
+priority = 999
 """
 # How a tool fails that would ask, in headless mode (packages/core/src/scheduler/policy.ts).
 WOULD_ASK = "requires user confirmation, which is not supported in non-interactive mode"
@@ -104,6 +113,8 @@ def turn_policy(ctx: RunContext, permission: str) -> str:
     """The turn's policy: shell commands, unless the agent may only edit, or else those the owner
     allowed in the chat; and the deny list, above the user's own rules. The user's tier is over
     the CLI's own rules, so the deny list holds in `yolo` mode too."""
+    if permission == kit.ANSWER:
+        return NO_TOOLS_POLICY
     rules = []
     if permission == DEFAULT_PERMISSION and (ctx.may != permissions.EDIT or ctx.agent.permission):
         rules.append(SHELL_POLICY)
@@ -237,6 +248,8 @@ class GeminiProvider:
     credit = kit.Credit("[Gemini CLI](https://geminicli.com)", kit.TRAILER_IF_ADDED)
     cache_effect = {"model": "restarts", "effort": "keeps"}
     config_env = ("GEMINI_CLI_HOME",)
+    # The CLI's own name for the Flash-Lite model it has at the time.
+    quick_turn = QuickTurn("flash-lite", None, kit.ANSWER)
 
     model_vendor = "google"
     # An empty list (the CLI missing or failing) is asked for again.
@@ -287,7 +300,7 @@ class GeminiProvider:
         agent = ctx.agent
         free = ctx.may == permissions.ALL_BUT_DENIED
         permission = agent.permission or ("yolo" if free else DEFAULT_PERMISSION)
-        if permission not in APPROVAL_MODES:
+        if permission not in (*APPROVAL_MODES, kit.ANSWER):
             raise ValueError(
                 f"Gemini CLI takes the permission mode {' or '.join(APPROVAL_MODES)}, not"
                 f" {permission!r}"
@@ -295,7 +308,7 @@ class GeminiProvider:
         notes: list[str] = []
         # --skip-trust: headless mode refuses a folder nobody has trusted, as a new worktree is.
         argv = [EXECUTABLE, "--output-format", "stream-json", "--skip-trust"]
-        argv += ["--approval-mode", APPROVAL_MODES[permission]]
+        argv += ["--approval-mode", APPROVAL_MODES.get(permission, ANSWER_MODE)]
         if agent.session_id:
             argv += ["--resume", agent.session_id]
         if ctx.model:

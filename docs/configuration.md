@@ -328,13 +328,27 @@ the message up in 3 to 6 words, in the language you wrote it in. That takes a fe
 chat doesn't wait for it. A title you give the chat is never replaced. The
 chat's [branch](concepts.md#names-of-branches) is named after the title.
 
-The chat's own program writes it, on a cheap model: `haiku` on Claude Code, `gpt-6-luna` on Codex.
+The chat's own program writes it, on a cheap model:
+
+| program | model |
+|---|---|
+| Claude Code | `haiku` |
+| Codex | `gpt-6-luna` |
+| OpenCode | the newest small model of the model provider your chat uses: GPT Luna, else Gemini Flash-Lite, Gemini Flash or Claude Haiku. A chat without a [model of its own](#model-and-effort) takes the first provider `opencode models` lists that has one |
+| Cursor | `composer-2.5` |
+| Gemini CLI | `flash-lite`, its own name for the current Flash-Lite model |
+| Antigravity CLI | `gemini-helium-low` |
+| Grok Build | `composer-2.5`, else `grok-4.3`, if `grok models` lists it |
+| Factory Droid | `claude-haiku-5-5` |
+
 It is asked once, with the first 4000 characters of your message, in an empty folder, where it can
 change nothing. The [loadout](#loadout) of the chat's lead says which of your settings it reads. The
-chat's costs and [budgets](#budgets) do not count this request.
+chat's costs and [budgets](#budgets) do not count this request. On all but Claude Code and Codex, the
+models and the way to ask were read from each program's published version and documentation, and have
+not been tried with a signed-in one yet.
 
-The first line stays when no title comes: you are offline or not logged in, or the chat runs on
-another program. The reason is in `~/.orchestrator/logs/chat-titles.log`.
+The first line stays when no title comes: you are offline or not logged in, or your account has none
+of these models. The reason is in `~/.orchestrator/logs/chat-titles.log`.
 
 ### Review rounds
 
