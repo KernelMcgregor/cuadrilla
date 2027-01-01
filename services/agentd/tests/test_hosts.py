@@ -155,6 +155,23 @@ def test_gitlab_answers_that_cannot_be_read_are_errors(tmp_path: Path, cli: dict
         hosts.last_pull_request(repo, "orch/chat")
 
 
+def test_the_last_one_has_its_head_commit(tmp_path: Path, cli: dict[str, Any]) -> None:
+    sha = "a" * 40
+    lab = repo_on(tmp_path, "git@gitlab.com:my-group/my-app.git")
+    cli["answer"](
+        "glab", "mr list", json.dumps([{"web_url": GITLAB_MR, "state": "merged", "sha": sha}])
+    )
+    found = hosts.last_pull_request(lab, "orch/chat")
+    assert found is not None and (found.state, found.head) == ("MERGED", sha)
+
+    git(lab, "remote", "set-url", "origin", "git@github.com:example/my-app.git")
+    pull = {"url": GITHUB_PR, "isDraft": False, "state": "MERGED", "headRefOid": sha}
+    cli["answer"]("gh", "pr list", json.dumps([pull]))
+    found = hosts.last_pull_request(lab, "orch/chat")
+    assert found is not None and (found.state, found.head) == ("MERGED", sha)
+    assert "headRefOid" in cli["calls"]("gh")[0][-1]
+
+
 @pytest.mark.parametrize("draft", [False, True])
 def test_gitlab_opens_a_merge_request(tmp_path: Path, cli: dict[str, Any], draft: bool) -> None:
     repo = repo_on(tmp_path, "git@gitlab.com:my-group/my-app.git")
