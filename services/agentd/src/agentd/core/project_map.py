@@ -80,9 +80,11 @@ def _behind(repo: Now, commit: str) -> int | None:
 def _age(repos: list[Now], views: list[maps.Drawn]) -> list[dict[str, Any]]:
     """Each repository as the map has it: {name, branch, commit: the one it was read at (null: it
     isn't in the map), behind: how many commits ago (null: not known)}. Of several views, the oldest
-    reading counts."""
+    reading counts. One without commits has nothing to show yet, so it is left out."""
     aged = []
     for repo in repos:
+        if repo.tip is None:
+            continue
         read = {each.commits[repo.name][1] for each in views if repo.name in each.commits}
         ages = {commit: _behind(repo, commit) for commit in sorted(read)}
         oldest = max(

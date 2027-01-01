@@ -260,6 +260,17 @@ def test_a_repository_that_is_new_makes_it_stale(orch: Orchestrator, folder: Pat
     }
 
 
+def test_a_repository_without_commits_doesnt_make_it_stale(
+    orch: Orchestrator, folder: Path
+) -> None:
+    draw(orch, ask(orch), folder)
+    run_git(folder, "init", "-q", "empty")
+
+    shown = orch.map_view("shop")
+
+    assert not shown["stale"] and [each["name"] for each in shown["repos"]] == ["api", "web"]
+
+
 def test_a_map_written_by_hand_has_no_known_age(orch: Orchestrator, folder: Path) -> None:
     path = folder / ".knowledge" / "map" / "architecture.json"
     path.parent.mkdir(parents=True)
