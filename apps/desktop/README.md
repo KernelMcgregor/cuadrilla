@@ -478,8 +478,8 @@ Keep awake and the notifications are yours, for every folder. The page can turn 
 
 How much agents do without you in this project ([docs/automation.md](../../docs/automation.md)),
 in `src/renderer/automation/`, over `GET` and `POST /api/automation`. The presets are cards:
-**Hands-on**, **Review** (where a project starts) and **Autopilot**. Under them is a row per dial;
-changing one makes the profile **Custom**, said on the card it is based on, and picking a card
+**Hands-on**, **Review** (where a project starts) and **Autopilot**. Under them is a row per dial,
+with a line on what it does; changing one makes the profile **Custom**, said on the card it is based on, and picking a card
 takes the changes back.
 
 - **Merge**, on **Into listed branches**, has the list of branches: with none, nothing is merged.

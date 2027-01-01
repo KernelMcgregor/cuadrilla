@@ -65,7 +65,8 @@ sections than 31 draws: Automation defaults, Workflows, Chats and Advanced. The 
 is in the top bar of every screen, not only of 31 to 39. What each does is in
 [`docs/automation.md`](../automation.md), and for 36 to 38 in
 [`docs/workflows.md`](../workflows.md#skills-and-tools). Screen 31 is shot on OpenTicker, with
-Hands-on as the preset sets it and a `release` skill as Ethera's.
+Hands-on as the preset sets it and a `release` skill as Ethera's. The app has a short line under each
+row's name that 31 doesn't draw, approved by the owner on 2027-01-01 (#815).
 
 Screen 32 leaves out the page-size menu of screen 7; the app keeps it, so that a change can be tried
 at a phone's size. Its chat is under Waiting on you, as the chat's state is (ADR 0015).
