@@ -157,10 +157,9 @@ test("every screen passes axe in both themes and shows the focus", async () => {
       .getByRole("textbox", { name: /^Message to/ })
       .fill(`CALL spawn_agent ${JSON.stringify(spawn)}`);
     await chat.getByRole("button", { name: "Send now" }).click();
-    await inTurns(log, log.locator(".line.edit"));
-    await expect(log.locator(".line.edit")).toContainText("src/login.ts", { timeout: 60_000 });
+    // In one wait each: the worker's turn may end, and fold, between two.
+    await inTurns(log, log.locator(".line.edit").filter({ hasText: "src/login.ts" }));
     await inTurns(log, log.locator(".line.commands"));
-    await expect(log.locator(".line.commands")).toBeVisible({ timeout: 30_000 });
     await check("Chat");
 
     const sidebar = page.getByRole("region", { name: "Chats", exact: true });
