@@ -97,7 +97,13 @@ export async function openFolder(app: ElectronApplication, page: Page, path: str
   await stubPicker(app, path, guided);
   await page.getByRole("button", { name: "Open folder…" }).click();
   await expect(page.getByTestId("shell")).toBeVisible({ timeout: 60_000 });
-  // On Linux a screen smaller than the window may still cut it down after it was created.
+  await keepDesignSize(app, page);
+}
+
+/** Waits until the window has the size the app is designed at. On Linux a screen smaller than the
+ *  window may still cut it down after it was created, and the chats then fold: a test that opens a
+ *  folder without `openFolder` calls this once the folder shows. */
+export async function keepDesignSize(app: ElectronApplication, page: Page): Promise<void> {
   const window = await app.browserWindow(page);
   await expect(async () => {
     await window.evaluate((each) => each.setContentSize(1440, 900));
