@@ -8522,8 +8522,21 @@ div.chat-settings-row {
   white-space: nowrap;
 }
 
-.run-agents button:hover {
+.run-card > header > strong > button {
+  max-width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:is(.run-agents, .run-card > header) button:is(:hover, [aria-pressed="true"]) {
   text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .run-agents li > span:last-child {
@@ -8558,7 +8571,7 @@ div.chat-settings-row {
   font-weight: var(--weight-strong);
 }
 
-/* Under a run, the conversation has the whole width, and its lines the design's. */
+/* Under a run, the conversation has what its details leave it, and its lines the design's. */
 .columns[data-run="true"] .conversation {
   padding-top: 16px;
 }
@@ -8567,7 +8580,7 @@ div.chat-settings-row {
   max-width: 900px;
 }
 
-.columns[data-run="true"] + .composer {
+.columns[data-run="true"]:not([data-pane]) + .composer {
   align-self: flex-start;
   max-width: 908px;
 }

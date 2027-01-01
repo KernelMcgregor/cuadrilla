@@ -332,12 +332,22 @@ def espn(seed: Seed, tree: Path) -> None:
         title="Fix ESPN adapter",
         workflow="spec-build-approve",
     )
-    spec = seed.agent("espn-fix-spec", "spec", "worker", "claude", "opus", tree, 44, parent=chat)
-    w1 = seed.agent("espn-fix-w1", "w1", "backend", "claude", "sonnet", tree, 40, parent=chat)
-    w2 = seed.agent("espn-fix-w2", "w2", "worker", "claude", "sonnet", tree, 40, parent=chat)
+    spec = seed.agent(
+        "espn-fix-spec", "spec", "worker", "claude", "opus", tree, 44,
+        parent=chat, purpose="Writes the spec of the fix",
+    )  # fmt: skip
+    w1 = seed.agent(
+        "espn-fix-w1", "w1", "backend", "claude", "sonnet", tree, 40,
+        parent=chat, purpose="Parses the new scoreboard shape",
+    )  # fmt: skip
+    w2 = seed.agent(
+        "espn-fix-w2", "w2", "worker", "claude", "sonnet", tree, 40,
+        parent=chat, purpose="Retries a request after a 429",
+    )  # fmt: skip
     approver = seed.agent(
-        "espn-fix-approver", "Approver", "reviewer", "claude", "opus", tree, 6, parent=chat
-    )
+        "espn-fix-approver", "Approver", "reviewer", "claude", "opus", tree, 6,
+        parent=chat, purpose="Checks the diff against the spec and the rules",
+    )  # fmt: skip
     ask = "The ESPN adapter breaks on the new scoreboard shape. Fix it and retry on 429s."
     first = seed.run(chat, ask, 45, 40, cost=0.8, model=OPUS, tokens=19000)
     seed.record(chat, chat, first, 45, "message", "user", ask)
@@ -363,12 +373,20 @@ def espn(seed: Seed, tree: Path) -> None:
         "system",
         "Builder handed slices to worker 1 (parser) and worker 2 (retry)",
     )
+    parsed = "The adapter reads the new `events[].competitions` shape, and the old one as before."
+    retried = "A request that gets a 429 waits and tries again, up to 3 times."
     r1 = seed.run(
-        w1, "Parse the new shape.", 40, 26, cost=0.7, model=SONNET, tokens=22000, sender=chat
-    )
-    r2 = seed.run(w2, "Retry on 429.", 40, 29, cost=0.5, model=SONNET, tokens=17000, sender=chat)
+        w1, "Parse the new shape.", 40, 26,
+        result=parsed, cost=0.7, model=SONNET, tokens=22000, sender=chat,
+    )  # fmt: skip
+    r2 = seed.run(
+        w2, "Retry on 429.", 40, 29,
+        result=retried, cost=0.5, model=SONNET, tokens=17000, sender=chat,
+    )  # fmt: skip
     seed.edit(chat, w1, r1, 26, tree, "src/adapters/espn.ts")
+    seed.record(chat, w1, r1, 26, "reply", w1, parsed)
     seed.edit(chat, w2, r2, 29, tree, "src/net/retry.ts")
+    seed.record(chat, w2, r2, 29, "reply", w2, retried)
     seed.commands(
         chat,
         chat,

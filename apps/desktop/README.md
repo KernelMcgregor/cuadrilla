@@ -242,6 +242,10 @@ width (`e2e/widths.spec.ts`; code scrolls in a box of its own):
   worker, once the chat rests. A file picked in the conversation shows its every edit there, with
   **Open in Changes**. The conversation keeps a line that reads well, and the pane takes what is
   left. **Showing** still picks whose conversation it is.
+- **Beside a workflow's run**, from about 1500 px: the details of the step at work open in the same
+  pane, with its agent's checklist, and follow the run from step to step. A step or a worker picked
+  in the cards over the conversation shows its own there instead. There is no team between the two,
+  as the cards have it.
 - Elsewhere, a pull request's checks go in columns beside its comments, and the board's columns
   widen, or go under each other.
 

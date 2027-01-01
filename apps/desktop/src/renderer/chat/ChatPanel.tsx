@@ -9,7 +9,7 @@
 // agentd pushes the record and the checklists (`/api/live?chat=`): the latest page, then what is
 // new or changed. Until the first push, and with an older agentd that has none, they are read
 // with each live state. A chat on a workflow of its own shows that run over the conversation, in
-// place of the panel (RunStrip). The workflow's steps are read with each live state and each push.
+// place of the panel (RunStrip), and where there is room the details of its step at work beside it. The workflow's steps are read with each live state and each push.
 
 import { Fragment, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 
@@ -75,7 +75,7 @@ import { asChecks, type Checks } from "./checks";
 import { ShortenContext, useShortener } from "./paths";
 import { asOutcome, useRead } from "./outcome";
 import { OutcomeCard } from "./OutcomeCard";
-import { RunStrip } from "./RunStrip";
+import { RunStrip, stepAtWork } from "./RunStrip";
 import { Showing } from "./Showing";
 import { TeamAside } from "./TeamAside";
 import { LEADS, TurnItem } from "./TurnItem";
@@ -84,6 +84,8 @@ import { WaitsBar } from "./WaitsBar";
 
 /** The least a conversation, its team and a pane of details take side by side. */
 const PANES_PX = 1440;
+/** The same beside a run, which has no team or progress there: from a window of about 1500. */
+const RUN_PANES_PX = 1140;
 
 /** The chat of the agent picked in the sidebar, or of `agent` when one is given (a chat opened
  *  beside). */
@@ -252,7 +254,8 @@ function Conversation({
   const root = useRef<HTMLDivElement>(null);
   const aside = useRef<HTMLDivElement>(null);
   const narrow = useNarrow();
-  const roomy = useRoom(root, PANES_PX) && !beside;
+  const threePanes = useRoom(root, PANES_PX);
+  const twoPanes = useRoom(root, RUN_PANES_PX);
   const [asideOpen, setAsideOpen] = useState(false);
   const [detail, setDetail] = useState<Detail | null | undefined>(undefined);
   const over = narrow && !beside && asideOpen;
@@ -430,13 +433,33 @@ function Conversation({
   const now = `${starts} ${chat.state} ${chat.last_activity} ${entries.at(-1)?.id} ${ready?.round} ${total?.added} ${total?.removed}`;
   const several = team.length > 1;
   const outcome = useRead(resting ? `${base}/outcome` : null, now, asOutcome);
-  // The details beside a chat that rests are at first a worker's, as in the Team tab.
-  const first = resting && several ? { agent: workersOnly[0] ?? chat.id } : null;
+  // While something is under way: the workflow, or an agent's steps. A chat of one agent without
+  // either has nothing to follow but its conversation.
+  const following =
+    (chat.state === "working" || chat.state === "waiting") &&
+    !chat.archived &&
+    (team.length > 1 ||
+      (chat.workflow === null && !chat.needs_no_workflow) ||
+      run !== null ||
+      checks !== null ||
+      checklists.some(({ total }) => total > 0));
+  // A workflow of the chat's own shows its run over the conversation, in place of the panel.
+  const strip = following && showsRun(chat) && run !== null && run.steps.length > 0 ? run : null;
+
+  const roomy = !beside && (strip === null ? threePanes : twoPanes);
+  // The details are at first a worker's once the chat rests, as in the Team tab; beside a run, those
+  // of the step at work, and of the next one when its turn comes.
+  const first: Detail | null =
+    strip !== null
+      ? stepAtWork(strip, chat.id, agents, who)
+      : resting && several
+        ? { agent: workersOnly[0] ?? chat.id }
+        : null;
   const pane = roomy && one === undefined ? (detail === undefined ? first : detail) : null;
   const paneAgent = pane !== null && "agent" in pane ? pane.agent : null;
   // What each agent did asks Git: while they work, only for the one picked, as it stands anew.
   const did = useRead(
-    several && (resting || paneAgent !== null) ? `${base}/team` : null,
+    (several && resting) || paneAgent !== null ? `${base}/team` : null,
     resting ? now : `${paneAgent} ${byId.get(paneAgent ?? "")?.status}`,
     asWork,
   );
@@ -550,19 +573,6 @@ function Conversation({
   // A folder without Git has no graph, unless it holds repositories.
   const folder = state?.projects.find((each) => each.name === project);
   const hasGit = folder !== undefined && (folder.git !== false || childRepos(folder).length > 0);
-
-  // While something is under way: the workflow, or an agent's steps. A chat of one agent without
-  // either has nothing to follow but its conversation.
-  const following =
-    (chat.state === "working" || chat.state === "waiting") &&
-    !chat.archived &&
-    (team.length > 1 ||
-      (chat.workflow === null && !chat.needs_no_workflow) ||
-      run !== null ||
-      checks !== null ||
-      checklists.some(({ total }) => total > 0));
-  // A workflow of the chat's own shows its run over the conversation, in place of the panel.
-  const strip = following && showsRun(chat) && run !== null && run.steps.length > 0 ? run : null;
 
   const folded = !groups.some(isOpen);
 
@@ -703,7 +713,9 @@ function Conversation({
           tests={testsPass(entries)}
           checks={checks}
           state={state}
-          onShow={showOnly}
+          picked={pane !== null && "agent" in pane ? pane : null}
+          onShow={pickAgent}
+          onStep={roomy ? setDetail : undefined}
         />
       )}
       <div
@@ -817,6 +829,7 @@ function Conversation({
             detail={pane}
             who={who}
             team={did}
+            steps={strip === null ? null : (checklists.find((each) => each.agent_id === paneAgent)?.steps ?? null)}
             doing={doing.find((each) => each.agentId === paneAgent) ?? null}
             entries={entries}
             repos={places}
