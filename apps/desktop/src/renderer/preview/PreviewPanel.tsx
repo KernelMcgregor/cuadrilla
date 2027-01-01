@@ -86,6 +86,8 @@ function tabName(tab: PreviewTab): string {
 
 const OVERLAY = '[role="menu"], [role="dialog"], [aria-modal="true"], .sidebar[data-over]';
 
+const sizeOf = (width: number, height: number, device: string) => `${width}x${height} ${device}`;
+
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -115,6 +117,8 @@ function ChatPreview({ chat }: { chat: OpenChat }) {
   const [drawer, setDrawer] = useState(false);
   const [pick, setPick] = useState<{ tab: string; url: string; of: Pick } | null>(null);
   const viewport = useRef<HTMLDivElement>(null);
+  /** The size, and the device, the open box's still was taken for. */
+  const drawn = useRef("");
 
   const active = tabs.find((tab) => tab.active) ?? null;
   const worktree = chosen ?? worktrees[0]?.path ?? null;
@@ -191,6 +195,42 @@ function ChatPreview({ chat }: { chat: OpenChat }) {
     };
   }, [preview, device, ours]);
 
+  // While the box of a picked element is open, its still follows the viewport's size and the
+  // device: taken again, one at a time, until it is of the size there is now.
+  const askedTab = asking === null ? null : (pick?.tab ?? null);
+  useEffect(() => {
+    const element = viewport.current;
+    if (element === null || askedTab === null) return;
+    let stopped = false;
+    let busy = false;
+    const follow = async () => {
+      if (busy) return;
+      busy = true;
+      for (;;) {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        const size = sizeOf(width, height, device.id);
+        if (size === drawn.current || width === 0 || height === 0) break;
+        const again = await preview
+          .redraw(askedTab, { x, y, width, height }, device.size)
+          .catch(() => null);
+        if (stopped) return;
+        drawn.current = size;
+        setPick((now) => now && { ...now, of: { ...now.of, ...again, area: { width, height } } });
+      }
+      busy = false;
+    };
+    void follow();
+    const resized = () => void follow();
+    const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resized);
+    sizes?.observe(element);
+    window.addEventListener("resize", resized);
+    return () => {
+      stopped = true;
+      sizes?.disconnect();
+      window.removeEventListener("resize", resized);
+    };
+  }, [preview, device, askedTab]);
+
   function run(call: Promise<unknown>) {
     call.then(
       () => setError(null),
@@ -211,8 +251,20 @@ function ChatPreview({ chat }: { chat: OpenChat }) {
       if (element === null) return;
       const to = owningAgent(active, element.source, state);
       if (to === null) throw new Error("No agent works on this page, so there is nobody to send it to.");
+      const { width = 0, height = 0 } = viewport.current?.getBoundingClientRect() ?? {};
       const still = await preview.still(active.id);
-      setPick({ tab: active.id, url: element.url, of: { element, still, to: { id: to, name: agentName(to) } } });
+      drawn.current = sizeOf(width, height, device.id);
+      setPick({
+        tab: active.id,
+        url: element.url,
+        of: {
+          element,
+          still,
+          box: element.box,
+          area: { width, height },
+          to: { id: to, name: agentName(to) },
+        },
+      });
     } catch (failure) {
       setError(message(failure));
     }
@@ -369,10 +421,6 @@ function ChatPreview({ chat }: { chat: OpenChat }) {
             key={asking.element.screenshot ?? asking.element.selector}
             pick={asking}
             trying={ready !== null}
-            area={{
-              width: viewport.current?.clientWidth ?? 0,
-              height: viewport.current?.clientHeight ?? 0,
-            }}
             onClose={() => setPick(null)}
           />
         )}

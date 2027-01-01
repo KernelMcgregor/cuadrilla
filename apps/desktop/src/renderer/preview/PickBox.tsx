@@ -1,11 +1,12 @@
 // What you want changed about the element picked in the preview, written beside it. The page is a
 // view of its own that covers everything the window draws there, so while the box is open a still
-// of the page, taken as the element was picked, stands in for it.
+// of the page stands in for it: taken as the element was picked, and again when the page's place
+// changes size.
 
 import { useEffect, useRef, useState } from "react";
 
 import type { PickedElement } from "../../main/elementPick";
-import type { Still } from "../../main/previews";
+import type { Rect, Still } from "../../main/previews";
 import { Button } from "../design/Button";
 import { Dictation } from "../dictation/Dictation";
 import { useDictated } from "../dictation/useDictated";
@@ -15,6 +16,10 @@ export interface Pick {
   element: PickedElement;
   /** Null when the page gave no image: its place stays empty. */
   still: Still | null;
+  /** Where the element is in the still; null when the page at this size doesn't show it. */
+  box: Rect | null;
+  /** The size of the page's place in the window the still was taken for. */
+  area: { width: number; height: number };
   /** The agent the words go to. */
   to: { id: string; name: string };
 }
@@ -44,18 +49,18 @@ export function boxPlace(
   { width, height, gap, edge, lift }: Sizes = ASKING,
 ): { left: number; top: number } {
   const most = Math.max(edge, area.width - width - edge);
+  const lowest = Math.max(edge, area.height - height - edge);
   const right = box.x + box.width;
   if (right + edge <= most) {
     return {
       left: Math.min(right + gap, most),
-      top: between(edge, box.y - lift, Math.max(edge, area.height - height - edge)),
+      top: between(edge, box.y - lift, lowest),
     };
   }
   const under = box.y + box.height + edge;
-  const fits = under + height + edge <= area.height;
   return {
     left: between(edge, box.x, most),
-    top: fits ? under : Math.max(edge, box.y - height - edge),
+    top: between(edge, under <= lowest ? under : box.y - height - edge, lowest),
   };
 }
 
@@ -68,17 +73,14 @@ export function elementName({ components, source, tag, selector }: PickedElement
 export function PickBox({
   pick,
   trying = false,
-  area,
   onClose,
 }: {
   pick: Pick;
   /** The chat is ready to test: the box is a comment on what you try. */
   trying?: boolean;
-  /** The size of the page's place in the window. */
-  area: { width: number; height: number };
   onClose(): void;
 }) {
-  const { element, still, to } = pick;
+  const { element, still, area, to } = pick;
   const canvas = useRef<HTMLCanvasElement>(null);
   const dictated = useDictated();
   const { box: field, dictating } = dictated;
@@ -128,18 +130,24 @@ export function PickBox({
 
   const mic = <Dictation value={text} onChange={setText} {...dictated.mic} />;
   const at = still?.at ?? { x: 0, y: 0, ...area };
-  const box = { ...element.box, x: at.x + element.box.x, y: at.y + element.box.y };
+  // An element the page no longer shows has no outline: the box is at the page's corner.
+  const { x, y, width, height } = pick.box ?? { x: 0, y: 0, width: 0, height: 0 };
+  const box = { x: at.x + x, y: at.y + y, width, height };
   return (
     <div className="preview-pick" onClick={(event) => event.target === event.currentTarget && leave()}>
-      <canvas
-        ref={canvas}
-        style={{ left: at.x, top: at.y, width: at.width, height: at.height }}
-        onClick={leave}
-      />
-      <span
-        className="preview-picked"
-        style={{ left: box.x - 5, top: box.y - 5, width: box.width + 10, height: box.height + 10 }}
-      />
+      {still !== null && (
+        <canvas
+          ref={canvas}
+          style={{ left: at.x, top: at.y, width: at.width, height: at.height }}
+          onClick={leave}
+        />
+      )}
+      {pick.box !== null && (
+        <span
+          className="preview-picked"
+          style={{ left: box.x - 5, top: box.y - 5, width: width + 10, height: height + 10 }}
+        />
+      )}
       <form
         className="preview-ask"
         role="dialog"

@@ -35,7 +35,7 @@ import type { TaskWork } from "../main/tasks";
 import type { Hunk } from "../main/hunks";
 import type { SourceState, SyncAction, SyncResult } from "../main/source";
 import type { PreviewLog } from "../main/previewLog";
-import type { PreviewTab, Rect, Size, Still } from "../main/previews";
+import type { PreviewTab, Rect, Redrawn, Size, Still } from "../main/previews";
 import type { ReleaseStatus } from "../main/release";
 import type { RepoSummary } from "../main/repos";
 import type {
@@ -557,6 +557,10 @@ const api = {
     pick: (id: string): Promise<PickedElement | null> => invoke("preview:pick", id),
     /** What the tab in front shows now, to draw while the window covers its page. */
     still: (id: string): Promise<Still | null> => invoke("preview:still", id),
+    /** The same page laid out for another `area` while it stays off the window, and where its
+     *  picked element went; null when the page was placed or changed meanwhile. */
+    redraw: (id: string, area: Rect, device: Size | null): Promise<Redrawn | null> =>
+      invoke("preview:redraw", id, area, device),
     cancelPick: (): Promise<void> => invoke("preview:cancelPick"),
     /** What the tab's page has logged and fetched: text, to be shown as text. */
     log: (id: string): Promise<PreviewLog> => invoke("preview:log", id),
