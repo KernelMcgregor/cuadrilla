@@ -77,7 +77,7 @@ const ABOUT = {
   Push: "When commits go to the remote.",
   "Pull request": "Who opens it, and if it starts as a draft.",
   Merge: "Whether cuadrilla may merge without you.",
-  "How work lands": "Through a pull request, or straight into the branch the chat started from.",
+  "How work lands": "Through a pull request, or merged straight into the chat's base branch.",
   "Done means": "What must pass before work counts as finished.",
   "Tries before asking you": "How often agents may fix failed checks first.",
 } as const;
