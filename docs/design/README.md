@@ -243,7 +243,7 @@ date, which has no line over **Repos**; one that is being drawn; a project of on
 **Repos**; and no map yet, with **Draw the map**, or the way to turn on Diagrams.
 
 Screen 60 is built a part at a time: the **Diagrams** card with #788, and its **Plan diagrams**
-with #790. **Code graph** waits for #792. What 60 doesn't draw: what stands
+with #790. **Code graph** isn't built: #792 was closed after its spike. What 60 doesn't draw: what stands
 where *Installed* is while it installs, when it is off, and when Node is missing, where the switch
 can't be turned on.
 

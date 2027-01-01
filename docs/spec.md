@@ -181,9 +181,9 @@ and the build order is [build-plan.md](build-plan.md).
     [ADR 0040](adr/0040-diagram-pages.md), [ADR 0041](adr/0041-plan-and-delta-diagrams.md)). A chat is not only a coding
     task: it can be any request about the project, such as a question, a Git or GitHub action, or a
     diagram. The lead answers or acts itself, and starts workers only when the request needs them. It
-    knows the whole folder: every repository, the project map, memory and, if it is on, the code
-    graph. A **quick action** ("open a PR from develop into main") runs on your checkouts, in one
-    repository or in each, with no workers and no worktree; cuadrilla runs it, not the agent. One that
+    knows the whole folder: every repository, the project map and memory. A **quick
+    action** ("open a PR from develop into main") runs on your checkouts, in one repository or
+    in each, with no workers and no worktree; cuadrilla runs it, not the agent. One that
     changes something shows a card first, with what will run and where, unless your automation profile
     allows it, each action by the dial it is about; the deny list and protected branches always hold.
     A chat that changes no file runs no workflow. The **project map** is one diagram of
@@ -192,9 +192,9 @@ and the build order is [build-plan.md](build-plan.md).
     each part's file is in the code, and every lead reads it ([ADR 0042](adr/0042-project-map.md)).
     With Diagrams on, the lead draws its **plan** before you review it (every time, for
     large tasks or never, as your profile says) and, once the work is done, **what changed**: the
-    project before and after, compared and checked against the Git diff. **Diagrams** and the **code
-    graph** are optional capabilities, off by default: turning one on installs it, turning it off
-    removes it, and the app names no other project or licence for it.
+    project before and after, compared and checked against the Git diff. **Diagrams** is an
+    optional capability, off by default: turning it on installs it, turning it off removes it, and the
+    app names no other project or licence for it.
 29. **Branch flow** ([ADR 0037](adr/0037-branch-flow.md)). Each repository of a project has a **work
     branch**, where chats start and land, and a **release branch**. With nothing chosen they are `next`
     where there is one, else the default branch, and `main`. **Release** opens one pull request from

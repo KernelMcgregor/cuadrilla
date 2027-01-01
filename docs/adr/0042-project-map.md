@@ -50,7 +50,7 @@ Who draws the map again after a landing:
 
 - A redraw after a landing is a turn that you pay for. Turning Diagrams off stops it.
 - The check says that a file exists, not that a link is true. The app says that the map comes from what a
-  lead read. Parts and links from the code graph wait for #792, whose spike said no-go for now.
+  lead read. Parts and links from a code graph are dropped: the owner closed #792 after its spike.
 - In a single repository the map is a change in your checkout until you commit it.
 - Leaving out a repository and picking a part are done in the drawing's page, by a script that the app
   adds. An export shows the whole view.
