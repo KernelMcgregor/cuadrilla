@@ -8,7 +8,7 @@ import { readChats, useChatChanges } from "../chats/api";
 import type { ListedChat } from "../chats/list";
 import { Button } from "../design/Button";
 import { Icon } from "../design/Icon";
-import { RevealContext, useReveal } from "../layout/reveal";
+import { RevealContext, TryContext, useReveal, useTry } from "../layout/reveal";
 import type { LiveState } from "../tasks/state";
 import { chatMark, finishedChats, isRead, openDecisions } from "./inbox";
 import { onOpenInbox } from "./opener";
@@ -18,6 +18,7 @@ import { useReadMarks } from "./readMarks";
 export function InboxButton({ state }: { state: LiveState | null }) {
   const [open, setOpen] = useState(false);
   const reveal = useReveal();
+  const tryIt = useTry();
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const popover = useRef<HTMLDivElement>(null);
@@ -86,7 +87,14 @@ export function InboxButton({ state }: { state: LiveState | null }) {
               reveal(tab);
             }}
           >
-            <InboxPanel chats={chats} finished={finished} marks={marks ?? {}} onRead={mark} />
+            <TryContext.Provider
+              value={(chatId) => {
+                setOpen(false);
+                tryIt(chatId);
+              }}
+            >
+              <InboxPanel chats={chats} finished={finished} marks={marks ?? {}} onRead={mark} />
+            </TryContext.Provider>
           </RevealContext.Provider>
         </div>
       )}

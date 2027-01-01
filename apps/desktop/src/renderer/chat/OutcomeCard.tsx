@@ -17,7 +17,7 @@ import { DELTA } from "../diagram/diagrams";
 import type { TabId } from "../layout/model";
 import { took } from "../workflows/runs";
 import type { Who } from "./Lines";
-import { checksSaid, drawnSaid, round, stillOpen, type Outcome, type OutcomeRepo } from "./outcome";
+import { checksSaid, drawnSaid, nextOf, round, stillOpen, type Outcome, type OutcomeRepo } from "./outcome";
 import { ShortenContext } from "./paths";
 import type { Changed } from "./Progress";
 import type { Page } from "./record";
@@ -28,13 +28,6 @@ function ending(ended: string | undefined, agents: number): string {
   if (ended === "failed") return "The lead's last turn failed.";
   if (ended === "stopped") return "The lead was stopped.";
   return agents > 1 ? "The agents finished." : "The agent finished.";
-}
-
-/** The service's next step, or where it has none for a chat in review, what is left to you. */
-function nextOf({ next, ended, repos }: Outcome, reviewing: boolean): string | null {
-  if (next !== null || !reviewing) return next;
-  if (ended === "failed" || ended === "stopped") return "ask";
-  return repos.some((repo) => repo.uncommitted > 0) ? "commit" : null;
 }
 
 const files = (n: number) => `${n} ${n === 1 ? "file" : "files"}`;
@@ -82,8 +75,7 @@ export function OutcomeCard({
   const landed = repos.filter((repo) => repo.landed);
   const left = repos.reduce((sum, repo) => sum + repo.uncommitted, 0);
   const open = stillOpen(page.entries);
-  // Of the chat as it is now: once you mark it done, the last read says what was next before.
-  const next = outcome?.state === chat.state ? nextOf(outcome, reviewing) : null;
+  const next = nextOf(outcome, chat.state);
   const done = () => void act(chat, "done");
   return (
     <section className="happened-card" aria-label="What happened" data-state={chat.state}>

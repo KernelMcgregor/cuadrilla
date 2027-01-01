@@ -64,6 +64,17 @@ export function asOutcome(raw: unknown): Outcome | null {
   };
 }
 
+/** The next step of a chat in `state`: the service's, or where it has none for a chat in review,
+ *  what is left to you (commit, or ask the lead). Null for an outcome read in another state: once
+ *  you mark the chat done, the last read says what was next before. */
+export function nextOf(outcome: Outcome | null | undefined, state: string | undefined): string | null {
+  if (!outcome || outcome.state !== state) return null;
+  const { next, ended, repos } = outcome;
+  if (next !== null || state !== "in_review") return next;
+  if (ended === "failed" || ended === "stopped") return "ask";
+  return repos.some((repo) => repo.uncommitted > 0) ? "commit" : null;
+}
+
 /** A read of the service, again when `key` changes; what is shown stays meanwhile. `undefined`
  *  until the first answer, null when there is none (an older agentd). No `path`: nothing is read. */
 export function useRead<T>(

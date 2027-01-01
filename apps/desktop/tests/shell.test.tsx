@@ -13,7 +13,7 @@ import { askCommit, useAskedCommit } from "../src/renderer/graph/asked";
 import { noteChats } from "../src/renderer/chats/open";
 import { closeNewChat } from "../src/renderer/chats/newChatStore";
 import { DEFAULT_LAYOUT, type Layout } from "../src/renderer/layout/model";
-import { selectAgent } from "../src/renderer/session/selection";
+import { selectAgent, selectedAgent } from "../src/renderer/session/selection";
 import type { LiveState } from "../src/renderer/tasks/state";
 import { fakeDiagram } from "./fixtures/diagram";
 import { fakeDictation } from "./fixtures/dictation";
@@ -967,6 +967,31 @@ describe("the tabs that apply", () => {
     expect(tabs()).not.toContain("Preview");
     await userEvent.click(await screen.findByRole("button", { name: "Test it in the Preview" }));
     expect(shownTab()).toBe("Preview");
+  });
+
+  it("opens the Preview of a finished chat from the Inbox, over a chat that shows its own", async () => {
+    stored = { ...DEFAULT_LAYOUT, guide: "done" };
+    current = live([agent("lead-1a2b", { role: "lead" }), agent("lead-5e6f", { role: "lead", launch_config: true })]);
+    const chats = [
+      { id: "lead-1a2b", title: "Fix login", state: "in_review", workflow: "solo" },
+      { id: "lead-5e6f", title: "Search", state: "working", workflow: "solo" },
+    ];
+    const outcome = { state: "in_review", ended: "done", said: "Done.", repos: [], next: "test" };
+    vi.mocked(window.openfleet.agentd.call).mockImplementation(async (_method, path) =>
+      path === "/api/projects/my-app/chats" ? { chats }
+      : path.endsWith("/outcome") ? outcome
+      : path.endsWith("/record") ? { entries: [], more: false }
+      : { checklists: [] },
+    );
+    selectAgent("lead-5e6f");
+    await renderApp();
+    await waitFor(() => expect(tabs()).toContain("Preview"));
+    await userEvent.click(await screen.findByRole("button", { name: "Inbox 1" }));
+    const inbox = screen.getByRole("dialog", { name: "Inbox" });
+    await userEvent.click(await within(inbox).findByRole("button", { name: "Test it" }));
+    expect(selectedAgent()).toBe("lead-1a2b");
+    expect(shownTab()).toBe("Preview");
+    expect(screen.queryByRole("dialog", { name: "Inbox" })).toBeNull();
   });
 
   it("guides you over the folder's first chat, once", async () => {

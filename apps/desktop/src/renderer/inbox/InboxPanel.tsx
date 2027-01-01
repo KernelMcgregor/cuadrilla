@@ -2,14 +2,17 @@
 // mode's morning summary, until you put it away; then the live state's open decisions, oldest
 // first; then the chats whose agents finished. A plan is approved in place, or opened; a question
 // is answered in place, with an option or in your own words (typed or dictated), once you ask for
-// its form; a memory card with one of its scopes. A decision not read yet is highlighted. Mark
-// all read takes the highlights off and the results out, but not a failed one; a decision stays until it is answered,
+// its form; a memory card with one of its scopes. A finished chat has its next step, which opens
+// the chat where you take it. A decision not read yet is highlighted. Mark all read takes the
+// highlights off and the results out, but not a failed one; a decision stays until it is answered,
 // and leaves when the next live state no longer lists it.
 
 import { useEffect, useState, type ReactNode } from "react";
 
 import { QuickActionCard, quickActionOf } from "../chat/QuickActionCard";
+import { asOutcome, nextOf, useRead } from "../chat/outcome";
 import { agentsOf, chatOf } from "../chat/record";
+import { chatPath } from "../chats/api";
 import { ago, type ListedChat } from "../chats/list";
 import { pullsOf, useBranchPulls } from "../chats/pulls";
 import { Dot } from "../design/Badge";
@@ -19,11 +22,12 @@ import { Markdown } from "../design/Markdown";
 import { DictatedBox } from "../dictation/DictatedBox";
 import { useBoxesDictated } from "../dictation/useDictated";
 import { useDraft } from "../layout/drafts";
-import { useReveal } from "../layout/reveal";
+import type { TabId } from "../layout/model";
+import { useReveal, useTry } from "../layout/reveal";
 import { SummaryCard } from "../overnight/SummaryCard";
 import { APPROVE, asPlanView, planPath } from "../plan/plan";
 import { answeringPlan, isWritingPlan, selectPlan } from "../plan/selection";
-import { selectAgent } from "../session/selection";
+import { selectAgent, writeIn } from "../session/selection";
 import { childRepos, type DecisionView, memoryEntry } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import {
@@ -118,6 +122,7 @@ export function InboxPanel({
             <Result
               key={chat.id}
               chat={chat}
+              project={project?.name ?? null}
               pulls={pullsOf(chat, pulls).map(({ number }) => number)}
               onRead={() => onRead(chatMark(chat))}
             />
@@ -179,17 +184,48 @@ function Row({
   );
 }
 
-/** A chat whose agents finished: how it ended, and the way to its result. */
+/** What a finished chat's next step says, and the tab where you take it, as What happened has them
+ *  (chat/OutcomeCard.tsx). Nothing lands or is marked done from here. */
+const STEPS: Record<string, { text: string; tab: TabId; title: string }> = {
+  test: { text: "Test it", tab: "preview", title: "Open the chat's Preview" },
+  land: { text: "Land", tab: "chat", title: "Open the chat, to choose how it lands" },
+  commit: { text: "Commit the changes", tab: "changes", title: "Open the chat's changes" },
+  mark_done: { text: "Mark done", tab: "chat", title: "Open the chat, to look and mark it done" },
+  ask: { text: "Tell the lead how to go on", tab: "chat", title: "Open the chat, to write to its lead" },
+};
+
+/** A chat whose agents finished: how it ended, the way to its result, and its next step once that
+ *  is read. */
 function Result({
   chat,
+  project,
   pulls,
   onRead,
 }: {
   chat: ListedChat;
+  project: string | null;
   pulls: readonly number[];
   onRead(): void;
 }) {
   const openChat = useOpenChat();
+  const reveal = useReveal();
+  const tryIt = useTry();
+  const outcome = useRead(
+    project === null ? null : `${chatPath(project, chat.id)}/outcome`,
+    `${chat.state} ${chat.last_activity}`,
+    asOutcome,
+  );
+  const next = nextOf(outcome, chat.state);
+  const step = next === null ? undefined : STEPS[next];
+
+  function take(tab: TabId) {
+    onRead();
+    if (tab === "preview") return tryIt(chat.id);
+    selectAgent(chat.id);
+    if (next === "ask") writeIn(chat.id);
+    reveal(tab);
+  }
+
   const failed = chat.lead?.status === "failed";
   const stopped = chat.lead?.status === "stopped";
   const how = failed
@@ -220,6 +256,13 @@ function Result({
       }
     >
       <p className="body">{open}Moved to In review.</p>
+      {step && (
+        <div className="options">
+          <Button title={step.title} onClick={() => take(step.tab)}>
+            {step.text}
+          </Button>
+        </div>
+      )}
     </Row>
   );
 }
