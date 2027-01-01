@@ -31,21 +31,7 @@ export function homeDigest(home: string): string {
   return createHash("sha256").update(realpathSync(home)).digest("hex").slice(0, 16);
 }
 
-// Temporary (#807): comes out before the pull request.
 export async function getJson(url: string): Promise<unknown> {
-  const at = Date.now();
-  try {
-    const reply = await getJson0(url);
-    console.error(`probe: ${at} ping ${Date.now() - at}ms ok`);
-    return reply;
-  } catch (error) {
-    const { name, message, cause } = error as Error & { cause?: Error };
-    console.error(`probe: ${at} ping ${Date.now() - at}ms ${name} ${message} / ${cause?.message}`);
-    throw error;
-  }
-}
-
-async function getJson0(url: string): Promise<unknown> {
   const response = await fetch(url, { signal: AbortSignal.timeout(2000) });
   if (!response.ok) return null;
   try {
