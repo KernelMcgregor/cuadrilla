@@ -2,6 +2,9 @@
 
 - [Orchestrator](#orchestrator)
 - [Project lead](#project-lead)
+- [Your codebase's agent](#your-codebases-agent)
+- [Folders without Git](#folders-without-git)
+- [Folders with several repositories](#folders-with-several-repositories)
 - [Agents and roles](#agents-and-roles)
 - [Worktrees and branches](#worktrees-and-branches)
 - [Turns](#turns)
@@ -36,6 +39,31 @@ A chat of the desktop app is a task with a lead of its own ([ADR 0013](adr/0013-
 apart from the project lead. It starts without a worktree: the lead answers a question from the
 main checkout. When you ask for a change, the first worker it starts creates the task's worktree
 ([workflows.md](workflows.md#worktrees)).
+
+## Your codebase's agent
+
+A chat is any request about the project, not only a coding task
+([ADR 0035](adr/0035-codebase-agent.md)). You ask in the same message bar, and the chat's lead does the
+least that the request needs:
+
+| You ask for | What happens |
+|---|---|
+| an answer: "where are prices rounded?" | the lead reads the code, Git and what it knows of the project, and answers |
+| a [quick action](usage.md#quick-actions): "open a PR from develop into main" | cuadrilla runs it on your checkouts, after a card you confirm or as your profile allows |
+| a change to files: "round prices up" | the lead starts workers, in the chat's own worktree |
+
+Only the last makes a worktree and runs a [workflow](workflows.md), unless you started the chat with one.
+
+**What it knows** is the whole folder, however many repositories it holds: their code and Git history, the
+project's [memory](usage.md#memory), and the map.
+
+**The map** is one diagram of every repository's parts and how they connect, kept in the folder's
+`.knowledge/map/`. A chat's lead draws it when you press **Draw the map**, and again once a chat has
+landed; cuadrilla checks that each part's file exists. It remembers the commits it was drawn at, so it
+says when the code has moved on. You read it in the **Map** view, and every chat's lead reads it before it
+answers or plans. The links are what a lead understood from the code, so they can be wrong. Drawing needs
+the [Diagrams](capabilities.md#diagrams-diagrams) capability, which is off by default; a map that is there
+is read without it. More: [the project map](capabilities.md#the-project-map).
 
 ## Folders without Git
 

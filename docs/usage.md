@@ -1111,7 +1111,8 @@ convenient from scripts:
 ## The desktop app
 
 In the desktop app a chat is one task: you say what you want, agents do it, and you land the result.
-This section is how to follow a chat and bring its work in. Every view and button is in
+This section is how to follow a chat, bring its work in, and do the rest of your Git work, by hand or
+by asking. Every view and button is in
 [apps/desktop](../apps/desktop/README.md), and the app's words are in the
 [glossary](concepts.md#glossary).
 
@@ -1138,6 +1139,68 @@ The header says how the chat stands: *Working*, *Waiting on you*, *Ready to test
 
 More: [the Chat tab](../apps/desktop/README.md#the-chat-tab) and
 [the Team tab](../apps/desktop/README.md#the-team-tab).
+
+### Quick actions
+
+Not every request is a coding task. Ask a chat for a Git command or a pull request and its lead does it
+on your own checkouts, in one repository or in each, with no workers and no worktree:
+
+- "Open a PR from develop into main."
+- "Make a branch called `new-prices` off develop in both repos."
+- "Cherry-pick the last commit onto `hotfix`."
+- "What changed in backend this week?"
+
+A question is answered at once. What changes something shows a **card** first: what will run, in which
+repositories, and what is skipped and why. Confirm it, or press **Cancel**; nothing runs until you do. Your
+[automation profile](configuration.md#automation-profile) can allow an action without a card.
+
+Nothing is pushed by force, a protected branch takes pull requests only, and a conflict refuses the
+action before a branch moves. To resolve it, [do the move yourself](#moving-work-between-branches).
+Every action and its rules: [agents.md](agents.md#quick-actions).
+
+### Committing to a branch
+
+For changes in your own checkout, open **Source control** and pick **Your checkout** in the menu at the
+top. Each repository has a card.
+
+1. Tick the files to commit. In a folder of several repositories, untick a repository to leave it out.
+2. **Commit to** is the branch checked out. Pick another, or **New branch from…** any branch or commit,
+   and you switch to it with your changes. If they conflict with what that branch has, it names the
+   files and nothing changes.
+3. Write the message: one for all, or tick **A message for each repository**.
+4. Press **Commit**, or pick a way in **Commit and push ▾**:
+
+| Way | What it does |
+|---|---|
+| **Commit and push** | pushes to the branch's remote; a new branch gets one the first time |
+| **Commit and push to another branch…** | pushes to another remote branch, or a new one |
+| **Commit, push and open a pull request** | also opens one into the branch you pick, with the commit's message as its text |
+| **Commit only** | commits; push later with **Push**, on the repository's row |
+
+A chat's branch can't be picked here, as its agents work on it in a worktree; commit its changes in the
+chat or in its own section. More: [Commit and push](../apps/desktop/README.md#commit-and-push).
+
+### Pull requests between branches
+
+To open a pull request without a chat, press **New pull request**, beside the name of the Source control
+view. Pick the branch it is **From** and the one it goes **into**, and tick the repositories. Each says how
+many commits and files it would bring, or why there is nothing to open.
+
+Write the title and description, or press **Draft with Lead** to have them written from the commits. A
+branch is taken as the remote has it: commits you haven't pushed stay out, and the row says how many.
+It works with GitHub and GitLab.
+
+### The branch flow
+
+If your work gathers in one branch and is released from another, say so once, in the project's settings
+under **Branch flow**. For each repository, pick:
+
+- the **work branch**, such as `develop`: new chats start from it, and Land offers it first;
+- the **release branch**, such as `main`: agents can't push to it.
+
+While the work branch is ahead, **Release** is in the top bar. It opens one pull request into the release
+branch in every repository with something to release. What holds when you pick nothing, and when a
+skill names another branch: [automation.md](automation.md#where-chats-start-and-land).
 
 ### Landing work
 

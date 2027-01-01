@@ -17,6 +17,7 @@ gets.
 - [`chrome`: Claude in Chrome](#chrome-claude-in-chrome)
 - [`preview`: Preview browser tools](#preview-preview-browser-tools)
 - [`diagrams`: Diagrams](#diagrams-diagrams)
+- [Code graph: not available](#code-graph-not-available)
 - [MCP servers](#mcp-servers)
 - [Adding a capability](#adding-a-capability)
 
@@ -37,9 +38,10 @@ cuadrilla capabilities [--project PROJECT] [--json]
 
 ```
 $ cuadrilla capabilities --project my-app
-  NAME     PROVIDERS  GLOBAL         PROJECT  STATUS       REASON
-  chrome   claude     off (default)  inherit  unknown      needs the Claude in Chrome extension, a running browser and a claude.ai login, which cuadrilla cannot see
-  preview  claude     off (default)  inherit  unavailable  needs the desktop app: only a service it started has its browser tools (OPENFLEET_BROWSER_URL and OPENFLEET_BROWSER_SECRET are not set)
+  NAME      PROVIDERS                                           GLOBAL         PROJECT  STATUS       REASON
+  chrome    claude                                              off (default)  inherit  unknown      needs the Claude in Chrome extension, a running browser and a claude.ai login, which cuadrilla cannot see
+  preview   claude                                              off (default)  inherit  unavailable  needs the desktop app: only a service it started has its browser tools (OPENFLEET_BROWSER_URL and OPENFLEET_BROWSER_SECRET are not set)
+  diagrams  claude,codex,opencode,cursor,gemini,agy,grok,droid  off (default)  inherit  unknown      installed when you turn it on
 role reviewer: chrome off (final)
 role tester (my-app): chrome on
 ```
@@ -444,6 +446,21 @@ Both descriptions are JSON in the chat's task folder, `.agents/tasks/<chat>/`: `
 `delta.json`, beside the written plans. cuadrilla leaves that folder out of the commits it makes, as
 [it does the plans](workflows.md#at-run-time); commit the files yourself, or ask the lead to, to keep
 them with the work.
+
+## Code graph: not available
+
+[ADR 0035](adr/0035-codebase-agent.md) planned a second capability beside Diagrams: an index of the code
+that agents ask who calls a function, or which route a page uses. It isn't built, so there is nothing to
+turn on and nothing is installed.
+
+[codebase-memory-mcp](https://github.com/DeusData/codebase-memory-mcp) (MIT) was tried for it. It found
+callers quickly, but it missed common links between repositories, didn't see the changes in agents'
+worktrees, and saved neither time nor money over the tasks tried. The figures, what would
+change the answer, and how to add it yourself as an MCP server with those limits:
+[research/code-graph.md](research/code-graph.md).
+
+Agents search and read the code instead, and [the project map](#the-project-map) is drawn from what the
+lead read.
 
 ## MCP servers
 
