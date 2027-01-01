@@ -8,11 +8,11 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 65
     strategy:
       fail-fast: false
       matrix:
-        kind: [driver1, driver2, driver4, driver4b, app1, app2, app3, app4]
+        kind: [suite1, suite2, suite3, suite4, suite5, open1, open2, open3, open4, open5]
     env:
       PYTHONPATH: ${{ github.workspace }}/.probe807/py
     steps:
@@ -30,17 +30,12 @@ jobs:
       - run: uv sync --locked
         working-directory: services/agentd
       - run: pnpm install --frozen-lockfile
-      - if: startsWith(matrix.kind, 'driver')
-        run: |
-          n=$(echo "${{ matrix.kind }}" | tr -dc 0-9)
-          node .probe807/bundle.mjs
-          node .probe807/driver.mjs 1200 "$PWD/services/agentd" "$n" > driver.log 2>&1 || true
-          grep -E "^worker" driver.log; grep -c FOUND driver.log || true
-          grep -vE "^web UI|^probe: python up" driver.log | head -400
-      - if: startsWith(matrix.kind, 'app')
-        working-directory: apps/desktop
+      - working-directory: apps/desktop
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           pnpm build
-          timeout 1500 xvfb-run --auto-servernum pnpm exec playwright test e2e/smoke.spec.ts -g "reaches agentd" --repeat-each 220 || true
-          grep -rlE "most recent call first" test-results | head -5 | while read -r f; do echo "== $f"; head -c 6000 "$f"; done
+          if [[ "${{ matrix.kind }}" == suite* ]]; then set -- e2e --grep-invert "every screen passes axe" --repeat-each 8
+          else set -- e2e/open-folder.spec.ts e2e/palette.spec.ts e2e/top-bar.spec.ts e2e/preview.spec.ts --repeat-each 100; fi
+          timeout 3000 xvfb-run --auto-servernum pnpm exec playwright test "$@" --output "$RUNNER_TEMP/results" > "$RUNNER_TEMP/pw.log" 2>&1 || true
+          grep -E "✘" "$RUNNER_TEMP/pw.log" || true
+          python3 ../../.probe807/report.py "$RUNNER_TEMP/results"
