@@ -412,9 +412,8 @@ Preview's panel only fades, as its native page is placed where the panel is when
 With **Reduce motion**, or when the system asks for less motion, things only fade, in 120 ms:
 movement is made of tokens of its own (`--motion-shift`, `--motion-rise`, `--motion-slide`,
 `--motion-scale`, `--motion-roll`, `--motion-move`, `--motion-guide`, `--motion-pulse`), which are
-then none. What
-moves in code asks `lessMotion()` (`design/appearance.ts`). While the system asks, the switch shows
-on and can't be turned off.
+then none. What moves in code asks `lessMotion()` (`design/appearance.ts`). While the system asks,
+the switch shows on and can't be turned off.
 
 ### Text that is Markdown
 

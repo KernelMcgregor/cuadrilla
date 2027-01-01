@@ -2,9 +2,9 @@
    What shows has already changed when it moves, and what closes is gone at once (a details pane
    and a list's row leave a picture, which takes no input), so nothing waits on any of it. Movement is
    made only of `--motion-shift`, `--motion-rise`, `--motion-slide`, `--motion-scale`,
-   `--motion-roll`, `--motion-move`, `--motion-guide` and `--motion-pulse`, which are none when less motion is asked
-   for: only the fades are left. design/motion.ts moves what CSS can't: a list's rows, the tabs'
-   underline, a count and the new lines of an edit. */
+   `--motion-roll`, `--motion-move`, `--motion-guide` and `--motion-pulse`, which are none
+   when less motion is asked for: only the fades are left. design/motion.ts moves what CSS can't: a
+   list's rows, the tabs' underline, a count and the new lines of an edit. */
 
 :root {
   /* A fold opens to the height of what it holds. */

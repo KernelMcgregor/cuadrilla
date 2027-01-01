@@ -2,8 +2,8 @@
 // The app's motion (design/motion.ts): when things may move, a list whose rows come and go, a
 // count that rolls, the tabs' underline, a live dot and the new lines of a diff. jsdom draws nothing, so the tests say where each row and tab is.
 
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { changeAppearance, DEFAULT_APPEARANCE, lessMotion } from "../src/renderer/design/appearance";
 import { Dot } from "../src/renderer/design/Badge";
@@ -263,6 +263,21 @@ describe("a live dot", () => {
     );
     const dots = [...container.querySelectorAll(".ui-dot")];
     expect(dots.map((dot) => dot.hasAttribute("data-pulses"))).toEqual([true, false]);
+  });
+
+  it("dips with the others, whenever it came, and leaves its colour's fade alone", () => {
+    class Pulse {
+      startTime = 1234;
+    }
+    vi.stubGlobal("CSSAnimation", Pulse);
+    const [pulse, fade] = [new Pulse(), { startTime: 1234 }];
+    const { container } = render(<Dot pulses tone="working" />);
+    const dot = container.firstElementChild!;
+    dot.getAnimations = () => [pulse, fade] as unknown as Animation[];
+    // jsdom has no AnimationEvent, so React listens for the event's older name.
+    fireEvent(dot, new Event("webkitAnimationStart", { bubbles: true }));
+    vi.unstubAllGlobals();
+    expect([pulse.startTime, fade.startTime]).toEqual([0, 1234]);
   });
 });
 
