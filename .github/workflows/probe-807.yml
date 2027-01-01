@@ -1,0 +1,46 @@
+# Temporary (#807): comes out before the pull request.
+name: probe-807
+on:
+  push:
+    branches: [fix/807-service-stays-starting]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [driver1, driver2, driver4, driver4b, app1, app2, app3, app4]
+    env:
+      PYTHONPATH: ${{ github.workspace }}/.probe807/py
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          python-version: "3.14"
+      - run: uv sync --locked
+        working-directory: services/agentd
+      - run: pnpm install --frozen-lockfile
+      - if: startsWith(matrix.kind, 'driver')
+        run: |
+          n=$(echo "${{ matrix.kind }}" | tr -dc 0-9)
+          node .probe807/bundle.mjs
+          node .probe807/driver.mjs 1200 "$PWD/services/agentd" "$n" > driver.log 2>&1 || true
+          grep -E "^worker" driver.log; grep -c FOUND driver.log || true
+          grep -vE "^web UI|^probe: python up" driver.log | head -400
+      - if: startsWith(matrix.kind, 'app')
+        working-directory: apps/desktop
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          pnpm build
+          timeout 1500 xvfb-run --auto-servernum pnpm exec playwright test e2e/smoke.spec.ts -g "reaches agentd" --repeat-each 220 || true
+          grep -rlE "most recent call first" test-results | head -5 | while read -r f; do echo "== $f"; head -c 6000 "$f"; done
