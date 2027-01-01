@@ -1616,6 +1616,7 @@ def main(run_id: int) -> None:
         return
     kind = store.meta(run_id).kind
     store.update_run(run_id, pid=os.getpid())
+    store.mark_settling(run_id, True)  # until run_ended, below, has decided what follows
     signal.signal(signal.SIGTERM, _raise_stopped)
     signal.signal(signal.SIGINT, _raise_stopped)
     try:

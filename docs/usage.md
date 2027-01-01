@@ -847,7 +847,8 @@ convenient from scripts:
   each with its `port`, `url`, `name` (the program's), `pid`, `started_by` (an agent's id,
   `user`, or `null`: not known) and `since`.
   `state` is `waiting` (on you: a question or a plan review of any of its agents; memory cards
-  do not count), else `working` (a turn is queued or running, or you moved it back to working),
+  do not count), else `working` (a turn is queued or running, what follows one is checked or not decided yet,
+  or you moved it back to working),
   else `done` once it is marked done, else `in_review`: the agents have finished and you have
   not. `marked_done` is `null` or `{"at", "how"}` (`manual`: you, `auto`:
   [the idle rule](configuration.md#chats-done-by-themselves-done_after_days)), also while its

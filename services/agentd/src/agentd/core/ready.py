@@ -43,7 +43,8 @@ def ready_to_test(orch: Facade) -> list[dict[str, Any]]:
     if not found:
         return []
     archived, marks = store.archived(), chat_state.read(store)
-    busy = {run.agent_id for run in store.active_runs()}
+    active, settling = store.at_work()
+    busy = active | settling
     views = []
     for each in found:
         lead = None if each.chat_id in archived else store.get_agent(each.chat_id)

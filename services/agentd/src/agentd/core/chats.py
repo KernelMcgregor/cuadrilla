@@ -10,7 +10,8 @@ its agents work in that; one that holds repositories waits until a workflow is p
 
 A chat's state (ADR 0015) is `waiting` while an agent of it asks the owner something, else
 `working` while a turn of it is queued or running, or its workflow runs a check, else what is set
-on it (chat_state.py: done, or back to working), else `in_review`: its agents have finished and
+on it (chat_state.py: done, or back to working), else `working` until what follows its last turn is
+decided (Store.at_work), else `in_review`: its agents have finished and
 the owner has not. So it changes with the events themselves; only the idle rule (auto_done) needs
 a pass of its own."""
 
@@ -130,8 +131,17 @@ def title_of(message: str) -> str:
 
 
 def checking(orch: Facade) -> list[str]:
-    """The chats whose work a process judges, joins or checks now: they work, with no turn."""
-    return sorted(step_runs.checking(orch.store) | done_rounds.checking(orch.store))
+    """The chats whose work a process judges, joins or checks now, or whose last turn has ended
+    with what follows it not decided yet: they work, with no turn."""
+    store = orch.store
+    _, settling = store.at_work()  # first: what follows is there once an agent is not in it
+    settled_by = (task_workflow.chat_lead(store, agent_id) for agent_id in settling)
+    return sorted({lead.id for lead in settled_by if lead} | _checked(store))
+
+
+def _checked(store: Store) -> set[str]:
+    """The chats whose work a process judges, joins or checks now."""
+    return step_runs.checking(store) | done_rounds.checking(store)
 
 
 def leads(store: Store, agents: list[Agent]) -> list[Agent]:
@@ -159,14 +169,15 @@ class _Reader:
         self.agents = self.store.list_agents(project.name)
         self.archived = self.store.archived(project.name)
         self.activity = self.store.last_activity()
-        self.busy = {run.agent_id for run in self.store.active_runs()}
+        # Before the questions and the checks: they are there once an agent is in neither.
+        self.busy, self.settling = self.store.at_work()
         # A memory card is the owner's to answer whenever: no chat waits for it.
         self.asking = {
             decision.agent_id
             for decision in decisions.listing(self.store)
             if decision.kind != memories.KIND
         }
-        self.checking = set(checking(orch))
+        self.checking = _checked(self.store)
         self.set = chat_state.read(self.store)
         self.trees = repo_trees.of_project(self.store, project.name)
         self.ports = chat_ports.ranges(self.store)
@@ -195,9 +206,9 @@ class _Reader:
             return WAITING
         if ids & self.busy or lead.id in self.checking:
             return WORKING
-        return {chat_state.DONE: DONE, chat_state.WORKING: WORKING}.get(
-            self.is_set(lead).mark or "", IN_REVIEW
-        )
+        if mark := self.is_set(lead).mark:
+            return {chat_state.DONE: DONE, chat_state.WORKING: WORKING}.get(mark, IN_REVIEW)
+        return WORKING if ids & self.settling else IN_REVIEW
 
     def view(self, lead: Agent) -> dict[str, Any]:
         team = self.team(lead)
@@ -747,7 +758,8 @@ def _finished_trees(reader: _Reader, lead: Agent, cutoff: str) -> list[Agent]:
         and agent.cwd not in outside
         and Path(agent.cwd).is_dir()
     ]
-    if not owners or ids & (reader.asking | reader.busy) or lead.id in reader.checking:
+    at_work = reader.asking | reader.busy | reader.settling
+    if not owners or ids & at_work or lead.id in reader.checking:
         return []
     run = step_runs.latest(reader.store, lead.id)
     if run is not None and run.status == step_runs.RUNNING:

@@ -161,7 +161,9 @@ CREATE TABLE IF NOT EXISTS deliveries (
 -- finds the runner dead treats the run as stopped, not as crashed (older code ignores it);
 -- ending: 1 once a lead's runner has its answer and is ending the turn, so that a stop waits
 -- for it to store the answer (launcher.stop_runs; older code ignores it);
--- typed: 1 for a message the owner typed in the app or the dashboard (corrections.py).
+-- typed: 1 for a message the owner typed in the app or the dashboard (corrections.py);
+-- settling: 1 from the start of the run's runner until it has decided what follows the run
+-- (core/lifecycle.run_ended), so that its chat works until then (older code ignores it).
 CREATE TABLE IF NOT EXISTS run_meta (
     run_id INTEGER PRIMARY KEY,
     agent_id TEXT NOT NULL,
@@ -177,7 +179,8 @@ CREATE TABLE IF NOT EXISTS run_meta (
     capabilities TEXT,
     memory TEXT,
     ending INTEGER NOT NULL DEFAULT 0,
-    typed INTEGER NOT NULL DEFAULT 0
+    typed INTEGER NOT NULL DEFAULT 0,
+    settling INTEGER NOT NULL DEFAULT 0
 );
 -- Archived agents: hidden from the default listings, everything else kept. Its own table
 -- for the same reasons as run_usage. A row whose restored_at is set is no longer archived
@@ -757,6 +760,7 @@ RUN_META_ADDED = (
     # The automation profile as a chat's lead's turn started, JSON (automation.Profile.kept),
     # which the Git steps after the turn follow (core/git_steps.py); NULL: not recorded.
     ("profile", "TEXT"),
+    ("settling", "INTEGER NOT NULL DEFAULT 0"),
 )
 # agents columns added after its first version, in the order of SCHEMA's CREATE TABLE (a
 # rebuild copies the rows with SELECT *): effort, provider_sessions (Store.move_provider),
@@ -1057,6 +1061,7 @@ class RunMeta:
     ending: int = 0  # 1: a lead's runner has its answer and is ending the turn
     typed: int = 0  # the owner typed it in the app or the dashboard
     profile: str | None = None  # JSON: the automation profile as it started (git_steps.note)
+    settling: int = 0  # 1: its runner has not decided yet what follows it
     known: bool = True  # False: queued by code from before run metadata
 
     @classmethod
@@ -1137,6 +1142,10 @@ class Store:
         self._complete_run_meta()
         with self._conn() as conn:
             conn.execute("CREATE INDEX IF NOT EXISTS run_meta_unchecked ON run_meta(checked)")
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS run_meta_settling ON run_meta(run_id)"
+                " WHERE settling = 1"
+            )
             conn.execute("CREATE INDEX IF NOT EXISTS chat_record_batch ON chat_record(batch)")
         if any(column["name"] == "project" and column["notnull"] for column in columns):
             self._make_agent_project_nullable()
@@ -2011,6 +2020,31 @@ class Store:
         with self._conn() as conn:
             conn.execute("UPDATE run_meta SET ending = 1 WHERE run_id = ?", (run_id,))
 
+    def mark_settling(self, run_id: int, settling: bool) -> None:
+        """Record that the run's runner has started, or that what follows the run is decided
+        (see at_work)."""
+        with self._conn() as conn:
+            conn.execute(
+                "UPDATE run_meta SET settling = ? WHERE run_id = ?", (int(settling), run_id)
+            )
+
+    def at_work(self) -> tuple[set[str], set[str]]:
+        """The agents with a waiting or running run, and those with an ended one whose runner
+        still decides what follows it. One query: an agent that goes from one to the other, or
+        whose next run was queued meanwhile, is in either."""
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT agent_id, NULL AS pid, 1 AS active FROM runs"
+                f" WHERE status IN ('{ACTIVE[0]}', '{ACTIVE[1]}')"
+                " UNION ALL SELECT r.agent_id, r.pid, 0 FROM run_meta m"
+                " JOIN runs r ON r.id = m.run_id"
+                f" WHERE m.settling = 1 AND r.status NOT IN ('{ACTIVE[0]}', '{ACTIVE[1]}')"
+            ).fetchall()
+        active = {row["agent_id"] for row in rows if row["active"]}
+        return active, {
+            row["agent_id"] for row in rows if not row["active"] and pid_alive(row["pid"])
+        }
+
     def mark_checked(self, run_id: int) -> bool:
         """Record that the ended run's parents were checked; False if that was done before."""
         with self._conn() as conn:
@@ -2286,6 +2320,19 @@ class Store:
         if self.on_run_end:
             for run_id, agent_id, recheck in ended:
                 self.on_run_end(run_id, agent_id, recheck)
+        self._clear_settling()
+
+    def _clear_settling(self) -> None:
+        """Take `settling` off the ended runs whose runner died before it did: another process
+        may get its pid."""
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT r.id, r.pid FROM run_meta m JOIN runs r ON r.id = m.run_id"
+                f" WHERE m.settling = 1 AND r.status NOT IN ('{ACTIVE[0]}', '{ACTIVE[1]}')"
+            ).fetchall()
+        for row in rows:
+            if not pid_alive(row["pid"]):
+                self.mark_settling(row["id"], False)
 
     # -- usage ------------------------------------------------------------
 

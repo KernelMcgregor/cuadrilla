@@ -1176,6 +1176,7 @@ def test_a_first_version_run_meta_is_completed_without_waking_anyone(tmp_path: P
         names = [row[1] for row in conn.execute("PRAGMA table_info(run_meta)")]
         indexes = [row[1] for row in conn.execute("PRAGMA index_list(run_meta)")]
     conn.close()
-    assert names[-11:-5] == ["origin", "cause_run", "claimed", "checked", "auto", "stopping"]
-    assert names[-5:] == ["capabilities", "memory", "ending", "typed", "profile"]
+    assert names[-12:-6] == ["origin", "cause_run", "claimed", "checked", "auto", "stopping"]
+    assert names[-6:-1] == ["capabilities", "memory", "ending", "typed", "profile"]
+    assert names[-1] == "settling"
     assert "run_meta_unchecked" in indexes
