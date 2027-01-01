@@ -14,6 +14,7 @@ import { expect, test, type ElectronApplication, type Page } from "@playwright/t
 import react from "@vitejs/plugin-react";
 import { createServer as createViteServer } from "vite";
 
+import { size } from "../shots/capture";
 import type { PickedElement } from "../src/main/elementPick";
 import { chatList, fakeClaude, freePort, launch, openChat, openFolder, repo, startTask } from "./helpers";
 
@@ -95,6 +96,21 @@ async function pickAt(
   }).toPass({ timeout: 20_000 });
   return element!;
 }
+
+/** What of the page's place the still leaves empty: "none" when it covers it, and its image has
+ *  the page's white to the last corner. */
+const stillGap = (page: Page) =>
+  page.evaluate(() => {
+    const place = document.querySelector(".preview-viewport")!.getBoundingClientRect();
+    const canvas = document.querySelector<HTMLCanvasElement>(".preview-pick canvas");
+    if (canvas === null) return "no still";
+    const at = canvas.getBoundingClientRect();
+    if (Math.abs(at.width - place.width) > 1 || Math.abs(at.height - place.height) > 1) {
+      return `${at.width}x${at.height} of ${place.width}x${place.height}`;
+    }
+    const corner = canvas.getContext("2d")!.getImageData(canvas.width - 3, canvas.height - 3, 1, 1);
+    return corner.data.every((value) => value > 250) ? "none" : `corner ${corner.data.join(",")}`;
+  });
 
 test("picks the element clicked in the preview, mapped to its source", async () => {
   const home = mkdtempSync(join(tmpdir(), "desktop-e2e-"));
@@ -264,6 +280,15 @@ test("sends the element selected to the agent whose worktree the tab shows", asy
     }).toPass({ timeout: 20_000 });
     await expect(ask).toContainText("Save.tsx:4");
     await ask.getByRole("textbox", { name: "What to change" }).fill("make this bigger");
+
+    // A wider window: the still is taken again at the new size, to its far corner, and what was
+    // typed stays.
+    await size(app, 1440, 900);
+    await expect.poll(() => stillGap(page), { timeout: 20_000 }).toBe("none");
+    await size(app, 2560, 1000);
+    await expect.poll(() => page.evaluate(() => innerWidth)).toBe(2560);
+    await expect.poll(() => stillGap(page), { timeout: 20_000 }).toBe("none");
+    await expect(ask.getByRole("textbox", { name: "What to change" })).toHaveValue("make this bigger");
     await ask.getByRole("button", { name: "Send to lead" }).click();
     await expect(ask).toBeHidden();
 

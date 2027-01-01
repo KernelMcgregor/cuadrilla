@@ -483,6 +483,68 @@ describe("selecting an element", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("takes the still again when the page's place changes size, and keeps your words", async () => {
+    const user = userEvent.setup();
+    // jsdom lays nothing out and decodes no image.
+    let width = 1086;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(354, 116, width, 700),
+    );
+    vi.stubGlobal("createImageBitmap", () => new Promise(() => {}));
+    try {
+      await withTab(FIX_LOGIN);
+      await user.click(selectButton());
+      await act(async () => preview.choose({ ...ELEMENT, box: { x: 40, y: 120, width: 120, height: 40 } }));
+      await user.type(within(await box()).getByRole("textbox"), "Make it bigger");
+      expect(preview.api.redraw).not.toHaveBeenCalled();
+
+      // Two sizes in a row: the second is asked for once the first has answered.
+      const answers: ((width: number) => void)[] = [];
+      vi.mocked(preview.api.redraw).mockImplementation(
+        (_id, area) =>
+          new Promise((done) =>
+            answers.push((x) =>
+              done({
+                still: { png: new Uint8Array(), at: { x: 0, y: 0, width: area.width, height: 700 } },
+                box: { x, y: 120, width: 120, height: 40 },
+              }),
+            ),
+          ),
+      );
+      const resize = (to: number) => {
+        width = to;
+        window.dispatchEvent(new Event("resize"));
+      };
+      await act(async () => resize(1600));
+      await act(async () => resize(2206));
+      expect(answers).toHaveLength(1);
+      await act(async () => answers[0](500));
+      expect(answers).toHaveLength(2);
+      await act(async () => answers[1](900));
+      expect(vi.mocked(preview.api.redraw).mock.calls.map(([, area]) => area.width)).toEqual([1600, 2206]);
+
+      // One that fails changes nothing, and is asked for again at the next event.
+      vi.mocked(preview.api.redraw).mockRejectedValueOnce(new Error("no preview tab p1"));
+      await act(async () => resize(1800));
+      expect(document.querySelector<HTMLElement>(".preview-pick canvas")?.style.width).toBe("2206px");
+      await act(async () => resize(1800));
+      await act(async () => answers[2](700));
+      expect(document.querySelector<HTMLElement>(".preview-pick canvas")?.style.width).toBe("1800px");
+      await act(async () => resize(2206));
+      await act(async () => answers[3](900));
+
+      const ask = await box();
+      expect(document.querySelector<HTMLElement>(".preview-pick canvas")?.style.width).toBe("2206px");
+      expect(document.querySelector<HTMLElement>(".preview-picked")?.style.left).toBe("895px");
+      expect(ask.style.left).toBe(`${900 + 120 + 69}px`);
+      expect(within(ask).getByRole<HTMLTextAreaElement>("textbox").value).toBe("Make it bigger");
+      expect(preview.placed).toBeNull();
+    } finally {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("puts the box beside the element, or under or over it, inside the page", () => {
     const area = { width: 1000, height: 600 };
     const at = (x: number, y: number, width = 100, height = 40) =>

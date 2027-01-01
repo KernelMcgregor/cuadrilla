@@ -113,6 +113,10 @@ export function fakePreview(): FakePreview {
       });
     }),
     still: vi.fn(async () => null),
+    redraw: vi.fn(async (id: string, area: Rect, device: Size | null) => {
+      record("redraw", [id, area, device]);
+      return null;
+    }),
     cancelPick: vi.fn(async () => {
       record("cancelPick", []);
       fake.choose(null);

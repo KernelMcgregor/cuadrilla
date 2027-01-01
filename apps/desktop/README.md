@@ -1826,7 +1826,8 @@ the page stops without one. A box beside the element then asks what to change
 (`src/renderer/preview/PickBox.tsx`), and sends it to the agent of the tab's worktree that owns the
 element's file, else the one that opened the tab, else the one at the top of the worktree (a lead
 rather than its workers). As the page is drawn above the window's own content, a still of it
-stands in while the box is open. The element is written into the message as:
+stands in while the box is open; when the page's place changes size, the still is taken again at
+the new size, with the element scrolled into view, and what you typed stays. The element is written into the message as:
 
 - **Source:** the `file:line:col` that made it, made relative to the worktree. The first that
   tells wins:
