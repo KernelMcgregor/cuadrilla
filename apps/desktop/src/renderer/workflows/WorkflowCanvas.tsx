@@ -25,6 +25,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode
 
 import { Avatar } from "../design/Avatar";
 import { Icon, type IconName } from "../design/Icon";
+import { useTip } from "../design/Term";
 import type { LiveState } from "../tasks/state";
 import {
   addStep,
@@ -167,14 +168,48 @@ function Line(props: EdgeProps<LineEdge>) {
 const NODE_TYPES = { block: Block };
 const EDGE_TYPES = { line: Line };
 
+/** The palette's blocks, each with what it adds. */
 const PALETTE = [
-  ["agent", "Agent"],
-  ["sub_agents", "Sub-agents"],
-  ["gate", "Gate"],
-  ["loop", "Loop"],
-  ["parallel", "Parallel"],
+  ["agent", "Agent", "Adds a step where one agent does one job."],
+  [
+    "sub_agents",
+    "Sub-agents",
+    "Lets an agent step start helpers, each on its own part of the job.",
+  ],
+  [
+    "gate",
+    "Gate",
+    "Adds a stop where the work waits for you: approve it, or send it back with a comment.",
+  ],
+  ["loop", "Loop", "Repeats a step until its check passes, for as many rounds as you allow."],
+  ["parallel", "Parallel", "Adds a step where two or more agents work at the same time."],
 ] as const;
 type PaletteBlock = (typeof PALETTE)[number][0];
+
+function PaletteButton({
+  label,
+  adds,
+  able,
+  onAdd,
+}: {
+  label: string;
+  adds: string;
+  /** Whether a step can take the block. */
+  able: boolean;
+  onAdd(): void;
+}) {
+  const { props, tip } = useTip(able ? adds : `${adds} Add an agent first.`);
+  return (
+    <>
+      {/* Not `disabled`, which would keep the keyboard, and so the tooltip, from it. */}
+      <button {...props} type="button" aria-disabled={!able} onClick={able ? onAdd : undefined}>
+        <Icon name="add" size="sm" />
+        {label}
+      </button>
+      {tip}
+    </>
+  );
+}
 
 /** The room the canvas leaves around the steps, and where their row starts. */
 const EDGE = 12;
@@ -379,16 +414,14 @@ export function WorkflowCanvas({
             </p>
           )}
           <div className="block-palette" role="group" aria-label="Add a block">
-            {PALETTE.map(([block, label]) => (
-              <button
+            {PALETTE.map(([block, label, adds]) => (
+              <PaletteButton
                 key={block}
-                type="button"
-                disabled={(block === "sub_agents" || block === "loop") && takes(data, block, null) === null}
-                onClick={() => addBlock(block)}
-              >
-                <Icon name="add" size="sm" />
-                {label}
-              </button>
+                label={label}
+                adds={adds}
+                able={(block !== "sub_agents" && block !== "loop") || takes(data, block, null) !== null}
+                onAdd={() => addBlock(block)}
+              />
             ))}
           </div>
         </div>

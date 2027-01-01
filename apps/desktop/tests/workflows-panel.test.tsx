@@ -909,6 +909,63 @@ describe("WorkflowsPanel's Visual view", () => {
     );
   });
 
+  const BLOCKS: [string, RegExp][] = [
+    ["Agent", /one agent does one job/],
+    ["Sub-agents", /start helpers/],
+    ["Gate", /waits for you/],
+    ["Loop", /until its check passes/],
+    ["Parallel", /at the same time/],
+  ];
+
+  it("says what each block adds, under the pointer", async () => {
+    const user = userEvent.setup();
+    const editor = await openStepped(user);
+    const palette = within(editor).getByRole("group", { name: "Add a block" });
+    expect(within(palette).getAllByRole("button")).toHaveLength(BLOCKS.length);
+    for (const [name, adds] of BLOCKS) {
+      const button = within(palette).getByRole("button", { name });
+      await user.hover(button);
+      expect((await screen.findByRole("tooltip")).textContent).toMatch(adds);
+      await user.unhover(button);
+      await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+    }
+  });
+
+  it("says what each block adds, with the keyboard", async () => {
+    const user = userEvent.setup();
+    const editor = await openStepped(user);
+    const palette = within(editor).getByRole("group", { name: "Add a block" });
+    const buttons = BLOCKS.map(([name]) => within(palette).getByRole("button", { name }));
+    while (document.activeElement !== buttons[0]) {
+      await user.tab();
+      if (document.activeElement === document.body) throw new Error("Tab never reached the palette");
+    }
+    for (const [n, [, adds]] of BLOCKS.entries()) {
+      expect(document.activeElement).toBe(buttons[n]);
+      expect(screen.getByRole("tooltip").textContent).toMatch(adds);
+      expect(buttons[n].getAttribute("aria-description")).toMatch(adds);
+      await user.tab();
+    }
+  });
+
+  it("says what a block needs when no step can take it, and adds nothing", async () => {
+    const user = userEvent.setup();
+    const editor = await openStepped(user);
+    await user.click(within(editor).getByRole("button", { name: "YAML" }));
+    const text = "name: stepped\ndescription: A spec.\nsteps:\n  - id: ok\n    gate: {ask: Go on?}\nend: {action: report}\n";
+    fireEvent.change(within(editor).getByLabelText("YAML"), { target: { value: text } });
+    await user.click(within(editor).getByRole("button", { name: "Visual" }));
+    const palette = within(within(editor).getByRole("group", { name: "Add a block" }));
+    for (const name of ["Sub-agents", "Loop"]) {
+      const button = palette.getByRole("button", { name });
+      expect(button.getAttribute("aria-disabled")).toBe("true");
+      expect(button.getAttribute("aria-description")).toMatch(/Add an agent first\.$/);
+      await user.click(button);
+    }
+    expect(palette.getByRole("button", { name: "Gate" }).getAttribute("aria-disabled")).toBe("false");
+    expect(await yamlOf(user, editor)).toBe(text);
+  });
+
   it("adds sub-agents and a loop to the picked step, else to the last", async () => {
     const user = userEvent.setup();
     const editor = await openStepped(user);
