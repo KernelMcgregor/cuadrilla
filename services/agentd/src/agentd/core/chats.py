@@ -131,12 +131,13 @@ def title_of(message: str) -> str:
 
 
 def checking(orch: Facade) -> list[str]:
-    """The chats whose work a process judges, joins or checks now, or whose last turn has ended
-    with what follows it not decided yet: they work, with no turn."""
+    """The chats whose work a process judges, joins or checks now, or whose last turn or check
+    has ended with what follows it not decided yet: they work, with no turn."""
     store = orch.store
+    checked = _checked(store)  # before `settling`, which a check ends in
     _, settling = store.at_work()  # first: what follows is there once an agent is not in it
     settled_by = (task_workflow.chat_lead(store, agent_id) for agent_id in settling)
-    return sorted({lead.id for lead in settled_by if lead} | _checked(store))
+    return sorted({lead.id for lead in settled_by if lead} | checked | _checked(store))
 
 
 def _checked(store: Store) -> set[str]:
@@ -169,8 +170,12 @@ class _Reader:
         self.agents = self.store.list_agents(project.name)
         self.archived = self.store.archived(project.name)
         self.activity = self.store.last_activity()
+        # Before the turns too: a check that ends before they are read is in `settling` then, or has
+        # moved the chat on to a turn or a question.
+        checked = _checked(self.store)
         # Before the questions and the checks: they are there once an agent is in neither.
         self.busy, self.settling = self.store.at_work()
+        self.settling |= checked
         # A memory card is the owner's to answer whenever: no chat waits for it.
         self.asking = {
             decision.agent_id

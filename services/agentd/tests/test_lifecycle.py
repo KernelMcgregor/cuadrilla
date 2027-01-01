@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
 import pytest
 
 from agentd import desktop, notify, runner
-from agentd.core import compaction, launcher, lifecycle, memories
+from agentd.core import chats, compaction, launcher, lifecycle, memories
 from agentd.core import steps as step_runner
 from agentd.models import COMPACT, Run, RunStatus
 from agentd.service import Orchestrator
@@ -249,6 +250,45 @@ def test_a_runner_that_died_before_it_decided_leaves_no_chat_working(
     assert orch.store.at_work() == (set(), set())
     orch.store.reconcile()
     assert orch.store.meta(run_id).settling == 0
+
+
+def test_a_check_that_died_before_it_decided_leaves_no_chat_working(
+    orch: Orchestrator, project: str, chat: tuple[str, int]
+) -> None:
+    lead, run_id = chat
+    runner.main(run_id)
+    orch.store.mark_check_settling(lead, os.getpid(), True)
+    assert chat_state_of(orch, project, lead) == ("working", True)
+    orch.store.mark_check_settling(lead, os.getpid(), False)
+
+    orch.store.mark_check_settling(lead, 2**30, True)  # no such process
+
+    assert orch.store.at_work() == (set(), set())
+    orch.store.reconcile()
+    with orch.store.connection() as conn:
+        assert conn.execute("SELECT * FROM checks_settling").fetchall() == []
+
+
+def test_a_check_that_ends_while_the_chats_are_read_is_not_missed(
+    orch: Orchestrator, project: str, chat: tuple[str, int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lead, run_id = chat
+    runner.main(run_id)
+    running = {lead}
+    at_work = Store.at_work
+
+    def ending(store: Store) -> tuple[set[str], set[str]]:
+        read = at_work(store)
+        running.clear()  # the check ends right after the turns were read
+        return read
+
+    monkeypatch.setattr(chats, "_checked", lambda store: set(running))
+    monkeypatch.setattr(Store, "at_work", ending)
+    assert orch.checking() == [lead]
+
+    running.add(lead)
+    reader = chats._Reader(orch, orch.project(project))
+    assert reader.state(orch.agent(lead)) == "working"
 
 
 def test_a_chat_marked_done_as_its_turn_ends_is_done(

@@ -124,8 +124,12 @@ def main(step_run: int) -> None:
         why, note = end(store, run, step)
     else:
         why = note = failure(store, run, step)
-    step_runs.judge(store, step, step_runs.FAILED if why else step_runs.PASSED, note)
-    steps.drive(store, run.chat_id, launch)
+    store.mark_check_settling(run.chat_id, os.getpid(), True)  # until the chat has moved on
+    try:
+        step_runs.judge(store, step, step_runs.FAILED if why else step_runs.PASSED, note)
+        steps.drive(store, run.chat_id, launch)
+    finally:
+        store.mark_check_settling(run.chat_id, os.getpid(), False)
 
 
 if __name__ == "__main__":

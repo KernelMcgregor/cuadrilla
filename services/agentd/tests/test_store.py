@@ -356,6 +356,7 @@ def test_a_master_era_database_gets_every_new_table_and_column(tmp_path: Path) -
         "step_permissions",
         "chat_deliveries",
         "done_rounds",
+        "checks_settling",
         "agent_repos",
         "chat_merges",
         "applied_files",

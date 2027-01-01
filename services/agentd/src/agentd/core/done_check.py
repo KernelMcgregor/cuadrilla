@@ -261,6 +261,13 @@ def _named(check: Check) -> str:
     return names.get(check["name"]) or f"`{check['text']}`"
 
 
+def _end(store: Store, found: Round, outcome: str, note: str | None, checks: list[Check]) -> bool:
+    """End the round of this process (done_rounds.end). The chat works on until `main` has moved
+    it on."""
+    store.mark_check_settling(found.chat_id, os.getpid(), True)
+    return done_rounds.end(store, found.id, outcome, note, checks)
+
+
 def check_round(store: Store, round_id: int) -> None:
     """Run the round's checks and record what they came to."""
     found = done_rounds.get(store, round_id)
@@ -269,14 +276,14 @@ def check_round(store: Store, round_id: int) -> None:
     lead = store.get_agent(found.chat_id)
     owner = git_steps.tree_of(store, lead) if lead else None
     if lead is None or owner is None:
-        done_rounds.end(store, found.id, done_rounds.MOVED, None, [])
+        _end(store, found, done_rounds.MOVED, None, [])
         return
     try:
         outcome, note, checks = run_checks(
             store, found, lead, owner, lambda: _went_on(store, found)
         )
     except Moved:
-        done_rounds.end(store, found.id, done_rounds.MOVED, None, [])
+        _end(store, found, done_rounds.MOVED, None, [])
         return
     except (git.GitError, copies.CopyError, OSError) as exc:
         now = done_rounds.get(store, found.id) or found
@@ -285,7 +292,7 @@ def check_round(store: Store, round_id: int) -> None:
             f"The work could not be checked: {exc}",
             now.checks,
         )
-    if done_rounds.end(store, found.id, outcome, note, checks):
+    if _end(store, found, outcome, note, checks):
         say(store, found, outcome, note, checks)
 
 
@@ -299,17 +306,19 @@ def main(round_id: int) -> None:
     store = Store()
     launch = lifecycle.attach(store)
     signal.signal(signal.SIGTERM, _stopped)  # the owner's Stop: what a check runs ends with it
-    try:
-        check_round(store, round_id)
-    except Exception as exc:  # nobody foresaw it: the owner is asked, and it is not tried for ever
-        note = f"The work could not be checked: {exc!r}"
-        done_rounds.end(store, round_id, done_rounds.ERROR, note, [])
     found = done_rounds.get(store, round_id)
     if found is None:
         return
-    if found.step_run is not None:
-        steps.drive(store, found.chat_id, launch)
-    lifecycle.came_to_rest(store, found.chat_id, launch)
+    try:
+        try:
+            check_round(store, round_id)
+        except Exception as exc:  # nobody foresaw it: the owner is asked, and not tried for ever
+            _end(store, found, done_rounds.ERROR, f"The work could not be checked: {exc!r}", [])
+        if found.step_run is not None:
+            steps.drive(store, found.chat_id, launch)
+        lifecycle.came_to_rest(store, found.chat_id, launch)
+    finally:
+        store.mark_check_settling(found.chat_id, os.getpid(), False)
 
 
 if __name__ == "__main__":

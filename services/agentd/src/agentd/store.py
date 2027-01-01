@@ -735,6 +735,14 @@ CREATE TABLE IF NOT EXISTS done_rounds (
     ended_at TEXT
 );
 CREATE INDEX IF NOT EXISTS done_rounds_chat ON done_rounds (chat_id, id);
+-- The chats whose check has ended (core/step_check.py, core/done_check.py), with its process `pid`
+-- still deciding what follows: run_meta's `settling` for a check. A table of its own, as older
+-- code does not read a step_runs row with a column it does not know.
+CREATE TABLE IF NOT EXISTS checks_settling (
+    chat_id TEXT NOT NULL,
+    pid INTEGER NOT NULL,
+    PRIMARY KEY (chat_id, pid)
+);
 """
 
 ANYONE = object()  # withdraw_queued/replace_queued: whoever queued the run
@@ -1592,6 +1600,7 @@ class Store:
                 "DELETE FROM chat_resolutions WHERE chat_id = ? OR agent_id = ?",
                 (agent_id, agent_id),
             )
+            conn.execute("DELETE FROM checks_settling WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM done_rounds WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM chat_ports WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM chat_servers WHERE chat_id = ?", (agent_id,))
@@ -2028,10 +2037,22 @@ class Store:
                 "UPDATE run_meta SET settling = ? WHERE run_id = ?", (int(settling), run_id)
             )
 
+    def mark_check_settling(self, chat_id: str, pid: int, settling: bool) -> None:
+        """Record that the process `pid` is about to end a check of the chat's work, or that it
+        has decided what follows (see at_work)."""
+        with self._conn() as conn:
+            if settling:
+                conn.execute("INSERT OR IGNORE INTO checks_settling VALUES (?, ?)", (chat_id, pid))
+            else:
+                conn.execute(
+                    "DELETE FROM checks_settling WHERE chat_id = ? AND pid = ?", (chat_id, pid)
+                )
+
     def at_work(self) -> tuple[set[str], set[str]]:
         """The agents with a waiting or running run, and those with an ended one whose runner
-        still decides what follows it. One query: an agent that goes from one to the other, or
-        whose next run was queued meanwhile, is in either."""
+        still decides what follows it; the leads of the chats whose ended check has its process
+        still deciding that are among the second. One query: an agent that goes from one to the
+        other, or whose next run was queued meanwhile, is in either."""
         with self._conn() as conn:
             rows = conn.execute(
                 "SELECT agent_id, NULL AS pid, 1 AS active FROM runs"
@@ -2039,6 +2060,7 @@ class Store:
                 " UNION ALL SELECT r.agent_id, r.pid, 0 FROM run_meta m"
                 " JOIN runs r ON r.id = m.run_id"
                 f" WHERE m.settling = 1 AND r.status NOT IN ('{ACTIVE[0]}', '{ACTIVE[1]}')"
+                " UNION ALL SELECT chat_id, pid, 0 FROM checks_settling"
             ).fetchall()
         active = {row["agent_id"] for row in rows if row["active"]}
         return active, {
@@ -2323,16 +2345,20 @@ class Store:
         self._clear_settling()
 
     def _clear_settling(self) -> None:
-        """Take `settling` off the ended runs whose runner died before it did: another process
-        may get its pid."""
+        """Take `settling` off the ended runs and checks whose process died before it did: another
+        one may get its pid."""
         with self._conn() as conn:
             rows = conn.execute(
                 "SELECT r.id, r.pid FROM run_meta m JOIN runs r ON r.id = m.run_id"
                 f" WHERE m.settling = 1 AND r.status NOT IN ('{ACTIVE[0]}', '{ACTIVE[1]}')"
             ).fetchall()
+            checks = conn.execute("SELECT chat_id, pid FROM checks_settling").fetchall()
         for row in rows:
             if not pid_alive(row["pid"]):
                 self.mark_settling(row["id"], False)
+        for row in checks:
+            if not pid_alive(row["pid"]):
+                self.mark_check_settling(row["chat_id"], row["pid"], False)
 
     # -- usage ------------------------------------------------------------
 
