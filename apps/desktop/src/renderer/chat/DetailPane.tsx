@@ -14,9 +14,9 @@ import { Steps } from "./Progress";
 import type { Checklist, Doing, RecordEntry } from "./record";
 import { written } from "../changes/changes";
 
-/** What the pane is about. */
-/** `step`: the workflow's step it was picked for. */
+/** An agent; `step`: the workflow's step it was picked for. */
 export type AgentDetail = { agent: string; step?: { id: string; name: string } };
+/** What the pane is about. */
 export type Detail = AgentDetail | { file: string; by: string };
 
 export function DetailPane({

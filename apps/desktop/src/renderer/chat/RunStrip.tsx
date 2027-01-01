@@ -158,7 +158,7 @@ export function RunStrip({
                           <Face who={who} id={id} size="line" />
                           <button
                             type="button"
-                            aria-pressed={onStep && picked?.agent === id}
+                            aria-pressed={onStep && picked?.agent === id && picked.step === undefined}
                             onClick={() => onShow(id)}
                           >
                             {who.name(id)}

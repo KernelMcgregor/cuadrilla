@@ -9,7 +9,8 @@
 // agentd pushes the record and the checklists (`/api/live?chat=`): the latest page, then what is
 // new or changed. Until the first push, and with an older agentd that has none, they are read
 // with each live state. A chat on a workflow of its own shows that run over the conversation, in
-// place of the panel (RunStrip), and where there is room the details of its step at work beside it. The workflow's steps are read with each live state and each push.
+// place of the panel (RunStrip), and where there is room the details of its step at work beside it.
+// The workflow's steps are read with each live state and each push.
 
 import { Fragment, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 
@@ -84,7 +85,8 @@ import { WaitsBar } from "./WaitsBar";
 
 /** The least a conversation, its team and a pane of details take side by side. */
 const PANES_PX = 1440;
-/** The same beside a run, which has no team or progress there: from a window of about 1500. */
+/** The same beside a run, which has no team or progress there: 1140 of a window of
+ *  about 1500, as the chats take the rest. */
 const RUN_PANES_PX = 1140;
 
 /** The chat of the agent picked in the sidebar, or of `agent` when one is given (a chat opened
