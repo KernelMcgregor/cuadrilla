@@ -1,5 +1,5 @@
 // The motion that CSS can't do alone (motion.css has the rest): a list whose rows come and go, and
-// whatever slides from where it was. The page has already changed when any of it plays, so nothing
+// whatever slides or rolls from what it was. The page has already changed when any of it plays, so nothing
 // waits on it. Its durations and easings are the tokens' (tokens.css).
 
 import { useLayoutEffect, useRef } from "react";
@@ -10,7 +10,7 @@ import { lessMotion } from "./appearance";
 export const inMs = (time: string): number =>
   (parseFloat(time) || 0) * (/\ds\s*$/.test(time) ? 1000 : 1);
 
-type Speed = "fast" | "base" | "slow";
+type Speed = "quick" | "base" | "slow";
 
 function timing(speed: Speed, easing: "out" | "in-out"): KeyframeAnimationOptions {
   const tokens = getComputedStyle(document.documentElement);
@@ -25,6 +25,26 @@ function play(element: Element, from: Keyframe, options: KeyframeAnimationOption
   if (typeof element.animate === "function") element.animate([from, {}], options);
 }
 
+/** A picture of an element that goes, with what it holds or only its box: it takes no input, and
+ *  nothing reads it. */
+function pictureOf(element: HTMLElement, style: Partial<CSSStyleDeclaration>, deep = true) {
+  const picture = element.cloneNode(deep) as HTMLElement;
+  picture.inert = true;
+  picture.setAttribute("aria-hidden", "true");
+  Object.assign(picture.style, { position: "absolute", animation: "none", ...style });
+  return picture;
+}
+
+/** Plays a picture's last motion, then takes it away. */
+function leave(
+  picture: HTMLElement,
+  frames: Keyframe[],
+  options: KeyframeAnimationOptions,
+) {
+  const gone = () => picture.remove();
+  picture.animate(frames, { ...options, fill: "forwards" }).finished.then(gone, gone);
+}
+
 /** Slides an element from where it was, `x` and `y` pixels away, unless less motion is asked for. */
 export function slideFrom(element: Element, x: number, y: number, speed: Speed = "base") {
   if (lessMotion()) return;
@@ -36,12 +56,8 @@ export function slideFrom(element: Element, x: number, y: number, speed: Speed =
 export function slideAway(pane: HTMLElement) {
   if (typeof pane.animate !== "function" || pane.parentElement === null) return;
   const tokens = getComputedStyle(document.documentElement);
-  const picture = pane.cloneNode(true) as HTMLElement;
-  picture.inert = true;
-  picture.setAttribute("aria-hidden", "true");
   const { offsetLeft, offsetTop, offsetWidth, offsetHeight } = pane;
-  Object.assign(picture.style, {
-    ...{ position: "absolute", animation: "none" },
+  const picture = pictureOf(pane, {
     ...{ left: `${offsetLeft}px`, top: `${offsetTop}px` },
     ...{ width: `${offsetWidth}px`, height: `${offsetHeight}px` },
   });
@@ -51,31 +67,55 @@ export function slideAway(pane: HTMLElement) {
   pane.querySelectorAll("[data-scrolls]").forEach((each, n) => {
     copies[n].scrollTop = each.scrollTop;
   });
-  const gone = () => picture.remove();
-  picture
-    .animate([{ translate: tokens.getPropertyValue("--motion-slide").trim() || "0px", opacity: 0 }, {}], {
-      duration: inMs(tokens.getPropertyValue("--motion-close")),
-      easing: tokens.getPropertyValue("--ease-out").trim() || "ease",
-      direction: "reverse",
-      fill: "forwards",
-    })
-    .finished.then(gone, gone);
+  const from = { translate: tokens.getPropertyValue("--motion-slide").trim() || "0px", opacity: 0 };
+  leave(picture, [from, {}], { ...timing("quick", "out"), direction: "reverse" });
 }
 
 interface Place {
   left: number;
   top: number;
+  width: number;
+  height: number;
 }
 
 /** More rows than this change without motion: nobody follows them, and each would cost. */
 const MOST = 100;
 
-/** Moves a list's rows, its element's children, when some come or go: a new one fades in, and the
- *  others slide to their places, which closes the gap of one that is gone. The first rows it has
- *  don't: they come with their view. Nor do the same rows in another order. */
+/** Fades out the rows a list no longer has, where they were. Their pictures are in one of the list,
+ *  for its styles, beside it: React has the list's own children. */
+function fadeAway(list: HTMLElement, rows: [HTMLElement, Place][]) {
+  if (typeof list.animate !== "function" || list.parentElement === null) return;
+  const box = {
+    ...{ left: "0", top: "0", width: `${list.offsetWidth}px`, margin: "0" },
+    ...{ background: "none", borderColor: "transparent" },
+    // One that scrolls cuts off the rows out of its view.
+    ...(getComputedStyle(list).overflowY === "auto"
+      ? { overflow: "clip", height: `${list.offsetHeight}px`, boxSizing: "border-box" }
+      : { overflow: "visible", boxSizing: "border-box" }),
+  };
+  const holder = pictureOf(list, box, false);
+  holder.append(
+    ...rows.map(([row, { left, top, width, height }]) =>
+      pictureOf(row, {
+        ...{ left: `${left - list.scrollLeft}px`, top: `${top - list.scrollTop}px` },
+        ...{ width: `${width}px`, height: `${height}px`, margin: "0", boxSizing: "border-box" },
+      }),
+    ),
+  );
+  list.parentElement.append(holder);
+  // Over the list, however what holds them has scrolled.
+  const [is, at] = [list.getBoundingClientRect(), holder.getBoundingClientRect()];
+  holder.style.left = `${is.left - at.left}px`;
+  holder.style.top = `${is.top - at.top}px`;
+  leave(holder, [{}, { opacity: 0 }], timing("quick", "in-out"));
+}
+
+/** Moves a list's rows, its element's children, when some come or go: a new one fades in as the
+ *  others make room, and one that is gone fades out, then the others close its gap. The first rows
+ *  it has don't: they come with their view. Nor do the same rows in another order. */
 export function useListMotion<E extends HTMLElement>() {
   const ref = useRef<E>(null);
-  const before = useRef<ReadonlyMap<Element, Place> | null>(null);
+  const before = useRef<ReadonlyMap<HTMLElement, Place> | null>(null);
   useLayoutEffect(() => {
     const list = ref.current;
     if (list === null) return;
@@ -92,18 +132,28 @@ export function useListMotion<E extends HTMLElement>() {
         const inList = row.offsetParent !== null && row.offsetParent === list;
         const left = row.offsetLeft - (inList ? 0 : list.offsetLeft);
         const top = row.offsetTop - (inList ? 0 : list.offsetTop);
-        return [row, { left, top }];
+        return [row, { left, top, width: row.offsetWidth, height: row.offsetHeight }];
       }),
     );
     before.current = now;
     if (was === null || (was.size === now.size && rows.every((row) => was.has(row)))) return;
     // A row that moves would take its open menu from under the pointer.
     if (list.querySelector('[role="menu"]') !== null) return;
+    const gone = [...was].filter(([row]) => !now.has(row));
+    // With none of its rows left it is another list, such as another filter's.
+    const closes = gone.length > 0 && gone.length < was.size;
+    if (closes) fadeAway(list, gone);
+    const less = lessMotion();
+    const close = timing("quick", "in-out");
+    // The others hold their old places until what is gone has faded.
+    const held: KeyframeAnimationOptions =
+      closes && !less ? { delay: close.duration as number, fill: "backwards" } : {};
     for (const [row, { left, top }] of now) {
       const from = was.get(row);
-      if (from === undefined) play(row, { opacity: 0 }, timing("base", "out"));
-      else if (from.left !== left || from.top !== top) {
-        slideFrom(row, from.left - left, from.top - top);
+      if (from === undefined) play(row, { opacity: 0 }, { ...timing("base", "out"), ...held });
+      else if (!less && (from.left !== left || from.top !== top)) {
+        const translate = `${from.left - left}px ${from.top - top}px`;
+        play(row, { translate }, { ...(closes ? close : timing("base", "out")), ...held });
       }
     }
   });
@@ -122,7 +172,34 @@ export function useUnderlineMotion(bar: { readonly current: HTMLElement | null }
     play(
       tab,
       { translate: `${was.left - tab.offsetLeft}px`, width: `${was.width}px` },
-      { ...timing("base", "in-out"), pseudoElement: "::after" },
+      { ...timing("base", "out"), pseudoElement: "::after" },
     );
   });
+}
+
+/** Rolls a count to its new value, up when it grew: the old number leaves as the new one comes. The
+ *  element holds one child, which holds the number. */
+export function useCountMotion<E extends HTMLElement>(value: number, shown: string) {
+  const ref = useRef<E>(null);
+  const before = useRef({ value, shown });
+  useLayoutEffect(() => {
+    const was = before.current;
+    before.current = { value, shown };
+    const count = ref.current;
+    const number = count?.firstElementChild as HTMLElement | null | undefined;
+    if (!count || !number || was.shown === shown || typeof number.animate !== "function") return;
+    // One that still rolls gives way.
+    while (count.children.length > 1) count.lastElementChild!.remove();
+    const picture = pictureOf(number, { left: "0", top: "0" });
+    if (number.dataset.count === undefined) picture.textContent = was.shown;
+    else picture.dataset.count = was.shown;
+    count.append(picture);
+    const roll = getComputedStyle(count).getPropertyValue("--motion-roll").trim() || "0px";
+    const [below, above] = [`0 ${roll}`, `0 calc(-1 * ${roll})`];
+    const grew = value > was.value;
+    const options = timing("base", "out");
+    play(number, { translate: grew ? below : above, opacity: 0 }, options);
+    leave(picture, [{}, { translate: grew ? above : below, opacity: 0 }], options);
+  }, [value, shown]);
+  return ref;
 }

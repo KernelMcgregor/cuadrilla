@@ -238,12 +238,14 @@
   padding: var(--space-2);
 }
 
-/* A count on an icon button's corner: drawn, as the button's description says it. */
-.ui-count::after {
+/* A count on an icon button's corner, which its number rolls in: drawn, as the button's description
+   says it. */
+.ui-count [data-count]::after {
   content: attr(data-count);
 }
 
 .ui-count {
+  overflow: clip;
   box-sizing: border-box;
   min-width: 20px;
   height: 15px;

@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { readChats, useChatChanges } from "../chats/api";
 import type { ListedChat } from "../chats/list";
 import { Button } from "../design/Button";
+import { Count } from "../design/Counts";
 import { Icon } from "../design/Icon";
 import { RevealContext, TryContext, useReveal, useTry } from "../layout/reveal";
 import type { LiveState } from "../tasks/state";
@@ -65,9 +66,8 @@ export function InboxButton({ state }: { state: LiveState | null }) {
           {waiting > 0 && (
             <>
               {" "}
-              {/* Another count is another element, which pops in (design/motion.css). */}
-              <span key={waiting} className="inbox-count">
-                {waiting}
+              <span className="inbox-count">
+                <Count value={waiting} />
               </span>
             </>
           )}

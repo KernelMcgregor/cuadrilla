@@ -230,23 +230,23 @@
   --shadow-window: 0 20px 60px rgb(0 0 0 / 0.3);
   --shadow-dialog: 0 8px 32px rgb(0 0 0 / 0.25);
 
-  /* Motion (motion.css): how long, and along which curve. `out` is for what arrives, `in-out` for
-     what goes from one place or state to another. */
+  /* Motion (motion.css), as docs/design/motion.md has it: how long, and along which curve. `out` is
+     for what arrives, `in-out` for what goes from one place or state to another. */
   --motion-fast: 120ms;
+  --motion-quick: 160ms;
   --motion-base: 200ms;
+  --motion-open: 240ms;
   --motion-slow: 320ms;
-  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
   /* What movement is made of: how far, from what size, and how long. */
   --motion-shift: 6px;
+  --motion-rise: 8px;
+  --motion-slide: 24px;
   --motion-scale: 0.96;
-  --motion-pop: 1.3;
+  --motion-roll: 1em;
   --motion-move: var(--motion-base);
   --motion-guide: var(--motion-slow);
-  /* A pane of details beside its list: how far it comes in, how long that takes, and to leave. */
-  --motion-slide: 24px;
-  --motion-open: 240ms;
-  --motion-close: 160ms;
 
   font-family: var(--font-ui);
   font-size: var(--text-size);
@@ -287,11 +287,17 @@
   --density: 1.3;
 }
 
-/* Less motion, as the switch in Settings or the system asks: nothing moves, and the fades stay. */
+/* Less motion, as the switch in Settings or the system asks: nothing moves, and every
+   fade is a fast one. */
 :root[data-motion="reduced"] {
+  --motion-quick: var(--motion-fast);
+  --motion-base: var(--motion-fast);
+  --motion-open: var(--motion-fast);
+  --motion-slow: var(--motion-fast);
   --motion-shift: 0px;
+  --motion-rise: 0px;
   --motion-scale: 1;
-  --motion-pop: 1;
+  --motion-roll: 0px;
   --motion-move: 0ms;
   --motion-guide: 0ms;
   --motion-slide: 0px;
@@ -299,9 +305,14 @@
 
 @media (prefers-reduced-motion: reduce) {
   :root {
+    --motion-quick: var(--motion-fast);
+    --motion-base: var(--motion-fast);
+    --motion-open: var(--motion-fast);
+    --motion-slow: var(--motion-fast);
     --motion-shift: 0px;
+    --motion-rise: 0px;
     --motion-scale: 1;
-    --motion-pop: 1;
+    --motion-roll: 0px;
     --motion-move: 0ms;
     --motion-guide: 0ms;
     --motion-slide: 0px;

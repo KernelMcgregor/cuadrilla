@@ -1,4 +1,4 @@
-// The colour tokens of tokens.css, as each theme resolves them.
+// The tokens of tokens.css, as each theme resolves them.
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -6,8 +6,9 @@ import { join } from "node:path";
 const css = readFileSync(join(__dirname, "../../src/renderer/design/tokens.css"), "utf8");
 
 function read(theme: "light" | "dark"): Record<string, string> {
+  // The first value is the usual one; later ones are of a setting, such as less motion.
   const raw = new Map(
-    [...css.matchAll(/^\s*(--[\w-]+):\s*([^;]+);/gm)].map(([, name, value]) => [name, value]),
+    [...css.matchAll(/^\s*(--[\w-]+):\s*([^;]+);/gm)].map(([, name, value]) => [name, value] as const).reverse(),
   );
   const resolve = (value: string): string => {
     const pair = /^light-dark\((.+?),\s*(.+)\)$/.exec(value);

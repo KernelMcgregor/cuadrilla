@@ -9044,7 +9044,7 @@ div.chat-settings-row {
   max-width: 100%;
   background: var(--surface-side);
   box-shadow: var(--shadow-card);
-  animation: side-in var(--motion-base) var(--ease-out);
+  animation: side-in var(--motion-open) var(--ease-out);
 }
 
 /* A narrow place, such as a chat opened beside, keeps the conversation readable: the panel gives way. */
@@ -9820,7 +9820,7 @@ button.member-name:focus-visible {
 }
 
 .agent-brief > summary .ui-icon {
-  transition: rotate var(--motion-base) var(--ease-in-out);
+  transition: rotate var(--motion-move) var(--ease-in-out);
 }
 
 .agent-brief[open] > summary .ui-icon {
@@ -10974,7 +10974,7 @@ button.member-name:focus-visible {
 }
 
 .board-card[data-moved="fade"] {
-  animation: board-faded calc(5 * var(--motion-slow)) var(--ease-out);
+  animation: board-faded var(--motion-slow) var(--ease-out);
 }
 
 @keyframes board-faded {
@@ -13850,14 +13850,14 @@ button.member-name:focus-visible {
   width: clamp(420px, 28cqw, 560px);
   border-left: 1px solid var(--line);
   background: var(--surface);
-  animation: hold-in var(--motion-base) var(--ease-out);
+  animation: hold-in var(--motion-open) var(--ease-out);
 }
 
 .commit-pane > div {
   display: flex;
   flex-direction: column;
   height: 100%;
-  animation: side-in var(--motion-base) var(--ease-out);
+  animation: side-in var(--motion-open) var(--ease-out);
 }
 
 @container (max-width: 1000px) {

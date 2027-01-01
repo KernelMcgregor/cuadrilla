@@ -391,24 +391,27 @@ Every screen works by keyboard and with VoiceOver, in both themes and with any a
 
 ### Motion
 
-One set of transitions, in `design/motion.css` and `design/motion.ts`, with the durations (120, 200
-and 320 ms, and 240 and 160 ms for a details pane to open and close) and the two easings of `design/tokens.css`; a test refuses a duration or an easing set
-anywhere else. Views and tabs fade and slide in, and the selected tab's underline slides. Menus and
-popovers grow from what opened them, panels come from their edge, and dialogs rise. The Inbox's
-count pops when it changes, a state's colour fades to the next, and a fold opens to its height. A
-list whose rows come and go is a `Rows` (`design/List.tsx`): a new row fades in, and the others
-slide to their places, which closes the gap of one that is gone.
+One set of transitions, in `design/motion.css` and `design/motion.ts`, as
+[docs/design/motion.md](../../docs/design/motion.md) specifies them, with the durations and the two
+easings of `design/tokens.css`. A test holds the tokens to the specification, and another refuses a
+duration or an easing set anywhere else. Views and tabs fade and slide in, and the selected tab's
+underline slides. Menus and popovers grow from what opened them, panels come from their edge, and
+dialogs rise. A number that changes while it shows, such as the Inbox's, is a `Count`
+(`design/Counts.tsx`), which rolls to its new value. A state's colour fades to the next, and a fold
+opens to its height. A list whose rows come and go is a `Rows` (`design/List.tsx`): a new row fades
+in as the others make room, and one that is gone fades out before the others close its gap.
 
 Nothing waits on any of it. The page changes first and the motion plays over it, and what closes is
-gone at once. A list's details pane (`.details-pane`) slides out all the same: `slideAway` leaves a
-picture of it, which takes no input. For the same reason there are no view transitions: while one runs, the browser holds
-the page's drawing and takes its clicks. The Preview's panel only fades, as its native page is
-placed where the panel is when it opens.
+gone at once. A list's details pane (`.details-pane`), a removed row and a count's old number leave
+all the same: what moves is a picture of each, which takes no input. For the same reason there are
+no view transitions: while one runs, the browser holds the page's drawing and takes its clicks. The
+Preview's panel only fades, as its native page is placed where the panel is when it opens.
 
-With **Reduce motion**, or when the system asks for less motion, things only fade: movement is made
-of five tokens (`--motion-shift`, `--motion-slide`, `--motion-scale`, `--motion-pop`,
-`--motion-move`), which are then none. What moves in code asks `lessMotion()`
-(`design/appearance.ts`). While the system asks, the switch shows on and can't be turned off.
+With **Reduce motion**, or when the system asks for less motion, things only fade, in 120 ms:
+movement is made of tokens of its own (`--motion-shift`, `--motion-rise`, `--motion-slide`,
+`--motion-scale`, `--motion-roll`, `--motion-move`, `--motion-guide`), which are then none. What
+moves in code asks `lessMotion()` (`design/appearance.ts`). While the system asks, the switch shows
+on and can't be turned off.
 
 ### Text that is Markdown
 

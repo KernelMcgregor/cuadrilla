@@ -31,7 +31,7 @@ import {
   type OpenChat,
 } from "../chats/open";
 import { IconButton } from "../design/Button";
-import { Counts } from "../design/Counts";
+import { Count, Counts } from "../design/Counts";
 import { Menu } from "../design/Menu";
 import { Tab, Tabs } from "../design/Tabs";
 import { askConflicts } from "../conflicts/asked";
@@ -588,12 +588,12 @@ function Chats({
                 onClick={() => onTab(id)}
               >
                 {tabTitle(id, file)}
-                {id === "team" && <span className="count"> {agents}</span>}
-                {id === "conflicts" && left > 0 && <span className="count left"> {left} left</span>}
+                {id === "team" && <span className="count"> <Count value={agents} /></span>}
+                {id === "conflicts" && left > 0 && <span className="count left"> <Count value={left} /> left</span>}
                 {id === "changes" && changed !== null && (
                   <>
                     {" "}
-                    {inRepos > 1 && <span className="count">{inRepos} repos · </span>}
+                    {inRepos > 1 && <span className="count"><Count value={inRepos} /> repos · </span>}
                     <Counts {...changed} />
                   </>
                 )}
