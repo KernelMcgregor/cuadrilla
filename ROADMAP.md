@@ -122,8 +122,8 @@ first.
 toolchain and a boundary between them and the rest of the machine. cuadrilla's service could
 run in a Docker container too.
 
-**Today.** Every turn is a detached runner process on the host that runs `claude -p` or
-`codex exec` in the agent's worktree. Claude's permission mode or Codex's sandbox is the only
+**Today.** Every turn is a detached runner process on the host that runs the
+provider's CLI in the agent's worktree. That CLI's permission settings or sandbox are the only
 boundary ([architecture](docs/architecture.md#how-it-works-at-run-time)). The
 [background service](docs/desktop.md#background-service) is a launchd agent or a systemd
 user unit.
@@ -136,7 +136,7 @@ features stay, such as notifications and keeping the machine awake.
 #### Permission profiles and approvals
 
 **What it means.** Per role, you could set what agents may do (push, network access, deleting
-files), and every program would ask you when an agent needs more. Agents and logs would never carry
+files), and an agent that needs more would ask you, whatever program it runs on. Agents and logs would never carry
 secret values. Devcontainers would be the isolation layer underneath.
 
 **Today.** Done in part. A project's or a chat's [automation profile](docs/automation.md) sets what
@@ -155,7 +155,8 @@ are kept out of prompts, events and logs.
 #### More harness integrations
 
 **What it means.** Agents could run on more coding-agent CLIs than the eight supported today, chosen
-per project or per agent, and the newer ones would do as much as Claude Code does.
+per project or per agent, and the newer ones would have what some lack today, such as cost,
+compaction and the MCP servers you add.
 
 **Today.** Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Antigravity CLI, Grok Build and Factory
 Droid are [supported](docs/providers.md#supported-harnesses); DeepSeek and local models come
@@ -233,7 +234,7 @@ or let an agent do it. Agents merge only where your
 done when its branch is merged, but it does not detect a squash merge of more than one commit.
 
 **Open questions.** What a queue does when one of its branches fails, and how it fits merge queues on
-GitHub.
+GitHub. How much to offer by dragging in History, beyond a cherry-pick.
 
 #### Reusable playbooks
 
@@ -288,7 +289,7 @@ record of how each notification was shown, and export of results and decisions.
 `cuadrilla status` show them in the terminal, and every turn keeps its logs in
 `logs/run-<id>/`. A board item's detail shows its history and runs. On macOS the window of
 `cuadrilla app` logs its notification state to `logs/app.log`. The desktop app
-searches a folder's chats, archived ones included, and saves a period's spend as CSV. Logs can't be
+searches a folder's chats, archived ones included, and saves a period's chats with their spend as CSV. Logs can't be
 searched, and results and decisions can't be exported.
 
 **Open questions.** What is searched, how long it is kept, and how exports stay free of
