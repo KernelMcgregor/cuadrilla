@@ -121,7 +121,7 @@ function Card({
           )}
         </div>
         <span className="member-status" data-tone={now.tone}>
-          <Dot tone={now.tone} aria-hidden />
+          <Dot pulses tone={now.tone} aria-hidden />
           {now.word}
         </span>
         {menu}

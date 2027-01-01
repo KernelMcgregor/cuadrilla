@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import { problem } from "../chats/api";
 import { stateOf } from "../chats/list";
+import { Dot } from "../design/Badge";
 import { Button, IconButton } from "../design/Button";
 import { Empty } from "../design/Empty";
 import { Icon, type IconName } from "../design/Icon";
@@ -406,7 +407,7 @@ function Part({
             {chats.map(({ id, title, state, merged }) => (
               <li key={id}>
                 <button type="button" onClick={() => onOpen({ kind: "chat", id, title })}>
-                  <span className="ui-dot" data-tone={merged ? "done" : chatState(state).dot} aria-hidden />
+                  <Dot pulses tone={merged ? "done" : chatState(state).dot} aria-hidden />
                   <span>{title}</span>
                   <small>{merged ? "merged" : chatState(state).label.toLowerCase()}</small>
                 </button>

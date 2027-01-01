@@ -28,6 +28,7 @@ import { Announce, PAUSE_MS } from "../design/Announce";
 import { LEAD } from "../design/Avatar";
 import { Button } from "../design/Button";
 import { Icon } from "../design/Icon";
+import { useNewEdits } from "../design/motion";
 import { repoOfCommit } from "../graph/asked";
 import { openDecisions } from "../inbox/inbox";
 import { QuickActionCard, quickActionOf } from "./QuickActionCard";
@@ -68,6 +69,7 @@ import {
   talksOf,
   testsPass,
   waitsFor,
+  wroteFiles,
   type Checklist,
   type Line,
   type Page,
@@ -361,6 +363,7 @@ function Conversation({
   };
 
   const entries = record?.entries ?? [];
+  useNewEdits(root, record?.entries ?? null, wroteFiles);
   const live = liveLines(entries, checklists, working);
   const waits = waitsFor(chat.id, live);
   // The lead that waits for its workers does nothing worth a line of its own.

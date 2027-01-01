@@ -275,6 +275,7 @@ function ProjectChats({
                   title={agent.name}
                   leading={
                     <Dot
+                      pulses
                       tone={statusTone(agent)}
                       title={statusOf(agent)}
                       data-testid="status"
@@ -388,7 +389,7 @@ function SearchResults({
             <ListRow
               key={chat.id}
               title={chat.title}
-              leading={<Dot tone={dot} title={label} data-state={id} />}
+              leading={<Dot pulses tone={dot} title={label} data-state={id} />}
               detail={
                 <span title={line}>
                   {away !== null && <span className="chat-away">{away} · </span>}
@@ -458,7 +459,7 @@ function ChatRow({
   return (
     <ListRow
       title={chat.title}
-      leading={<Dot tone={dot} title={label} data-state={id} />}
+      leading={<Dot pulses tone={dot} title={label} data-state={id} />}
       detail={
         <span data-state={id} title={line}>
           {line}

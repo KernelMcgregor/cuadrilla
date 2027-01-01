@@ -40,12 +40,15 @@ export function Lines({
   lines,
   send,
   split,
+  grows,
 }: {
   label: string;
   path: string;
   lines: readonly DiffLine[];
   send: Send;
   split: boolean;
+  /** Read again while agents write the file (DiffTable). */
+  grows?: boolean;
 }) {
   // The line being commented on, by its key, and the comment.
   const [note, setNote] = useState<{ key: string; draft: string } | null>(null);
@@ -54,6 +57,7 @@ export function Lines({
       label={label}
       lines={lines}
       split={split}
+      grows={grows}
       onPick={(line) =>
         setNote((last) => (last?.key === lineKey(line) ? null : { key: lineKey(line), draft: "" }))
       }

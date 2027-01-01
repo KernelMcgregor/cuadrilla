@@ -571,7 +571,7 @@ function Where({ task, repo }: { task?: Task; repo?: string }) {
     <span className="source-where">
       {task !== undefined && (
         <>
-          <Dot tone={task.chat === null ? undefined : stateOf(task.chat).dot} aria-hidden />
+          <Dot pulses tone={task.chat === null ? undefined : stateOf(task.chat).dot} aria-hidden />
           <strong title={task.title}>{task.title}</strong>
           <span aria-hidden>›</span>
         </>

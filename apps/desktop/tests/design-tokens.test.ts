@@ -138,10 +138,20 @@ describe("the motion tokens", () => {
     expect(rows.get("Popover, menu, Land")![0]).toContain(`${Number(motion["--motion-scale"]) * 100} %`);
   });
 
+  it("pulse a live dot as docs/design/motion.md says: a state's change long, then at rest", () => {
+    const [what, time] = rows.get("Agent status changes")!;
+    const [pulse, slow] = ["--motion-pulse", "--motion-slow"].map((name) => parseFloat(motion[name]));
+    expect(what).toContain(`pulses every ${pulse / 1000} s`);
+    expect(time).toBe(`${slow} ms`);
+    const frames = /@keyframes pulse \{([\s\S]*?\})\s*\}/.exec(read(join(RENDERER, "design/motion.css")))![1];
+    const ends = [...frames.matchAll(/([\d.]+)%/g)].map(([, percent]) => Number(percent));
+    expect(Math.max(...ends)).toBe((slow / pulse) * 100);
+  });
+
   it("take movement away and make every fade a fast one when the switch or the system asks", () => {
     expect(spec).toContain(`fades of ${motion["--motion-fast"].replace("ms", " ms")}.`);
     const fast = "var(--motion-fast)";
-    const still = { "--motion-quick": fast, "--motion-base": fast, "--motion-open": fast, "--motion-slow": fast, "--motion-shift": "0px", "--motion-rise": "0px", "--motion-scale": "1", "--motion-roll": "0px", "--motion-move": "0ms", "--motion-guide": "0ms", "--motion-slide": "0px" };
+    const still = { "--motion-quick": fast, "--motion-base": fast, "--motion-open": fast, "--motion-slow": fast, "--motion-shift": "0px", "--motion-rise": "0px", "--motion-scale": "1", "--motion-roll": "0px", "--motion-move": "0ms", "--motion-guide": "0ms", "--motion-pulse": "0ms", "--motion-slide": "0px" };
     expect(inRule(':root[data-motion="reduced"] {')).toEqual(still);
     expect(inRule("@media (prefers-reduced-motion: reduce) {\n  :root {")).toEqual(still);
   });

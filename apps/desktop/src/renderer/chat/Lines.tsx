@@ -7,7 +7,7 @@ import { useContext, useState, type ReactNode } from "react";
 import { splitDiff, type DiffLine } from "../../main/diff";
 import { repoOf, written } from "../changes/changes";
 import { Avatar } from "../design/Avatar";
-import { Badge } from "../design/Badge";
+import { Badge, Dot } from "../design/Badge";
 import { Button } from "../design/Button";
 import { Counts } from "../design/Counts";
 import { Icon } from "../design/Icon";
@@ -202,7 +202,7 @@ export function LiveLine({
   return (
     <li className="line live">
       <Face who={who} id={agentId} size="line" />
-      <span className="ui-dot" data-tone="working" />
+      <Dot pulses tone="working" />
       <span className="body">
         {!inTurn && who.name(agentId)}
         {inTurn ? (
@@ -250,6 +250,7 @@ export function useFold(open: boolean): [boolean, (shown: boolean) => void] {
  *  stays its own. */
 function Folded({
   className,
+  entry,
   label,
   named,
   open,
@@ -258,6 +259,8 @@ function Folded({
   children,
 }: {
   className: string;
+  /** The record's entry it shows, where useNewEdits (design/motion.ts) looks for it. */
+  entry?: number;
   /** The line's name, for a screen reader. */
   label: string;
   /** What the fold holds. */
@@ -270,7 +273,7 @@ function Folded({
 }) {
   const [shown, setShown] = useFold(open);
   return (
-    <li className={`line fold ${className}`} aria-label={label}>
+    <li className={`line fold ${className}`} aria-label={label} data-entry={entry}>
       <div className="fold-head">
         {head}
         <span className="fold-end">{end}</span>
@@ -325,6 +328,7 @@ function EditCard({
   return (
     <Folded
       className="edit"
+      entry={entry.id}
       label={`${name} edited ${what}`}
       named={`Changed lines of ${what}`}
       open={open}

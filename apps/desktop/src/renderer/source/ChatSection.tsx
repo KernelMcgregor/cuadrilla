@@ -109,7 +109,7 @@ export function ChatSection({
   return (
     <Section
       title={title}
-      mark={<Dot tone={chat === null ? undefined : stateOf(chat).dot} aria-hidden />}
+      mark={<Dot pulses tone={chat === null ? undefined : stateOf(chat).dot} aria-hidden />}
       about={whereIs(task, agents, state.decisions)}
       counts={countsOf(work)}
       open={open}

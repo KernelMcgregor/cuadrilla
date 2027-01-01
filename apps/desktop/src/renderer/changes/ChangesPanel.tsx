@@ -529,7 +529,7 @@ function Diff({
       {lines.length === 0 ? (
         <p className="pane-state">No changes to its lines.</p>
       ) : (
-        <Lines label={`Changes to ${file.path}`} path={file.path} lines={lines} send={send} split={split} />
+        <Lines label={`Changes to ${file.path}`} path={file.path} lines={lines} send={send} split={split} grows />
       )}
       {patch.truncated && <p className="placeholder">The diff is cut short here.</p>}
     </>
