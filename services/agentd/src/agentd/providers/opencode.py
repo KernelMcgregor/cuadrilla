@@ -54,6 +54,7 @@ from .base import (
     Event,
     FileEdit,
     Invocation,
+    QuickTurn,
     RunContext,
     ToolCall,
     Usage,
@@ -339,6 +340,45 @@ def parse_model_list(output: str) -> list[str]:
     return list(dict.fromkeys(line for line in found if re.fullmatch(r"[^\s/]+/\S+", line)))
 
 
+# The small models, in the order in which opencode picks its own for titles ([read in 2.7.0]:
+# `Model.small`, by family, among the models of one provider). Each pattern takes the end of a
+# model's name, with its version: `gpt-6-luna`, `anthropic/claude-haiku-5.5`; what follows the
+# version is a date or a marker of the same model, never another one (`-fast`, `:free`).
+SAME_MODEL = r"(?:-preview|-\d{8})?(?:-v\d+(?::\d+)?)?"
+SMALL_MODELS = (
+    re.compile(r"\bgpt-(\d+(?:\.\d+)?)-luna"),
+    re.compile(rf"\bgemini-(\d+(?:\.\d+)?)-flash-lite{SAME_MODEL}"),
+    re.compile(rf"\bgemini-(\d+(?:\.\d+)?)-flash{SAME_MODEL}"),
+    re.compile(rf"\bclaude-haiku-(\d{{1,2}}(?:[.-]\d{{1,2}})?){SAME_MODEL}"),
+)
+
+
+def small_model(models: list[str], chat_model: str | None) -> str | None:
+    """The small model for a question about a chat on `chat_model`: the newest of the first
+    family that the chat's own model provider has, so that what the chat says goes to nobody
+    else. Without a model of its own the chat runs on opencode's default, which is not known
+    here: then the first provider listed that has one."""
+    own = chat_model.partition("/")[0] if chat_model else None
+    for provider in dict.fromkeys(model.partition("/")[0] for model in models):
+        if own not in (None, provider):
+            continue
+        offered = [model for model in models if model.startswith(f"{provider}/")]
+        for pattern in SMALL_MODELS:
+            found = [
+                ([int(part) for part in re.split(r"[.-]", match.group(1))], model)
+                for model in offered
+                if (match := re.search(rf"{pattern.pattern}$", model))
+            ]
+            if found:
+                return max(found)[1]
+    return None
+
+
+def quick_model(chat_model: str | None) -> str | None:
+    """The model of a small question, out of those that the user's logins give."""
+    return small_model([model for model, *_ in _lookup_models()[0]], chat_model)
+
+
 # Why an empty `auth list` is no proof of a missing login (the reason of `unknown`).
 NONE_LISTED = (
     "no login listed by `opencode auth list`; a provider keyed in a config file is not seen"
@@ -395,6 +435,9 @@ class OpencodeProvider:
     credit = kit.Credit("[OpenCode](https://opencode.ai)", kit.TRAILER_IF_ADDED)
     cache_effect = {"model": "restarts", "effort": "may restart"}
     config_env = ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "OPENCODE_DB")
+    # No effort: a model may lack the variant. The question's loadout has no tools, which denies
+    # every one.
+    quick_turn = QuickTurn(quick_model, None, DEFAULT_PERMISSION)
 
     catalog = kit.ModelCatalog(_lookup_models, retry_when=lambda models, note: not models)
 

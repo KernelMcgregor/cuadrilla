@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
@@ -198,11 +198,13 @@ class RunContext:
 @dataclass(frozen=True)
 class QuickTurn:
     """How a provider runs a small question of cuadrilla's own, such as a chat's title
-    (core/chat_titles.py): on a cheap model of its own, changing nothing. `permission`: the mode
-    (Agent.permission) in which it changes nothing."""
+    (core/chat_titles.py): on a cheap model of its own, changing nothing. `model`: its name; or,
+    when the account decides which there are, what finds one, given the chat's model (None: not
+    known), which may run the CLI, and gives None when there is none. `effort`: None for a model
+    that takes none. `permission`: the mode (Agent.permission) in which it changes nothing."""
 
-    model: str
-    effort: str
+    model: str | Callable[[str | None], str | None]
+    effort: str | None
     permission: str
 
 

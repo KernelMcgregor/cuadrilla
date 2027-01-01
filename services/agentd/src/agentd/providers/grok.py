@@ -49,6 +49,7 @@ from .base import (
     Event,
     FileEdit,
     Invocation,
+    QuickTurn,
     RunContext,
     ToolCall,
     Usage,
@@ -61,6 +62,10 @@ EXECUTABLE = "grok"
 DEFAULT_PERMISSION = "default"  # dontAsk with the turn's allow rules
 ALWAYS_APPROVE = "always-approve"
 PERMISSIONS = (DEFAULT_PERMISSION, ALWAYS_APPROVE)
+# What a small question (kit.ANSWER) is denied, whatever the user's own rules allow.
+ANSWER_DENIED = ("Bash", "Edit", "Write", "MCPTool")
+# The models for one, the cheapest first: a subscription's, and an API key's.
+QUICK_MODELS = ("composer-2.5", "grok-4.3")
 MODEL_LIST_TIMEOUT = 15
 # An hour, as for the other providers: the longest wait of the `orch` tools
 # (mcp_server.MAX_WAIT_SECONDS) fits in it.
@@ -222,6 +227,13 @@ def _lookup_models() -> kit.Models:
         return [], None
 
 
+def quick_model(chat_model: str | None) -> str | None:
+    """The model of a small question: the login decides which there are, and the CLI's
+    documentation names none for all."""
+    listed = {model for model, _ in _lookup_models()[0]}
+    return next((model for model in QUICK_MODELS if model in listed), None)
+
+
 class GrokProvider:
     name = "grok"
     efforts = ("none", "minimal", "low", "medium", "high", "xhigh", "max")  # a model may lack one
@@ -252,6 +264,7 @@ class GrokProvider:
     credit = kit.Credit("[Grok Build](https://grok.com/product/build)", kit.TRAILER_IF_ADDED)
     cache_effect = {"model": "restarts", "effort": "may restart"}
     config_env = ("GROK_HOME",)
+    quick_turn = QuickTurn(quick_model, None, kit.ANSWER)
 
     model_vendor = "xai"
     # An empty list (the CLI missing, failing or logged out) is asked for again.
@@ -277,7 +290,7 @@ class GrokProvider:
         agent = ctx.agent
         free = ctx.may == permissions.ALL_BUT_DENIED  # its deny rules still hold then
         permission = agent.permission or (ALWAYS_APPROVE if free else DEFAULT_PERMISSION)
-        if permission not in PERMISSIONS:
+        if permission not in (*PERMISSIONS, kit.ANSWER):
             raise ValueError(
                 f"Grok Build takes the permission mode {' or '.join(PERMISSIONS)}, not"
                 f" {permission!r}"
@@ -298,8 +311,11 @@ class GrokProvider:
             argv += ["--always-approve"]
         else:
             argv += ["--permission-mode", "dontAsk"]
-            for rule in allow_rules(ctx):
+            for rule in allow_rules(ctx) if permission != kit.ANSWER else ():
                 argv += ["--allow", rule]
+        if permission == kit.ANSWER:
+            for rule in ANSWER_DENIED:
+                argv += ["--deny", rule]
         if ctx.may:
             for denied in ctx.denied:
                 for form in permissions.forms(denied):
