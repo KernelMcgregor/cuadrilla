@@ -51,7 +51,8 @@ export async function launch(home: string, port: number, env: Record<string, str
  *  repair is here and not in the app. */
 function mendPerformance(app: ElectronApplication): Promise<void> {
   return app.evaluate(async () => {
-    while (globalThis.performance === undefined) {
+    for (let tries = 0; globalThis.performance === undefined; tries += 1) {
+      if (tries === 20) throw new Error("the main process has no performance global, and it can't be mended");
       console.error("e2e: the main process had lost its performance global; mending it (#807)");
       await new Promise((done) => setImmediate(done)); // the interrupted load ends first
       // Looked up each time: this call may be the one that interrupts, and gets the half-loaded module.
