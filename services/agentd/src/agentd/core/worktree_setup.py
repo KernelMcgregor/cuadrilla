@@ -2,6 +2,8 @@
 owner confirmed for each repository (worktree_setup.py), with the chat's environment and a time
 limit, and keeps what it printed.
 
+The worktrees get their env files first (env_files.py), which a command may need.
+
 The runner calls `before_turn` in front of every turn, whatever made the worktree: the first turn,
 one that brought it back, a repository cloned in since. What tells that there is nothing to do is a
 mark in the worktree's own git directory, which goes with the worktree, and holds what the setup
@@ -35,13 +37,14 @@ from .. import (
     task_workflow,
 )
 from .. import worktree_setup as setups
+from ..env_files import hide
 from ..errors import OrchestratorError
 from ..models import Agent, Project, Run
 from ..providers import locate
 from ..redact import redact
 from ..store import Store, now
 from ..worktree_setup import AGAIN, FAILED, READY, RUNNING, SKIPPED, STOPPED, Setup
-from . import commands, steps
+from . import commands, env_files, steps
 
 SETUP_SECONDS = 900.0
 TAIL_LINES, TAIL_CHARS = 12, 2000
@@ -82,6 +85,9 @@ def before_turn(
     told of it, '' for nothing. Raises NotSetUp, and GitError."""
     if project is None or compact or agent.plan_state or steps.reads_only(store, agent):
         return ""  # it writes no files: the first turn that may sets them up
+    for note in env_files.place(store, agent, project):
+        store.add_event(run.id, agent.id, "info", note)
+    secrets = env_files.files_in(store, agent, project)
     wanted = setups.confirmed(store, project.name)
     lead = task_workflow.lead_of(store, agent)
     leads = lead is None or lead.id == agent.id
@@ -89,7 +95,7 @@ def before_turn(
     for number, (repo, path, owner_id) in enumerate(_places(store, agent, project, trees), 1):
         before = setups.of_tree(store, owner_id, repo)
         command = wanted.get(repo, "")
-        setup = _ensure(store, run, agent, owner_id, repo, path, command, number, leads)
+        setup = _ensure(store, run, agent, owner_id, repo, path, command, number, leads, secrets)
         if setup is None:
             continue
         if setup.state == FAILED:
@@ -142,9 +148,11 @@ def _ensure(
     command: str,
     number: int,
     leads: bool,
+    secrets: list[Path],
 ) -> Setup | None:
     """The setup of the worktree, run now when it is due; None: there is no command for it.
-    `leads`: no other agent would hear of a refusal."""
+    `leads`: no other agent would hear of a refusal; `secrets`: the env files, whose values it may
+    print."""
     if not command:
         setups.forget(store, owner_id, repo)
         return None
@@ -168,13 +176,15 @@ def _ensure(
         if setups.skipped(store, chat, repo, key):
             setup = replace(setup, state=SKIPPED, seconds=0.0)
         else:
-            setup = _run(store, run, agent, setup, path, log)
+            setup = _run(store, run, agent, setup, path, log, secrets)
         setups.put(store, setup)
         mark.write_text(key)
         return setup
 
 
-def _run(store: Store, run: Run, agent: Agent, setup: Setup, path: Path, log: Path) -> Setup:
+def _run(
+    store: Store, run: Run, agent: Agent, setup: Setup, path: Path, log: Path, secrets: list[Path]
+) -> Setup:
     setups.put(store, setup)
     where = f" in {setup.repo}" if setup.repo else ""
     store.add_event(run.id, agent.id, "info", f"setting up the worktree{where}: {setup.command}")
@@ -191,6 +201,8 @@ def _run(store: Store, run: Run, agent: Agent, setup: Setup, path: Path, log: Pa
     except BaseException:  # the turn was stopped: the next one starts over
         setups.put(store, replace(setup, state=STOPPED, seconds=time.monotonic() - began))
         raise
+    finally:
+        _without(log, secrets)
     took = time.monotonic() - began
     if why is None:
         store.add_event(run.id, agent.id, "info", f"set up the worktree{where} in {took:.0f} s")
@@ -216,6 +228,13 @@ def _read(path: Path) -> str:
         return path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return ""
+
+
+def _without(log: Path, secrets: list[Path]) -> None:
+    """Take the values of the env files out of what the command printed."""
+    text = _read(log)
+    if (hidden := hide(text, secrets)) != text:
+        log.write_text(hidden, encoding="utf-8")
 
 
 def _plain(text: str) -> str:
@@ -335,11 +354,14 @@ def chat_setup_output(
 ) -> dict[str, Any]:
     """All that the setup of the chat's worktree of `repo` printed: {text, cut}, `cut` when only
     its end is given."""
-    lead = orch.chat_lead(project_name, chat_id)
+    project, lead = orch.project(project_name), orch.chat_lead(project_name, chat_id)
     setup = next((each for each in _shown(orch.store, lead.id) if each.repo == repo), None)
     if setup is None:
         raise OrchestratorError("nothing was set up there")
-    text = _plain(_read(Path(setup.log)))
+    text = _read(Path(setup.log))
+    if worker := orch.store.get_agent(setup.agent_id):  # one that still runs may print a value
+        text = hide(text, env_files.files_in(orch.store, worker, project))
+    text = _plain(text)
     return {"text": text[-OUTPUT_CHARS:], "cut": len(text) > OUTPUT_CHARS}
 
 

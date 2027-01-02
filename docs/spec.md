@@ -119,6 +119,9 @@ and the build order is [build-plan.md](build-plan.md).
     **A new worktree is set up** before an agent starts in it, with a command per repository that is
     found and confirmed the same way ([ADR 0043](adr/0043-worktree-setup.md)). When that fails, no
     agent but the lead starts there; the lead says why, and the chat waits for you.
+    **It gets env files** first: copies of yours, its own from a file such as `.env.example`, or what
+    the lead picks for the task, which you can switch in the chat ([ADR 0044](adr/0044-env-files.md)).
+    Their values stay in the files, and an agent's change never reaches yours.
 21. **Memory learned from your corrections.** The same correction twice suggests a memory, with
     your words as evidence, for this project or all projects; nothing is saved without your OK
     ([ADR 0017](adr/0017-memory-from-corrections.md)).

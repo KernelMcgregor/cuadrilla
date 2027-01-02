@@ -1127,6 +1127,33 @@ Over HTTP: `GET /api/projects/<name>/setup`, and `POST` with `{"repo": "", "comm
 `GET /api/projects/<name>/chats/<id>/setup`, `GET …/setup/output?repo=<name>` for all it printed, and
 `POST …/setup` with `{"answer": "retry"}` or `{"answer": "skip"}`.
 
+## Env files in worktrees
+
+Git ignores `.env`, so a new worktree has none. Each repository has a choice of what its new worktrees get
+([ADR 0044](adr/0044-env-files.md)), kept in `orch.db` as paths, never as values:
+
+| choice | a new worktree gets |
+|---|---|
+| `mine`, the default | copies of your env files: those called `.env` or `.env.*` that Git ignores, in every part of the repository, or the ones you tick |
+| `own` | files that start from another one: the first of `.env.worktree`, `.env.example`, `.env.sample`, `.env.template`, `.env.dist`, or the one you name. The files of that name in other parts are used too; `.env.local.example` makes an `.env.local` |
+| `lead` | what the chat's lead picks: `mine`, unless the task changes the database's schema, its seeds or other shared state. Until it has picked, yours |
+
+- **A `.worktreeinclude`** at the repository's top, in the words of a `.gitignore`, says which ignored files
+  are ticked at first. It may name others than env files, such as `config/local.json`.
+- **When:** before the setup command, and again when a removed worktree is brought back. What is there already
+  stays, whatever changes later: the chat then offers your new file.
+- **Never committed:** a file that Git tracks, or doesn't ignore in that worktree, is not written.
+- **Ports:** a fixed `PORT`, or one such as `API_PORT`, becomes one of the chat's [ports](#ports-per-chat), and
+  so do the `localhost` addresses with that number in all of the chat's env files. `DB_PORT` and the like stay.
+- **Values** are in no prompt, log or database of cuadrilla's, and what a setup command prints of them is
+  replaced by `[redacted]`. An agent can read the files where it works, and what its tools print is in the
+  chat's record ([state.md](state.md)).
+
+Over HTTP: `GET /api/projects/<name>/env-files`, and `POST` with `{"repo": "", "mode": "own", "start":
+".env.example"}` or `{"repo": "", "files": [".env"]}` (`null`: those that are found). Of a chat:
+`GET /api/projects/<name>/chats/<id>/env-files`, and `POST` with `{"repo": "", "mode": "mine"}` or `"own"`,
+which changes its worktrees at once; the mode it has takes what changed in your file.
+
 ## Ports per chat
 
 Each chat gets ten ports of its own, between 20000 and 31999, the first time an agent of it runs

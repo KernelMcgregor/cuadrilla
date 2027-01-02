@@ -75,6 +75,7 @@ from .core import code_view as code_views
 from .core import commit_files as commit_ops
 from .core import devservers as dev_server_ops
 from .core import diagrams as diagram_ops
+from .core import env_files as env_file_ops
 from .core import inventory as inventories
 from .core import land as land_ops
 from .core import ledger as ledgers
@@ -924,6 +925,15 @@ class Orchestrator:
     chat_setup = worktree_setup_ops.chat_setup
     chat_setup_output = worktree_setup_ops.chat_setup_output
     answer_chat_setup = worktree_setup_ops.answer_chat_setup
+
+    # -- which env files the worktrees get (core/env_files.py) --
+
+    project_env_files = env_file_ops.project_env_files
+    set_project_env_files = env_file_ops.set_project_env_files
+    chat_env_files = env_file_ops.chat_env_files
+    set_chat_env_files = env_file_ops.set_chat_env_files
+    choose_env_file = env_file_ops.choose_env_file
+    picks_env = env_file_ops.picks_env
 
     # -- automation profiles: defaults, projects, chats (core/automation.py) --
 

@@ -11,6 +11,8 @@ the latest snapshot, with the earlier ones behind it.
 Left out of the copy and of its snapshots: what the folder's `.gitignore` files ignore, EXCLUDED
 (a `.gitignore` can bring those back), files over FILE_LIMIT and, of a folder over TOTAL_LIMIT,
 its largest ones, `.git` directories, links that lead out of the folder, and what cannot be read. The copy knows what was left out.
+Env files (SECRETS) too: a chat gets those as it does in a worktree (env_files.py), so they are in no
+snapshot, and an apply never changes the folder's.
 
 The repositories one level down in the folder are no part of the copy either: where they would be,
 a chat has worktrees of them (repo_trees.py). REPOS_FILE names them.
@@ -62,6 +64,7 @@ EXCLUDED = (
     ".tox/",
     ".DS_Store",
 )
+SECRETS = (".env", ".env.*", "!.env.example", "!.env.sample", "!.env.template")
 # Why something is left out. A link out of the folder: writing through it would change what is
 # there, at once and without a snapshot.
 IGNORED, LARGE, HISTORY, UNREADABLE, LINK = "ignored", "large", "git", "unreadable", "link"
@@ -282,6 +285,12 @@ def make(copy: Copy, source: Path, repos: Collection[str] | None = ()) -> dict[s
         links = {path for path in tree.files if _leads_out(source, path)}
         tree.files = [path for path in tree.files if path not in links]
         tree.left_out += [LeftOut(path, LINK) for path in sorted(links)]
+        # The chat gets those (env_files.py), so its agents aren't told to read the folder's.
+        tree.left_out = [
+            each
+            for each in tree.left_out
+            if each.reason != IGNORED or not Path(each.path).name.startswith(".env")
+        ]
         for folder in tree.folders:
             (partial.root / folder).mkdir()
         for path in tree.files:
@@ -336,7 +345,7 @@ def _new_repository(copy: Copy) -> None:
     # The last word on every file, before any .gitattributes of the folder.
     attributes = "* -text -filter -ident -working-tree-encoding\n"
     (repo / "info" / "attributes").write_text(attributes, encoding="utf-8")
-    write_excludes(repo)
+    write_excludes(repo, SECRETS)
 
 
 def write_excludes(repo: Path, more: Iterable[str] = ()) -> None:
@@ -841,8 +850,6 @@ def join(copy: Copy, other: Copy, name: str) -> list[str]:
 
 
 # -- Initialize Git --------------------------------------------------------------------------
-
-SECRETS = (".env", ".env.*", "!.env.example", "!.env.sample", "!.env.template")
 
 
 def initialize(folder: Path, owned: dict[str, Copy]) -> tuple[str, list[LeftOut]]:

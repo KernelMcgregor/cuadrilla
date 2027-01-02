@@ -254,6 +254,7 @@ services/agentd/src/agentd/
     workflow_share.py  copying a workflow with its roles, and importing one or a subagent
     run_commands.py  a project's run commands, and what a chat needs to run them
     worktree_setup.py  sets up a turn's worktrees before an agent writes in them
+    env_files.py     gives them their env files first: yours, their own or what the lead picks
     devservers.py    dev servers per worktree: started on demand, stopped with the agent
     ports.py         the servers that run for each chat, and who holds a port
     state.py         backups of the state: making, listing and restoring them
@@ -287,6 +288,7 @@ services/agentd/src/agentd/
   plan_guard.py    hook that holds ExitPlanMode and hands the plan over for review
   run_commands.py  what a project runs to be tried: found in its files, kept once confirmed
   worktree_setup.py  what sets up a new worktree: found in the lockfiles, kept once confirmed
+  env_files.py     which env files a worktree gets: found, chosen, written with the chat's ports
   launch.py        a worktree's `.claude/launch.json`: its dev servers
   devserver.py     dev server processes: a free port, a process group, `run/devservers.json`
   procstart.py     a process's start by the kernel (Linux), against a reused pid

@@ -77,6 +77,7 @@ PICK_WORKFLOW_CHARS = (
 # draw_diagram, as listed: only to a lead with Diagrams on (#788); 254 more for `description` and
 # `before` (#790), with which a lead in plan mode draws and what changed is compared.
 DRAW_DIAGRAM_CHARS = 654
+ENV_FILE_CHARS = 800  # choose_env_file, as listed: only to a lead that picks one
 DRAW_MAP_CHARS = 420  # draw_map, as listed: the same (#791)
 LEAD_BASE_CHARS = MASTER_LISTING_CHARS - LEAD_DROPPED_CHARS
 
@@ -168,8 +169,12 @@ def test_the_tool_listing_costs_a_lead_only_its_budget(
         assert chars(seen) == LEAD_BASE_CHARS + lead_extra
         assert removed == [
             *mcp_server.ORCHESTRATOR_TOOLS, mcp_server.STEP_TOOL, mcp_server.MAKE_TOOL,
-            mcp_server.PICK_TOOL, mcp_server.DRAW_TOOL, mcp_server.MAP_TOOL, "set_issue_status",
+            mcp_server.PICK_TOOL, mcp_server.DRAW_TOOL, mcp_server.MAP_TOOL, mcp_server.ENV_TOOL,
+            "set_issue_status",
         ]  # fmt: skip
+        # Listed only to a lead that picks its chat's env file.
+        (env,) = [tool for tool in listing() if tool["name"] == mcp_server.ENV_TOOL]
+        assert len(json.dumps(env)) <= ENV_FILE_CHARS
         # Listed only to a lead whose turns have Diagrams.
         (draw,) = [tool for tool in listing() if tool["name"] == mcp_server.DRAW_TOOL]
         assert len(json.dumps(draw)) <= DRAW_DIAGRAM_CHARS
@@ -190,7 +195,7 @@ def test_the_tool_listing_costs_a_lead_only_its_budget(
     else:
         assert removed == [
             mcp_server.STEP_TOOL, mcp_server.MAKE_TOOL, mcp_server.PICK_TOOL, mcp_server.DRAW_TOOL,
-            mcp_server.MAP_TOOL, *mcp_server.LEAD_TOOLS, "set_issue_status",
+            mcp_server.MAP_TOOL, mcp_server.ENV_TOOL, *mcp_server.LEAD_TOOLS, "set_issue_status",
         ]  # fmt: skip
         only = [tool for tool in seen if tool["name"] in mcp_server.ORCHESTRATOR_TOOLS]
         text = sum(len(t["description"]) + len(json.dumps(t["inputSchema"])) for t in only)
