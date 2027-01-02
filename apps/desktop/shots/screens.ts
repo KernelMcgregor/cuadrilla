@@ -1090,6 +1090,39 @@ SCREENS.push(
   },
 );
 
+/** A screen the app has nowhere to show yet, shot as the nearest screen it has: `near`'s
+ *  scene and steps, marked missing with the issue that builds it. */
+function nearest(name: string, near: string, uses: string[], issue: number): Screen {
+  const like = SCREENS.find((screen) => screen.name === near);
+  if (!like) throw new Error(`no screen ${near}`);
+  return {
+    name,
+    scene: like.scene,
+    uses,
+    show: like.show,
+    like: near,
+    missing: `shot as ${near} until #${issue} builds it`,
+    ...(like.changes ? { changes: true as const } : {}),
+  };
+}
+
+// Beyond the code (M14), approved 2027-01-02.
+SCREENS.push(
+  nearest("61-connections-empty", "22-app-settings", ["settings"], 876),
+  nearest("62-connections", "22-app-settings", ["settings"], 876),
+  nearest("63-connection-detail", "22-app-settings", ["settings"], 876),
+  nearest("64-outside-change", "56-quick-action", ["chat", "chats"], 874),
+  nearest("65-code-and-service", "41-chat-what-happened", ["chat", "chats"], 881),
+  nearest("66-changes-outside", "22-app-settings", ["settings"], 882),
+  nearest("67-issue-draft", "56-quick-action", ["chat", "chats"], 875),
+  nearest("68-worktrees", "22-app-settings", ["settings"], 869),
+  nearest("69-worktree-setup", "41-chat-what-happened", ["chat", "chats"], 869),
+  nearest("70-checks-back", "41-chat-what-happened", ["chat", "chats"], 877),
+  nearest("71-chats-talk", "42-chat-working-groups", ["chat", "chats"], 884),
+  nearest("72-tried-in-app", "41-chat-what-happened", ["chat", "chats"], 885),
+  nearest("73-map-services", "59-project-map", ["diagram"], 883),
+);
+
 /** The screens a change to these files (paths from the repo's root) can alter: every screen
  *  for a shared renderer file, none for a change outside the renderer. */
 export function changedScreens(files: string[]): Screen[] {
