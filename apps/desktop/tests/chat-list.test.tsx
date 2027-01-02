@@ -133,6 +133,13 @@ describe("summary", () => {
     }
   });
 
+  it("names the repositories whose copy could not be set up, before what the lead asks", () => {
+    const failed = (...names: string[]) => summary({ ...WAITING, setup_failed: names }, AGENTS, DECISIONS);
+    expect(failed("frontend")).toBe("Setup failed in frontend");
+    expect(failed("api", "web", "docs")).toBe("Setup failed in api, web and docs");
+    expect(failed()).not.toContain("Setup");
+  });
+
   it("says how a chat in review or done got there", () => {
     expect(says(REVIEW)).toBe("3 agents finished");
     expect(says({ ...REVIEW, agents: 1 })).toBe("Agent finished");

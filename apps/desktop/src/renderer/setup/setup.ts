@@ -30,7 +30,6 @@ export interface Setup {
   why: string | null;
   /** The last lines of one that failed. */
   tail: string;
-  started_at: string;
 }
 
 const isObject = (raw: unknown): raw is Record<string, unknown> =>
@@ -40,10 +39,12 @@ function asRepos(raw: unknown): RepoSetup[] | null {
   return isObject(raw) && Array.isArray(raw.repos) ? (raw.repos as RepoSetup[]) : null;
 }
 
-/** The setups of a chat; null: none ran, or an older service. */
-export function asSetups(raw: unknown): Setup[] | null {
-  const repos = isObject(raw) && Array.isArray(raw.repos) ? (raw.repos as Setup[]) : [];
-  return repos.length > 0 ? repos : null;
+/** The setups of a chat, and the turn that the last of them ran before; null: none ran, or an older
+ *  service. */
+export function asSetups(raw: unknown): { setups: Setup[]; run: number | null } | null {
+  const setups = isObject(raw) && Array.isArray(raw.repos) ? (raw.repos as Setup[]) : [];
+  if (!isObject(raw) || setups.length === 0) return null;
+  return { setups, run: typeof raw.run === "number" ? raw.run : null };
 }
 
 const pathOf = (project: string) => `/api/projects/${encodeURIComponent(project)}/setup`;
@@ -55,15 +56,19 @@ export function useProjectSetup(project: string, starts: number) {
   /** The last call: an answer to one before it is out of date. */
   const latest = useRef(0);
 
-  const take = useCallback(async (call: Promise<unknown>) => {
+  /** Whether it came through: false when it was refused. */
+  const take = useCallback(async (call: Promise<unknown>): Promise<boolean> => {
     const ticket = ++latest.current;
     try {
       const next = asRepos(await call);
-      if (ticket !== latest.current) return;
-      setRepos(next);
-      setError(null);
+      if (ticket === latest.current) {
+        setRepos(next);
+        setError(null);
+      }
+      return true;
     } catch (failure) {
       if (ticket === latest.current) setError(problem(failure));
+      return false;
     }
   }, []);
 
@@ -95,26 +100,27 @@ export function took(seconds: number | null): string {
 const WATCH_MS = 2000;
 
 /** How setting up the chat's copies went, read again with each live state and, while one runs, every
- *  few seconds; null: none ran. */
+ *  few seconds; `setups` null: none ran. */
 export function useChatSetup(path: string, state: unknown, starts: number) {
-  const [setups, setSetups] = useState<Setup[] | null>(null);
+  const [read, setRead] = useState<ReturnType<typeof asSetups>>(null);
   const [asked, setAsked] = useState(0);
   const again = useCallback(() => setAsked((n) => n + 1), []);
   useEffect(() => {
     let current = true;
     window.openfleet.agentd.call("GET", path).then(
-      (raw) => current && setSetups(asSetups(raw)),
+      (raw) => current && setRead(asSetups(raw)),
       () => {}, // an older service has none; else the last one stays
     );
     return () => {
       current = false;
     };
   }, [path, state, starts, asked]);
+  const setups = read?.setups ?? null;
   const runs = setups?.some((each) => each.state === "running") ?? false;
   useEffect(() => {
     if (!runs) return;
     const timer = setInterval(again, WATCH_MS);
     return () => clearInterval(timer);
   }, [runs, again]);
-  return { setups, again };
+  return { setups, run: read?.run ?? null, again };
 }

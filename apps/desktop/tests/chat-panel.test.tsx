@@ -977,6 +977,45 @@ describe("ChatPanel", () => {
     });
   });
 
+  describe("a copy that could not be set up", () => {
+    const asked = async (decision: object) => {
+      const plain = call.getMockImplementation() as (method: string, path: string) => unknown;
+      const failed = { command: "npm ci", state: "failed", seconds: 4, why: "exit 1", tail: "no such package" };
+      call.mockImplementation(async (method: string, path: string) => {
+        if (path === `${CHAT}/setup`) return { run: 1, repos: [{ repo: "", name: "my-app", ...failed }] };
+        const reply = (await plain(method, path)) as { chats?: { state: string }[] };
+        if (path === "/api/projects/my-app/chats") reply.chats![0].state = "waiting";
+        return reply;
+      });
+      record.entries = [
+        entry(1, "message", { text: "fix the login" }),
+        entry(2, "reply", { text: "The lockfile is old." }),
+      ];
+      const log = await open("lead-1a2b", "The lockfile is old.");
+      act(() => pushState({ ...STATE, decisions: [{ id: 8, agent_id: "lead-1a2b", ...decision }] }));
+      return { log, card: await within(log).findByRole("region", { name: "Setting up this chat’s copy" }) };
+    };
+
+    it("shows over the turn that waited for it, whose question is answered in place", async () => {
+      const { log, card } = await asked({ question: "Update it?", options: ["Yes", "No"] });
+      const after = (a: Element, b: Element) =>
+        (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+      expect(after(within(log).getByText("fix the login"), card)).toBe(true);
+      expect(after(card, within(log).getByText("The lockfile is old."))).toBe(true);
+      const question = await within(log).findByRole("region", { name: "The lead asks" });
+      expect(question.textContent).toContain("Update it?");
+      expect(screen.queryByRole("region", { name: "Waiting on you" })).toBeNull();
+      await userEvent.click(within(question).getByRole("button", { name: "Yes" }));
+      expect(call).toHaveBeenCalledWith("POST", "/api/decisions/8/answer", { answer: "Yes" });
+    });
+
+    it("leaves a question without options to the Inbox", async () => {
+      await asked({ question: "What now?", options: [] });
+      expect(await screen.findByRole("region", { name: "Waiting on you" })).toBeTruthy();
+      expect(screen.queryByRole("region", { name: "The lead asks" })).toBeNull();
+    });
+  });
+
   describe("a quick action that waits for your OK", () => {
     const repo = { commits: 2, files: 3, names: [], notes: [], checkout: null, skipped: null };
     const card = {

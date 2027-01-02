@@ -10,6 +10,8 @@ export interface Turn {
   type: "turn";
   key: string;
   agentId: string;
+  /** Null: its record names no turn. */
+  runId: number | null;
   lines: Line[];
   started: string;
   /** Null: not over, or its start is not read, so how long it took is not known. */
@@ -73,12 +75,12 @@ export function turns(
   const known = times(record);
   const cut = more && record[0]?.run_id != null ? keyOf(record[0].agent_id, record[0].run_id) : null;
 
-  function open(key: string, agentId: string, ts: string, unnamed = false): Turn {
+  function open(key: string, agentId: string, ts: string, runId: number | null): Turn {
     const time = known.get(key);
     const ended = time && key !== cut && !Number.isNaN(time.ended) ? time.ended : null;
     const turn: Turn = {
       type: "turn",
-      ...{ key, agentId, lines: [], running: false, unnamed },
+      ...{ key, agentId, runId, lines: [], running: false, unnamed: runId === null },
       started: time?.started ?? ts,
       ended: ended === null ? null : new Date(ended).toISOString(),
     };
@@ -96,19 +98,19 @@ export function turns(
     const { agent_id: id, run_id: run } = entry;
     if (run !== null) {
       const key = keyOf(id, run);
-      (byKey.get(key) ?? open(key, id, entry.ts)).lines.push(line);
+      (byKey.get(key) ?? open(key, id, entry.ts, run)).lines.push(line);
       continue;
     }
     // Of a record that doesn't say the turn: what the agent did in a row.
     const last = out.at(-1);
     const same = last?.type === "turn" && last.agentId === id && last.unnamed;
-    (same ? last : open(line.key, id, entry.ts, true)).lines.push(line);
+    (same ? last : open(line.key, id, entry.ts, null)).lines.push(line);
   }
 
   for (const { agentId } of doing) {
     const latest = record.findLast((each) => each.agent_id === agentId && each.run_id !== null);
     const key = latest ? keyOf(agentId, latest.run_id as number) : `live-${agentId}`;
-    const turn = byKey.get(key) ?? open(key, agentId, latest?.ts ?? "");
+    const turn = byKey.get(key) ?? open(key, agentId, latest?.ts ?? "", latest?.run_id ?? null);
     turn.running = true;
     turn.ended = null;
     // A command that runs is what it does now: its batch of one shows once it has ended.

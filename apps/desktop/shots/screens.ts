@@ -1073,35 +1073,6 @@ SCREENS.push(
     },
   },
   {
-    // Without the env files (#871).
-    name: "68-worktrees",
-    scene: "setup",
-    uses: ["settings", "setup"],
-    show: async (page, { app }) => {
-      await views(page).getByRole("button", { name: "Settings" }).click();
-      const dialog = page.getByRole("dialog", { name: "Settings" });
-      await dialog.getByRole("button", { name: "Worktrees" }).click();
-      await expect(dialog.getByText("You chose this")).toBeVisible();
-      await expect(dialog.getByText("Found in uv.lock.")).toBeVisible();
-      await fitsEveryWidth(page, app, ".worktree-settings");
-      await page.mouse.move(0, 0);
-    },
-  },
-  {
-    // Without the env files (#871).
-    name: "69-worktree-setup",
-    scene: "setup",
-    uses: ["chat", "chats", "setup"],
-    show: async (page, { app }) => {
-      await chat(page, "Paid-on date for invoices");
-      const card = page.getByRole("region", { name: "Setting up this chat’s copy" });
-      await expect(card).toContainText("1 of 2 ready");
-      await expect(page.getByRole("button", { name: "Yes, update it" })).toBeEnabled();
-      await fitsEveryWidth(page, app, ".setup-card");
-      await page.mouse.move(0, 0);
-    },
-  },
-  {
     // Without the Code graph's card (#792).
     name: "60-capabilities",
     scene: "easy",
@@ -1146,6 +1117,35 @@ SCREENS.push(
   nearest("65-code-and-service", "41-chat-what-happened", ["chat", "chats"], 881),
   nearest("66-changes-outside", "22-app-settings", ["settings"], 882),
   nearest("67-issue-draft", "56-quick-action", ["chat", "chats"], 875),
+  {
+    // Without the env files (#871).
+    name: "68-worktrees",
+    scene: "setup",
+    uses: ["settings", "setup"],
+    show: async (page, { app }) => {
+      await views(page).getByRole("button", { name: "Settings" }).click();
+      const dialog = page.getByRole("dialog", { name: "Settings" });
+      await dialog.getByRole("button", { name: "Worktrees" }).click();
+      await expect(dialog.getByText("You chose this")).toBeVisible();
+      await expect(dialog.getByText("Found in uv.lock.")).toBeVisible();
+      await fitsEveryWidth(page, app, ".worktree-settings");
+      await page.mouse.move(0, 0);
+    },
+  },
+  {
+    // Without the env files (#871).
+    name: "69-worktree-setup",
+    scene: "setup",
+    uses: ["chat", "chats", "setup"],
+    show: async (page, { app }) => {
+      await chat(page, "Paid-on date for invoices");
+      const card = page.getByRole("region", { name: "Setting up this chat’s copy" });
+      await expect(card).toContainText("1 of 2 ready");
+      await expect(page.getByRole("button", { name: "Yes, update it" })).toBeEnabled();
+      await fitsEveryWidth(page, app, ".setup-card");
+      await page.mouse.move(0, 0);
+    },
+  },
   nearest("70-checks-back", "41-chat-what-happened", ["chat", "chats"], 877),
   nearest("71-chats-talk", "42-chat-working-groups", ["chat", "chats"], 884),
   nearest("72-tried-in-app", "41-chat-what-happened", ["chat", "chats"], 885),

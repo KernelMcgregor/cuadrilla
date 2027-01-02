@@ -41,7 +41,7 @@ function Repo({
 }: {
   setup: RepoSetup;
   disabled: boolean;
-  keep(repo: string, command: string | null): Promise<void>;
+  keep(repo: string, command: string | null): Promise<boolean>;
 }) {
   /** What was typed and not chosen yet; null: nothing. */
   const [draft, setDraft] = useState<string | null>(null);
@@ -51,10 +51,9 @@ function Repo({
   const chosen = setup.confirmed && line.trim() === setup.command;
   const off = disabled || busy;
 
-  async function choose(command: string | null) {
+  async function choose(command: string) {
     setBusy(true);
-    await keep(setup.repo, command);
-    setDraft(null);
+    if (await keep(setup.repo, command)) setDraft(null);
     setBusy(false);
   }
 

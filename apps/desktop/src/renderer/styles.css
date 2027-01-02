@@ -15183,7 +15183,7 @@ button.member-name:focus-visible {
   width: 8px;
   height: 8px;
   margin-left: 3px;
-  border-radius: 50%;
+  border-radius: var(--radius-full);
   background: var(--dot-idle);
 }
 

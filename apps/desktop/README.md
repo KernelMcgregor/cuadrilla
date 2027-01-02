@@ -452,7 +452,7 @@ share `chats/NoChat.tsx` while no chat is open.
 Settings (`src/renderer/settings/`) opens from the gear at the foot of the left bar, with ⌘,
 (Ctrl+, elsewhere) or **Settings…** in the app menu (the File menu elsewhere), or a "Settings:"
 command of the palette. Its sections are on the left, the open project's before those of all
-projects; everything but the run commands is saved as you go, as `docs/design/22` and `31` draw it.
+projects; everything but the run commands and the worktrees' setup is saved as you go, as `docs/design/22` and `31` draw it.
 
 - **Automation**, under the project's name: [below](#automation).
 - **General:** overnight mode, the same switch as the top bar's (`POST /api/overnight`; what it
@@ -469,6 +469,8 @@ projects; everything but the run commands is saved as you go, as `docs/design/22
 - **Branch flow:** for each repository, the branch chats start from and land in and the one
   releases go into, the **Release** button, and what chats' branches begin with
   ([docs/automation.md](../../docs/automation.md#where-chats-start-and-land)).
+- **Worktrees:** what sets up each chat's own copy of a repository ([Setting up a chat's
+  copy](#setting-up-a-chats-copy)), kept only with **Use this**.
 - **Run commands:** what the project runs to be tried ([Run commands](#run-commands)), kept only with **Confirm** or **Save**.
 - **Automation defaults:** your own [automation profile](#automation), which every project
   without one of its own follows.
@@ -973,6 +975,22 @@ finds the commands in the project's files ([where](../../docs/configuration.md#r
   project has it now. The pill's `×` stops them all. Archiving or deleting the chat does too.
 - In a folder of several repositories, **+ New terminal** asks in which one, and the terminal's
   name has it: `zsh · backend`.
+
+### Setting up a chat's copy
+
+A chat's worktree is a bare checkout until a command makes it ready
+([ADR 0043](../../docs/adr/0043-worktree-setup.md),
+[what is found](../../docs/configuration.md#setting-up-worktrees)); `src/renderer/setup/` shows both
+sides of it, as `docs/design/68` and `69` draw them without the env files, which are #871's.
+
+- **Choose it** in Settings › **Worktrees**: a command per repository, filled in with what was found
+  in its lockfiles. It doesn't run before you choose **Use this**. An empty one sets nothing up.
+  When the files later say another, the page offers it and keeps yours.
+- **In the chat,** a card stands over the turn that waited for the setup: each repository, its command
+  and how long it took. Of one that failed it shows the last lines, with **See all output**,
+  **Skip it** and **Try again**. What the lead asks about it is answered in its turn, when the
+  question has options. Otherwise the bar over the chat leads to it, as to any other. The chat list says
+  *Setup failed in frontend*.
 
 ## Source control
 

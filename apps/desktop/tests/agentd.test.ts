@@ -34,6 +34,12 @@ describe("allowed", () => {
     expect(allowed("POST", "/api/automation/other")).toBe(false);
     expect(allowed("GET", "/api/projects/my%20app/run-commands")).toBe(true);
     expect(allowed("POST", "/api/projects/my-app/run-commands")).toBe(true);
+    expect(allowed("GET", "/api/projects/my-app/setup")).toBe(true);
+    expect(allowed("POST", "/api/projects/my-app/setup")).toBe(true);
+    expect(allowed("GET", "/api/projects/my-app/chats/lead-1a2b/setup")).toBe(true);
+    expect(allowed("POST", "/api/projects/my-app/chats/lead-1a2b/setup")).toBe(true);
+    expect(allowed("GET", "/api/projects/my-app/chats/lead-1a2b/setup/output?repo=my%20app")).toBe(true);
+    expect(allowed("GET", "/api/projects/my-app/chats/lead-1a2b/setup/output?repo=a&other=b")).toBe(false);
     expect(allowed("GET", "/api/projects/my-app/branch-flow")).toBe(true);
     expect(allowed("POST", "/api/projects/my-app/branch-flow")).toBe(true);
     expect(allowed("POST", "/api/projects/my-app/release")).toBe(true);
