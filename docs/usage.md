@@ -440,8 +440,8 @@ item for good, with its history and decision links, after a question (`--yes` sk
 `decide` takes an option number or free text, one per question for a card of several
 ([agents.md](agents.md#decisions)). While the desktop app's service runs, it refuses a workflow's
 step and a request for approval: answer those in the app
-([providers.md](providers.md#when-an-agent-needs-your-approval)). `board dispatch` prints a `note: …` line when it
-created a project's lead on a fallback provider
+([providers.md](providers.md#when-an-agent-needs-your-approval)). `board dispatch`
+prints a `note: …` line when it created a project's lead on a fallback provider
 ([providers.md](providers.md#how-a-provider-is-chosen)). `--live`, `show`, `link` and
 dispatching named items:
 [board.md](board.md#command-line-mcp-and-api). See [agents.md](agents.md#task-board) and

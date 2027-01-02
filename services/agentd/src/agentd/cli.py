@@ -1094,7 +1094,8 @@ def decide(
 ) -> None:
     """Answer a decision; the agent receives it as a message from you.
 
-    While the desktop app runs, answer a workflow's step or a request for approval there."""
+    While the service that the desktop app started runs, answer a workflow's step or a request
+    for approval in the app."""
     o = orch()
     asked = next((each for each in o.list_decisions() if each["id"] == decision_id), None)
     if asked is not None and asked["kind"] in (step_runs.KIND, approvals.KIND):

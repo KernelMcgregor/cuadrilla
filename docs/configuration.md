@@ -1167,6 +1167,7 @@ The main files under `~/.orchestrator/` (or `$ORCH_HOME`):
 | `logs/web.log` | output of the background service (macOS; emptied at install above 5 MB) |
 | `hooks-off/` | agents whose memory hook did not run (see [Loadout](#notes)) |
 | `run/web.json` | the running dashboard server: pid, host, port, start time |
+| `run/owner-web.json` | the same, of the service that the desktop app started: `cuadrilla decide` leaves approvals to the app while it runs |
 | `run/devservers.json` | the running dev servers: agent, name, pid, start by `ps` and by the kernel (Linux), port, URL ([Dev servers](#dev-servers-claudelaunchjson)) |
 | `run/app.lock` | held by the open `cuadrilla app` window |
 | `run/page-notifier` | touched by a dashboard page that shows notifications |
