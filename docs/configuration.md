@@ -1144,10 +1144,15 @@ Git ignores `.env`, so a new worktree has none. Each repository has a choice of 
   stays, whatever changes later: the chat then offers your new file.
 - **Never committed:** a file that Git tracks, or doesn't ignore in that worktree, is not written.
 - **Ports:** a fixed `PORT`, or one such as `API_PORT`, becomes one of the chat's [ports](#ports-per-chat), and
-  so do the `localhost` addresses with that number in all of the chat's env files. `DB_PORT` and the like stay.
-- **Values** are in no prompt, log or database of cuadrilla's, and what a setup command prints of them is
-  replaced by `[redacted]`. An agent can read the files where it works, and what its tools print is in the
-  chat's record ([state.md](state.md)).
+  so do the `localhost` addresses with that number in all of the chat's env files. A run command that asks for
+  a port replaced there gets the new one. `DB_PORT` and the like stay, and so does what comes after the chat's
+  ten ports.
+- **Values** are in no prompt or database of cuadrilla's, and what a setup command or a check prints of them is
+  replaced by `[redacted]` in its log; of a dev server, once it is stopped. Only values of files called `.env` or
+  `.env.*` are known. An agent can read the files where it works, and what its tools print is in the chat's
+  record ([state.md](state.md)).
+- **An agent's changes** to these files go with the worktree: one that is brought back starts from the same files
+  again. A worktree from before this gets its files with its next turn, unless it has them.
 
 Over HTTP: `GET /api/projects/<name>/env-files`, and `POST` with `{"repo": "", "mode": "own", "start":
 ".env.example"}` or `{"repo": "", "files": [".env"]}` (`null`: those that are found). Of a chat:

@@ -91,9 +91,10 @@ def _moved(commands: list[run_commands.Command], marks: dict[str, Mark]) -> list
     (env_files.own_ports): the one it asks for, or what PORT is in its repository, for the first
     command there. The addresses in the files lead to it."""
     found, seen = [], set()
+    ports = {old: new for mark in marks.values() for old, new in mark.ports.items()}
     for each in commands:
         mark = marks.get(each.repo)
-        port = mark.ports.get(each.port) if mark and each.port else None
+        port = ports.get(each.port) if each.port else None
         if mark and not each.port and each.repo not in seen:
             port = mark.port
         seen.add(each.repo)

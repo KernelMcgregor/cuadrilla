@@ -40,7 +40,7 @@ from ..done_rounds import Round
 from ..models import COMPACT, Agent
 from ..store import Store
 from . import commands as runs
-from . import done_means, done_preview, done_review, git_steps, lifecycle, steps
+from . import done_means, done_preview, done_review, env_files, git_steps, lifecycle, steps
 
 PASSES = 2  # times the checks start over because the files changed under them
 Check = dict[str, Any]
@@ -145,6 +145,7 @@ def _run(
         if check["name"] == done_rounds.COMMAND:
             log = folder / f"check-{number}.log"
             why = runs.run_one(check["text"], check["cwd"], log)
+            env_files.clean(store, owner, log)
             show(check, done_rounds.FAILED if why else done_rounds.PASSED, why, log=str(log))
         elif check["name"] == done_means.PREVIEW:
             show(check, *done_preview.check(store, owner))

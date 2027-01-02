@@ -202,7 +202,7 @@ def _run(
         setups.put(store, replace(setup, state=STOPPED, seconds=time.monotonic() - began))
         raise
     finally:
-        _without(log, secrets)
+        env_files.without(log, secrets)
     took = time.monotonic() - began
     if why is None:
         store.add_event(run.id, agent.id, "info", f"set up the worktree{where} in {took:.0f} s")
@@ -228,13 +228,6 @@ def _read(path: Path) -> str:
         return path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return ""
-
-
-def _without(log: Path, secrets: list[Path]) -> None:
-    """Take the values of the env files out of what the command printed."""
-    text = _read(log)
-    if (hidden := hide(text, secrets)) != text:
-        log.write_text(hidden, encoding="utf-8")
 
 
 def _plain(text: str) -> str:

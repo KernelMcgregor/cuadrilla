@@ -41,9 +41,9 @@ What a chat has until its lead has picked:
 - **Refused** where Git tracks the file or doesn't ignore it in that worktree, and never written through a link.
 - **The chat's ports replace fixed ones.** `PORT`, and a name such as `API_PORT`, get a port of the chat's, and so
   does every `localhost` address with that number, in all repositories of the chat alike. A run command then
-  listens there too. The port of a database or a mail server stays.
+  listens there too. A fixed port that none of these files has stays as it was. The port of a database or a mail server stays.
 - **The lead picks with a tool,** `choose_env_file`, which only a lead that may pick has. It gets the names of the
-  variables. Its reason is shown in the chat. Once you picked, it can't change that.
+  variables. Its reason is shown in the chat. Once you picked, or confirmed its pick, it can't change that.
 - **Only you change these choices,** through the app, as for what a project runs: an agent must not give itself
   the file you kept from it.
 - **Folders without Git are treated alike.** Their copies no longer take env files along as ordinary files, which
@@ -52,7 +52,8 @@ What a chat has until its lead has picked:
 ## Consequences
 
 - **Values stay in the files.** The mark holds digests. What the setup command prints is cleaned of the values before
-  it is kept, shown or given to the lead; a value under 6 characters, or a common word such as `development`, is left.
+  it is shown or given to the lead, as are the logs of checks, and of a dev server once it stops: while it runs, its
+  log under `logs/` has what the app itself prints. A value under 6 characters, or a common word such as `development`, is left.
 - **An agent can still read the files where it works,** as the app it runs must. What its own tools read or print is in
   the chat's record, as [state.md](../state.md) says; agents are told to print names only. *Its own* is what
   keeps your values from a chat.

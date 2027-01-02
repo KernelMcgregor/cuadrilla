@@ -77,8 +77,12 @@ def _mode(choice: Choice, pick: Pick | None) -> str:
 
 def _ports(store: Store, project: Project, chat: str, picks: dict[str, Pick]) -> dict[int, int]:
     """The chat's ports in place of those its repositories' files fix, the same in all of them, so
-    that the address of one in the file of another holds."""
+    that the address of one in the file of another holds: also in those placed before."""
     choices, files = envs.chosen(store, project.name), []
+    lead, kept = store.get_agent(chat), {}
+    for each in _chat_places(store, project, lead) if lead else ():
+        if mark := envs.mark_of(each):
+            kept |= mark.ports
     for repo, path in envs.repos(project).items():
         choice = choices.get(repo, Choice())
         with contextlib.suppress(git.GitError, OSError):
@@ -89,7 +93,7 @@ def _ports(store: Store, project: Project, chat: str, picks: dict[str, Pick]) ->
                 with contextlib.suppress(OSError):
                     files.append(source.read_bytes())
     commands = run_commands.confirmed(store, project.name) or []
-    return envs.own_ports(files, commands, chat_ports.range_of(store, chat))
+    return envs.own_ports(files, commands, chat_ports.range_of(store, chat), kept)
 
 
 def _fill(
@@ -142,6 +146,21 @@ def files_in(store: Store, agent: Agent, project: Project) -> list[Path]:
     return [each.root / path for each, mark in marks if mark for path in mark.files]
 
 
+def clean(store: Store, agent: Agent, log: Path) -> None:
+    """Take the values of the env files where the agent works out of what a command printed there."""
+    project = store.get_project(agent.project) if agent.project else None
+    if project:
+        without(log, files_in(store, agent, project))
+
+
+def without(log: Path, secrets: list[Path]) -> None:
+    """The same, of the files `secrets`."""
+    with contextlib.suppress(OSError):  # there is no log
+        text = log.read_text(encoding="utf-8", errors="replace")
+        if (hidden := envs.hide(text, secrets)) != text:
+            log.write_text(hidden, encoding="utf-8")
+
+
 def placed(store: Store, agent: Agent, project: Project) -> dict[str, Mark]:
     """What was placed where the agent works, by repository."""
     with contextlib.suppress(git.GitError, OSError, copies.CopyError):
@@ -162,6 +181,11 @@ def _undecided(store: Store, project: Project, chat: str) -> list[str]:
     ]
 
 
+def _leads_chat(store: Store, agent: Agent) -> bool:
+    """Whether it is its chat's own lead, and not one that works under it, as a step's may."""
+    return chat_ports.chat_id(store, agent.id) == agent.id
+
+
 def brief(store: Store, agent: Agent, project: Project, lead: bool) -> str:
     """What the agent is told of the env files where it works; '' when there are none."""
     told = []
@@ -180,7 +204,8 @@ def brief(store: Store, agent: Agent, project: Project, lead: bool) -> str:
             "Their values are secrets: never print them, nor write them in a message, a commit or"
             " another file. To see which variables there are, print the names alone."
         )
-    if lead and (waiting := _undecided(store, project, chat_ports.chat_id(store, agent.id) or "")):
+    picks = lead and _leads_chat(store, agent)
+    if picks and (waiting := _undecided(store, project, agent.id)):
         named = ", ".join(f"`{repo or project.name}`" for repo in waiting)
         told.append(
             f"The user lets you pick the env file of {named} for this chat: with `{TOOL}`, before"
@@ -198,7 +223,7 @@ def picks_env(orch: Facade, agent_id: str) -> bool:
     """Whether the lead gets the tool: where the owner lets it pick."""
     agent = orch.store.get_agent(agent_id)
     project = orch.store.get_project(agent.project) if agent and agent.project else None
-    if project is None:
+    if agent is None or project is None or not _leads_chat(orch.store, agent):
         return False
     return any(each.mode == LEAD for each in envs.chosen(orch.store, project.name).values())
 
@@ -209,8 +234,7 @@ def choose_env_file(
     """The choose_env_file tool: pick for the lead's chat, or only read what there is to pick from
     (`use` empty). Names of variables, never a value."""
     agent = orch.agent(agent_id)
-    lead = task_workflow.lead_of(orch.store, agent)
-    if agent.project is None or (lead and lead.id != agent.id):
+    if agent.project is None or not _leads_chat(orch.store, agent):
         raise OrchestratorError("only a chat's lead picks its env file")
     store, project = orch.store, orch.project(agent.project)
     choices = envs.chosen(store, project.name)
@@ -274,13 +298,12 @@ def _switch(orch: Facade, project: Project, lead: Agent, repo: str, pick: Pick) 
                 " .env.example: add one, or name it in Settings › Worktrees."
             )
     envs.pick(store, lead.id, repo, pick)
-    _again(store, project, lead, repo, pick.mode)
-
-
-def _again(store: Store, project: Project, lead: Agent, repo: str, mode: str) -> None:
     places = [each for each in _chat_places(store, project, lead) if each.repo == repo]
+    if pick.by == BY_LEAD:  # what has those files already keeps what was written in them since
+        marks = ((each, envs.mark_of(each)) for each in places)
+        places = [each for each, mark in marks if mark is None or mark.mode != pick.mode]
     try:
-        _fill(store, project, lead.id, places, anew=mode)
+        _fill(store, project, lead.id, places, anew=pick.mode)
     except (git.GitError, OSError, copies.CopyError) as exc:
         raise OrchestratorError(f"The env files could not be changed: {exc}") from None
 
@@ -336,16 +359,13 @@ def set_chat_env_files(
     orch: Facade, project_name: str, chat_id: str, repo: Any, mode: Any, proof: str | None = None
 ) -> dict[str, Any]:
     """The owner gives the chat their own env file (`mine`) or one of its own (`own`) in `repo`, now,
-    in place of what it has; the same again takes what changed in theirs. Returns chat_env_files."""
+    in place of what it has; the same again takes what changed in theirs. Either way the lead can't
+    change it any more. Returns chat_env_files."""
     _owner_only(proof)
     project, lead = orch.project(project_name), orch.chat_lead(project_name, chat_id)
     if not isinstance(repo, str) or mode not in (MINE, OWN):
         raise OrchestratorError(f"give 'repo', and 'mode': {MINE} or {OWN}")
-    has = {each["repo"]: each for each in chat_env_files(orch, project.name, lead.id)["repos"]}
-    if repo in has and has[repo]["mode"] == mode and has[repo]["files"]:
-        _again(orch.store, project, lead, repo, mode)  # whoever picked it, and why, stays
-    else:
-        _switch(orch, project, lead, repo, Pick(mode, BY_OWNER, ""))
+    _switch(orch, project, lead, repo, Pick(mode, BY_OWNER, ""))
     return chat_env_files(orch, project.name, lead.id)
 
 
