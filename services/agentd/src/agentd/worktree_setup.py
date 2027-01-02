@@ -201,9 +201,9 @@ def brief(store: Store, project: Project) -> str:
     if not listed:
         return ""
     return (
-        f"New worktrees are set up before an agent works in them, with {listed}, and again when a"
-        " committed lockfile changes. So what the project needs is installed: install nothing"
-        " yourself unless your task changes its dependencies."
+        f"Worktrees are set up before an agent changes files in them, with {listed}, and again when a"
+        " committed lockfile changes. Install nothing yourself, unless your task changes the"
+        " dependencies, or the setup failed or was skipped."
     )
 
 

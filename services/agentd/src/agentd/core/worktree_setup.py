@@ -23,10 +23,20 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, Protocol
 
-from .. import chat_ports, config, devserver, git, owner, preview, repo_trees, task_workflow
+from .. import (
+    chat_ports,
+    config,
+    devserver,
+    done_rounds,
+    git,
+    owner,
+    preview,
+    repo_trees,
+    task_workflow,
+)
 from .. import worktree_setup as setups
 from ..errors import OrchestratorError
-from ..models import MESSAGE, Agent, Project, Run
+from ..models import Agent, Project, Run
 from ..providers import locate
 from ..redact import redact
 from ..store import Store, now
@@ -75,7 +85,7 @@ def before_turn(
     wanted = setups.confirmed(store, project.name)
     lead = task_workflow.lead_of(store, agent)
     leads = lead is None or lead.id == agent.id
-    told, failed = [], []
+    told, failed, known = [], [], []
     for number, (repo, path, owner_id) in enumerate(_places(store, agent, project, trees), 1):
         before = setups.of_tree(store, owner_id, repo)
         command = wanted.get(repo, "")
@@ -83,13 +93,14 @@ def before_turn(
         if setup is None:
             continue
         if setup.state == FAILED:
-            failed.append(setup)
+            (failed if setup.run_id == run.id else known).append(setup)
         elif setup.state == READY and before and before.state in (FAILED, AGAIN):
             told.append(f"The setup of `{repo or project.name}` works now: `{setup.command}`.")
     if failed and not leads:
         raise NotSetUp(_refusal(project, failed))
     if failed:
         told.append(_told(project, failed))
+    told += [_still(project, each) for each in known]
     return "\n\n".join(told)
 
 
@@ -101,6 +112,8 @@ def _places(
     if not project.git:
         return [(tree.name, tree.path, tree.agent_id) for tree in trees if tree.path.is_dir()]
     here = Path(agent.cwd)
+    if here.resolve() == Path(project.path).resolve():  # which may be a worktree of the owner's
+        return []
     try:
         if git.git_dir(here) == git.common_dir(here).resolve():
             return []
@@ -235,8 +248,18 @@ ASK = (
 def _told(project: Project, failed: list[Setup]) -> str:
     return (
         "## The worktree isn't set up\n"
-        "Unless it has been put right since, do this before anything else, and start no other agent"
-        f" in it: {ASK} The user sees in the chat that it failed.\n\n{_listed(project, failed)}"
+        "Do this before anything else, and start no other agent in it:"
+        f" {ASK} The user sees in the chat that it failed.\n\n{_listed(project, failed)}"
+    )
+
+
+def _still(project: Project, setup: Setup) -> str:
+    """What a lead is told in the turns after the one that found out."""
+    return (
+        f"The worktree of `{setup.repo or project.name}` was not set up: `{setup.command}` failed"
+        f" ({setup.why}). Don't ask again what the user has answered. It is tried again once"
+        " another lockfile is committed in it, before another agent's turn there, or when the user"
+        f" chooses Try again in the chat. Its output: `{setup.log}`"
     )
 
 
@@ -253,13 +276,11 @@ def _refusal(project: Project, failed: list[Setup]) -> str:
 
 
 def unanswered(store: Store) -> dict[str, list[str]]:
-    """The repositories whose setup failed, by chat, while its lead has had no message since: one
-    from the owner says how to go on. What tells the lead that an agent's turn was refused is a
-    notification, and no message."""
+    """The repositories whose setup failed, by chat, while the owner has written nothing to its
+    lead since: an answer, or any other message of theirs, says how to go on."""
     found: dict[str, set[str]] = {}
     for setup in setups.failed(store):
-        since = [run for run in store.runs_of(setup.chat_id) if run.id > setup.run_id]
-        if not any(store.meta(run.id).kind == MESSAGE for run in since):
+        if not done_rounds.owner_wrote(store, setup.chat_id, setup.run_id):
             found.setdefault(setup.chat_id, set()).add(setup.repo)
     return {chat: sorted(repos) for chat, repos in found.items()}
 

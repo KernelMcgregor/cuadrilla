@@ -1119,7 +1119,7 @@ fixtures and examples are not.
   is brought back, and again once another lockfile is committed there, as after a merge. A planning turn
   or a question sets nothing up.
 - **With** the chat's [ports](#ports-per-chat), for 15 minutes at most.
-- **When it fails,** no agent starts there. The chat's lead gets the last lines and asks you how to go on,
+- **When it fails,** only the chat's lead starts there. It gets the last lines and asks you how to go on,
   and the chat is *Waiting on you*. You can have it tried again or skipped.
 
 Over HTTP: `GET /api/projects/<name>/setup`, and `POST` with `{"repo": "", "command": "uv sync"}`

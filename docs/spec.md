@@ -116,7 +116,7 @@ and the build order is [build-plan.md](build-plan.md).
     when its task needs it, and says so in the chat; the confirmed ones stay the default.
     **A new worktree is set up** before an agent starts in it, with a command per repository that is
     found and confirmed the same way ([ADR 0043](adr/0043-worktree-setup.md)). When that fails, no
-    agent starts there, and the chat waits for you.
+    agent but the lead starts there; the lead says why, and the chat waits for you.
 21. **Memory learned from your corrections.** The same correction twice suggests a memory, with
     your words as evidence, for this project or all projects; nothing is saved without your OK
     ([ADR 0017](adr/0017-memory-from-corrections.md)).

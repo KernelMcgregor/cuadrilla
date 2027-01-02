@@ -50,9 +50,13 @@ What happens when it fails:
 
 ## Consequences
 
-- The first turn in a worktree starts later, by what the install takes. That time is no agent's.
-- The command runs outside the agent's sandbox, with what the packages' own install scripts do, as
-  when the owner runs it.
+- The first turn in a worktree starts later, by what the install takes. In a workflow it
+  counts against the step's time cap.
+- **The command runs outside the agent's sandbox,** as the owner's user, and so do the install scripts of
+  the packages. An agent can commit a script or a dependency and a changed lockfile, and the next
+  turn's setup runs them, so confirming a command trusts what the agents commit with it.
+- Agents that share a worktree are not waited for: one may be at work while another lockfile, just
+  committed, is installed for the next turn of the other.
 - A conversation that the owner takes over in a worktree just brought back finds it bare: no turn has
   started there yet.
 - A folder without Git has copies, not worktrees, and no setup.
