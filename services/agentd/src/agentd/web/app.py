@@ -942,13 +942,14 @@ async def watch_servers() -> None:
 
 async def overnight_ticks() -> None:
     """Overnight mode's tick while the dashboard's server runs, so that it answers and turns
-    itself off with no page open."""
+    itself off with no page open; and the agents that wait for a sign-in go on (signed_in_tick)."""
     while True:
         await anyio.sleep(OVERNIGHT_EVERY)
         try:
-            tick = Orchestrator().overnight_tick
-            await anyio.to_thread.run_sync(tick, abandon_on_cancel=True)
-        except Exception as exc:  # the tick never raises; opening the store may
+            orch = Orchestrator()
+            await anyio.to_thread.run_sync(orch.overnight_tick, abandon_on_cancel=True)
+            await anyio.to_thread.run_sync(orch.signed_in_tick, abandon_on_cancel=True)
+        except Exception as exc:  # the ticks never raise; opening the store may
             print(f"overnight mode's tick failed: {exc!r}", file=sys.stderr)
 
 

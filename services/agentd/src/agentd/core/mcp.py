@@ -123,8 +123,9 @@ def remove(orch: Facade, name: str, granter: Agent | None = None) -> dict[str, A
     except OrchestratorError:  # a row that cannot be read as a server: removed all the same
         before = {"name": mcp_servers.capability_name(wanted), "server": wanted}
     cleared = _clear_levels(orch.store, mcp_servers.capability_name(wanted))
-    note = connection_ops.leave(orch.store, wanted)
+    # First the server: a sign-in just starting then sees that it is gone, and undoes its part.
     orch.store.remove_mcp_server(wanted)
+    note = connection_ops.leave(orch.store, wanted)
     connections.forget(orch.store, wanted)
     return {**before, "cleared": cleared, "note": note}
 

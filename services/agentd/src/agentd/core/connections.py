@@ -11,7 +11,8 @@ also what a turn reports as it starts (`turn_began`).
 
 A sign-in that runs out asks in the Inbox, with a decision of kind KIND. The agent's turn isn't
 stopped: it goes on with what doesn't need the service. Once the service answers again, however that
-came about, the agent gets a message and goes on with the rest.
+came about, the agent gets a message and goes on with the rest: at once after a sign-in or a check here,
+and by `signed_in_tick` after one that a turn saw.
 """
 
 from __future__ import annotations
@@ -110,7 +111,11 @@ def project_connections(
             "signs_in": each.signs_in,
             "sign_in_command": each.sign_in_command,
             "unavailable": each.unavailable,
-            "connected": sorted(c["environment"] for c in shown if c["service"] == each.id),
+            "connected": sorted(
+                c["environment"]
+                for c in shown
+                if c["service"] == each.id and _theirs(c, project.name)
+            ),
         }
         for each in connections.services().values()
     ]
@@ -126,6 +131,12 @@ def _on(entry: Mapping[str, Any]) -> bool:
         entry["global"],
     )
     return next((level for level in levels if level is not None), entry["default"])
+
+
+def _theirs(shown: Mapping[str, Any], project: str) -> bool:
+    """Whether a connection, as shown in the project, is one it has: its own, or one that its leads
+    get. One left by a removed project isn't."""
+    return shown["project"] == project or shown["state"] != connections.OFF
 
 
 def _view(found: Connection, entry: Mapping[str, Any]) -> dict[str, Any]:
@@ -196,7 +207,9 @@ def connect(
             title = connections.title_of(asked.get("title"), given.get("url"), given.get("command"))
     except ValueError as exc:
         raise OrchestratorError(str(exc)) from None
-    if twice := _same(orch, project, service, given, where):
+    shown = project_connections(orch, project.name, proof)["connections"]
+    theirs = {each["name"] for each in shown if _theirs(each, project.name)}
+    if twice := _same(orch, theirs, service, given, where):
         raise OrchestratorError(f"{twice.label} is connected already")
     taken = {row["name"] for row in orch.store.mcp_servers()}
     name = connections.server_name(title, where, taken)
@@ -227,19 +240,19 @@ def connection(
 
 def _same(
     orch: Facade,
-    project: Project,
+    names: set[str],
     service: connections.Service | None,
     given: Mapping[str, Any],
     where: str,
 ) -> Connection | None:
-    """The project's connection to the same service, for the same environment."""
+    """The one of `names` to the same service, for the same environment."""
     try:
         wanted = mcp_servers.server("wanted", **given).definition
     except ValueError as exc:
         raise OrchestratorError(str(exc)) from None
     for name, found in connections.every(orch.store).items():
         server = mcp_servers.find(orch.store, name)
-        if server and found.environment == where and found.project in (None, project.name):
+        if server and found.environment == where and name in names:
             picked = service is not None and service.id == found.service
             if picked or server.definition == wanted:
                 return found
@@ -405,7 +418,7 @@ def _start(orch: Facade, name: str, claude_code: bool) -> _SignIn:
         _running[key] = running
     try:
         env = environment()
-        if not found.in_claude and not claude_mcp.has(name, env):
+        if not claude_mcp.has(name, env):  # the owner may have removed it there since
             if not claude_code:
                 raise NeedsClaudeCode(
                     f"To sign in, {found.label} must also be in your own Claude Code configuration:"
@@ -413,6 +426,12 @@ def _start(orch: Facade, name: str, claude_code: bool) -> _SignIn:
                 )
             claude_mcp.add(name, server.entry(), env)
             connections.added_to_claude(orch.store, name)
+            if (
+                mcp_servers.find(orch.store, name) is None
+            ):  # disconnected meanwhile (core/mcp.remove)
+                connections.forget(orch.store, name)
+                claude_mcp.remove(name, env)
+                raise OrchestratorError(f"{found.label} was disconnected")
         threading.Thread(target=_sign_in, args=(orch, name, key, running), daemon=True).start()
     except BaseException as exc:
         del _running[key]
@@ -490,25 +509,29 @@ def _not_an_agent(granter: Agent | None, action: str) -> None:
 
 
 def turn_began(store: Store, run: Run, agent: Agent, reported: Mapping[str, str]) -> None:
-    """Keep the statuses a turn reported as it started. A connection that worked until now and needs
-    its sign-in asks for it; one that was never signed in, or is known to wait, doesn't."""
+    """Keep the statuses a turn reported as it started. A connection that has worked and needs its
+    sign-in asks for it, whoever saw that first; one that was never signed in doesn't."""
     for name, reported_status in reported.items():
         if store.get_mcp_server(name) is None or reported_status == connections.PENDING:
             continue
         status, _, why = reported_status.partition(": ")
-        before = connections.note(store, name, status, why or None)
-        if status == connections.NEEDS_AUTH and before == connections.CONNECTED:
+        connections.note(store, name, status, why or None)
+        if status == connections.NEEDS_AUTH and connections.of(store, name).worked_at:
             ran_out(store, run, agent, name)
 
 
 def ran_out(store: Store, run: Run, agent: Agent, name: str) -> None:
     """The agent can't use the server `name` until the owner signs in again: say so in its turn and
-    ask in the Inbox, once for each agent."""
+    ask in the Inbox, once for each agent. One told to go on without it isn't asked again until the
+    service has worked since."""
     if store.get_mcp_server(name) is None:
         return
     connections.note(store, name, connections.NEEDS_AUTH)
-    if any(each.agent_id == agent.id for each in _waiting(store, name)):
-        return
+    worked = connections.of(store, name).worked_at or ""
+    for each in decisions.asked_by(store, agent.id):
+        without = each.answer == WITHOUT and each.created_at >= worked
+        if server_of(each) == name and (each.state == decisions.OPEN or without):
+            return
     text = f"{connections.of(store, name).label} needs you to sign in again."
     decisions.record_card(
         store,
@@ -544,17 +567,36 @@ def starts_sign_in(
             return False
     except ValueError as exc:
         raise OrchestratorError(str(exc)) from None
-    _start(orch, name, claude_code=False)
+    try:
+        _start(orch, name, claude_code=False)
+    except NeedsClaudeCode as exc:  # the Inbox can't ask that
+        raise OrchestratorError(
+            f"{exc} In your own shell: `{config.CLI_NAME} mcp login {name} --also-claude-code`"
+        ) from None
     return True
 
 
 def prepare(decision: decisions.Decision, _: Agent, given: Any) -> tuple[str, decisions.Delivery]:
     """Any other answer of the owner's (decisions.answer's `prepare`). Raises ValueError."""
     chosen = decisions.choose(decision.options, given)
-    said = "Go on without this service, and do not try to reach it another way."
-    if chosen != WITHOUT:
-        said += f"\nThe owner says: {chosen}"
+    said = f"The owner says: {chosen}"
+    if chosen == WITHOUT:
+        said = "Go on without this service, and do not try to reach it another way."
     return chosen, decisions.Delivery(f"Decision #{decision.id} — {decision.question}\n{said}")
+
+
+def signed_in_tick(orch: Facade) -> None:
+    """Let the agents go on that wait for a service a turn has since found connected: a turn's own
+    process only keeps the status. Reads nothing from a service. Never raises."""
+    try:
+        kept = connections.every(orch.store)
+        waiting = {server_of(each) for each in decisions.listing(orch.store)}
+    except Exception as exc:  # a locked database, say: the next tick tries again
+        print(f"the sign-ins that wait were not looked at: {exc!r}", file=sys.stderr)
+        return
+    for name, found in kept.items():
+        if name in waiting and found.status == connections.CONNECTED:
+            _go_on(orch, name)
 
 
 def _go_on(orch: Facade, name: str) -> None:

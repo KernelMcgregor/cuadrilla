@@ -881,6 +881,7 @@ class Orchestrator:
     sign_in = connection_ops.sign_in
     cancel_sign_in = connection_ops.cancel_sign_in
     disconnect = connection_ops.disconnect
+    signed_in_tick = connection_ops.signed_in_tick
 
     # -- observation (core/views.py) --------------------------------------
 

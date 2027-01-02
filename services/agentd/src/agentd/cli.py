@@ -1106,7 +1106,8 @@ def decide(
 
         if app_answers():
             raise fail(f"only the owner answers this: {owner.IN_THE_APP}")
-    if asked is not None and asked["kind"] == connections.KIND and answer in (["1"], [SIGN_IN]):
+    signs_in = [each.strip() for each in answer] in (["1"], [SIGN_IN])
+    if asked is not None and asked["kind"] == connections.KIND and signs_in:
         mcp_login(asked["candidate"]["server"])  # which waits; the agent hears of it then
         return
     try:
@@ -2696,7 +2697,7 @@ def mcp_login(
             typer.echo("signing in: your browser opens (Ctrl-C to stop)")
         entry = o.mcp_login(name, also_claude_code, granter)
     except NeedsClaudeCode as exc:
-        raise fail(f"{exc} Run it again with --also-claude-code") from None
+        raise fail(f"{exc} Run `{CLI} mcp login {name} --also-claude-code`") from None
     except OrchestratorError as exc:
         raise fail(exc) from None
     said = f"{entry['server']}: {mcp_status(entry)}"

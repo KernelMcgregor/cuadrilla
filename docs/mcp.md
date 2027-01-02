@@ -262,6 +262,8 @@ yet (#876); what it uses is the [API](#the-api-of-connections).
   a sign-in of its own. A server added with `cuadrilla mcp add` counts as production.
 - **Who has it:** the leads of that project, from their next turn; not their workers, and not your other
   folders unless you say so. `cuadrilla mcp on` is unchanged: it reaches every agent of its level.
+- **Only with the strict loadout:** signing in puts the server in your own Claude Code configuration, so an
+  agent whose loadout has `mcp = inherit` gets it from there, as all your servers.
 - **Status:** connected, needs sign-in, failed with the reason, off, or not checked yet. cuadrilla asks
   Claude Code, which starts or connects to that one server, without a model. It happens when the page
   opens, for what wasn't checked in the last ten minutes, and on **Check now**; never in the background.
@@ -279,13 +281,16 @@ yet (#876); what it uses is the [API](#the-api-of-connections).
 ### A sign-in that runs out
 
 When a call fails because the service wants you to sign in again, or a turn starts without a connection
-that worked until then:
+that has worked before:
 
 1. The turn says `WorkOS (test) needs you to sign in again.` and goes on with what doesn't need it.
 2. The Inbox gets one item for each agent, with **Sign in** and **Go on without it**.
 3. **Sign in** opens your browser. Once the service answers again, the item closes and the agent gets a
    message to go on with what needed it. A sign-in that doesn't work leaves the item there. Signing in
-   any other way, then checking, does the same.
+   any other way does the same, once a check or another turn finds the service connected.
+4. Until you answer, the chat waits for you, as with any question: its workflow's next step and its
+   [done means](automation.md) checks don't start, overnight too. After **Go on without it** the agent
+   isn't asked again until the service has worked since.
 
 Only you answer it: [overnight mode](overnight.md) leaves it for you. Only Claude Code's own error for a call
 to that server counts, not a text that a tool returns.
@@ -1020,7 +1025,7 @@ All of it is additive.
   Rows for discovered servers carry only the allowlist and pin.
 - **New table `connections`** (built in M14): `name` (the server's), `service`, `title`, `environment`,
   `project`, `in_claude` (whether cuadrilla added it to your Claude Code configuration), `status`, `why`
-  (one line), `checked_at`. It took the place of the status in `mcp_checks`.
+  (one line), `checked_at`, `worked_at` (when it was last seen connected). It took the place of the status in `mcp_checks`.
 - **New table `mcp_checks`** (phase 3).
   - `name`
   - `tools` (JSON: name, hints, tokens listed and deferred)

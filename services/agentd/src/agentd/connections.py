@@ -73,6 +73,7 @@ class Connection:
     status: str | None = None
     why: str | None = None
     checked_at: str | None = None
+    worked_at: str | None = None  # when it was last seen connected
 
     @classmethod
     def from_row(cls, row: sqlite3.Row) -> Connection:
@@ -111,17 +112,17 @@ def add(store: Store, found: Connection) -> None:
         )
 
 
-def note(store: Store, name: str, status: str, why: str | None = None) -> str | None:
-    """Keep the status just seen of the server `name`; the one before it."""
-    with store.transaction() as conn:
-        row = conn.execute("SELECT status FROM connections WHERE name = ?", (name,)).fetchone()
+def note(store: Store, name: str, status: str, why: str | None = None) -> None:
+    """Keep the status just seen of the server `name`."""
+    moment = now()
+    with store.connection() as conn:
         conn.execute(
-            "INSERT INTO connections (name, status, why, checked_at) VALUES (?, ?, ?, ?)"
-            " ON CONFLICT (name) DO UPDATE SET status = excluded.status, why = excluded.why,"
-            " checked_at = excluded.checked_at",
-            (name, status, why, now()),
+            "INSERT INTO connections (name, status, why, checked_at, worked_at)"
+            " VALUES (?, ?, ?, ?, ?) ON CONFLICT (name) DO UPDATE SET status = excluded.status,"
+            " why = excluded.why, checked_at = excluded.checked_at,"
+            " worked_at = coalesce(excluded.worked_at, worked_at)",
+            (name, status, why, moment, moment if status == CONNECTED else None),
         )
-    return row["status"] if row else None
 
 
 def added_to_claude(store: Store, name: str) -> None:

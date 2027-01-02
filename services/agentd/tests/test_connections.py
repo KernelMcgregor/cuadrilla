@@ -20,6 +20,7 @@ from typer.testing import CliRunner
 
 from agentd import cli, connections, decisions, devserver, mcp, overnight, owner, providers
 from agentd.core import connections as operations
+from agentd.core import done_means
 from agentd.core import overnight as overnight_ops
 from agentd.errors import NeedsClaudeCode, OrchestratorError
 from agentd.models import SIGN_IN
@@ -229,6 +230,17 @@ def test_any_other_server_by_address_or_command(orch: Orchestrator, project: str
 
     assert (remote["name"], remote["target"]) == ("our-docs-test", "https://mcp.example.com")
     assert (local["name"], local["title"]) == ("docs-db-mcp-test", "docs-db-mcp")
+
+
+def test_one_left_by_a_removed_project_is_in_nobodys_way(
+    orch: Orchestrator, project: str, tmp_path: Path
+) -> None:
+    (tmp_path / "other").mkdir()
+    other = orch.add_project(str(tmp_path / "other"), "other", "fake").name
+    workos(orch, project)
+    orch.remove_project(project)
+    assert orch.project_connections(other)["services"][0]["connected"] == []
+    assert workos(orch, other) == "workos-test-2"
 
 
 @pytest.mark.parametrize(
@@ -467,6 +479,38 @@ def test_disconnecting_says_what_claude_code_kept(
     assert orch.mcp_list() == []
 
 
+def test_disconnecting_while_a_sign_in_starts_leaves_nothing_in_claude_code(
+    orch: Orchestrator, project: str, claude: Claude, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    name, add = workos(orch, project), claude_mcp.add
+
+    def slow(*args: Any) -> None:
+        orch.store.remove_mcp_server(name)  # as a disconnect does that didn't wait for it
+        add(*args)
+
+    monkeypatch.setattr(claude_mcp, "add", slow)
+    with pytest.raises(OrchestratorError, match="was disconnected"):
+        orch.sign_in(project, name, claude_code=True)
+    assert claude.read("config.json") == {} and connections.every(orch.store) == {}
+
+
+def test_a_server_the_owner_took_out_of_claude_code_is_asked_for_again(
+    orch: Orchestrator, turns: str, claude: Claude, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    name = signed_in(orch, turns)
+    claude.set("config.json", {})
+    with pytest.raises(NeedsClaudeCode):
+        orch.sign_in(turns, name)
+    monkeypatch.setenv("FAKE_SIGNED_OUT", name)
+    lead_turn(orch, turns, f"CALL mcp__{name}__get_policy {{}}")
+    (card,) = asked(orch)
+    with pytest.raises(OrchestratorError, match=f"mcp login {name} --also-claude-code"):
+        orch.answer_decision(card["id"], "1")
+    told = orch.answer_decision(card["id"], "I did it in a terminal")
+    assert "The owner says: I did it" in orch.store.get_run(told["run_id"]).prompt
+    assert orch.wait([card["agent_id"]], timeout=60)[0]
+
+
 def test_disconnecting_ends_a_sign_in_under_way(
     orch: Orchestrator, project: str, claude: Claude
 ) -> None:
@@ -528,7 +572,7 @@ def test_a_sign_in_that_runs_out_asks_and_the_lead_goes_on_after_it(
         ["Sign in", "Go on without it"],
     )
     assert card["candidate"] == {"server": name}
-    assert "until you sign in" in card["without_answer"]
+    assert "goes on with what doesn't need it" in card["without_answer"]
     assert one(orch, turns, name)["state"] == "needs_sign_in"
 
     monkeypatch.delenv("FAKE_SIGNED_OUT")
@@ -568,9 +612,39 @@ def test_a_turn_that_starts_without_its_sign_in_asks_once(
     assert one(orch, turns, name)["state"] == "needs_sign_in"
 
     connections.note(orch.store, name, connections.CONNECTED)
+    # Somebody else sees it first: the page's check, a failure on the way.
+    connections.note(orch.store, name, connections.FAILED, "refused")
+    orch.check_connections(turns, now=True)
+    assert one(orch, turns, name)["state"] == "needs_sign_in"
+    first, _ = lead_turn(orch, turns, "hello")
+    second, _ = lead_turn(orch, turns, "hello")  # each agent that waits hears of the sign-in
+    assert [card["agent_id"] for card in asked(orch)] == [first, second]
+
+    orch.answer_decision(asked(orch)[0]["id"], "2")
+    assert orch.wait([first], timeout=60)[0]
+    orch.send(first, "hello again")
+    assert orch.wait([first], timeout=60)[0]
+    assert [card["agent_id"] for card in asked(orch)] == [second]
+
+
+def test_a_turn_that_finds_the_service_again_lets_the_others_go_on(
+    orch: Orchestrator, turns: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    name = signed_in(orch, turns)
+    monkeypatch.setenv("FAKE_SIGNED_OUT", name)
+    lead, run_id = lead_turn(orch, turns, f"CALL mcp__{name}__get_policy {{}}")
+    monkeypatch.delenv("FAKE_SIGNED_OUT")
+    agent = orch.store.get_agent(lead)
+    assert agent and done_means.busy(orch.store, agent, run_id)  # its chat waits for the owner
+    orch.signed_in_tick()
+    (card,) = asked(orch)
+
+    monkeypatch.setenv("FAKE_MCP_STATUS", json.dumps({name: "connected"}))
     lead_turn(orch, turns, "hello")
-    lead_turn(orch, turns, "hello")
-    assert len(asked(orch)) == 1
+    orch.signed_in_tick()
+    done = decisions.get(orch.store, card["id"])
+    assert (done.state, done.answer) == ("answered", "Signed in") and asked(orch) == []
+    assert orch.wait([lead], timeout=60)[0]
 
 
 def test_what_waits_goes_with_the_connection_and_stays_overnight(

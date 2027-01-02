@@ -806,7 +806,8 @@ CREATE TABLE IF NOT EXISTS pull_commits (
 -- its definition, and how it was last seen. service: an id of services.json (NULL: another);
 -- environment: 'test' | 'production' (NULL: nobody said, which counts as production); project: whose
 -- it is (NULL: every project's); in_claude: 1 when cuadrilla added it to the owner's Claude Code
--- configuration; status, why: in Claude Code's words, at checked_at. Never a token. A table of its
+-- configuration; status, why: in Claude Code's words, at checked_at; worked_at: when it was last seen
+-- connected. Never a token. A table of its
 -- own, unknown to older code.
 CREATE TABLE IF NOT EXISTS connections (
     name TEXT PRIMARY KEY,
@@ -817,7 +818,8 @@ CREATE TABLE IF NOT EXISTS connections (
     in_claude INTEGER NOT NULL DEFAULT 0,
     status TEXT,
     why TEXT,
-    checked_at TEXT
+    checked_at TEXT,
+    worked_at TEXT
 );
 """
 
