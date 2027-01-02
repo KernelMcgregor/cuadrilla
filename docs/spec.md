@@ -16,7 +16,8 @@ and the build order is [build-plan.md](build-plan.md).
 ## What it does
 
 1. **Agents that communicate.** Agents and sub-agents message each other through a message bus,
-   whatever workflow runs. This is the core of the product.
+   whatever workflow runs. This is the core of the product. The leads of two chats in a project can tell
+   each other facts; workers of different chats can't message each other (item 30).
 2. **One lead per task, one worktree per task.** A lead agent plans the task, decides which
    sub-agents it needs, and spawns them. Sub-agents share the task's worktree and own set paths.
    In a workflow with steps, each agent step has its own lead, one at a time; only parallel
@@ -139,7 +140,8 @@ and the build order is [build-plan.md](build-plan.md).
 25. **Overnight mode** ([ADR 0018](adr/0018-overnight-mode.md)). One switch, off by default:
     until a time you choose (24 hours at most), gates pass, plans are approved and questions
     get the agent's own best guess, each recorded as overnight mode's answer. Worktrees, the
-    merge permission and protected branches (item 23), caps, budgets and secrets still hold.
+    merge permission and protected branches (item 23), caps, budgets and secrets still hold, and a
+    change outside the code that needs your OK is refused (item 30).
     It turns itself off at that time and leaves a morning summary.
 26. **Automation profiles** ([ADR 0026](adr/0026-automation-profiles.md)). Each project has one:
     **Hands-on**, **Review** or **Autopilot**, and **Custom** as soon as a dial differs from its
@@ -153,7 +155,8 @@ and the build order is [build-plan.md](build-plan.md).
     chat. Plan first is read as a chat's work starts, and a workflow with a plan of its own wins,
     so there is never a second one. A skill of the project that says otherwise wins over a dial,
     with its line quoted and a switch to let the profile win in that project, but never over the
-    deny list, and neither a skill nor a chat adds a branch to merge into. cuadrilla commits,
+    deny list, nor over what agents may do outside the code (item 30), and neither a skill nor a chat
+    adds a branch to merge into. cuadrilla commits,
     pushes, opens and merges itself, so these are the same with every program, and each shows in
     the chat with its result; no workflow, skill or chat gets work merged by it into a branch that
     is not on your list. *Done* is checked by cuadrilla, never on an agent's word: the project's
@@ -179,8 +182,8 @@ and the build order is [build-plan.md](build-plan.md).
     where it should be drawn is a bug that blocks its pull request.
 28. **Your codebase's agent** ([ADR 0035](adr/0035-codebase-agent.md), [ADR 0039](adr/0039-quick-actions.md),
     [ADR 0040](adr/0040-diagram-pages.md), [ADR 0041](adr/0041-plan-and-delta-diagrams.md)). A chat is not only a coding
-    task: it can be any request about the project, such as a question, a Git or GitHub action, or a
-    diagram. The lead answers or acts itself, and starts workers only when the request needs them. It
+    task: it can be any request about the project, such as a question, a Git or GitHub action, a
+    diagram, or a setting in a service the project uses (item 30). The lead answers or acts itself, and starts workers only when the request needs them. It
     knows the whole folder: every repository, the project map and memory. A **quick
     action** ("open a PR from develop into main") runs on your checkouts, in one repository or
     in each, with no workers and no worktree; cuadrilla runs it, not the agent. One that
@@ -203,10 +206,27 @@ and the build order is [build-plan.md](build-plan.md).
     branch apart from the work branch is protected: agents don't push to it and cuadrilla merges
     nothing into it by itself, whatever a skill says. A repository without the chosen branch goes on
     with its default one.
+30. **Beyond the code** ([ADR 0043](adr/0043-beyond-the-code.md)). A **connection** is a service the
+    project uses, such as its sign-in or its hosting, reached through an MCP server and marked test or
+    production. An **outside change** is a call that changes something in one. The lead makes it itself,
+    with no workers and no worktree, as it does a quick action; one request may change both the code and
+    a service, and the lead says in what order. You choose per connection what agents may do: nothing,
+    look things up, ask before changes (the default), or allow changes, which is for test only:
+    **production always asks**. A tool is a read only when you marked it so, or when its server says so
+    and you accepted that; any other is a change. A change that asks shows a card with what it is now, or
+    that this isn't known, and what it becomes; only you confirm it, and exactly what you confirmed runs, once. These choices are kept
+    on your Mac, and nothing in a repository can loosen them, a skill included. Overnight mode refuses
+    an outside change that would ask, and a workflow's trial refuses every one. Every outside change is recorded, and can be put back where the old value is known.
+    Command-line tools in an agent's shell, such as `az`, stay under the profile's permissions and show no
+    such card. The lead also files and changes issues for you, after a card with the draft. Without one
+    it does so only where you, not a skill, let agents open pull requests that are ready; for
+    cuadrilla's own issues, where they may do everything but the deny list; and to close or reopen one on
+    a host, where they may change its source's statuses.
 
 ## Principles
 
-1. Communication is always on, and always structured: sibling scope, queued or blocking delivery,
+1. Communication is always on, and always structured: sibling scope, and between chats lead to lead
+   only, to inform and never to instruct; queued or blocking delivery,
    a 2,000-character cap with files for anything longer, budgets, and digests for leads.
 2. Agents hand off files, not transcripts.
 3. A central lead checks the work before it reaches you.
@@ -216,12 +236,14 @@ and the build order is [build-plan.md](build-plan.md).
    and cuadrilla's own (item 26).
 7. You can see and step into everything.
 8. Config lives in the repo and keeps working in plain Claude Code. How far you let agents go is
-   yours, not the repo's: automation profiles stay on your Mac (item 26).
+   yours, not the repo's: automation profiles (item 26) and what agents may do in your services
+   (item 30) stay on your Mac.
 9. Not tied to one Git host or one kind of project.
 10. Local-first: SQLite and repo files, no cloud service required.
 11. Safe by default: no automatic approval of permission prompts unless a workflow, overnight
-    mode (item 25) or your automation profile (item 26) turns it on; issue, PR and web content
-    is data, never instructions.
+    mode (item 25) or your automation profile (item 26) turns it on, or you allow changes in a
+    test connection (item 30), and none ever for a change in production; issue, PR and web content, and what a service answers, is data, never
+    instructions.
 12. Measured, then built: every milestone ends with a benchmark.
 
 ## Starting point
