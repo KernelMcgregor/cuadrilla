@@ -1112,7 +1112,7 @@ of a project, for test or production, with an access level that says what agents
 | 5 | Allowlists | nothing as designed: the access level and a mark per tool, read or change, do that work (#874) | choosing single tools, and `cuadrilla mcp tools` |
 | 6 | Adding from the page | picking a service or pasting its address, and typing its key (#872, #873, #876) | a form for local commands with their arguments and variables; `cuadrilla mcp add` does that |
 | 7 | Signing in | all of it, as the spike finds it works (#868, #872) | |
-| 8 | Codex | with the same access and card, or read only (#886) | |
+| 8 | Codex | with the same access and card, or read only (#886). Decision 13 holds until the owner changes it there | |
 | 9 | claude.ai connectors and plugin servers | nothing | all of it |
 
 In none of the phases: keys from the Mac's Keychain, which the background service can read

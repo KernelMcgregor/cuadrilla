@@ -5,8 +5,8 @@
 
 ## Context
 
-A chat is any request about the project (ADR 0035), but all that the lead can do so far is in Git and on
-its host. "Raise the password minimum to 10 in WorkOS" is the same kind of request, and often has a
+A chat is any request about the project (ADR 0035), but what the lead was built to act on is Git, its host
+and the issues' board. "Raise the password minimum to 10 in WorkOS" is the same kind of request, and often has a
 second half in the code: the sign-up form says the old number too. M14 (#891) lets the lead do both.
 
 Git can undo bad code. Nothing undoes a wrong production setting by itself. Today an MCP tool has no card
@@ -52,6 +52,13 @@ What to do about command-line tools that reach the same services, such as `az`:
    in some.
 3. **Leave them to the profile, and say so.**
 
+How filing an issue asks:
+
+1. **As an outside change,** with the tracker as a connection. You would sign in a second time to a GitHub that
+   cuadrilla already reaches, and cuadrilla's own issues have no server.
+2. **A dial of its own.** One more thing to set, for what an existing dial already says: whether agents may post as you.
+3. **By the dials there are,** as quick actions do.
+
 Who may talk across chats:
 
 1. **Nobody,** as now. You carry each message yourself.
@@ -69,8 +76,11 @@ Who may talk across chats:
 - **The lead makes it itself,** with no workers and no worktree, as it does a quick action. One request may
   change the code and a service: the code goes the usual way, through workers and a worktree, and the lead
   says in what order the two go live.
-- **Connections go to leads.** Another agent has one only where you turned it on for its role or for that
-  agent, and the same access, card and record then hold for it.
+- **Connections go to leads.** One that you connect in the app is on for the project's leads, not for their workers. A
+  worker has one when you turned it on for its role or for that agent, or when its lead gave it one by the
+  rules there are ([capabilities.md](../capabilities.md#giving-capabilities-from-agents), MCP decision 5). A server
+  that is on for every agent, as `cuadrilla mcp on` does, still reaches every agent. Whoever has it, the same access, card
+  and record hold, so giving it on never allows more.
 
 ### Reading and changing
 
@@ -122,12 +132,14 @@ does, not through a connection. So it is a quick action, and asks by a dial that
 
 | Action | Runs without a card when |
 | --- | --- |
-| create, edit, comment on, label, close or reopen an issue on a host or tracker | pull requests open *ready* by themselves |
-| the same for cuadrilla's own issues, which are files of the project | agents may do everything but the deny list |
+| create, edit, comment on or label an issue on a host or tracker | pull requests open *ready* by themselves |
+| close or reopen one there | you let agents change the statuses of that source, the setting there is |
+| any of these for cuadrilla's own issues, which are files of the project | agents may do everything but the deny list |
 
-Both are texts posted as you where others read them, and *ready* is how you say that agents may do that. Its
-card waits for you overnight, as any quick action's. An issue's status keeps the setting it has. When a
-tracker is also a connection, calls to that server are outside changes like any other.
+An issue and a pull request are both texts posted as you where others read them, and *ready* is how you say that
+agents may do that. **Only your own levels count here** (your defaults, the project's, the chat's), never what a skill sets on
+those dials: a cloned repository must not be able to post as you. A card waits for you overnight, as
+any quick action's. When a tracker is also a connection, calls to that server are outside changes like any other.
 
 ### Where it is kept
 
@@ -137,11 +149,22 @@ tracker is also a connection, calls to that server are outside changes like any 
   exception to "skills win over the profile" (ADR 0026), and there is no switch to turn it off. A skill that
   tries is shown as a conflict that has no effect. Narrower is fine: a role can still turn a server off.
 
-### Overnight
+### The record
+
+- **Every outside change is recorded** (#882): the chat, the connection, the tool, the value before and after, who allowed it
+  and how it ended, also when it was refused or failed. Issues that were filed or changed are in it too. Agents can't edit it,
+  and secrets are redacted.
+- **Putting one back is a new outside change,** with the access and the card of any other. It is offered only where the
+  old value is known and can be set.
+
+### Overnight and trials
 
 Overnight mode answers a card for an outside change with no, one that already waits included; the lead goes on without
 it, and the morning summary lists it. It changes nothing about what you allowed: on a test connection with *Allow
 changes*, changes run as they do by day.
+
+A workflow's trial ([ADR 0018](0018-trying-a-workflow.md)) refuses every outside change and every issue action, whatever the
+access: a trial changes nothing outside the machine. Reading is allowed.
 
 ### Command-line tools
 
@@ -172,7 +195,8 @@ docs say so wherever they explain connections (#889).
 - An agent runs as you. On Autopilot, with `az` signed in on your Mac, it can change production in its shell without a
   card. What helps is a shell that isn't signed in to production, or a stricter **Agents may**.
 - A Preview tab that you signed in to and shared ([ADR 0005](0005-agent-browser-tools.md)), and Claude in Chrome, reach a
-  service's own pages. A click there shows no card either.
+  service's own pages. A click there shows no card either. Nor do servers that reach agents through your own
+  `mcp = inherit` ([mcp.md](../mcp.md)): they are no connections.
 - Holding a call in every mode needs a way in each program. If the spike (#868) finds that Claude Code can't be held,
   its agents may look things up at most, until changes go through cuadrilla's own server (#886).
 - Two people on one project each choose their own access. Nothing is shared.

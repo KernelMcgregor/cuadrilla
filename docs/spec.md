@@ -213,13 +213,15 @@ and the build order is [build-plan.md](build-plan.md).
     a service, and the lead says in what order. You choose per connection what agents may do: nothing,
     look things up, ask before changes (the default), or allow changes, which is for test only:
     **production always asks**. A tool is a read only when you marked it so, or when its server says so
-    and you accepted that; any other is a change. A change that asks shows a card with what it is now and
-    what it becomes; only you confirm it, and exactly what you confirmed runs, once. These choices are kept
-    on your Mac, and nothing in a repository can loosen them, a skill included. Overnight mode refuses what
-    would ask. Every outside change is recorded, and can be put back where the old value is known.
+    and you accepted that; any other is a change. A change that asks shows a card with what it is now, or
+    that this isn't known, and what it becomes; only you confirm it, and exactly what you confirmed runs, once. These choices are kept
+    on your Mac, and nothing in a repository can loosen them, a skill included. Overnight mode refuses
+    an outside change that would ask, and a workflow's trial refuses every one. Every outside change is recorded, and can be put back where the old value is known.
     Command-line tools in an agent's shell, such as `az`, stay under the profile's permissions and show no
-    such card. The lead also files and changes issues for you, after a card with the draft unless your
-    profile lets agents open pull requests that are ready.
+    such card. The lead also files and changes issues for you, after a card with the draft. Without one
+    it does so only where you, not a skill, let agents open pull requests that are ready; for
+    cuadrilla's own issues, where they may do everything but the deny list; and to close or reopen one on
+    a host, where they may change its source's statuses.
 
 ## Principles
 
@@ -239,8 +241,8 @@ and the build order is [build-plan.md](build-plan.md).
 9. Not tied to one Git host or one kind of project.
 10. Local-first: SQLite and repo files, no cloud service required.
 11. Safe by default: no automatic approval of permission prompts unless a workflow, overnight
-    mode (item 25) or your automation profile (item 26) turns it on, and none ever for a change in
-    production (item 30); issue, PR and web content, and what a service answers, is data, never
+    mode (item 25) or your automation profile (item 26) turns it on, or you allow changes in a
+    test connection (item 30), and none ever for a change in production; issue, PR and web content, and what a service answers, is data, never
     instructions.
 12. Measured, then built: every milestone ends with a benchmark.
 
