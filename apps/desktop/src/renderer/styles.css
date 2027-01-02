@@ -15047,6 +15047,7 @@ button.member-name:focus-visible {
 .worktree-settings {
   display: grid;
   gap: 15px;
+  padding-top: 14px;
   color: var(--text-muted);
 }
 
