@@ -7,7 +7,12 @@ from __future__ import annotations
 import json
 import os
 import re
+import socket
+import subprocess
+import sys
+import time
 import tomllib
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -20,10 +25,12 @@ from fakeprovider import (
     claude_runs,
 )
 from starlette.testclient import TestClient
+from typer.testing import CliRunner
 
 from agentd import (
     approvals,
     automation,
+    cli,
     config,
     decisions,
     overnight,
@@ -31,9 +38,11 @@ from agentd import (
     permissions,
     providers,
     runner,
+    step_runs,
 )
 from agentd.core import overnight as overnight_ops
 from agentd.errors import OrchestratorError
+from agentd.gui import locate
 from agentd.models import Agent, Ask, RunStatus
 from agentd.permissions import ALL_BUT_DENIED, EDIT, SAFE_COMMANDS
 from agentd.providers.base import Planning, RunContext
@@ -471,6 +480,95 @@ def test_overnight_mode_still_answers_in_the_apps_service(
     asked = approvals.ask(orch.store, agent, Ask.of("Bash", {"command": "npm test"}))
     orch.answer_decision(asked.id, approvals.DENY, by=overnight.BY)
     assert decisions.get(orch.store, asked.id).answered_by == overnight.BY
+
+
+@pytest.fixture
+def serving(orch: Orchestrator) -> Iterator[Callable[[str | None], None]]:
+    """Starts this home's service in a process of its own, as the desktop app does (with the
+    owner's secret) or as a terminal does (without), and waits until it listens."""
+    started: list[subprocess.Popen] = []
+
+    def start(secret: str | None) -> None:
+        env = {name: value for name, value in os.environ.items() if name != owner.ENV}
+        if secret:
+            env[owner.ENV] = secret
+        command = [sys.executable, "-m", "agentd", "web", "--port", "0"]
+        started.append(subprocess.Popen(command, env=env))
+        record = serve.owner_record_path() if secret else serve.record_path()
+        deadline = time.monotonic() + 60  # a loaded machine can take a while
+        while not record.exists():
+            assert started[-1].poll() is None and time.monotonic() < deadline, "it didn't start"
+            time.sleep(0.05)
+
+    yield start
+    for process in started:
+        process.terminate()
+        process.wait(timeout=30)
+
+
+def asked_of_each_kind(orch: Orchestrator, project: str) -> tuple[int, int, int]:
+    """An open request for approval, a step's question and a plain question."""
+    agent = orch.create_agent(project, role="worker", provider="claude")
+    return (
+        approvals.ask(orch.store, agent, Ask.of("Bash", {"command": "npm test"})).id,
+        decisions.record(
+            orch.store, agent, "Is it good?", ["Approve", "Send back"], None, kind=step_runs.KIND
+        ).id,
+        decisions.record(orch.store, agent, "Which port?", ["8080", "9090"], None).id,
+    )
+
+
+def test_decide_leaves_the_owners_answers_to_the_app_while_it_serves(
+    orch: Orchestrator, fakes: str, serving: Callable[[str | None], None]
+) -> None:
+    """`decide` writes the state itself, so an agent that unset ORCH_TURN would get through."""
+    approval, step, question = asked_of_each_kind(orch, fakes)
+    serving("s3cret")
+
+    for number in (approval, step):
+        refused = CliRunner().invoke(cli.app, ["decide", str(number), "1"])
+        assert refused.exit_code == 1
+        assert "only the owner" in refused.output and "answer it in the app" in refused.output
+        assert decisions.get(orch.store, number).state == decisions.OPEN
+
+    answered = CliRunner().invoke(cli.app, ["decide", str(question), "1"])
+    assert answered.exit_code == 0, answered.output
+    gone = CliRunner().invoke(cli.app, ["decide", "999", "1"])
+    assert gone.exit_code == 1 and "in the app" not in gone.output
+
+
+def test_decide_still_asks_the_apps_service_when_another_one_serves_the_home(
+    orch: Orchestrator, fakes: str, serving: Callable[[str | None], None]
+) -> None:
+    """A later server without the secret replaces run/web.json, not the app's own record."""
+    approval, _, _ = asked_of_each_kind(orch, fakes)
+    serving("s3cret")
+    serve.record_path().unlink()  # so that `serving` waits for the second one's
+    serving(None)
+    refused = CliRunner().invoke(cli.app, ["decide", str(approval), "1"])
+    assert refused.exit_code == 1 and "answer it in the app" in refused.output
+    assert decisions.get(orch.store, approval).state == decisions.OPEN
+
+
+def test_an_app_service_too_busy_to_answer_still_counts(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(locate, "OWNER_PING_TIMEOUT", 0.2)
+    with socket.create_server(("127.0.0.1", 0)) as busy:  # accepts, and never answers
+        record = {"host": "127.0.0.1", "port": busy.getsockname()[1]}
+        serve.owner_record_path().write_text(json.dumps(record))
+        assert locate.app_answers()
+    assert not locate.app_answers()  # a record left by a service that is gone
+
+
+@pytest.mark.parametrize("serves", [True, False])
+def test_decide_answers_an_approval_without_the_apps_service(
+    orch: Orchestrator, fakes: str, serving: Callable[[str | None], None], serves: bool
+) -> None:
+    approval, _, _ = asked_of_each_kind(orch, fakes)
+    if serves:
+        serving(None)
+    answered = CliRunner().invoke(cli.app, ["decide", str(approval), "1"])
+    assert answered.exit_code == 0, answered.output
+    assert decisions.get(orch.store, approval).answer == approvals.ALLOW
 
 
 def test_a_turn_never_gets_the_owners_secret(

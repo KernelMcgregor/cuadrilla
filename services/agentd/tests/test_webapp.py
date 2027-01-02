@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 from starlette.testclient import TestClient
 
-from agentd import __version__, config
+from agentd import __version__, config, owner
 from agentd.web.app import app
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -157,10 +157,19 @@ def test_ping_names_the_tool_and_a_digest_of_its_home(
         "tool": "orchestrator",
         "version": __version__,
         "home": hashlib.sha256(home.encode()).hexdigest()[:16],
+        "owner_secret": False,
     }
     assert second["home"] != first.json()["home"] and len(second["home"]) == 16
     assert home not in first.text and str(tmp_path) not in json.dumps(second)
     assert not (Path(home) / "orch.db").exists()  # no store opened
+
+
+def test_ping_says_that_it_holds_the_owners_secret_and_never_the_secret(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(owner.ENV, "s3cret")
+    reply = client.get("/api/ping")
+    assert reply.json()["owner_secret"] is True and "s3cret" not in reply.text
 
 
 def test_ping_reports_the_package_version() -> None:

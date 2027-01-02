@@ -2,7 +2,9 @@
 
 Once it listens, the server records itself in `$ORCH_HOME/run/web.json` (pid, host, port,
 start time) so `cuadrilla app` can find it, and removes the record at shutdown if it is still its
-own (a later server of the same home may have replaced it).
+own (a later server of the same home may have replaced it). A server that holds the owner's
+secret (owner.py) also keeps `run/owner-web.json`, which a later server without it leaves alone,
+so `cuadrilla decide` finds the desktop app's service.
 """
 
 from __future__ import annotations
@@ -25,6 +27,15 @@ def record_path() -> Path:
     return config.runtime_dir() / "web.json"
 
 
+def owner_record_path() -> Path:
+    return config.runtime_dir() / "owner-web.json"
+
+
+def _record_paths() -> list[Path]:
+    """The records this process keeps while it serves."""
+    return [record_path(), *([owner_record_path()] if owner.held() else [])]
+
+
 class Server(uvicorn.Server):
     """A uvicorn server that keeps `run/web.json` while it listens."""
 
@@ -40,10 +51,10 @@ class Server(uvicorn.Server):
                 "port": port,
                 "started": datetime.now(UTC).isoformat(timespec="seconds"),
             }
-            path = record_path()
-            temp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
-            temp.write_text(json.dumps(record))
-            temp.replace(path)
+            for path in _record_paths():
+                temp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+                temp.write_text(json.dumps(record))
+                temp.replace(path)
             self.record = record
 
     @property
@@ -58,16 +69,16 @@ class Server(uvicorn.Server):
         await super().shutdown(sockets)
 
     def forget(self) -> None:
-        """Remove `run/web.json` if it is still this server's."""
+        """Remove `run/web.json`, and the owner's record, if they are still this server's."""
         if self.record is None:
             return
-        path = record_path()
-        try:
-            current = json.loads(path.read_text())
-        except OSError, ValueError:
-            return
-        if current == self.record:
-            path.unlink(missing_ok=True)
+        for path in _record_paths():
+            try:
+                current = json.loads(path.read_text())
+            except OSError, ValueError:
+                continue
+            if current == self.record:
+                path.unlink(missing_ok=True)
 
 
 def make(host: str, port: int) -> Server:

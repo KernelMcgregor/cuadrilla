@@ -438,8 +438,10 @@ States: `idea`, `ready`, `in_progress`, `done`. `cuadrilla board` without `-p` l
 project's board. In `board edit`, `""` clears `--agent` or `--branch`. `board rm` deletes an
 item for good, with its history and decision links, after a question (`--yes` skips it).
 `decide` takes an option number or free text, one per question for a card of several
-([agents.md](agents.md#decisions)). `board dispatch` prints a `note: …` line when it
-created a project's lead on a fallback provider
+([agents.md](agents.md#decisions)). While the desktop app's service runs, it refuses a workflow's
+step and a request for approval: answer those in the app
+([providers.md](providers.md#when-an-agent-needs-your-approval)). `board dispatch`
+prints a `note: …` line when it created a project's lead on a fallback provider
 ([providers.md](providers.md#how-a-provider-is-chosen)). `--live`, `show`, `link` and
 dispatching named items:
 [board.md](board.md#command-line-mcp-and-api). See [agents.md](agents.md#task-board) and
@@ -816,8 +818,9 @@ Safari **File › Add to Dock** ([desktop.md](desktop.md#installable-page)).
 **JSON API.** The page uses a small JSON API under `/api/` (see `web/app.py`). Calls that are
 convenient from scripts:
 
-- `GET /api/ping`: `{"tool": "orchestrator", "version": "…", "home": "…"}`, where `home` is a
-  digest of the resolved `ORCH_HOME`, never the path.
+- `GET /api/ping`: `{"tool": "orchestrator", "version": "…", "home": "…", "owner_secret": false}`,
+  where `home` is a digest of the resolved `ORCH_HOME`, never the path, and `owner_secret` says
+  whether the desktop app started the service with the owner's secret.
 
 - `GET /api/providers`: the supported providers with their availability (`?refresh=1` checks
   again).

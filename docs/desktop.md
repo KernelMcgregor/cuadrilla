@@ -148,11 +148,14 @@ another app.
 **`GET /api/ping`** tells who serves on a port, for `cuadrilla app` and `cuadrilla service status`:
 
 ```json
-{"tool": "orchestrator", "version": "0.1.0", "home": "3f9a0c1d2e4b5a69"}
+{"tool": "orchestrator", "version": "0.1.0", "home": "3f9a0c1d2e4b5a69", "owner_secret": false}
 ```
 
 `home` is the first 16 hex characters of the SHA-256 of the resolved `ORCH_HOME` path, never
-the path itself. The call does not open the database.
+the path itself. `owner_secret` is whether the service holds the secret of the desktop app that
+started it, never the secret: `cuadrilla decide` then leaves approvals to the app
+([providers.md](providers.md#when-an-agent-needs-your-approval)). The call does not open the
+database.
 
 **Icons.** The files in `services/agentd/src/agentd/web/static/` (`icon.svg`, `icon-192.png`,
 `icon-512.png`, `icon-maskable-512.png`, `icon-apple-180.png`) are committed. They are drawn by
@@ -775,7 +778,8 @@ own store, as after `gh auth login` in a terminal
 - **Launcher.** The script and the desktop entry hold the captured variables in clear text, as
   the service's unit does; keep secrets out of them. The interpreter copy is signed ad hoc
   (no developer identity) and runs only this environment's code.
-- **`/api/ping`** reports the tool, its version and a digest of the home, never a path.
+- **`/api/ping`** reports the tool, its version, a digest of the home, never a path, and whether
+  the service holds the owner's secret, never the secret.
 - **`cuadrilla app`** contacts only the loopback address of a recorded server, never the host
   written in `web.json`, and its requests to local servers ignore proxy settings and do not
   follow redirects.
