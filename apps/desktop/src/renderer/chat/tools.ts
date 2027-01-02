@@ -11,6 +11,7 @@ const OWN: Record<string, [did: string, doing: string, what: string]> = {
   delete_board_item: ["removed", "removing", "a card from the board"],
   dispatch_board: ["started", "starting", "work from the board"],
   get_agent: ["checked on", "checking on", "an agent"],
+  issue_action: ["worked on", "working on", "an issue"],
   list_agents: ["checked on", "checking on", "the agents"],
   list_board: ["read", "reading", "the board"],
   list_projects: ["looked at", "looking at", "the projects"],

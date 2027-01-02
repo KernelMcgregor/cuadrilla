@@ -1333,6 +1333,12 @@ through `window.openfleet.issues`.
   They are read and written in the project's folder, not in a chat's worktree. The file format is
   in [packages/forge](../../packages/forge/README.md).
 
+A chat's lead finds, files and changes issues in these sources, and in a repository on GitLab, which
+the board doesn't show (`src/main/issueActions.ts`;
+[Issues from a chat](../../docs/agents.md#issues-from-a-chat)). The service asks for it on the browser
+tools' server, signed for what you confirmed. An agent that reaches that server itself is held to what
+the service says your settings allow.
+
 How they are kept in step (`src/main/issueSync.ts`):
 
 - **Reading:** when the folder opens, then every two minutes while its window is open. Asking

@@ -24,7 +24,8 @@ checked and delivered by plans.prepare, passed to `answer` as `prepare`. One of 
 asks where a memory candidate goes (Decision.candidate; core/memories.py), and its answer
 writes it. One of kind 'permission' asks for what the chat's profile does not allow
 (approvals.py), and one of kind 'quick_action' before cuadrilla changes branches or pull requests
-for a lead (core/quick_actions.py). One of kind 'connection' asks to sign in to a service again
+for a lead (core/quick_actions.py), or of kind 'issue_action' before it files or changes an issue
+(core/issue_actions.py). One of kind 'connection' asks to sign in to a service again
 (core/connections.py).
 """
 
@@ -45,6 +46,8 @@ from .textfmt import fit_line
 OPEN, ANSWERED, WITHDRAWN = "open", "answered", "withdrawn"
 PERMISSION = "permission"  # the kind of a request for approval (approvals.py)
 QUICK_ACTION = "quick_action"  # the kind of a quick action's card (core/quick_actions.py)
+ISSUE_ACTION = "issue_action"  # the kind of an issue's card (core/issue_actions.py)
+ACTIONS = (QUICK_ACTION, ISSUE_ACTION)  # what cuadrilla does once the owner confirms it
 QUESTION_CHARS = 500
 OPTION_CHARS = 100
 MAX_OPTIONS = 6
@@ -70,7 +73,7 @@ class Decision:
     run_id: int | None = None
     note: str | None = None
     # 'plan': a plan review (plans.py); 'memory'; 'step'; 'permission' (approvals.py);
-    # 'quick_action'; 'connection'; None: a question.
+    # 'quick_action'; 'issue_action'; 'connection'; None: a question.
     kind: str | None = None
     plan_path: str | None = None
     # Every question (a card of one for a single question), each {question, options,
@@ -79,7 +82,8 @@ class Decision:
     answers: list[str] = field(default_factory=list)
     for_message: int | None = None  # the team message a lead forwarded (its sender is told)
     # kind 'memory': the entry proposed (memories); kind 'permission': the request (approvals);
-    # kind 'quick_action': the card (core/quick_actions.py); kind 'connection': {"server"}.
+    # kinds 'quick_action' and 'issue_action': the card (core/quick_actions.py, issue_actions.py);
+    # kind 'connection': {"server"}.
     candidate: dict[str, Any] | None = None
     answered_by: str | None = None  # 'overnight': overnight mode answered (overnight.py)
 
@@ -100,7 +104,7 @@ class Decision:
         data = asdict(self)
         if self.kind == PERMISSION:  # its question shows it, without its secrets
             data["candidate"] = None
-        elif self.kind == QUICK_ACTION and self.candidate:  # without what it is done from
+        elif self.kind in ACTIONS and self.candidate:  # without what it is done from
             data["candidate"] = {
                 key: value
                 for key, value in self.candidate.items()
@@ -263,7 +267,7 @@ def announce(store: Store, decision_id: int) -> Decision:
     more = f" (and {several - 1} more)" if several > 1 else ""
     # These have what they are about below their first line, however long that is.
     asked = decision.question
-    asked = asked.partition("\n")[0] if decision.kind in (PERMISSION, QUICK_ACTION) else asked
+    asked = asked.partition("\n")[0] if decision.kind in (PERMISSION, *ACTIONS) else asked
     text = f"Decision needed ({where}): {asked}{more}"
     desktop.show(store, text, decision.agent_id, decision.id)
     return decision
@@ -281,6 +285,14 @@ def redraw(
                 (question, json.dumps(options), json.dumps(candidate), decision_id, OPEN),
             ).rowcount
             == 1
+        )
+
+
+def keep_outcome(store: Store, decision_id: int, candidate: dict[str, Any]) -> None:
+    """Keep with a confirmed card what came of it."""
+    with store.connection() as conn:
+        conn.execute(
+            "UPDATE decisions SET candidate = ? WHERE id = ?", (json.dumps(candidate), decision_id)
         )
 
 

@@ -702,6 +702,22 @@ def retitle_quick_action(orch: Orchestrator, request: Request, body: dict) -> di
     return orch.retitle_quick_action(request.path_params["decision_id"], title, proof)
 
 
+def redraft_issue(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """Change the draft of an open issue's card: `title`, `body`, `labels`, and its `issues`."""
+    if not isinstance(body, dict):
+        raise OrchestratorError("the draft is a JSON object")
+    proof = request.headers.get(owner.HEADER)
+    return orch.redraft_issue(request.path_params["decision_id"], body, proof)
+
+
+def issue_asks(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """Why the owner is asked before the agent's `action` on an issue of `source`, or null: the
+    desktop app checks with it an agent that reaches its trackers itself."""
+    query = request.query_params
+    agent_id = request.path_params["agent_id"]
+    return {"asks": orch.issue_asks(agent_id, query.get("action", ""), query.get("source", ""))}
+
+
 SQLITE_MAX_INT = 2**63 - 1  # a larger id makes sqlite3 raise OverflowError
 
 
@@ -1039,6 +1055,8 @@ app = Starlette(
         Route(
             "/api/decisions/{decision_id:int}/title", api(retitle_quick_action), methods=["POST"]
         ),
+        Route("/api/decisions/{decision_id:int}/draft", api(redraft_issue), methods=["POST"]),
+        Route("/api/agents/{agent_id}/issue-asks", api(issue_asks)),
         Route("/api/decisions/{decision_id:int}/plan", api(decision_plan)),
         Route("/api/decisions/{decision_id:int}/plan", api(save_decision_plan), methods=["POST"]),
         Route("/api/notices/poll", api(poll_notices), methods=["POST"]),

@@ -15,6 +15,7 @@ import {
 } from "@openfleet/forge";
 
 import type { PullDeps } from "./forge";
+import { type ActionDeps, cliGitLab } from "./issueActions";
 import { cliGitHub, keyedLinear, type TrackerDeps } from "./trackers";
 
 const API = {
@@ -73,6 +74,21 @@ export function recordedGitHub(
     return cliGitHub(repo, status, {
       token: "placeholder-token",
       fetch: await recordedAgain(file, "github"),
+    });
+  };
+}
+
+/** GitLab's recorded issues for an end-to-end run, or null outside one; none without recordings. */
+export function recordedGitLab(
+  env: Record<string, string | undefined>,
+): ActionDeps["gitlab"] | null {
+  if (env.OPENFLEET_E2E !== "1") return null;
+  const file = recordingsFile(env);
+  return async (repo, host) => {
+    if (file === null) throw new TrackerError("No recorded GitLab in this run.");
+    return cliGitLab(repo, host, {
+      token: "placeholder-token",
+      fetch: await recordedFetch(file, "gitlab"),
     });
   };
 }

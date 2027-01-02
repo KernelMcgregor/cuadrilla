@@ -81,9 +81,10 @@ def brief(store: Store, lead: Agent) -> str:
         "## Workflow: Auto\n"
         "First see what the user's message asks for.\n"
         "- No file has to change (a question, what changed lately, a branch, a commit, a merge, a"
-        f" pull request): call {TOOL} with `{workflow_picks.NONE}`, then do it yourself in this turn:"
-        " answer from the code, the project's memory and `read_git`, act with `quick_action`. Start"
-        " no agents and change no file.\n"
+        f" pull request, an issue to file or change): call {TOOL} with `{workflow_picks.NONE}`, then do"
+        " it yourself in this turn:"
+        " answer from the code, the project's memory and `read_git`, act with `quick_action`, or"
+        " with `issue_action` on issues. Start no agents and change no file.\n"
         "- Else this chat names no workflow, so you pick the one it runs, from these, by what the"
         " user's message asks for:\n"
         f"{listed}\n"
@@ -104,7 +105,7 @@ def pick(store: Store, lead: Agent, name: str, why: str) -> dict[str, str]:
         workflow_picks.choose(store, lead.id, name, why or "")
         return {
             "workflow": name,
-            "next": "answer it, or do it with quick_action, in this turn, yourself",
+            "next": "answer it, or do it with quick_action or issue_action, in this turn, yourself",
         }
     why = " ".join(str(why or "").split())
     if not why:
