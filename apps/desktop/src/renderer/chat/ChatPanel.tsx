@@ -80,6 +80,8 @@ import { asOutcome, useRead } from "./outcome";
 import { OutcomeCard } from "./OutcomeCard";
 import { RunStrip, stepAtWork } from "./RunStrip";
 import { Showing } from "./Showing";
+import { EnvNews, gotNone, hasNews, isPicked, PickedEnv } from "../setup/EnvBar";
+import { useChatEnv } from "../setup/envFiles";
 import { SetupCard } from "../setup/SetupCard";
 import { asksInPlace, SetupQuestion } from "../setup/SetupQuestion";
 import { useChatSetup } from "../setup/setup";
@@ -393,6 +395,7 @@ function Conversation({
   });
   const lastTurn = new Map(groups.map((turn) => [turn.agentId, turn.key]));
   const { setups, run: setUpFor, again: readSetup } = useChatSetup(`${base}/setup`, state, starts);
+  const { repos: envs, give: applyEnv } = useChatEnv(project, chat.id, chat.state, chat.state === "working");
   const notSetUp = setups?.some((each) => each.state === "failed") ?? false;
   // What the lead asks about a copy that isn't set up is in its turn, under the card.
   const aboutSetup = notSetUp
@@ -409,6 +412,8 @@ function Conversation({
   const afterSetup = unread
     ? undefined
     : rows.find((row) => row.type === "turn" && (row.runId ?? -1) >= (setUpFor ?? Infinity));
+  // What was picked stands over the card, or else over the first turn that is read.
+  const afterPick = setups === null ? rows.find((row) => row.type === "turn") : afterSetup;
   const isOpen = (turn: Turn) => folds.get(turn.key) ?? (turn.running || asking(turn));
   const inPlace = new Set(shown.flatMap((line) => (line.type === "live" ? [line.agentId] : [])));
 
@@ -607,12 +612,21 @@ function Conversation({
       <SetupCard
         key={setUpFor}
         setups={setups}
+        ownEnv={new Set(envs.filter((each) => each.mode === "own" && !gotNone(each)).map((each) => each.repo))}
         path={`${base}/setup`}
         started={workersOnly.some((id) => ["running", "done"].includes(byId.get(id)?.status ?? ""))}
         onAnswer={readSetup}
       />
     </li>
   );
+  const pickedEnvs =
+    showing === null &&
+    !chat.archived &&
+    envs.filter(isPicked).map((env) => (
+      <li key={`env:${env.repo}`} className="setup">
+        <PickedEnv env={env} onUse={applyEnv} />
+      </li>
+    ));
   const lastSaid = entries.findLast((each) => each.kind === "reply" && each.agent_id === chat.id);
 
   /** What stands under a reply: the plan it brought, a file it handed over. */
@@ -809,6 +823,7 @@ function Conversation({
               )}
               {rows.map((row) => (
                 <Fragment key={row.key}>
+                  {row === afterPick && pickedEnvs}
                   {row === afterSetup && setupCard}
                   {row.type === "turn" ? (
                     <TurnItem
@@ -837,7 +852,15 @@ function Conversation({
                   )}
                 </Fragment>
               ))}
+              {afterPick === undefined && pickedEnvs}
               {afterSetup === undefined && setupCard}
+              {showing === null &&
+                !chat.archived &&
+                envs.filter(hasNews).map((env) => (
+                  <li key={`env-news:${env.repo}`} className="setup">
+                    <EnvNews env={env} onUse={applyEnv} />
+                  </li>
+                ))}
               {seen
                 .filter(({ agentId }) => !grouped && !inPlace.has(agentId))
                 .map((each) => (

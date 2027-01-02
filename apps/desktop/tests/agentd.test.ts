@@ -37,6 +37,10 @@ describe("allowed", () => {
     expect(allowed("GET", "/api/projects/my-app/setup")).toBe(true);
     expect(allowed("POST", "/api/projects/my-app/setup")).toBe(true);
     expect(allowed("GET", "/api/projects/my-app/chats/lead-1a2b/setup")).toBe(true);
+    for (const method of ["GET", "POST"]) {
+      expect(allowed(method, "/api/projects/my-app/env-files")).toBe(true);
+      expect(allowed(method, "/api/projects/my-app/chats/lead-1a2b/env-files")).toBe(true);
+    }
     expect(allowed("POST", "/api/projects/my-app/chats/lead-1a2b/setup")).toBe(true);
     expect(allowed("GET", "/api/projects/my-app/chats/lead-1a2b/setup/output?repo=my%20app")).toBe(true);
     expect(allowed("GET", "/api/projects/my-app/chats/lead-1a2b/setup/output?repo=a&other=b")).toBe(false);

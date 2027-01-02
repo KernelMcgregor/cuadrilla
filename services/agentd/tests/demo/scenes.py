@@ -27,6 +27,7 @@ from agentd import (
     automation,
     copies,
     decisions,
+    env_files,
     run_commands,
     workflow_picks,
     worktree_setup,
@@ -1090,6 +1091,19 @@ def setup(seed: Seed, folder: Path) -> None:
     for name, lock in (("backend", "uv.lock"), ("frontend", "pnpm-lock.yaml")):
         when = seed.now - timedelta(days=2)
         repo.commit(folder / name, f"Lock what {name} needs", {lock: "# demo\n"}, when)
+    # What the env files hold is made up. In backend its own start from a file for worktrees.
+    values = [f"SETTING_{number}=demo\n" for number in range(12)]
+    for name, path, text in (
+        ("backend", ".env", "".join(values)),
+        ("backend", ".env.worktree", "".join(values)),
+        ("frontend", ".env.local", "".join(values)),
+        ("frontend", "packages/mail/.env", "".join(values[:3])),
+    ):
+        (folder / name / path).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name / path).write_text(text)
+        with open(folder / name / ".git/info/exclude", "a") as rules:
+            rules.write(f"/{path}\n")
+    env_files.choose(seed.store, seed.project, "backend", env_files.LEAD)
     frozen = "pnpm install --frozen-lockfile"
     worktree_setup.confirm(seed.store, seed.project, "frontend", frozen)
     places = few(seed)
@@ -1100,6 +1114,8 @@ def setup(seed: Seed, folder: Path) -> None:
         title="Paid-on date for invoices",
     )  # fmt: skip
     run = seed.run(chat, asked, 3.5, 3.1, cost=0.03, model=OPUS, tokens=3000)
+    why = "This task changes the database, so it shouldn’t share yours."
+    env_files.pick(seed.store, chat, "backend", env_files.Pick(env_files.OWN, "lead", why))
     seed.record(chat, chat, run, 3.5, "message", "user", asked)
     said = (
         "**package.json** in frontend names a newer **date-fns** than its lockfile, already on"
