@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { actionCard } from "../src/renderer/chat/ActionCard";
+import { closeNewChat, newChatShown } from "../src/renderer/chats/newChatStore";
 import { RevealContext } from "../src/renderer/layout/reveal";
 import { selectAgent, selectedAgent } from "../src/renderer/session/selection";
 import type { DecisionView, IssueAction } from "../src/renderer/tasks/state";
@@ -59,6 +60,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   selectAgent("");
+  closeNewChat();
   vi.clearAllMocks();
 });
 
@@ -90,7 +92,7 @@ describe("an issue's card", () => {
 
   it("keeps what you changed first, and confirms that", async () => {
     const card = shown();
-    await userEvent.type(card.getByRole("textbox", { name: "Title" }), " above 10,000{Enter}");
+    await userEvent.type(card.getByRole("textbox", { name: "Title" }), " above{Enter} 10,000");
     await press(card, "Edit the text");
     const text = card.getByRole("textbox", { name: "Text" });
     await userEvent.clear(text);
@@ -102,7 +104,7 @@ describe("an issue's card", () => {
       [
         "POST",
         "/api/decisions/8/draft",
-        { title: "CSV export times out above 10,000 ", body: "Shorter", labels: ["bug", "area: export"], version: "a1b2" },
+        { title: "CSV export times out above 10,000", body: "Shorter", labels: ["bug", "area: export"], version: "a1b2" },
       ],
       ["POST", "/api/decisions/8/answer", { answer: "File it", version: "c3d4" }],
     ]);
@@ -138,6 +140,28 @@ describe("an issue's card", () => {
     expect(body).toMatchObject({ workflow: "debug", message: expect.stringContaining("As posted") });
     expect(link).toHaveBeenCalledWith("github", "12", "new-chat-9f", "backend");
     expect(reveal).toHaveBeenCalledWith("chat");
+  });
+
+  it("opens New chat on the issue when its chat can't start, as the card is gone", async () => {
+    const plain = call.getMockImplementation() as (method: string, path: string) => unknown;
+    call.mockImplementation(async (method: string, path: string) => {
+      if (path.endsWith("/answer")) cleanup(); // it leaves with its decision
+      if (path.endsWith("/chats")) throw new Error("No program can run.");
+      return plain(method, path);
+    });
+    await press(shown(), "File it and start a chat");
+    await waitFor(() => expect(newChatShown()?.issue).toMatchObject({ key: "12", source: "github", repo: "backend" }));
+    expect(newChatShown()).toMatchObject({
+      workflow: "debug",
+      error: "backend#12 is filed, but its chat didn’t start: No program can run.",
+    });
+    expect(reveal).toHaveBeenCalledWith("chat");
+  });
+
+  it("hides nothing that is posted", () => {
+    const card = shown({ body: "See this\n\n[//]: # (a hidden note)\n\n<!-- and this -->" });
+    expect(card.getByText(/a hidden note/)).toBeTruthy();
+    expect(card.getByText(/and this/)).toBeTruthy();
   });
 
   it("starts no chat when nothing was filed", async () => {

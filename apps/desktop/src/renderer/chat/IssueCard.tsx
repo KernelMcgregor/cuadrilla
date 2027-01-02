@@ -7,6 +7,7 @@ import { useState } from "react";
 
 import type { ListedIssue } from "../../main/trackers";
 import { problem } from "../chats/api";
+import { openNewChatAgain } from "../chats/newChatStore";
 import { startOnIssue } from "../chats/start";
 import { Badge } from "../design/Badge";
 import { Button, IconButton } from "../design/Button";
@@ -14,6 +15,7 @@ import { Icon } from "../design/Icon";
 import { Markdown } from "../design/Markdown";
 import { Menu } from "../design/Menu";
 import { answerPath } from "../inbox/inbox";
+import { workflowFor } from "../issues/issues";
 import { useDraft } from "../layout/drafts";
 import { useReveal } from "../layout/reveal";
 import { selectAgent } from "../session/selection";
@@ -79,7 +81,13 @@ export function IssueCard({
     if (!thenChat || project === undefined) return;
     const [filed] = (done?.candidate as { done?: Filed[] } | null)?.done ?? [];
     if (filed === undefined) return; // the chat says why it failed
-    selectAgent(await startOnIssue(project, await listed(filed, shown)));
+    // The card is gone by now, and can't say what fails.
+    const on = await listed(filed, shown);
+    try {
+      selectAgent(await startOnIssue(project, on));
+    } catch (failure) {
+      openNewChatAgain(on, workflowFor(on), `${filed.label} is filed, but its chat didn’t start: ${problem(failure)}`);
+    }
     reveal("chat");
   }
 
@@ -257,6 +265,7 @@ function Draft({
           value={draft.title ?? ""}
           disabled={off}
           // A title is one line.
+          onKeyDown={(event) => event.key === "Enter" && event.preventDefault()}
           onChange={(event) => onChange({ title: event.target.value.replace(/\s*\n\s*/g, " ") })}
         />
       )}
@@ -280,7 +289,7 @@ function Draft({
               if (!off && !on.closest("a, button") && !window.getSelection()?.toString()) setWriting(true);
             }}
           >
-            <Markdown text={draft.body ?? ""} />
+            {(draft.body ?? "") === "" ? <span className="about">No text</span> : <Markdown text={draft.body ?? ""} whole />}
             <IconButton icon="rename" label={`Edit the text${of}`} disabled={off} onClick={() => setWriting(true)} />
           </div>
         ))}
