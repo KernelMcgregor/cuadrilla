@@ -353,6 +353,8 @@ def test_a_master_era_database_gets_every_new_table_and_column(tmp_path: Path) -
         "overnight",
         "automation_profiles",
         "run_commands",
+        "setup_commands",
+        "worktree_setups",
         "step_permissions",
         "chat_deliveries",
         "done_rounds",

@@ -1095,6 +1095,38 @@ one set for it while nothing listens there, else one of the chat's. Over HTTP:
 `{"commands": [{"repo": "", "name": "web", "command": "pnpm dev", "port": 5173}]}`, or
 `{"commands": null}` to find them again.
 
+## Setting up worktrees
+
+A new worktree is a bare checkout. A command per repository makes it ready before an agent works in
+it ([ADR 0043](adr/0043-worktree-setup.md)). It is found in the files that Git tracks, and **it doesn't run
+until you confirm it**; what you confirm stays when the repository changes, and it may be none. It is kept
+in `orch.db`, never in the repository.
+
+| found | the command |
+|---|---|
+| `pnpm-lock.yaml`, `bun.lock` | `pnpm install --frozen-lockfile`, `bun install --frozen-lockfile` |
+| `yarn.lock` | `yarn install --frozen-lockfile`, from Yarn 2 on `yarn install --immutable` |
+| `package-lock.json`, `npm-shrinkwrap.json` | `npm ci` |
+| `uv.lock`, `poetry.lock`, `Pipfile.lock` | `uv sync`, `poetry install`, `pipenv sync --dev` |
+| `Gemfile.lock`, `composer.lock`, `mix.lock` | `bundle install`, `composer install`, `mix deps.get` |
+| `go.sum`, `Cargo.lock` | `go mod download`, `cargo fetch --locked` |
+| no lockfile, at the top: `package.json` with dependencies, `[tool.uv]` in `pyproject.toml`, or `requirements.txt` where Git ignores `.venv` | an install with that tool |
+
+A part of the repository with a lockfile of its own is set up too, in its directory; those of tests,
+fixtures and examples are not.
+
+- **When:** before the first turn that may write files in the worktree, also in one that was removed and
+  is brought back, and again once another lockfile is committed there, as after a merge. A planning turn
+  or a question sets nothing up.
+- **With** the chat's [ports](#ports-per-chat), for 15 minutes at most.
+- **When it fails,** no agent starts there. The chat's lead gets the last lines and asks you how to go on,
+  and the chat is *Waiting on you*. You can have it tried again or skipped.
+
+Over HTTP: `GET /api/projects/<name>/setup`, and `POST` with `{"repo": "", "command": "uv sync"}`
+(`""`: none, `null`: find it again); `repo` is `""` in a project that is one repository. Of a chat:
+`GET /api/projects/<name>/chats/<id>/setup`, `GET …/setup/output?repo=<name>` for all it printed, and
+`POST …/setup` with `{"answer": "retry"}` or `{"answer": "skip"}`.
+
 ## Ports per chat
 
 Each chat gets ten ports of its own, between 20000 and 31999, the first time an agent of it runs

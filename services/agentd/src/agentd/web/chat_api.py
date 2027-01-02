@@ -130,6 +130,27 @@ def outcome(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[
     return orch.chat_outcome(path["name"], path["chat_id"])
 
 
+@route("/api/projects/{name}/chats/{chat_id}/setup")
+def setup(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """How setting up the chat's worktrees went (chat_setup)."""
+    return orch.chat_setup(request.path_params["name"], request.path_params["chat_id"])
+
+
+@route("/api/projects/{name}/chats/{chat_id}/setup", post=True)
+def answer_setup(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """`answer`: `retry` or `skip` what failed. Returns chat_setup."""
+    params = request.path_params
+    return orch.answer_chat_setup(params["name"], params["chat_id"], body.get("answer"))
+
+
+@route("/api/projects/{name}/chats/{chat_id}/setup/output")
+def setup_output(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """`?repo=<name>` (absent: the project's only one): {text, cut}, all that its setup printed."""
+    repo = request.query_params.get("repo", "")
+    params = request.path_params
+    return orch.chat_setup_output(params["name"], params["chat_id"], repo)
+
+
 @route("/api/projects/{name}/chats/{chat_id}/steps/{step}/file")
 def gate_file(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
     """{name, text}: the file the gate `step` of that run shows for its approval."""

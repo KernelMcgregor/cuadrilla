@@ -9,7 +9,8 @@ hold what an agent changed there, so the lead gets a copy of the folder at once 
 its agents work in that; one that holds repositories waits until a workflow is picked.
 
 A chat's state (ADR 0015) is `waiting` while an agent of it asks the owner something, else
-`working` while a turn of it is queued or running, or its workflow runs a check, else what is set
+`working` while a turn of it is queued or running, or its workflow runs a check, else `waiting` when
+its worktree could not be set up and the owner has said nothing since (worktree_setup.py), else what is set
 on it (chat_state.py: done, or back to working), else `working` until what follows its last turn is
 decided (Store.at_work), else `in_review`: its agents have finished and
 the owner has not. So it changes with the events themselves; only the idle rule (auto_done) needs
@@ -56,6 +57,7 @@ from . import (
     memories,
     ports,
     steps,
+    worktree_setup,
     worktrees,
 )
 from .archive import due
@@ -187,6 +189,7 @@ class _Reader:
         self.trees = repo_trees.of_project(self.store, project.name)
         self.ports = chat_ports.ranges(self.store)
         self.servers = chat_ports.servers(self.store)
+        self.not_set_up = worktree_setup.unanswered(self.store)
         self._shared: dict[str, bool] = {}
         self._planned: dict[str, bool] = {}
 
@@ -211,6 +214,8 @@ class _Reader:
             return WAITING
         if ids & self.busy or lead.id in self.checking:
             return WORKING
+        if lead.id in self.not_set_up:
+            return WAITING
         if mark := self.is_set(lead).mark:
             return {chat_state.DONE: DONE, chat_state.WORKING: WORKING}.get(mark, IN_REVIEW)
         return WORKING if ids & self.settling else IN_REVIEW
@@ -252,6 +257,9 @@ class _Reader:
             ],
             "agents": len(ids),
             "ports": self.ports[lead.id].view() if lead.id in self.ports else None,
+            "setup_failed": [
+                repo or self.project.name for repo in self.not_set_up.get(lead.id, [])
+            ],
             "servers": [ports.server_view(s) for s in self.servers if s.chat_id == lead.id],
             "created_at": lead.created_at,
             "last_activity": max(self.activity.get(agent_id) or "" for agent_id in ids),
@@ -319,8 +327,8 @@ def chat_list(
     """The project's chats, the last active first, without the archived and the snoozed ones;
     with `archived` only the archived ones, with `snoozed` only the snoozed ones: {id, title,
     state, marked_done, snoozed_until, archived, lead: {id, provider, status}, workflow, plans,
-    diagrams, planned, branch, worktree, worktree_agent, copy, repos, agents, ports, servers, created_at,
-    last_activity}.
+    diagrams, planned, branch, worktree, worktree_agent, copy, repos, agents, ports, setup_failed, servers,
+    created_at, last_activity}.
     `id` is the lead's. `state`: see the module; a plan review counts as a question.
     `marked_done`: {at, how} once the owner (`manual`) or the idle rule (`auto`) marked it
     done, also while its agents still finish, else null. `lead.status` tells how the lead's
@@ -335,8 +343,9 @@ def chat_list(
     Git, is what `worktree` is then. `repos`: in a folder of several repositories, those the chat
     changed, as of its last turn (repo_trees.measure): [{name, branch, base, added, removed,
     merged, edited_by, tests}] (repo_trees.Tree); else empty. `ports`
-    ({first, last}) until something of it needed one; `servers`: what runs for it, on any port
-    (ports.server_view). First runs the idle rule, clear_worktrees and the map's redraw (refresh_map) when they are due."""
+    ({first, last}) until something of it needed one; `setup_failed`: the repositories whose worktree
+    could not be set up, until the owner says something in the chat; `servers`: what runs for it, on any
+    port (ports.server_view). First runs the idle rule, clear_worktrees and the map's redraw (refresh_map) when they are due."""
     project = orch.project(project_name)
     orch.store.reconcile()
     auto_pick.resume(orch.store, orch._launch)  # a chat on Auto whose pick turn a crash left

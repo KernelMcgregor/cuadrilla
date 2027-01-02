@@ -87,6 +87,7 @@ from .core import run_commands as run_command_ops
 from .core import setup as agent_setup
 from .core import state as state_backups
 from .core import usage as usages
+from .core import worktree_setup as worktree_setup_ops
 from .core.dispatch import ORCHESTRATOR_ID as ORCHESTRATOR_ID  # old import path
 from .core.dispatch import slug as slug  # old import path
 from .core.setup import cache_effect as cache_effect  # old import path
@@ -914,6 +915,14 @@ class Orchestrator:
     project_commands = run_command_ops.project_commands
     confirm_project_commands = run_command_ops.confirm_project_commands
     commands_to_run = run_command_ops.commands_to_run
+
+    # -- what sets up each new worktree, and how it went in a chat (core/worktree_setup.py) --
+
+    project_setup = worktree_setup_ops.project_setup
+    confirm_project_setup = worktree_setup_ops.confirm_project_setup
+    chat_setup = worktree_setup_ops.chat_setup
+    chat_setup_output = worktree_setup_ops.chat_setup_output
+    answer_chat_setup = worktree_setup_ops.answer_chat_setup
 
     # -- automation profiles: defaults, projects, chats (core/automation.py) --
 
