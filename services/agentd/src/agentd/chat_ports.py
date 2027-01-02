@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass
+from urllib.parse import quote, unquote
 
 from . import devserver, record
 from .store import Store, chat_of, now
@@ -20,6 +21,7 @@ FIRST, LAST = 20000, 31999
 
 CHAT_ENV = "ORCH_CHAT"  # marks what a chat's agents and terminals start (core/ports.py)
 RANGE_ENV = "ORCH_PORTS"
+RUN_ENV = "ORCH_RUN"  # marks what a run command of the project starts (run_commands.py)
 USER = record.USER  # who started a server: the owner, in a terminal or the Preview
 
 
@@ -41,7 +43,7 @@ class Range:
 @dataclass(frozen=True)
 class Server:
     """A port of the chat that something listens on. `started_by`: an agent's id, USER, or None
-    when that could not be told."""
+    when that could not be told; `run`: the name of the run command that started it, if one did."""
 
     chat_id: str
     port: int
@@ -49,6 +51,16 @@ class Server:
     name: str
     started_by: str | None
     since: str = ""
+    run: str | None = None
+
+
+def run_mark(name: str) -> str:
+    """The run command's name as RUN_ENV holds it: without spaces, where `ps` ends a variable."""
+    return quote(name, safe="")
+
+
+def run_of(mark: str | None) -> str | None:
+    return unquote(mark) if mark else None
 
 
 def ranges(store: Store) -> dict[str, Range]:
@@ -100,7 +112,7 @@ def servers(store: Store) -> list[Server]:
     """The running servers of every chat, as of the last look (`sync`), by port."""
     with store.connection() as conn:
         rows = conn.execute(
-            "SELECT chat_id, port, pid, name, started_by, since FROM chat_servers"
+            "SELECT chat_id, port, pid, name, started_by, since, run FROM chat_servers"
             " ORDER BY port, chat_id"
         ).fetchall()
     return [Server(*row) for row in rows]
@@ -120,15 +132,15 @@ def sync(store: Store, found: list[Server]) -> None:
         for key, server in after.items():
             if key in before:
                 conn.execute(
-                    "UPDATE chat_servers SET pid = ?, name = ?, started_by = ?"
+                    "UPDATE chat_servers SET pid = ?, name = ?, started_by = ?, run = ?"
                     " WHERE chat_id = ? AND port = ?",
-                    (server.pid, server.name, server.started_by, *key),
+                    (server.pid, server.name, server.started_by, server.run, *key),
                 )
             else:
                 conn.execute(
-                    "INSERT INTO chat_servers (chat_id, port, pid, name, started_by, since)"
-                    " VALUES (?, ?, ?, ?, ?, ?)",
-                    (*key, server.pid, server.name, server.started_by, now()),
+                    "INSERT INTO chat_servers (chat_id, port, pid, name, started_by, since, run)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (*key, server.pid, server.name, server.started_by, now(), server.run),
                 )
                 record.chat_note(conn, server.chat_id, _line(conn, server))
 

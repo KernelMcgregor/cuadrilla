@@ -410,7 +410,9 @@ def test_unknown_names_are_named_in_the_refusal(store: Store) -> None:
     mcp.add(store, remote())
     with pytest.raises(ValueError, match=r"unknown MCP server 'docs-db' \(added: remote-docs\)"):
         capabilities.known("mcp:docs-db", store)
-    with pytest.raises(ValueError, match=r"unknown capability 'jira' \(known: chrome, preview\)"):
+    with pytest.raises(
+        ValueError, match=r"unknown capability 'jira' \(known: chrome, preview, diagrams\)"
+    ):
         capabilities.known("jira", store)
 
 
@@ -458,7 +460,7 @@ def test_a_name_without_a_server_is_off_and_not_listed(store: Store) -> None:
 
     found = capabilities.resolve(store, agent(own={"mcp:gone": True}))
 
-    assert [item.name for item in found.items] == ["chrome", "preview"]
+    assert [item.name for item in found.items] == ["chrome", "preview", "diagrams"]
     assert found.record() == {"on": [], "skipped": {}}
 
 
@@ -558,7 +560,10 @@ def test_the_owner_adds_and_lists_a_server(orch: Orchestrator) -> None:
         "agents": {},
     }
     assert orch.mcp_show("mcp:docs-db") == orch.mcp_show("docs-db") == added
-    assert [entry["kind"] for entry in orch.capability_list()] == ["builtin", "builtin", "mcp"]
+    assert [entry["kind"] for entry in orch.capability_list()] == [
+        *["builtin"] * 3,
+        "mcp",
+    ]
 
 
 def test_a_url_server_is_listed_without_its_path(orch: Orchestrator) -> None:

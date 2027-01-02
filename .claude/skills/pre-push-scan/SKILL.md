@@ -21,8 +21,8 @@ names, email addresses, local user paths, hostnames, credentials or recorded ses
    git log --format=%B master..HEAD | grep -nE '/Users/|/home/[a-z]|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}'
    ```
 
-   Expected hits: the commit trailer `Co-Authored-By: Claude <noreply@anthropic.com>`, and the
-   docs' placeholder `/home/dev/…`. Judge every other hit.
+   Expected hit: the docs' placeholder `/home/dev/…`. A `Co-Authored-By` or `Claude-Session`
+   trailer is a finding too: commits carry no AI attribution (AGENTS.md). Judge every other hit.
 3. Read new or changed fixtures, recorded output and logs (`tests/fixtures/`, any `.json`,
    `.jsonl`, `.sql` or `.log` in the diff) in full: session data does not match a pattern.
 4. Look for names that a pattern cannot know: people, companies, customers, machines and

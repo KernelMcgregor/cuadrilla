@@ -2,7 +2,8 @@
 
 A workflow sets how a task runs (spec, "What it does" 4 and 24): the steps it goes through, which
 agents do each one and on which models, where it stops for you, what must hold before it goes on,
-and how it ends: a merge, a pull request, a report or nothing. A workflow is a YAML file, in the
+and how it ends: a merge, a pull request, a report or nothing. How far agents go without you is
+not in it but in the project's [automation profile](automation.md). A workflow is a YAML file, in the
 repository so that the team gets it with the code, or in your own folder. cuadrilla ships eleven,
 and you can write your own.
 
@@ -13,7 +14,8 @@ This page has, in order:
 - [the built-in workflows](#built-in-workflows), each with its steps and when to use it;
 - [workflows with steps](#workflows-with-steps): the blocks, rules and endings, and how a chat
   runs them;
-- [roles](#roles), the agents that steps and teams are made of;
+- [roles](#roles), the agents that steps and teams are made of, and the
+  [skills and tools](#skills-and-tools) they work with;
 - the [fields](#fields) of a team and what they do [at run time](#at-run-time);
 - where workflows are [looked up](#lookup), how they are [checked](#validation) and
   [chosen](#choosing-a-workflow), the [commands](#commands), and
@@ -483,9 +485,10 @@ advisor, a Haiku explorer and test runner, and agents it makes itself for a slic
 did not build it, judges the work against the spec and writes `approval.md`.
 
 The end merges into the base branch when the approver approved, `checks_pass` and
-`no_new_dependencies` hold, and the project allows it. Otherwise the chat waits on you with the
-reason (`otherwise: ask`). Give the project `checks` and `allow_merge: true` in
-`.agents/config.yaml` for it to merge; a protected branch is never merged into
+`no_new_dependencies` hold, and the project and your automation profile allow it. Otherwise the
+chat waits on you with the reason (`otherwise: ask`). Give the project `checks` and
+`allow_merge: true` in `.agents/config.yaml`, and list the base branch in your automation profile,
+for it to merge; a protected branch is never merged into
 ([Endings](#endings)). Use it for work you want done hands-off, with you as the escape hatch.
 
 ### `loop-until-green`
@@ -528,7 +531,7 @@ file with `steps` needs an `end`; a file without them may not have one.
 
 | Block | What it does | Settings |
 | --- | --- | --- |
-| Agent step | One lead agent does one job in a new session. | `agent`: a `role`, `instructions` of its own, or both; `program` (`claude`, `codex`, `opencode`), `model` and `effort`; `tools`; `read_only`; `owns`, the only paths it may change. Beside `agent`: `output`, the file it hands over; `results`, the verdicts it may give; `caps`: `turns`, `minutes` and `cost_usd` |
+| Agent step | One lead agent does one job in a new session. | `agent`: a `role`, `instructions` of its own, or both; `program` (`claude`, `codex`, `opencode`), `model` and `effort`; `tools`; `read_only`; `owns`, the only paths it may change. Beside `agent`: `output`, the file it hands over; `results`, the verdicts it may give; `caps`: `turns`, `minutes` and `cost_usd`; `done_means`, [what the step changes](#done-means) in the checks before it is done |
 | Sub-agents | The step's agent fans out to workers ([below](#sub-agents)). | `agent.sub_agents`: `from`: `roles` (only those in `roles`), `roles_and_own`, or `own`; `max_at_once`, 1 to 32; `worktrees`: `separate` or `shared` |
 | Gate | Waits for you. | `show`: a file of the task folder, or `diff`; `ask`: the question; at least one of them. `timeout`: `minutes`, and `then`: `approve` or `stop` |
 | Loop | Goes back and repeats until a check passes. | `back_to`, this step or an earlier one (this step when left out); `until`, conditions; `max_rounds`, 1 to 20, required; `fresh_context`, true by default |
@@ -608,6 +611,27 @@ is refused when the chat starts, and a step on a chat whose program cannot enfor
 on you with Retry and Stop. As with any owned paths, commands run through Bash are not
 checked. A parallel step cannot have `owns` yet.
 
+### Done means
+
+An agent step that changed the work is done only once that passes what *done means* in the chat's
+automation profile: the project's `checks`, the Preview, a review agent, your OK. What fails goes
+back to the step's lead, up to the profile's tries, and then the chat asks you
+([automation.md](automation.md#done-means)). A step can change which checks it
+needs:
+
+```yaml
+- id: build
+  agent: {role: lead, instructions: Build the approved plan.}
+  done_means:
+    add: [build]     # besides the profile's
+    skip: [review]   # the next step is the review
+```
+
+The names are `tests`, `lint`, `types`, `build` (any of them runs the project's `checks`),
+`review`, `preview` and `owner`. A step inside a parallel block takes no `done_means`: it is not
+checked by itself. A merge needs all the profile asks for, whatever a step skipped,
+also at a workflow's end.
+
 ### Rules
 
 cuadrilla checks these itself. An agent's word does not count, and a rule that cannot be checked
@@ -663,9 +687,13 @@ rules and its action run in a process of their own, as a loop's do, while the ch
 - **`pull_request`** needs every change committed first: a file left uncommitted in the chat's
   worktree waits on you before the rules run. It then pushes the chat's branch to the remote
   (`origin`, else the only one) and opens a pull request into the base branch with the GitHub CLI
-  (`gh`), signed in as you, with the report as its description. It looks for an open pull request
-  of the branch first, so an end that runs again pushes to it and opens no second one. A push or
-  a `gh` that fails, or no `gh` installed, waits on you with the reason. A branch with no commit
+  (`gh`), or a merge request with the GitLab CLI (`glab`) when the remote is on GitLab, signed
+  in as you, with the report as its description. The pull request is a draft; the chat's
+  [automation profile](adr/0026-automation-profiles.md#the-git-steps-671) can take it out of
+  draft when the checks pass, or leave opening it to you, and then the end pushes nothing. It
+  looks for an open pull request of the branch first, so an end that runs again pushes to it and
+  opens no second one. A push or a `gh` or `glab` that fails, or none installed, waits on you
+  with the reason. A branch with no commit
   of its own opens nothing.
 - **`merge`** needs every change committed too, and the project's permission. It first merges the
   base branch as it is now (fetched from the remote) into the chat's branch, so the rules are
@@ -679,8 +707,11 @@ rules and its action run in a process of their own, as a loop's do, while the ch
 
 Merging also needs the project's permission (`allow_merge`), which is off by default, and never
 goes into a protected branch: one the project lists in `protected_branches`, or one the host
-protects, which cuadrilla asks the host with `gh`. A host that cannot be asked (no `gh`, no
-sign-in, a host other than GitHub) counts as protecting it. If either stands in the way, the
+protects, which cuadrilla asks the host with `gh`, or `glab` on GitLab. A host that cannot be
+asked (no `gh` or `glab`, no sign-in, a host other than GitHub and GitLab) counts as protecting
+it. Your [automation profile](automation.md#letting-it-merge) must let it merge too: its merge setting on
+listed branches, with the base branch on the list. The Review preset, where every project starts,
+merges nothing. If any of these stands in the way, the
 chat waits on you and says which. With no remote, only the project's list counts and a merge is
 a local one, and an end that opens a pull request leaves the chat In review
 with its branch. In a folder without Git both leave it In review with its changes for you to
@@ -901,7 +932,9 @@ refused for want of Git: see [Several repositories](#several-repositories).
 
 In the app, a chat that runs a workflow with steps shows its run over the conversation while it
 works or waits on you: a card per step with its agent, its state and the file it hands over, the
-agents it started, the checklist of the one at work, and what the end will do. **Edit workflow** in
+agents it started, the checklist of the one at work, and what the end will do. On a wide window the
+details of the step at work are beside the conversation, or those of the step or worker you pick in
+the cards. **Edit workflow** in
 the chat's header opens the editor. A chat on `default`, or in several repositories, has its steps
 in a row in the Progress panel instead, the current one marked, then the end's. A gate shows
 while it waits on you; once passed, it is part of the step before it. A step the run went back
@@ -1074,6 +1107,31 @@ A workflow uses roles in four places:
 - **Copying.** `cuadrilla workflow copy` takes the role files a workflow names to the other
   project, except the built-in and the vendored ones ([Copying and importing](#copying-and-importing)).
 
+## Skills and tools
+
+What an agent knows and can use comes from three places: its program's own tools, the files of the
+project and yours (skills, instructions, hooks, MCP servers), and its role. The desktop app
+shows all of it in Workflows › **Skills and tools**: each skill and instruction file, the programs
+that read it, and what each MCP server and hook runs
+([apps/desktop](../apps/desktop/README.md#skills-and-tools)).
+
+- **Give a role skills.** `skills` in a role's file, or in the workflow's `roles`, are what its
+  agents start with when their lead picks none
+  ([skill routing](configuration.md#skill-routing)). In the app, a role's **Tools and skills** offers
+  the folder's skills as you type.
+- **Give a role fewer tools.** `tools` in the same places sets its built-in tools.
+- **Write or change a skill.** **New skill** makes one in the project's `.claude/skills/`, and
+  **Edit** opens one of the project's. A plugin's skill or one of your own can only be read: **Copy to
+  this project** makes a copy to edit.
+- **Reach every program.** Each reads its own folders
+  ([the list](configuration.md#what-shapes-a-projects-agents)), so a skill only in `.claude/skills/`
+  is unknown to Codex and Gemini CLI. The page warns of it, and of two different skills with one name.
+
+A skill tells an agent how to do something. It is followed, not enforced: what must hold goes in a
+step's [rules](#rules) or in [done means](#done-means). When a skill of the project says otherwise than
+your automation profile on commits, pushes, pull requests, merges or permissions, the skill wins, and
+the page warns on it ([automation.md](automation.md#skills-and-the-profile)).
+
 ## Fields
 
 Every field of a workflow file. Besides `steps` and `end`, they set the team that runs each
@@ -1205,9 +1263,11 @@ section that states the questions and pull request gates:
   the `## Workflow` section names the file it writes its plan to,
   `.agents/tasks/<task>/plans/<task>-plan.md`, before it spawns anyone. Plan
   mode needs a provider that can hold a plan for review (Claude): a lead on another one starts
-  without the gate.
+  without the gate. In a chat, the profile's [Plan first](automation.md#plan-first) holds where
+  this gate is off or can't hold.
 - `pr`: `true` (the default) has the lead ask you with `request_decision` before it opens a
-  pull request; `false` lets it open one when the work is checked.
+  pull request; `false` leaves it to the chat's
+  [automation profile](adr/0026-automation-profiles.md#the-git-steps-671).
 
 Outside a chat, the built-in `default` turns every gate on, so a new Claude lead plans first;
 in a chat, its plan is a step and you approve it at a gate.
@@ -1327,6 +1387,11 @@ nothing of a workflow is written into the task folder before the pick.
 The list is every workflow the lookup finds (the repo's, yours and the built-in ones) that has
 steps the chat can run here; one that runs Fable is left out without your consent
 ([Fable](#fable)). The tool refuses any other name, and says which ones the chat can run.
+
+A message that asks for no change to the files, such as a question or a
+[quick action](agents.md#quick-actions), needs no workflow: the lead picks `none` and answers, or acts,
+in that same turn. Your next message is a pick turn again, and becomes the task of the workflow it
+picks. Meanwhile a chat in a folder of several repositories has no worktrees.
 
 When that turn has ended, the chat records the workflow, notes `Auto picked <name>: <why>`, and
 its first step starts in a new session with your first message, as in a chat that named the

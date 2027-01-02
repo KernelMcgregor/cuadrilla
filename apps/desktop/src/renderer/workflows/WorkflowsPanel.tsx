@@ -1,6 +1,6 @@
 // The Workflows view: its sidebar (Side), and beside it the library of the workflows the lookup
 // finds (the folder's, the user's and the built-in ones; WorkflowsLibrary), the Roles page
-// (RolesPage), or an editor for a workflow, a duplicate of one, an imported file or a new one. The
+// (RolesPage), Skills and tools (skills/SkillsPage.tsx), or an editor for a workflow, a duplicate of one, an imported file or a new one. The
 // editor shows the steps on a canvas with an inspector (WorkflowCanvas), or the raw YAML. Both share
 // the file's text: a canvas edit is written into it with its comments kept (yamlDoc.ts), and the
 // text is read back when the canvas opens. agentd checks the workflow (`/api/workflows/check`) as
@@ -12,8 +12,9 @@ import { problem as message } from "../chats/api";
 import { Dot } from "../design/Badge";
 import { Button } from "../design/Button";
 import { Icon } from "../design/Icon";
-import { List, ListRow } from "../design/List";
+import { List, ListRow, Rows } from "../design/List";
 import { Segmented } from "../design/Segmented";
+import { SkillsPage } from "../skills/SkillsPage";
 import { useLiveState } from "../tasks/useLiveState";
 import { RunHistory } from "./RunHistory";
 import { TryOnIssue } from "./TryOnIssue";
@@ -89,8 +90,14 @@ function placeOf(row: WorkflowRow | null): string | null {
   return `${row.origin === "user" ? "~/" : ""}${row.file.slice(at)}`;
 }
 
-/** `show`: the workflow to open; a new object opens it again. */
-export function WorkflowsPanel({ show }: { show?: { project: string; name: string } }) {
+/** `show`: the workflow to open, `go`: the page to show; a new object does it again. */
+export function WorkflowsPanel({
+  show,
+  go,
+}: {
+  show?: { project: string; name: string };
+  go?: { page: Page };
+}) {
   const { state, running, starts } = useLiveState();
   // The window's folder; "" before it is known, or without one (the user's and built-in ones).
   const project = state?.projects[0]?.name ?? "";
@@ -136,7 +143,7 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
       const query = project ? `?${new URLSearchParams({ project })}` : "";
       const next = asWorkflowList(await call("GET", `/api/workflows${query}`));
       if (ticket !== latest.current) return null;
-      if (next === null) throw new Error("agentd sent no list of workflows");
+      if (next === null) throw new Error("The service sent no list of workflows");
       setList(next);
       setListOf(project);
       setLoadError(null);
@@ -312,6 +319,10 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
     open(row, list.targets);
   }, [show, list, listOf, project]);
 
+  useEffect(() => {
+    if (go !== undefined) setPage(go.page);
+  }, [go]);
+
   /** agentd's check of the draft. */
   async function check(current: Draft): Promise<Checked | null> {
     const shows = () => shown.current?.key === current.key;
@@ -411,6 +422,24 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
   }
 
   const targets = list?.targets ?? ["user"];
+
+  if (page === "skills") {
+    return (
+      <div className="workflows" data-page="skills" data-stale={!running}>
+        <SkillsPage
+          key={project}
+          project={project}
+          starts={starts}
+          page={page}
+          onPage={setPage}
+          onRole={(name) => {
+            setRole({ name });
+            setPage("roles");
+          }}
+        />
+      </div>
+    );
+  }
 
   if (page === "roles") {
     return (
@@ -570,10 +599,10 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
         {current.length > 0 && (
           <>
             <h3 className="workflows-heading">Running now</h3>
-            <ul className="workflows-running" aria-label="Running now">
+            <Rows className="workflows-running" aria-label="Running now">
               {current.map((run) => (
                 <li key={run.chat} title={run.place === null ? undefined : `Step ${run.place}`}>
-                  <Dot tone={run.waiting ? "waiting" : "working"} aria-hidden="true" />
+                  <Dot pulses tone={run.waiting ? "waiting" : "working"} aria-hidden="true" />
                   <span className="workflows-running-title">{run.title}</span>
                   <span className="workflows-running-step">
                     {run.step === null ? workflowTitle(run.workflow) : titled(run.step)}
@@ -581,7 +610,7 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
                   </span>
                 </li>
               ))}
-            </ul>
+            </Rows>
           </>
         )}
         <p className="workflows-about">

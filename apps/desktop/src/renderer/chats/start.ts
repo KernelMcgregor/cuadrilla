@@ -33,6 +33,8 @@ export interface StartWith {
   provider?: string;
   model?: string;
   effort?: string;
+  /** An automation preset for this chat alone. */
+  profile?: string;
 }
 
 /** Starts the chat; its id. */

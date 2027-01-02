@@ -1,6 +1,7 @@
 # ADR 0009: Dictation streams to Deepgram from the main process
 
-**Status:** accepted, 2026-12-19
+**Status:** accepted, 2026-12-19; the default engine and where it is set up are amended by
+[ADR 0034](0034-dictation-on-the-mac.md)
 
 ## Context
 

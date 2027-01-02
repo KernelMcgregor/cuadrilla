@@ -2,8 +2,10 @@
 or working, snooze, archive, delete, and read a chat's record, its agents' checklists and its
 workflow run; and a workflow's runs in the folder (core/run_view.py). In a folder without Git
 (core/folders.py) also a chat's snapshots, undoing a file and applying its changes; the changes
-themselves are the code view's, of the chat's lead (code_api.py). `ROUTES` is mounted by app.py,
-behind its LocalOnly middleware like every route. Following up in a chat is a message to its lead
+themselves are the code view's, of the chat's lead (code_api.py). And its pull requests, opened by
+the owner (core/open_pr.py), and how else its work lands (core/land.py). And the pull requests of
+the folder between any two branches (core/new_pull.py), and work moved between them (core/move.py). `ROUTES` is mounted by app.py, behind its
+LocalOnly middleware like every route. Following up in a chat is a message to its lead
 (`POST /api/agents/{id}/messages`).
 
 The listing holds the paths of the owner's worktrees, so, like the code view's reads, these
@@ -18,6 +20,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
+from .. import owner
 from ..core.chats import RECORD_PAGE
 from ..core.run_view import RUNS_PAGE
 from ..service import NeedsConfirmation, Orchestrator, OrchestratorError
@@ -50,6 +53,13 @@ def _text(body: dict[str, Any], key: str) -> str | None:
     if value is not None and not isinstance(value, str):
         raise OrchestratorError(f"'{key}' must be a text")
     return (value or "").strip() or None
+
+
+def _draft(body: dict[str, Any]) -> bool:
+    draft = body.get("draft", False)
+    if not isinstance(draft, bool):
+        raise OrchestratorError("'draft' is true or false")
+    return draft
 
 
 @route("/api/projects/{name}/chats")
@@ -95,11 +105,29 @@ def checklists(orch: Orchestrator, request: Request, body: dict[str, Any]) -> di
     return {"checklists": orch.chat_checklists(path["name"], path["chat_id"])}
 
 
+@route("/api/projects/{name}/chats/{chat_id}/team")
+def team(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """{agents, other_commits, truncated, unreadable}: what each agent of the chat is for and what
+    it did (core/team_view.py). Asks git."""
+    path = request.path_params
+    return orch.chat_team(path["name"], path["chat_id"])
+
+
 @route("/api/projects/{name}/chats/{chat_id}/steps")
 def steps(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
-    """{run}: the chat's latest workflow run with steps (core/run_view.py); null: none."""
+    """{run, checks}: the chat's latest workflow run with steps (core/run_view.py), and its latest
+    checks of what *done* means (done_means.view); null: none."""
     path = request.path_params
-    return {"run": orch.chat_run(path["name"], path["chat_id"])}
+    given = (path["name"], path["chat_id"])
+    return {"run": orch.chat_run(*given), "checks": orch.chat_checks(*given)}
+
+
+@route("/api/projects/{name}/chats/{chat_id}/outcome")
+def outcome(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """What happened in the chat (core/outcome.py): {state, ended, said, repos, checks, tests,
+    next}. Asks the host for its pull requests."""
+    path = request.path_params
+    return orch.chat_outcome(path["name"], path["chat_id"])
 
 
 @route("/api/projects/{name}/chats/{chat_id}/steps/{step}/file")
@@ -120,14 +148,16 @@ def workflow_runs(orch: Orchestrator, request: Request, body: dict[str, Any]) ->
 @route("/api/projects/{name}/chats", post=True)
 def start(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
     """`message`, and optionally `workflow`, `provider`, `model`, `effort`, `branch` (to start
-    from), `repo` (which one it is in, in a folder of several) and `trial` (true: the workflow editor's try of `workflow`): {chat, run_id, note}."""
+    from), `repo` (which one it is in, in a folder of several), `profile` (an automation preset for
+    this chat alone) and `trial` (true: the workflow editor's try of `workflow`): {chat, run_id,
+    note}."""
     message = _text(body, "message")
     if message is None:
         raise OrchestratorError("'message' is required")
     trial = body.get("trial", False)
     if not isinstance(trial, bool):
         raise OrchestratorError("'trial' is true or false")
-    keys = ("workflow", "provider", "model", "effort", "branch", "repo")
+    keys = ("workflow", "provider", "model", "effort", "branch", "repo", "profile")
     options = {key: _text(body, key) for key in keys}
     return orch.start_chat(request.path_params["name"], message, trial=trial, **options)
 
@@ -161,6 +191,17 @@ def done(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str
         return {"confirm": str(exc)}
 
 
+@route("/api/projects/{name}/chats/{chat_id}/looks-good", post=True)
+def looks_good(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """The owner tried the chat's change, `round` of the live state's `ready`, and it is right:
+    {chat_id}. Refused once the chat went on (core/ready.py)."""
+    path = request.path_params
+    round_id = body.get("round")
+    if not isinstance(round_id, int) or isinstance(round_id, bool):
+        raise OrchestratorError("'round' must be a number")
+    return orch.looks_good(path["name"], path["chat_id"], round_id)
+
+
 @route("/api/projects/{name}/chats/{chat_id}/working", post=True)
 def working(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
     """Back to working: {chat}."""
@@ -188,6 +229,161 @@ def delete(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[s
         return {"confirm": str(exc)}
 
 
+@route("/api/projects/{name}/chats/{chat_id}/pull-request")
+def pull_request(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """{title, body, repos}: what the owner's Open PR starts from, for each repository the
+    chat changed, with the pull request it has (core/open_pr.py). Asks the host."""
+    path = request.path_params
+    return orch.pull_request_drafts(path["name"], path["chat_id"])
+
+
+@route("/api/projects/{name}/chats/{chat_id}/pull-request", post=True)
+def open_pull_request(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """`base`, `title`, optionally `body`, `draft` (true: as one), and `repo` in a folder of
+    several: pushes, then opens it: {pull_request: {number, url, state, draft, opened}};
+    `opened` false: it was open already."""
+    path = request.path_params
+    text = body.get("body") or ""
+    if not isinstance(text, str):
+        raise OrchestratorError("'body' must be a text")
+    base, title = _text(body, "base") or "", _text(body, "title") or ""
+    repo, draft = _text(body, "repo"), _draft(body)
+    opened = orch.open_pull_request(path["name"], path["chat_id"], base, title, text, repo, draft)
+    return {"pull_request": opened}
+
+
+@route("/api/projects/{name}/new-pull-request")
+def new_pull_options(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """`?head=` and `&base=`, two branches (default: by the project's branch flow);
+    `&fetch=1` fetches first: {head, base, branches, bases, unfetched, repos}, what a pull request
+    would bring in each repository (core/new_pull.py). Asks the host."""
+    query = request.query_params
+    head, base = query.get("head") or None, query.get("base") or None
+    fetch = query.get("fetch") in ("1", "true")
+    return orch.new_pull_options(request.path_params["name"], head, base, fetch)
+
+
+@route("/api/projects/{name}/new-pull-request", post=True)
+def open_new_pull(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """`head`, `base`, `title`, optionally `body`, `draft`, and `repo` in a folder of several:
+    {pull_request: {number, url, state, draft, base, opened}}. The owner's (owner.py)."""
+    text = body.get("body") or ""
+    if not isinstance(text, str):
+        raise OrchestratorError("'body' must be a text")
+    head, base, title = (_text(body, key) or "" for key in ("head", "base", "title"))
+    name, proof = request.path_params["name"], request.headers.get(owner.HEADER)
+    repo, draft = _text(body, "repo"), _draft(body)
+    opened = orch.open_new_pull(name, head, base, title, text, repo, draft, proof)
+    return {"pull_request": opened}
+
+
+@route("/api/projects/{name}/new-pull-request/draft", post=True)
+def draft_new_pull(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """`head`, `base`, and `repos`, the names of those to open in (default: all): {title, body},
+    written from the commits by a quick model of the lead's program."""
+    repos = body.get("repos")
+    if repos is not None and not (
+        isinstance(repos, list) and all(isinstance(r, str) for r in repos)
+    ):
+        raise OrchestratorError("'repos' is a list of names")
+    head, base = _text(body, "head") or "", _text(body, "base") or ""
+    return orch.draft_new_pull(request.path_params["name"], head, base, repos)
+
+
+@route("/api/projects/{name}/branches")
+def branches(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """{repos: [{name, branches: [{name, is, chat, title}]}]}: the branches here, to move work
+    between (core/move.py)."""
+    return orch.branches(request.path_params["name"])
+
+
+@route("/api/projects/{name}/move/plan", post=True)
+def move_plan(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """`action` (merge, rebase or cherry-pick), `source`, `target`, and optionally `repos`, their
+    names, and `commits`, to pick: what it would do in each repository (core/move.py). It changes
+    nothing. Asks the host."""
+    action, target = _text(body, "action") or "", _text(body, "target") or ""
+    name, repos = request.path_params["name"], body.get("repos")
+    if repos is not None and not isinstance(repos, list):
+        raise OrchestratorError("'repos' is a list of names")
+    commits = body.get("commits")
+    return orch.move_plan(name, action, _text(body, "source"), target, repos, commits)
+
+
+@route("/api/projects/{name}/move", post=True)
+def move(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """The same with `repos`, [{name, tip, head}] as the plan gave them: does it: {moved: [{name,
+    branch, commit, files, chat}]}. The owner's (owner.py)."""
+    action, target = _text(body, "action") or "", _text(body, "target") or ""
+    name, proof = request.path_params["name"], request.headers.get(owner.HEADER)
+    source, commits = _text(body, "source"), body.get("commits")
+    return orch.move(name, action, source, target, body.get("repos") or [], commits, proof)
+
+
+@route("/api/projects/{name}/chats/{chat_id}/pull-request-ready", post=True)
+def drafts_ready(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """Pushes, and takes the chat's draft pull requests out of draft: {marked: [{number, url,
+    state, draft}]}. The owner's (owner.py)."""
+    path, proof = request.path_params, request.headers.get(owner.HEADER)
+    return orch.mark_drafts_ready(path["name"], path["chat_id"], proof)
+
+
+@route("/api/projects/{name}/chats/{chat_id}/land")
+def land_options(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """How the chat's work can land: land_options (core/land.py). Asks the remotes and the host."""
+    path = request.path_params
+    return orch.land_options(path["name"], path["chat_id"])
+
+
+@route("/api/projects/{name}/chats/{chat_id}/land", post=True)
+def land(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """`way` (merge or push) and `repos`, [{name, base, tip, head}] as land_options gave them:
+    {landed: [{name, base, commit, note}]}. The owner's (owner.py)."""
+    path, proof = request.path_params, request.headers.get(owner.HEADER)
+    way = _text(body, "way") or ""
+    return orch.land(path["name"], path["chat_id"], way, body.get("repos"), proof)
+
+
+@route("/api/projects/{name}/chats/{chat_id}/land-base", post=True)
+def land_base(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """`branch`: the base the chat's work goes into from now on, null for its own; then as
+    land_options. The owner's (owner.py)."""
+    path, proof = request.path_params, request.headers.get(owner.HEADER)
+    return orch.set_land_base(path["name"], path["chat_id"], _text(body, "branch"), proof)
+
+
+@route("/api/projects/{name}/chats/{chat_id}/merge", post=True)
+def start_merge(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """`repos`, [{name, base, tip, head}] as land_options gave them: merges the base into the chat's
+    branch where the two conflict, and leaves it unfinished: {merging: [{name, base, files}]}
+    (core/conflicts.py). The owner's (owner.py)."""
+    path, proof = request.path_params, request.headers.get(owner.HEADER)
+    return orch.start_merge(path["name"], path["chat_id"], body.get("repos") or [], proof)
+
+
+@route("/api/projects/{name}/chats/{chat_id}/conflicts")
+def resolution(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """{resolution}: the agent asked to resolve the merge's conflicts, {agent, run, files, working,
+    failed}, or null."""
+    path = request.path_params
+    return {"resolution": orch.resolution(path["name"], path["chat_id"])}
+
+
+@route("/api/projects/{name}/chats/{chat_id}/conflicts", post=True)
+def resolve(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """Has an agent resolve the conflicts left: {resolution}. The owner's (owner.py)."""
+    path, proof = request.path_params, request.headers.get(owner.HEADER)
+    return {"resolution": orch.resolve_conflicts(path["name"], path["chat_id"], proof)}
+
+
+@route("/api/projects/{name}/chats/{chat_id}/merge-over", post=True)
+def merge_over(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """The owner finished or aborted the merge: {merging}, whether another repository's is left.
+    The owner's (owner.py)."""
+    path, proof = request.path_params, request.headers.get(owner.HEADER)
+    return orch.merge_over(path["name"], path["chat_id"], proof)
+
+
 @route("/api/projects/{name}/chats/{chat_id}/snapshots")
 def snapshots(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
     """{snapshots: [{id, at, label, agent, run, files}]}, the newest first."""
@@ -212,3 +408,10 @@ def apply(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[st
         return orch.apply_chat(path["name"], path["chat_id"], body.get("paths"), confirm)
     except NeedsConfirmation as exc:
         return {"confirm": str(exc)}
+
+
+@route("/api/projects/{name}/applied")
+def applied(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """{files: [{path, chat_id}]}: the folder's files that a chat's apply wrote, or deleted, and
+    that have not changed since."""
+    return {"files": orch.applied_files(request.path_params["name"])}

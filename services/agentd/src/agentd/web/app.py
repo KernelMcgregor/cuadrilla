@@ -29,7 +29,7 @@ from starlette.responses import HTMLResponse, JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from .. import __version__, config, roles
+from .. import __version__, config, owner, roles
 from ..core.chats import title_of
 from ..models import Agent, RunStatus
 from ..service import (
@@ -49,7 +49,16 @@ from ..settings import (
     ROLE_MODELS,
     TIERS,
 )
-from . import board_api, chat_api, code_api, live, memory_api, workflow_api
+from . import (
+    automation_api,
+    board_api,
+    chat_api,
+    code_api,
+    live,
+    memory_api,
+    run_api,
+    workflow_api,
+)
 
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
@@ -180,6 +189,10 @@ def state(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
                 "git": project.git,
                 # Its repositories, found on the disk: {name, path, branch} (ADR 0019).
                 "repos": orch.project_repositories(project),
+                # The system refuses to let it be read: `repos` is then not known, not none.
+                "refused": orch.project_refused(project),
+                # When its map last changed; null: it has none (core/diagram_views.py).
+                "map": orch.map_drawn_at(project),
                 "agents": [a for a in agents if a["project"] == project.name],
             }
             for project in orch.projects()
@@ -217,6 +230,12 @@ def state(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
         ],
         # The open ones, oldest first: the header count and the decisions dialog.
         "decisions": orch.list_decisions(),
+        # The chats whose work is checked now: no turn of theirs runs, so without them nothing here
+        # would change, and no page would read its chats again, when the checks end.
+        "checking": orch.checking(),
+        # The chats whose change waits for the owner to try it (core/ready.py): the desktop app
+        # starts their Preview.
+        "ready": orch.ready_to_test(),
         # Overnight mode: on, until, and the morning summary not put away (core/overnight.py).
         "overnight": orch.overnight(),
         # The servers that run for the chats (watch_servers), for the Terminal and the Preview.
@@ -309,9 +328,10 @@ async def live_state(request: Request) -> Response:
         def checklists() -> dict[str, Any]:
             try:
                 now = orch.chat_checklists(project, chat_id)
+                checks = orch.chat_checks(project, chat_id)
             except OrchestratorError:  # deleted since
-                now = []
-            return {"chat_id": chat_id, "checklists": now}
+                now, checks = [], None
+            return {"chat_id": chat_id, "checklists": now, "checks": checks}
 
         def record() -> dict[str, Any]:
             try:
@@ -500,6 +520,42 @@ def set_capability(orch: Orchestrator, request: Request, body: dict) -> dict[str
     return {"capabilities": entries}
 
 
+def read_diagrams(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """The Diagrams capability as Settings shows it (core/diagrams.py)."""
+    return orch.diagrams()
+
+
+def switch_diagrams(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """`{"on": true|false}`, for every project. On answers while it installs: read it again."""
+    return orch.switch_diagrams(body.get("on"))
+
+
+def chat_diagrams(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """A chat's drawn diagrams, with their parts and links (core/diagram_views.py)."""
+    return {"diagrams": orch.chat_diagrams(request.path_params["agent_id"])}
+
+
+def chat_diagram_page(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """The file of the page of one of them, for the desktop app to show."""
+    return orch.chat_diagram_page(request.path_params["agent_id"], request.path_params["diagram"])
+
+
+def project_map(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """The project's map: its views, as a chat's diagrams, and how old it is
+    (core/project_map.map_view)."""
+    return orch.map_view(request.path_params["name"])
+
+
+def ask_map(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """`{}`: a chat draws the map, or draws it again. Returns `{"chat": its id}`."""
+    return orch.ask_map(request.path_params["name"])
+
+
+def project_map_page(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """The file of the page of one of them, drawn first when it has none of its description."""
+    return orch.project_map_page(request.path_params["name"], request.path_params["diagram"])
+
+
 def set_agent_capabilities(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
     """The agent's own setting, `{"<name>": true|false|null}` (null: inherit); returns what its
     next turn gets and whether a turn is running now (it keeps what it started with)."""
@@ -607,7 +663,12 @@ def answer_decision(orch: Orchestrator, request: Request, body: dict) -> dict[st
     """Answer a decision with `answer` (an option's text, its number or free text), or a
     question card with `answers`, one per question."""
     given = body["answers"] if "answers" in body else body.get("answer")
-    return orch.answer_decision(request.path_params["decision_id"], given)
+    proof = request.headers.get(owner.HEADER)  # the desktop app's, for a step or an approval
+    version = body.get("version")  # of a quick action's card
+    if version is not None and not isinstance(version, str):
+        raise OrchestratorError("'version' is a text")
+    number = request.path_params["decision_id"]
+    return orch.answer_decision(number, given, proof=proof, version=version)
 
 
 def decision_plan(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
@@ -618,6 +679,15 @@ def decision_plan(orch: Orchestrator, request: Request, body: dict) -> dict[str,
 def save_decision_plan(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
     """Save the owner's edits (`text`) to an open plan decision's plan."""
     return orch.save_decision_plan(request.path_params["decision_id"], body.get("text"))
+
+
+def retitle_quick_action(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """Give the pull requests or the commits of an open quick action's card another `title`."""
+    title = body.get("title")
+    if not isinstance(title, str):
+        raise OrchestratorError("'title' is a text")
+    proof = request.headers.get(owner.HEADER)
+    return orch.retitle_quick_action(request.path_params["decision_id"], title, proof)
 
 
 SQLITE_MAX_INT = 2**63 - 1  # a larger id makes sqlite3 raise OverflowError
@@ -750,9 +820,42 @@ def own_site(endpoint: Any) -> Any:
 
 
 def list_skills(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
-    """`?project=`: the project's skill registry with each skill's usage (core/skill_list.py),
-    for the IDE's Skills panel."""
+    """`?project=`: the project's skill registry with each skill's usage (core/skill_list.py)."""
     return orch.skill_list(required(dict(request.query_params), "project"))
+
+
+def list_inventory(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """`?project=`: every skill, instruction file, hook, MCP server, tool and role that shapes
+    its agents (core/inventory.py), for the IDE's Skills and tools."""
+    return orch.inventory(required(dict(request.query_params), "project"))
+
+
+def instruction_text(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """`?project=&path=`: the text of an instruction file of the inventory, by its row's `path`."""
+    asked = dict(request.query_params)
+    return orch.instruction_text(required(asked, "project"), required(asked, "path"))
+
+
+def skill_text(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """`?project=&path=`: a skill of the inventory, by its row's `path`, to show and to edit."""
+    asked = dict(request.query_params)
+    return orch.skill_text(required(asked, "project"), required(asked, "path"))
+
+
+def save_skill(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """`project`, `path` (none: a new skill), `name`, `description`, `text`, and the `version`
+    the skill was read with: {path}."""
+    return orch.skill_save(
+        required(body, "project"),
+        body.get("path") or None,
+        *(body.get(key) for key in ("name", "description", "text")),
+        version=body.get("version"),
+    )
+
+
+def copy_skill(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """Copy the skill at `path`, a plugin's or yours, into `project`: {path}."""
+    return orch.skill_copy(required(body, "project"), required(body, "path"))
 
 
 def set_weekly_limit(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
@@ -876,6 +979,13 @@ app = Starlette(
         Route("/api/settings/switch", api(set_switch), methods=["POST"]),
         Route("/api/capabilities", api(list_capabilities)),
         Route("/api/capabilities", api(set_capability), methods=["POST"]),
+        Route("/api/diagrams", api(read_diagrams)),
+        Route("/api/diagrams", api(switch_diagrams), methods=["POST"]),
+        Route("/api/agents/{agent_id}/diagrams", own_site(api(chat_diagrams))),
+        Route("/api/agents/{agent_id}/diagrams/{diagram}", own_site(api(chat_diagram_page))),
+        Route("/api/projects/{name}/map", own_site(api(project_map))),
+        Route("/api/projects/{name}/map", api(ask_map), methods=["POST"]),
+        Route("/api/projects/{name}/map/{diagram}", own_site(api(project_map_page))),
         Route("/api/agents", api(spawn_agent), methods=["POST"]),
         Route("/api/agents/{agent_id}/messages", api(message_agent), methods=["POST"]),
         Route("/api/agents/{agent_id}/inbox", api(queue_agent_message), methods=["POST"]),
@@ -898,6 +1008,9 @@ app = Starlette(
         Route("/api/runs/{run_id:int}/edit", api(edit_run), methods=["POST"]),
         Route("/api/decisions", api(list_decisions)),
         Route("/api/decisions/{decision_id:int}/answer", api(answer_decision), methods=["POST"]),
+        Route(
+            "/api/decisions/{decision_id:int}/title", api(retitle_quick_action), methods=["POST"]
+        ),
         Route("/api/decisions/{decision_id:int}/plan", api(decision_plan)),
         Route("/api/decisions/{decision_id:int}/plan", api(save_decision_plan), methods=["POST"]),
         Route("/api/notices/poll", api(poll_notices), methods=["POST"]),
@@ -913,14 +1026,21 @@ app = Starlette(
         Route("/api/overnight", api(set_overnight), methods=["POST"]),
         Route("/api/overnight/seen", api(overnight_seen), methods=["POST"]),
         Route("/api/skills", own_site(api(list_skills))),
+        Route("/api/inventory", own_site(api(list_inventory))),
+        Route("/api/inventory/instruction", own_site(api(instruction_text))),
+        Route("/api/inventory/skill", own_site(api(skill_text))),
+        Route("/api/inventory/skill/save", api(save_skill), methods=["POST"]),
+        Route("/api/inventory/skill/copy", api(copy_skill), methods=["POST"]),
         Route("/api/board/add", api(add_board_item), methods=["POST"]),
         Route("/api/board/dispatch", api(dispatch_board), methods=["POST"]),
         Route("/api/board/{item_id:int}", api(update_board_item), methods=["POST"]),
         Route("/api/board/{item_id:int}/move", api(move_board_item), methods=["POST"]),
+        *automation_api.ROUTES,
         *board_api.ROUTES,
         *chat_api.ROUTES,
         *code_api.ROUTES,
         *memory_api.ROUTES,
+        *run_api.routes(own_site),
         *workflow_api.ROUTES,
     ],
     middleware=[Middleware(LocalOnly)],

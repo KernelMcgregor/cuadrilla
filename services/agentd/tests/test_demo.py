@@ -11,12 +11,24 @@ import pytest
 from demo import SCENES, build, moment, repo
 from starlette.testclient import TestClient
 
-from agentd import settings, workflows
+from agentd import diagrams, settings, workflows
 from agentd.core import launcher
 from agentd.store import Store
 from agentd.web.app import app
 
-NOW = datetime(2026, 12, 21, 14, 24, tzinfo=UTC)
+# As the shots have it: a fixed day would pass the 14 days after which a chat in review is done.
+NOW = moment()
+
+
+@pytest.fixture(autouse=True)
+def nothing_drawn(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The shots draw with the real program, which they download; here a page is only a file."""
+
+    def draw(description: dict[str, Any], page: Path) -> None:
+        page.parent.mkdir(parents=True, exist_ok=True)
+        page.write_text(description["meta"]["title"])
+
+    monkeypatch.setattr(diagrams, "draw", draw)
 
 
 @pytest.fixture(autouse=True)
@@ -45,8 +57,9 @@ def chats(project: str = "OpenTicker") -> dict[str, dict[str, Any]]:
 
 
 def test_the_moment_is_the_latest_monday_afternoon() -> None:
-    assert moment(datetime(2026, 12, 24, 9, 0, tzinfo=UTC)) == NOW
-    assert moment(datetime(2026, 12, 21, 14, 24, tzinfo=UTC)) == NOW
+    monday = datetime(2026, 12, 21, 14, 24, tzinfo=UTC)
+    assert moment(datetime(2026, 12, 24, 9, 0, tzinfo=UTC)) == monday
+    assert moment(monday) == monday
     assert moment(datetime(2026, 12, 21, 14, 23, tzinfo=UTC)) == datetime(
         2026, 12, 14, 14, 24, tzinfo=UTC
     )
@@ -243,3 +256,194 @@ def test_the_passkeys_chat_works_in_both_repos(
     ]
     listed = chats("AlphaLox")["Sign in with passkeys"]["repos"]
     assert [(r["name"], r["branch"], r["added"], r["removed"]) for r in listed] == counts
+
+
+def test_ethera_has_the_designs_skills(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    made = demo(tmp_path, monkeypatch, "hands-on")
+    monkeypatch.setenv("HOME", made["user"])
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    found = get("/api/inventory?project=Ethera")
+    assert [row["name"] for row in found["skills"]] == [
+        *("migrations", "release", "api-style", "e2e"),
+        *("commit-message", "release"),
+        *("docs", "pdf", "xlsx", "superpowers:brainstorming"),
+    ]
+    assert (len(found["instructions"]), len(found["hooks"]), len(found["mcp_servers"])) == (3, 2, 2)
+    assert found["problems"] == []
+
+
+def test_ethera_has_a_change_ready_to_test(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    demo(tmp_path, monkeypatch, "hands-on")
+    [ready] = get("/api/state")["ready"]
+    assert (ready["chat"], ready["agent"], ready["preview"]) == ("invoice-csv", "invoice-csv", True)
+    assert chats("Ethera")["Invoice export to CSV"]["state"] == "waiting"
+
+
+def test_the_easy_scene_says_what_happened_and_while_it_works(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, nothing_starts: list[int]
+) -> None:
+    """Screens 41 and 42: the outcome of the work, and the same chat before it is over."""
+    demo(tmp_path / "done", monkeypatch, "easy")
+    outcome = get("/api/projects/Ethera/chats/invoice-export/outcome")
+    assert outcome["said"].endswith("The reviewer found no blockers.")
+    changed = [(each["name"], each["added"], each["removed"]) for each in outcome["repos"]]
+    assert changed == [("backend", 103, 2), ("frontend", 22, 5)]
+    assert outcome["tests"] == {"command": "pytest", "ok": True}
+    assert (outcome["checks"]["state"], outcome["next"]) == ("passed", "test")
+
+    demo(tmp_path / "working", monkeypatch, "easy-working")
+    assert chats("Ethera")["Invoice export to CSV"]["state"] == "working"
+    # By id: another chat has an Export button too.
+    agents = {each["id"]: each["status"] for each in get("/api/state")["projects"][0]["agents"]}
+    assert agents["csv-export-route"] == "done" and agents["export-button"] == "running"
+    assert agents["review-the-export"] == "new"
+    assert nothing_starts == []
+
+
+def test_the_easy_scene_has_what_each_agent_did(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, nothing_starts: list[int]
+) -> None:
+    """Screens 41 to 47: four agents, the commits each made in its repo, their time and cost."""
+    demo(tmp_path, monkeypatch, "easy")
+    states = {title: chat["state"] for title, chat in chats("Ethera").items()}
+    assert states == {
+        "Invoice export to CSV": "in_review",
+        "Team seats on the billing page": "working",
+        "Fix the trial banner on mobile": "waiting",
+        "Stripe webhook retries": "in_review",
+        "Audit log for admins": "in_review",
+        "Rename workspace to team": "done",
+        "Why is signup slow?": "done",
+    }
+    team = get("/api/projects/Ethera/chats/invoice-export/team")
+    assert team["other_commits"] == [] and team["unreadable"] == []
+    did = {
+        each["name"]: (
+            each["repos"],
+            [commit["subject"] for commit in each["commits"]],
+            [(file["path"], file["added"], file["removed"]) for file in each["files"]],
+            each["worked_seconds"] // 60,
+            round(each["cost_usd"], 2),
+        )
+        for each in team["agents"]
+    }
+    assert did == {
+        "lead": ([], [], [], 9, 0.41),
+        "CSV export route": (
+            ["backend"],
+            ["Test the export route", "Add GET /invoices/export.csv with the list's filters"],
+            [
+                ("backend/app/csv.py", 41, 0),
+                ("backend/app/routers/invoices.py", 34, 2),
+                ("backend/tests/test_export.py", 28, 0),
+            ],
+            14,
+            0.62,
+        ),
+        "Export button": (
+            ["frontend"],
+            ["Pass the list filters to the export", "Add the Export CSV button"],
+            [("frontend/src/InvoiceList.tsx", 22, 5)],
+            11,
+            0.38,
+        ),
+        "Review the export": ([], [], [], 5, 0.12),
+    }
+    seats = get("/api/projects/Ethera/chats/billing-seats/team")
+    [worker] = [each for each in seats["agents"] if each["commits"]]
+    assert worker["name"] == "Export button"
+    [commit] = worker["commits"]
+    assert (commit["subject"], commit["repo"]) == ("Seat count on the billing page", "backend")
+    assert nothing_starts == []
+
+
+def test_the_commit_to_scene_has_a_commit_to_push_in_each_repository(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, nothing_starts: list[int]
+) -> None:
+    """Screen 52: staged on frontend's release/2.5, and two commits of backend's develop to push."""
+    made = demo(tmp_path, monkeypatch, "commit-to")
+    front, back = (Path(made["user"]) / "src" / "Ethera" / name for name in ("frontend", "backend"))
+    assert repo.git(front, "branch", "--show-current") == "release/2.5"
+    staged = repo.git(front, "diff", "--cached", "--name-only").splitlines()
+    assert staged == ["src/TrialBanner.test.tsx", "src/TrialBanner.tsx"]
+    assert repo.git(back, "status", "--porcelain").strip() == "M app/settings.py"
+    assert repo.git(back, "rev-list", "--count", "origin/develop..develop") == "2"
+    assert nothing_starts == []
+
+
+def test_the_move_scene_has_branches_to_move_work_between(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, nothing_starts: list[int]
+) -> None:
+    """Screen 54: develop, release/2.5, main and the chats' branches; the export goes into develop."""
+    demo(tmp_path, monkeypatch, "move")
+    rows = get("/api/projects/Ethera/branches")["repos"]
+    [back] = [each["branches"] for each in rows if each["name"] == "backend"]
+    assert [(each["name"], each["is"]) for each in back] == [
+        ("develop", "work"),
+        ("release/2.5", None),
+        ("main", "release"),
+        ("orch/billing-seats", "chat"),
+        ("orch/invoice-export", "chat"),
+    ]
+    asked = {"action": "merge", "source": "orch/invoice-export", "target": "develop"}
+    plan = TestClient(app, base_url="http://localhost").post(
+        "/api/projects/Ethera/move/plan", json=asked, headers={"Origin": "http://localhost"}
+    )
+    found = {each["name"]: (each["count"], each["blocked"]) for each in plan.json()["repos"]}
+    assert found == {"backend": (2, None), "frontend": (2, None)}
+    assert nothing_starts == []
+
+
+def test_the_by_task_scene_has_work_in_every_place(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, nothing_starts: list[int]
+) -> None:
+    """Screen 44: your checkout's files, one from a chat, and three chats' worktrees."""
+    made = demo(tmp_path, monkeypatch, "by-task")
+    [file] = get("/api/projects/Ethera/applied")["files"]
+    assert file == {"path": "backend/.knowledge/invoices.md", "chat_id": "invoice-export"}
+    places = Path(made["home"]) / "worktrees" / "Ethera"
+
+    def has(tree: Path) -> tuple[int, int]:
+        """The files not committed, and the commits that main doesn't have."""
+        changes = repo.git(tree, "status", "--porcelain", "--untracked-files=all")
+        return len(changes.splitlines()), int(repo.git(tree, "rev-list", "--count", "main..HEAD"))
+
+    assert has(Path(made["user"]) / "src" / "Ethera" / "backend") == (2, 0)
+    assert has(places / "invoice-export" / "backend") == (2, 2)
+    assert has(places / "billing-seats" / "backend") == (3, 1)
+    assert has(places / "audit-log" / "backend") == (0, 5)
+    assert chats("Ethera")["Team seats on the billing page"]["state"] == "working"
+    assert nothing_starts == []
+
+
+@pytest.mark.parametrize(
+    ("scene", "state", "drawn"),
+    [("diagram-plan", "waiting", ["plan"]), ("diagram-changed", "in_review", ["delta", "plan"])],
+)
+def test_the_diagram_scenes_have_them_drawn(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, scene: str, state: str, drawn: list[str]
+) -> None:
+    monkeypatch.setenv("ORCH_HOME", str(tmp_path / "demo" / "home"))
+    demo(tmp_path, monkeypatch, scene)
+    chat = chats("Ethera")["Invoice export to CSV"]
+    listed = get(f"/api/agents/{chat['id']}/diagrams")["diagrams"]
+    assert chat["state"] == state and chat["diagrams"] is not None
+    assert [each["name"] for each in listed] == drawn
+    assert len(listed[0]["parts"]) == 9
+
+
+def test_the_map_scene_has_a_map_two_commits_old(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ORCH_HOME", str(tmp_path / "demo" / "home"))
+    demo(tmp_path, monkeypatch, "diagram-map")
+    shown = get("/api/projects/Ethera/map")
+    assert {each["name"]: each["behind"] for each in shown["repos"]} == {
+        "backend": 2,
+        "frontend": 0,
+    }
+    assert shown["stale"] and shown["problem"] is None and not shown["drawing"]
+    parts = {part["id"]: part for each in shown["diagrams"][:1] for part in each["parts"]}
+    assert [(each["title"], each["merged"]) for each in parts["invoices"]["chats"]] == [
+        ("Invoice export to CSV", True)
+    ]

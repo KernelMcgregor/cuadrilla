@@ -155,6 +155,7 @@ def test_spec_build_approve_merges_only_when_the_project_allows_it(
     assert git(repo, "rev-parse", "main") == before
 
     committed(repo, ".agents/config.yaml", "checks: [test -f fixed]\nallow_merge: true\n")
+    orch.set_automation_profile(project, dials={"merge": "listed"}, merge_branches=["main"])
     answer(orch, lead, steps.TRY_END)
     drive(orch, lead, checks, {})
 
@@ -166,6 +167,7 @@ def test_spec_build_approve_asks_you_before_it_merges_a_new_dependency(
     orch: Orchestrator, project: str, checks: list[int], tree: Path, repo: Path
 ) -> None:
     committed(repo, ".agents/config.yaml", "checks: ['true']\nallow_merge: true\n")
+    orch.set_automation_profile(project, dials={"merge": "listed"}, merge_branches=["main"])
     committed(tree, "package.json", '{"dependencies": {"left-pad": "1.3.0"}}\n')
     lead = started(orch, project, "spec-build-approve")
     before = git(repo, "rev-parse", "main")

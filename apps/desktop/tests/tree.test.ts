@@ -45,6 +45,7 @@ describe("asLiveState", () => {
     const state = asLiveState({ projects: [] });
     expect(state).toEqual({
       projects: [],
+      ready: [],
       archived: [],
       decisions: [],
       providers: [],

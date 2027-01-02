@@ -8,6 +8,8 @@ import { useRef, type ChangeEvent, type ReactNode } from "react";
 import { Button } from "../design/Button";
 import { Empty } from "../design/Empty";
 import { Icon } from "../design/Icon";
+import { Rows } from "../design/List";
+import { Markdown } from "../design/Markdown";
 import { Menu, type MenuItem } from "../design/Menu";
 import {
   listed,
@@ -141,7 +143,7 @@ export function WorkflowsLibrary({
               {NONE[source]}
             </Empty>
           ) : (
-            <ul className="workflow-cards" aria-label="Workflows">
+            <Rows className="workflow-cards" aria-label="Workflows">
               {shown.map((row) => (
                 <Card
                   key={row.name}
@@ -164,7 +166,7 @@ export function WorkflowsLibrary({
                   ]}
                 />
               ))}
-            </ul>
+            </Rows>
           )}
           {list.problems.length > 0 && (
             <ul className="problems" aria-label="Workflows that could not be read">
@@ -214,7 +216,7 @@ function Card({
           <Menu label={`More for ${row.name}`} items={items} />
         </header>
         <p className="workflow-card-description" title={row.description}>
-          {summary(row.description)}
+          <Markdown text={summary(row.description)} inline />
         </p>
         {steps.length > 0 && (
           <ol className="workflow-steps" aria-label="Steps">

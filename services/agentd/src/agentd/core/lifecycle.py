@@ -29,7 +29,12 @@ others after it:
      (auto_pick.run_ended);
   8. in a chat that runs a workflow with steps, the next move of its run (steps.run_ended):
      after the notifications, so that a sub-agent's result has reached the lead first;
-  9. the desktop notification (desktop.turn_ended).
+  9. in a chat at rest that runs no workflow (any more), the checks of what *done* means in its
+     automation profile (done_means.rested), then its Git steps (git_steps.turn_done); neither
+     while a merge is unfinished in its worktree (unfinished.holds);
+  10. the mark that the run's runner set as it started (Store.mark_settling) comes off: what
+      follows is under way now, and until then the chat works (chats.py);
+  11. the desktop notification (desktop.turn_ended).
   A step that fails is printed and the next still runs: run_ended never raises.
 
 A runner that is killed outright runs neither; the reconcile of some later process finds the
@@ -41,10 +46,20 @@ from __future__ import annotations
 
 import sys
 
-from .. import desktop, notify, record
+from .. import desktop, done_rounds, notify, record
 from ..models import Run
-from ..store import Store
-from . import auto_pick, compaction, corrections, launcher, memories, steps
+from ..store import Store, pid_alive
+from . import (
+    auto_pick,
+    compaction,
+    corrections,
+    done_means,
+    git_steps,
+    launcher,
+    memories,
+    steps,
+    unfinished,
+)
 from .compaction import Launch
 
 
@@ -98,7 +113,44 @@ def run_ended(
         steps.run_ended(store, agent_id, launch)
     except Exception as exc:
         print(f"moving the workflow of {agent_id} on failed: {exc!r}", file=sys.stderr)
+    if not compacted:
+        came_to_rest(store, agent_id, launch)
+    try:
+        store.mark_settling(run_id, False)
+    except Exception as exc:
+        print(f"settling run {run_id} failed: {exc!r}", file=sys.stderr)
     desktop.turn_ended(store, run_id, agent_id)  # never raises
+
+
+def came_to_rest(store: Store, agent_id: str, launch: Launch) -> None:
+    """In the agent's chat, when it is at rest and runs no workflow: check whether its work is
+    done, and once it is take the Git steps. Never raises."""
+    lead = None
+    try:
+        lead = steps.at_rest(store, agent_id)
+        if lead and unfinished.holds(store, lead):
+            return
+        if lead and done_means.rested(store, lead, launch):
+            git_steps.turn_done(store, lead)
+    except Exception as exc:
+        print(f"what follows a turn of {agent_id} failed: {exc!r}", file=sys.stderr)
+        if lead:
+            git_steps.failed(store, lead, exc)
+
+
+def answered(store: Store, chat_id: str, launch: Launch) -> None:
+    """After the owner's answer about the chat's work that started no turn (done_means.prepare):
+    move the chat on. Never raises."""
+    steps.answered(store, chat_id, launch)
+    came_to_rest(store, chat_id, launch)
+
+
+def resume_checks(store: Store, launch: Launch) -> None:
+    """Take up the checks that a crash or a sleep left, in every chat (the chat list calls it).
+    Those of a workflow's step are core/steps.resume's. Never raises."""
+    for found in done_rounds.unsettled(store):
+        if found.step_run is None and not pid_alive(found.pid):
+            came_to_rest(store, found.chat_id, launch)
 
 
 def launch_for(store: Store) -> Launch:

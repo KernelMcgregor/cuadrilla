@@ -115,15 +115,12 @@ export async function checkRelease(deps: ReleaseDeps, installed: string): Promis
   let reply: Reply;
   try {
     reply = await deps.get(LATEST_URL, { "User-Agent": USER_AGENT }, TIMEOUT_MS);
-  } catch (error) {
-    throw new Error(`could not reach GitHub: ${error instanceof Error ? error.message : error}`);
+  } catch {
+    throw new Error("GitHub can't be reached");
   }
   if (reply.status === 404) return { state: "unreleased", installed, url: RELEASES };
-  if (reply.status >= 300 && reply.status < 400) {
-    throw new Error(`GitHub answered with a redirect (HTTP ${reply.status})`);
-  }
   if (reply.status < 200 || reply.status >= 300) {
-    throw new Error(`GitHub answered HTTP ${reply.status}`);
+    throw new Error("GitHub couldn't answer; try again later");
   }
   const body = await reply.text();
   if (body.length > READ_LIMIT) {

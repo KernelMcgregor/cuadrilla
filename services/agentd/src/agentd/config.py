@@ -104,6 +104,21 @@ def private_dir() -> Path:
     return path
 
 
+PRIVATE_FILE_MODE = 0o600
+
+
+def write_private_file(path: Path, content: str) -> None:
+    """A file only its owner may read, in private_dir or a folder below it: created with mode
+    0600, never widened to it, in place of whatever is at its path."""
+    directory = private_dir()
+    if path.parent != directory:
+        path.parent.mkdir(mode=PRIVATE_DIR_MODE, parents=True, exist_ok=True)
+    path.unlink(missing_ok=True)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    with os.fdopen(os.open(path, flags, PRIVATE_FILE_MODE), "w", encoding="utf-8") as out:
+        out.write(content)
+
+
 def mcp_config_file(run_id: int) -> Path:
     """The MCP configuration of run `run_id`'s turn when it has MCP servers besides `orch`
     (the runner writes it as the turn starts and removes it when the turn ends). The path
@@ -129,7 +144,8 @@ def agent_files_dir(agent_id: str) -> Path:
     """Files a provider keeps for one agent from turn to turn, at paths that do not change
     (opencode: the role prompt and its moved configuration home; Cursor: its configuration
     folder; Gemini CLI: its turn's settings; Grok Build: its Grok home and the turn's
-    prompt). Removed when the agent is deleted. The path only: nothing is created here."""
+    prompt; Factory Droid: its Factory home, and the turn's prompt, role prompt and
+    rules). Removed when the agent is deleted. The path only: nothing is created here."""
     return runtime_dir() / PRIVATE_DIR / AGENT_FILES_DIR / agent_id
 
 

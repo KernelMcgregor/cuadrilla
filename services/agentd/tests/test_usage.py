@@ -3,6 +3,7 @@ uses. Every test works in conftest's temporary home, with invented data."""
 
 from __future__ import annotations
 
+import subprocess
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
@@ -14,8 +15,22 @@ from agentd.models import Agent, Project, RunStatus, Usage
 from agentd.service import Orchestrator
 from agentd.web.app import app
 
-TODAY = date.today()
+NOW = datetime(2026, 3, 18, 12, tzinfo=UTC)
+TODAY: date = NOW.astimezone().date()  # the local day, as core/usage.py counts days
 ORIGIN = {"origin": "http://localhost"}
+
+
+class Clock(datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return NOW.astimezone(tz)
+
+
+@pytest.fixture(autouse=True)
+def stopped_clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every test runs at NOW, so that none depends on the hour or crosses a midnight."""
+    monkeypatch.setattr(usage, "datetime", Clock)
+    monkeypatch.setattr("agentd.store.now", lambda: NOW.isoformat(timespec="seconds"))
 
 
 @pytest.fixture
@@ -37,7 +52,7 @@ def add(orch, agent_id, parent=None, role="lead", provider="claude", title=None,
 
 def turn(orch, agent_id, cost, minutes=10, ago=timedelta(minutes=30), running=False) -> None:
     """A turn that began `ago` and took `minutes`, with 100 tokens."""
-    begun = datetime.now(UTC) - ago
+    begun = NOW - ago
     ended = begun + timedelta(minutes=minutes)
     run = orch.store.add_run(agent_id, "x")
     with orch.store.connection() as conn:
@@ -165,6 +180,20 @@ def test_the_routes(o) -> None:
         assert post("/api/budgets", project="my-app", **bad).status_code == 400
     assert post("/api/budgets/remove", project="my-app").json() == {"removed": True}
     assert post("/api/budgets/remove", project="my-app").status_code == 400
+
+
+@pytest.mark.parametrize("repos", [(), ("api", "web")])
+def test_a_folder_without_git_has_its_usage(tmp_path, repos) -> None:
+    folder = tmp_path / "my-app"
+    folder.mkdir()
+    for name in repos:
+        subprocess.run(["git", "init", "-q", str(folder / name)], check=True)
+    client = TestClient(app, base_url="http://localhost")
+    made = client.post("/api/projects", json={"path": str(folder)}, headers=ORIGIN)
+    assert made.json()["git"] is False
+    reply = client.get(f"/api/usage?since={TODAY.isoformat()}")
+    assert reply.status_code == 200
+    assert (reply.json()["chats"], reply.json()["total"]["turns"]) == ([], 0)
 
 
 def test_a_day_out_of_reach_is_refused(o) -> None:

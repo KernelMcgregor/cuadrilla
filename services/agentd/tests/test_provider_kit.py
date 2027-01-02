@@ -293,10 +293,18 @@ def test_the_answers_json_is_taken_out_of_a_code_block(text: str, found: object)
     assert kit.extract_json(text) == found
 
 
+def test_an_answers_json_is_split_from_what_is_said_around_it() -> None:
+    assert kit.split_json('{"ok": 1}') == ("", {"ok": 1})
+    assert kit.split_json('Done.\n```json\n{"ok": 1}\n```\n') == ("Done.", {"ok": 1})
+    assert kit.split_json("no JSON here") is None
+
+
 # -- the providers' attributes ------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("name", ["claude", "codex", "opencode", "cursor", "gemini", "agy", "grok"])
+@pytest.mark.parametrize(
+    "name", ["claude", "codex", "opencode", "cursor", "gemini", "agy", "grok", "droid"]
+)
 def test_the_provider_attributes_say_what_the_tables_say(name: str) -> None:
     """What the consumers read instead of the tables keyed by name; the attribution texts
     both produce are pinned in test_attribution."""
@@ -304,7 +312,7 @@ def test_the_provider_attributes_say_what_the_tables_say(name: str) -> None:
 
     assert provider.cache_effect == setup.cache_effect(name)
     assert set(provider.config_env) <= set(runner.MCP_PASSED_ENV) & set(autostart.env_names())
-    assert provider.reports_context is (name not in ("cursor", "gemini", "agy", "grok"))
+    assert provider.reports_context is (name not in ("cursor", "gemini", "agy", "grok", "droid"))
     assert provider.carries_mcp_servers is (name == "claude")  # capabilities.mcp_capability
     oldest = {"opencode": (2, 2, 3), "cursor": (2026, 1), "gemini": (0, 74), "agy": (1, 6)}
     oldest["grok"] = (2, 0)

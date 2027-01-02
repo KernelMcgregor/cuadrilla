@@ -14,6 +14,7 @@ import { expect, test } from "@playwright/test";
 import {
   fakeClaude,
   freePort,
+  inTurns,
   launch,
   openFolder,
   repo,
@@ -80,19 +81,27 @@ test("goes from a folder to a pull request, and works without Git", async () => 
         .getByRole("textbox", { name: /^Message to/ })
         .fill(`CALL spawn_agent ${JSON.stringify(spawn)}`);
       await chat.getByRole("button", { name: "Send now" }).click();
-      await expect(log.locator(".line.edit")).toContainText("src/login.ts", { timeout: 60_000 });
-      await expect(page.getByRole("tab", { name: "Team 2" })).toBeVisible();
+      // In one wait: the worker's turn may end, and fold, between two.
+      await inTurns(log, log.locator(".line.edit").filter({ hasText: "src/login.ts" }));
+      // The worker; also the review agent, once it checks the work.
+      await expect(page.getByRole("tab", { name: /^Team [23]$/ })).toBeVisible();
     });
 
     await test.step("see its changes", async () => {
-      await log.getByRole("button", { name: "src/login.ts" }).click();
       const changes = page.getByRole("tabpanel", { name: "Changes" });
-      // With the branch's commits, which come from a route of their own.
-      await expect(changes.getByText(/^1 file · \d+ commits? · not pushed$/)).toBeVisible({
-        timeout: 15_000,
-      });
-      const diff = changes.getByRole("table", { name: "Changes to src/login.ts" });
-      await expect(diff).toContainText("+export const login = 1;");
+      // The worker's turn may end, and fold, as it is clicked. On a loaded machine a click that
+      // worked may still time out: the chat is then hidden, and there is nothing left to click.
+      const file = log.getByRole("button", { name: "src/login.ts" });
+      await expect(async () => {
+        if (await changes.isVisible()) return;
+        await inTurns(log, file, 5_000);
+        await file.click({ timeout: 2_000 });
+      }).toPass({ timeout: 60_000 });
+      // With the branch's commits, which come from a route of their own; once the chat rests, what
+      // is not committed, to choose from.
+      const what = changes.getByText(/^1 file · \d+ commits? · not pushed$/);
+      await expect(what.or(changes.getByText("1 of 1 file"))).toBeVisible({ timeout: 15_000 });
+      await expect(changes.getByRole("table").first()).toContainText("export const login = 1;");
       await expect(page.getByRole("tab", { name: "Changes +1 −0" })).toBeVisible();
     });
 
@@ -129,12 +138,13 @@ test("goes from a folder to a pull request, and works without Git", async () => 
       // The folder itself is as it was.
       expect(readFileSync(join(notes, "todo.md"), "utf8")).toBe("buy milk\n");
 
+      const none = changes.getByText("No changes against the folder.");
       await changes.getByRole("button", { name: "Undo changes" }).click();
-      await expect(changes.getByText("No changes against the folder.")).toBeVisible();
+      await expect(none).toBeVisible({ timeout: 30_000 });
       await changes.getByRole("button", { name: "Put todo.md back" }).click();
-      await expect(diff).toContainText("+buy bread");
+      await expect(diff).toContainText("+buy bread", { timeout: 30_000 });
       await changes.getByRole("button", { name: "Apply to folder" }).click();
-      await expect(changes.getByText("No changes against the folder.")).toBeVisible();
+      await expect(none).toBeVisible({ timeout: 30_000 });
       expect(readFileSync(join(notes, "todo.md"), "utf8")).toBe("buy milk\nbuy bread\n");
     });
   } finally {

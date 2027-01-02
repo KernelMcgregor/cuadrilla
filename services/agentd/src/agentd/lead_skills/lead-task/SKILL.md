@@ -81,7 +81,7 @@ The goal in one or two sentences; the issue link.
 Each open question, with its answer or the assumption you made.
 
 ## Team
-One entry per agent: its name and role, its slice, owned paths, model, skills, and why it
+One entry per agent: its name (the one you will start it with) and role, its slice, owned paths, model, skills, and why it
 exists: what would go wrong without it, or why it is not part of another slice.
 
 ## Contract changes
@@ -97,13 +97,30 @@ What could go wrong, and what this task deliberately leaves alone.
 - **With a plan gate** (the Workflow section says the plan waits for approval) you are in
   plan mode: write the plan there, call ExitPlanMode and end your turn. Spawn nobody before
   the plan is approved.
-- **Without one**, write the plan to the file the Workflow section names, then spawn.
+- **When its Plan line asks for the plan as your answer**, end your turn with the whole plan,
+  outside any code block. Spawn nobody before it is approved.
+- **Without either**, write the plan to the file the Workflow section names, then spawn.
 
 ## Spawn the team
 
-One `spawn_agent` per slice, as the plan says: `role`, `owned_paths`, `skills` or
+One `spawn_agent` per slice, as the plan says: `name`, `purpose`, `role`, `owned_paths`, `skills` or
 `skill_tags`, `after` for a slice that waits on a contract, and `plan: true` for a slice you
-want to review before it changes anything. The worker knows nothing but its brief, so the
+want to review before it changes anything.
+
+The user follows the work by each agent's `name` and `purpose`, so write both for someone who
+has not read the plan:
+
+| | `name`: the job, in 2 to 4 plain words | `purpose`: one line on what it is for |
+|---|---|---|
+| Good | Fix home strip odds | Show the live odds on the home page's strip again |
+| Good | Check login tests | Run the login tests on the finished branch and report failures |
+| Bad | `h1-readpath`, `h3-cards-cache` | "Hypothesis 1": a number or a code says nothing |
+| Bad | `reviewer`, `curator` | "Reviews": the role shows beside the name already |
+
+A name like the bad ones is replaced by the role and the purpose's first words, so the plan's
+entry no longer matches its agent: use good ones in the plan already.
+
+The worker knows nothing but its brief, so the
 brief stands alone. Fill in this template:
 
 ```text

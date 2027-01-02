@@ -52,10 +52,31 @@ async function foreground(pid: number): Promise<string | null> {
   return ps("args", group).catch(() => "");
 }
 
+/** A terminal's first process leads a group with its own pid; a shell that takes one command
+ *  (`-c`) keeps all it starts in it. */
+function groupAlive(pid: number): boolean {
+  try {
+    process.kill(-pid, 0);
+    return true;
+  } catch {
+    return false; // none left; on macOS also EPERM, for those that ended and are not reaped yet
+  }
+}
+
+function killGroup(pid: number, signal: string): void {
+  try {
+    process.kill(-pid, signal);
+  } catch {
+    // They have ended.
+  }
+}
+
 export const terminalDeps: TerminalDeps = {
   spawn: (file, args, options) => nodePty.spawn(file, args, options),
   isDirectory,
   foreground,
+  groupAlive,
+  killGroup,
   wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   env: process.env,
   platform: process.platform,

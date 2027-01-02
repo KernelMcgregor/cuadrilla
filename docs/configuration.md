@@ -2,10 +2,12 @@
 
 - [Model and effort](#model-and-effort)
 - [Settings](#settings)
+- [Automation profile](#automation-profile)
 - [Budgets](#budgets)
 - [Loadout](#loadout)
 - [Roles](#roles)
 - [Skill registry](#skill-registry)
+- [What shapes a project's agents](#what-shapes-a-projects-agents)
 - [Providers and permissions](#providers-and-permissions)
 - [Environment variables](#environment-variables)
 - [Files](#files)
@@ -19,7 +21,7 @@ overrides. Every setting can also be changed in the dashboard's **Models and eff
 ### Tiers
 
 Model and effort are configured per tier and per provider (`claude`, `codex`, `opencode`,
-`cursor`, `gemini`, `agy`, `grok`),
+`cursor`, `gemini`, `agy`, `grok`, `droid`),
 because model names and effort levels differ between providers:
 
 | tier | agents |
@@ -42,7 +44,8 @@ Effort levels: Claude `low`, `medium`, `high`, `xhigh`, `max`; Codex `low`, `med
 `xhigh`; OpenCode `low`, `medium`, `high`, `max`; Cursor `low`, `medium`, `high`, `xhigh`, `max`;
 Gemini CLI none; Antigravity CLI `low`, `medium`, `high`, `xhigh`, `max`; Grok Build `none`,
 `minimal`, `low`, `medium`, `high`, `xhigh`, `max` (a model takes only the levels its own menu
-offers).
+offers); Factory Droid `off`, `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `dynamic`
+(each model takes its own).
 
 An OpenCode model is `provider/model`, as `opencode models` lists it. The effort becomes the
 model's variant: model `openrouter/openai/gpt-4.1-mini` with effort `high` runs as
@@ -96,7 +99,7 @@ roles' values ([Precedence](#precedence)).
 
 The `advisor` names a model for Claude Code's advisor tool: the agent runs on its own model
 and consults the advisor (normally a stronger model) when it needs a second opinion. cuadrilla
-passes it to Claude as `--advisor <model>`; Codex, OpenCode, Cursor, Gemini CLI, Antigravity CLI and Grok Build have no advisor and ignore it.
+passes it to Claude as `--advisor <model>`; Codex, OpenCode, Cursor, Gemini CLI, Antigravity CLI, Grok Build and Factory Droid have no advisor and ignore it.
 It comes from a task's workflow role, the [per-role settings](#per-role-models-role_models)
 or the role file's `advisor` field (for agents of the role's provider), in that order; the
 tiers name none. Claude Code itself leaves out an advisor that is less capable than the
@@ -134,6 +137,7 @@ starting with `-`.
 | `done_after_days` | `cuadrilla config done-after <days>` | global, project | `14` |
 | `keep_awake` | `cuadrilla config keep-awake on\|off` | global | `on` |
 | `desktop_notifications` | `cuadrilla config desktop-notifications on\|off` | global | `on` |
+| `attribution` | `cuadrilla config attribution on\|off` | global | `off` |
 | `bot_coauthor` | `cuadrilla config bot-coauthor on\|off` | global | `off` |
 | `fable_usage_credits` | `cuadrilla config fable-usage-credits on\|off` | global | `off` |
 | `capabilities` | `cuadrilla capabilities on\|off\|inherit <name> [-p <project>]` | global, project | none: each capability's default (off) |
@@ -228,13 +232,43 @@ the first of these that is there:
 Off, nothing is recorded and nothing is shown. Details, including hidden tabs, the launcher and
 Linux: [desktop.md](desktop.md#notifications-with-click-through).
 
+### Attribution: `attribution`
+
+```sh
+cuadrilla config attribution on             # off: the default again
+```
+
+Whether agents sign their work: attribution lines in commits and pull requests. Off by default,
+so you are the only author. It is also in the desktop app, **Settings › Git and GitHub**, and in
+the dashboard's Settings window.
+
+Off, the `Attribution` section of every agent's system prompt, and of the orchestrator's session,
+says to add no such lines, and the attribution of the agent's own CLI is turned off for the turn
+where it has a setting for it:
+
+| CLI | what is turned off |
+|---|---|
+| Claude Code | `attribution`: `commit` and `pr` empty, `sessionUrl` false |
+| Cursor | `attribution`: `attributeCommitsToAgent` and `attributePRsToAgent` false (some versions are reported to ignore it) |
+| Factory Droid | `includeCoAuthoredByDroid` false |
+| Codex | nothing: its attribution is a setting of your OpenAI account or workspace, to turn off there |
+| OpenCode, Gemini CLI, Antigravity CLI, Grok Build | nothing: no such setting is documented |
+
+For the last two rows the system prompt alone asks for it. On, agents add the lines described in
+[concepts.md](concepts.md#agents-and-roles), and each CLI's own setting is left as you have it.
+Attribution lines set by an organization's managed settings take precedence either way.
+
+The setting is read when a turn starts. An agent whose CLI gets its system prompt only in the
+first turn of a session, such as Codex, keeps the section it started with.
+
 ### Bot co-author: `bot_coauthor`
 
 ```sh
 cuadrilla config bot-coauthor on            # off: the default again
 ```
 
-Off by default. cuadrilla has no GitHub App of its own yet, so there is no bot to credit:
+Off by default, and it counts only while [`attribution`](#attribution-attribution) is on.
+cuadrilla has no GitHub App of its own yet, so there is no bot to credit:
 for now no trailer is added even when the setting is on, and `cuadrilla config show` says so.
 
 Once cuadrilla has a GitHub App (`BOT_NAME`, `BOT_USER_ID` in `config.py`), the setting on
@@ -287,12 +321,61 @@ to the role's (the project's entry for a role before the global one) and the age
 role's `false` is final. `cuadrilla capabilities` lists them;
 `cuadrilla config show` does not. All of it: [capabilities.md](capabilities.md).
 
+### Chat titles
+
+A new chat's title is the first line of your message, cut at 60 characters, until a model has summed
+the message up in 3 to 6 words, in the language you wrote it in. That takes a few seconds, and the
+chat doesn't wait for it. A title you give the chat is never replaced. The
+chat's [branch](concepts.md#names-of-branches) is named after the title.
+
+The chat's own program writes it, on a cheap model:
+
+| program | model |
+|---|---|
+| Claude Code | `haiku` |
+| Codex | `gpt-6-luna` |
+| OpenCode | the newest small model of the model provider your chat uses: GPT Luna, else Gemini Flash-Lite, Gemini Flash or Claude Haiku. A chat without a [model of its own](#model-and-effort) takes the first provider `opencode models` lists that has one |
+| Cursor | `composer-2.5` |
+| Gemini CLI | `flash-lite`, its own name for the current Flash-Lite model |
+| Antigravity CLI | `gemini-helium-low` |
+| Grok Build | `composer-2.5`, else `grok-4.3`, if `grok models` lists it |
+| Factory Droid | `claude-haiku-5-5` |
+
+It is asked once, with the first 4000 characters of your message, in an empty folder, where it can
+change nothing. The [loadout](#loadout) of the chat's lead says which of your settings it reads. The
+chat's costs and [budgets](#budgets) do not count this request. On all but Claude Code and Codex, the
+models and the way to ask were read from each program's published version and documentation, and have
+not been tried with a signed-in one yet.
+
+The first line stays when no title comes: you are offline or not logged in, or your account has none
+of these models. The reason is in `~/.orchestrator/logs/chat-titles.log`.
+
 ### Review rounds
 
 The number of review rounds is not a setting. The packaged `lead` role prompt allows at most
 two review rounds per branch (the review and one re-review of the fixes); after that the lead
 reports the findings still open, with their severity, instead of sending them back. To change
 this, override the `lead` role (see [Roles](#roles)).
+
+## Automation profile
+
+How far agents go without you, from what they may run to who merges, is a project's automation
+profile. It is set in the desktop app, and no command sets it. Its presets, every setting and
+the levels it holds at are in [automation.md](automation.md).
+
+### How work lands
+
+Whether a chat's work reaches its base with a pull request or without one. It is a row of
+Settings › **Automation** for a project, and of Settings › **Automation defaults** for all of them.
+
+| value | in the `dials` of `POST /api/automation` | what it does |
+|---|---|---|
+| **Pull request** (every preset) | `"land": "pull_request"` | **Land** starts on **Open a pull request**, and cuadrilla opens one by itself where the profile's *Pull request* says so |
+| **Merge into the base** | `"land": "merge"` | **Land** starts on the merge, and cuadrilla opens no pull request by itself, whatever *Pull request* says |
+
+It is only where **Land** starts: you can pick [another way](usage.md#landing-work) each time. Nor does
+it let cuadrilla merge by itself. That is the profile's *Merge*, with
+[all it needs](automation.md#letting-it-merge). No skill can change it.
 
 ## Budgets
 
@@ -787,9 +870,9 @@ Each entry of the registry holds:
 A skill that cannot be read (no frontmatter, invalid YAML, no name or description, a name that
 differs from its folder) is left out and listed under `problems` with the reason.
 
-The desktop app's Settings, under Skills, show a project's registry, read fresh from these sources
-(`GET /api/skills?project=`), with each skill's usage in the project: how many of its agents
-it was routed to, and how many times its agents invoked it.
+`GET /api/skills?project=` gives a project's registry, read fresh from these sources, with each
+skill's usage in the project: how many of its agents it was routed to, and how many times its
+agents invoked it.
 
 ### Vendored sets
 
@@ -858,6 +941,54 @@ a lead has it in any project; a repo, user or reviewed vendored `lead-task` wins
 built-in one, to tailor it. Built-in skills reach leads only, and are not in a project's
 registry.
 
+## What shapes a project's agents
+
+`GET /api/inventory?project=` lists what each harness finds on its own for a project: skills,
+instruction files, hooks, MCP servers, built-in tools and roles. It is read from the disk on each
+call and never stored, so a file added outside cuadrilla shows up. What an agent
+loads of it is still decided by its [loadout](#loadout), and routing uses the
+[skill registry](#skill-registry).
+
+It looks in the project's folder, in each repository of a folder of several, in your own folders
+(`~/.claude`, `~/.agents`, `~/.codex` and the other harnesses' own) and in the Claude Code plugins
+that are on for the project. Folders below a repository's top, such as a package's own
+`.claude/skills/`, are not searched. Each entry has its `source` (`repo` with the repository's
+name, `user`, `plugin`, or `app` for an MCP server added in cuadrilla), its `file` and `path`, and
+`harnesses`, those that read it.
+
+| list | what it holds |
+|---|---|
+| `skills` | name, description and frontmatter; `files`, every folder that leads to it; `routable`, whether a role can name it (the [registry](#skill-registry) has it); `editable`, whether it is the project's own. A plugin's is named `plugin:skill` |
+| `instructions` | `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.claude/rules/`, `.cursor/rules/`, Copilot's instructions and your own ones |
+| `hooks` | from each harness's settings: the event, the matcher, what it runs and whether it is `on`. OpenCode has none |
+| `mcp_servers` | its command or its URL's host, the names of its variables and headers, and whether it is `on`; `tools` when its configuration names them, else null |
+| `tools` | each harness's built-in tools. `all_tools` of a harness is false where its documentation gives no full list |
+| `roles` | [roles](#roles), as on the Roles page |
+| `warnings` | `same_name`: different skills with one name. `one_harness`: a skill only in one harness's folder, with the harnesses that don't read it (`missing`). `profile`: a skill that sets a dial of the [automation profile](adr/0026-automation-profiles.md#when-a-skill-says-otherwise-679) otherwise than you do, with both values |
+| `problems` | files that could not be read, and why |
+
+`GET /api/inventory/skill?project=&path=` gives a listed skill's name, description and text, below
+its frontmatter and without tokens of well-known formats (`locked` when it holds one), and the
+file's `version`. `GET /api/inventory/instruction?project=&path=` gives a listed instruction file's
+text, without such tokens. `POST /api/inventory/skill/save` writes a skill of the project, or a new one
+without a `path`, and refuses when the `version` is no longer the file's;
+`POST /api/inventory/skill/copy` copies a plugin's skill or one of yours into the project's folder
+that the same harnesses read. The desktop app shows it all in Workflows, under
+[Skills and tools](../apps/desktop/README.md#skills-and-tools).
+
+A server's arguments, its variable and header values, and the path and login of a URL can hold
+secrets, so none of them is listed. A hook's command is, cut when it is long and without tokens
+of well-known formats. A server that `~/.claude.json` keeps for one project counts as yours
+(`user`). The skill folders and who reads them:
+
+| folder | read by |
+|---|---|
+| `.claude/skills/` | Claude Code, OpenCode, Cursor, Grok Build, Copilot |
+| `.agents/skills/` | Codex, OpenCode, Cursor, Gemini CLI, Antigravity CLI, Copilot; yours in `~/.agents/skills/` also Grok Build |
+| `.codex/skills/` | Codex, Cursor |
+| `.cursor/skills/`, `.opencode/skills/`, `.gemini/skills/`, `.grok/skills/`, `.factory/skills/` | that harness; yours in `~/.gemini/skills/` also Antigravity CLI |
+| `.github/skills/` | Copilot |
+
 ## Providers and permissions
 
 A new agent's provider is, first hit wins: `--provider` (or `provider` in `spawn_agent` and
@@ -865,7 +996,7 @@ A new agent's provider is, first hit wins: `--provider` (or `provider` in `spawn
 (`cuadrilla project add --provider`, default: the first available provider; changed with
 `cuadrilla project provider`). An explicit provider must be available here
 (`cuadrilla providers`). When the role's or the project's is not, the agent runs on the first available one
-in the order `claude`, `codex`, `opencode`, `cursor`, `gemini`, `agy`, `grok`, then the providers of `ORCH_PROVIDERS`; the reply and the
+in the order `claude`, `codex`, `opencode`, `cursor`, `gemini`, `agy`, `grok`, `droid`, then the providers of `ORCH_PROVIDERS`; the reply and the
 agent's log say so. The orchestrator agent uses the provider chosen before its first message
 (`cuadrilla model orchestrator --provider`), else the `provider` of the `orchestrator` role (an
 override in `~/.orchestrator/roles/orchestrator.md`), else the first available one; it is fixed
@@ -875,20 +1006,12 @@ continues its last conversation on the new provider, or starts one there; nothin
 over between providers. `cuadrilla chat` always runs Claude Code. All of it, with the
 availability check: [providers.md](providers.md).
 
-Claude agents run with `--permission-mode auto`, Codex agents in the `workspace-write`
-sandbox. OpenCode agents run in its `default` mode: a request that would ask for approval is
-rejected and the turn goes on; `auto` (`opencode run --auto`) approves such requests instead.
-OpenCode has no sandbox: only its own tools are held back, by the loadout's rules. Cursor agents
-run in its sandbox (`default`), or without it and with every request approved (`force`). Gemini
-CLI agents may edit files and run shell commands, and any other request that would ask for
-approval is rejected (`default`), or every request is approved (`yolo`); it has no sandbox unless
-your own Gemini settings turn one on. Antigravity CLI agents may edit files in the worktree and
-run shell commands, web requests and MCP tools, below your own permission rules, and any other
-action that would ask is skipped (`default`), or every action is approved (`yolo`); it has no
-sandbox unless your own settings turn one on. Grok Build agents may read, run shell commands and
-edit files in their worktree, and any other request is refused without asking (`default`),
-or every request is approved (`always-approve`); it has no sandbox unless your own Grok
-settings turn one on.
+What agents may do without asking comes from the project's [automation profile](automation.md), in three levels:
+read and edit files; edit files and run safe commands (the default); everything but the deny list.
+Each program gets the nearest of its own settings, and an action that needs your approval stops
+the turn and asks in the Inbox where the program allows that
+([providers.md](providers.md#permissions)). OpenCode, Gemini CLI, Antigravity CLI, Grok Build and Factory Droid have
+no sandbox unless your own settings turn one on; Codex and Cursor agents always run in theirs.
 `cuadrilla spawn --permission <mode>` sets another mode for one agent.
 
 A new agent CLI can be added by implementing the `Provider` protocol
@@ -947,6 +1070,31 @@ The service runs the command, with the service's environment, outside the agent'
 permission prompts: running this file's commands is the feature. Whoever can write a worktree,
 an agent included, can start a process this way, as they could with the project's own scripts.
 
+## Run commands
+
+What a project runs to be tried, such as `pnpm dev` in its front end and in its back end. The
+desktop app finds them in the project's files, you confirm or edit them in its Settings, and each
+chat runs them in its own worktree ([apps/desktop](../apps/desktop/README.md#run-commands),
+[ADR 0029](adr/0029-run-commands.md)). They are kept in `orch.db`, never in the repository.
+
+In each repository, the first of these that has something is what it is taken to run:
+
+| found in | the command |
+|---|---|
+| `.claude/launch.json` | each configuration, with its port |
+| `Procfile.dev` | each process |
+| `package.json` | the script `dev`, `develop`, `start` or `serve`, with the package manager of `packageManager` or the lockfile |
+| `Makefile` | the target `dev`, `run`, `start` or `serve` |
+| `manage.py`, or FastAPI or Flask in `pyproject.toml` | the framework's dev server, through `uv` or `poetry` when it has their lockfile |
+| `Procfile` | each process but `release` |
+| `docker-compose.yml`, `compose.yml` (or `.yaml`) | `docker compose up` |
+
+A command is a line for your shell. `$PORT` in it, and in its environment, is the port it gets: the
+one set for it while nothing listens there, else one of the chat's. Over HTTP:
+`GET /api/projects/<name>/run-commands`, and `POST` with
+`{"commands": [{"repo": "", "name": "web", "command": "pnpm dev", "port": 5173}]}`, or
+`{"commands": null}` to find them again.
+
 ## Ports per chat
 
 Each chat gets ten ports of its own, between 20000 and 31999, the first time an agent of it runs
@@ -960,6 +1108,7 @@ another is archived or deleted. Its agents' turns, its terminals in the desktop 
 | `PORT` | the first port of the range, which many dev servers take by themselves (a dev server of `launch.json`: the port it got) |
 | `ORCH_PORTS` | the whole range, such as `20000-20009` |
 | `ORCH_CHAT` | the chat's id |
+| `ORCH_RUN` | only for a [run command](#run-commands) of the project: its name |
 
 A server that ignores `PORT` still needs its port as an argument, such as `--port $PORT`.
 
@@ -990,6 +1139,8 @@ looked at.
 | `GEMINI_CLI_HOME` | the folder whose `.gemini` holds Gemini CLI's settings, login and sessions (its own variable); passed on to turns and to the `orch` MCP server of leads |
 | `GROK_HOME` | Grok Build's home: its settings, login and sessions (its own variable); a Grok Build agent's turn gets a home of its own, linked to yours; passed on to turns and to the `orch` MCP server of leads |
 | `XAI_API_KEY` | Grok Build's API key (its own variable): the login check counts it as a login |
+| `FACTORY_HOME_OVERRIDE` | Factory Droid's home, `~/.factory` by default: its settings, MCP servers and sessions (its own variable); a Factory Droid agent's turn gets a home of its own, linked to yours; passed on to turns and to the `orch` MCP server of leads |
+| `FACTORY_API_KEY` | Factory Droid's API key (its own variable): the login check counts it as a login |
 | `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `OPENCODE_DB` | where opencode finds its config, its data and its database (opencode's own variables); passed on to turns and to the `orch` MCP server of leads |
 | `PYWEBVIEW_GUI` | the pywebview backend of `cuadrilla app` on Linux (pywebview's own variable; default Qt) |
 
@@ -1007,7 +1158,7 @@ The main files under `~/.orchestrator/` (or `$ORCH_HOME`):
 | path | contents |
 |---|---|
 | `orch.db` | the SQLite database: projects, agents, turns, events, settings, budgets, board, decisions, notices |
-| `worktrees/<project>/<agent-id>/` | agents' worktrees, and the chats' copies of a folder without Git |
+| `worktrees/<project>/<name>/` | agents' worktrees, and the chats' copies of a folder without Git |
 | `snapshots/<project>/<agent-id>/` | the snapshots of such a copy ([concepts.md](concepts.md#folders-without-git)) |
 | `workspace/` | the orchestrator's working directory |
 | `roles/`, `loadout.toml` | your roles and loadout overrides |

@@ -2,15 +2,16 @@
 the top of its project's tree and every agent below it. The project's long-lived lead
 (dispatch.lead) is no chat, nor is a lead that works inside another one's task.
 
-A chat starts without a worktree: its lead reads the main checkout and answers a question
-there. When a change is asked for, the first worker it starts creates the task's worktree
+A chat starts without a worktree: its lead reads the main checkout and answers a question, or
+does a quick action (quick_actions.py), there. When a change is asked for, the first worker it starts creates the task's worktree
 (task_workflow.shared_worktree), which is then the chat's. In a folder without Git nothing would
 hold what an agent changed there, so the lead gets a copy of the folder at once (folders.py), and
-its agents work in that.
+its agents work in that; one that holds repositories waits until a workflow is picked.
 
 A chat's state (ADR 0015) is `waiting` while an agent of it asks the owner something, else
 `working` while a turn of it is queued or running, or its workflow runs a check, else what is set
-on it (chat_state.py: done, or back to working), else `in_review`: its agents have finished and
+on it (chat_state.py: done, or back to working), else `working` until what follows its last turn is
+decided (Store.at_work), else `in_review`: its agents have finished and
 the owner has not. So it changes with the events themselves; only the idle rule (auto_done) needs
 a pass of its own."""
 
@@ -24,11 +25,14 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from .. import (
+    automation,
+    branch_names,
     chat_ports,
     chat_state,
     checklists,
     copies,
     decisions,
+    done_rounds,
     git,
     record,
     repo_trees,
@@ -42,8 +46,20 @@ from ..errors import NeedsConfirmation, OrchestratorError
 from ..models import Agent, Project, Run
 from ..store import Store
 from ..timeline import AgentRuns
-from . import access, auto_pick, folders, launcher, memories, ports, steps, worktrees
+from . import (
+    access,
+    auto_pick,
+    diagram_views,
+    folders,
+    launcher,
+    lifecycle,
+    memories,
+    ports,
+    steps,
+    worktrees,
+)
 from .archive import due
+from .chat_titles import TRIAL_TITLE
 from .dispatch import LEAD_ROLE
 
 
@@ -74,6 +90,12 @@ class Facade(Protocol):
 
     def tidy_worktrees(self) -> bool: ...
 
+    def refresh_map(self, project: Project) -> None: ...
+
+    def send(self, agent_id: str, message: str) -> Run: ...
+
+    def start_chat(self, project_name: str, message: str, **options: Any) -> dict[str, Any]: ...
+
     def _launch(self, run: Run) -> None: ...
 
 
@@ -87,12 +109,12 @@ AUTO_DONE_BUDGET = 5.0  # seconds; the chats not checked by then are checked nex
 CLEAR_AFTER = timedelta(days=30)  # after the chat was marked done; an archived one's at once
 CLEAR_EVERY = 3600.0
 TITLE_CHARS = 60  # of a title made from a message
-TRIAL_TITLE = "Trial: "  # before the title of a chat that tries a workflow
 TITLE_LIMIT = 200  # of one the owner gives
 
 
 def title_of(message: str) -> str:
-    """A chat's title from its first message: its first line with words in it, without
+    """A chat's title from its first message, until a model has summed it up (chat_titles.py)
+    or the owner gives one: its first line with words in it, without
     Markdown's leading marks, cut at a word."""
     for line in message.splitlines():
         text = " ".join(re.sub(r"^[\s#>*+\-`]+", "", line).split())
@@ -106,6 +128,21 @@ def title_of(message: str) -> str:
     if text[TITLE_CHARS - 1] != " " and " " in cut:
         cut = cut[: cut.rindex(" ")]
     return cut.rstrip(" ,.;:") + "…"
+
+
+def checking(orch: Facade) -> list[str]:
+    """The chats whose work a process judges, joins or checks now, or whose last turn or check
+    has ended with what follows it not decided yet: they work, with no turn."""
+    store = orch.store
+    checked = _checked(store)  # before `settling`, which a check ends in
+    _, settling = store.at_work()  # first: what follows is there once an agent is not in it
+    settled_by = (task_workflow.chat_lead(store, agent_id) for agent_id in settling)
+    return sorted({lead.id for lead in settled_by if lead} | checked | _checked(store))
+
+
+def _checked(store: Store) -> set[str]:
+    """The chats whose work a process judges, joins or checks now."""
+    return step_runs.checking(store) | done_rounds.checking(store)
 
 
 def leads(store: Store, agents: list[Agent]) -> list[Agent]:
@@ -129,18 +166,23 @@ class _Reader:
         self.project = project
         # Before the agents: a pick that ends in between then shows the workflow recorded on its
         # lead, not `default`.
-        self.unpicked = {pick.chat_id for pick in workflow_picks.unstarted(self.store)}
+        self.unpicked = {pick.chat_id: pick for pick in workflow_picks.unstarted(self.store)}
         self.agents = self.store.list_agents(project.name)
         self.archived = self.store.archived(project.name)
         self.activity = self.store.last_activity()
-        self.busy = {run.agent_id for run in self.store.active_runs()}
+        # Before the turns too: a check that ends before they are read is in `settling` then, or has
+        # moved the chat on to a turn or a question.
+        checked = _checked(self.store)
+        # Before the questions and the checks: they are there once an agent is in neither.
+        self.busy, self.settling = self.store.at_work()
+        self.settling |= checked
         # A memory card is the owner's to answer whenever: no chat waits for it.
         self.asking = {
             decision.agent_id
             for decision in decisions.listing(self.store)
             if decision.kind != memories.KIND
         }
-        self.checking = step_runs.checking(self.store)
+        self.checking = _checked(self.store)
         self.set = chat_state.read(self.store)
         self.trees = repo_trees.of_project(self.store, project.name)
         self.ports = chat_ports.ranges(self.store)
@@ -169,9 +211,9 @@ class _Reader:
             return WAITING
         if ids & self.busy or lead.id in self.checking:
             return WORKING
-        return {chat_state.DONE: DONE, chat_state.WORKING: WORKING}.get(
-            self.is_set(lead).mark or "", IN_REVIEW
-        )
+        if mark := self.is_set(lead).mark:
+            return {chat_state.DONE: DONE, chat_state.WORKING: WORKING}.get(mark, IN_REVIEW)
+        return WORKING if ids & self.settling else IN_REVIEW
 
     def view(self, lead: Agent) -> dict[str, Any]:
         team = self.team(lead)
@@ -179,7 +221,9 @@ class _Reader:
         host = self._host(lead, team)
         given = self.is_set(lead)
         done = {"at": given.marked_at, "how": given.how}
-        picking = lead.workflow is None and lead.id in self.unpicked  # on Auto
+        pick = self.unpicked.get(lead.id) if lead.workflow is None else None  # on Auto
+        picking = pick is not None
+        in_folder = host is not None and folders.on_checkouts(self.store, host, self.project)
         return {
             "id": lead.id,
             "title": lead.title or lead.name,
@@ -193,9 +237,12 @@ class _Reader:
                 "status": AgentRuns.read(self.store, lead.id).state()[0],
             },
             "workflow": None if picking else lead.workflow or task_workflow.DEFAULT,
+            "needs_no_workflow": pick is not None and pick.workflow == workflow_picks.NONE,
             "plans": not picking and self._plans(lead),
+            "diagrams": diagram_views.chat_drawn_at(lead.id),
+            "planned": diagram_views.planned_groups(lead.id) if lead.plan_state else [],
             "branch": (host.branch or None) if host else None,
-            "worktree": host.cwd if host else None,
+            "worktree": self.project.path if in_folder else host.cwd if host else None,
             "worktree_agent": host.id if host else None,
             "copy": folders.view(host),
             "repos": [
@@ -238,8 +285,11 @@ class _Reader:
         return self._shared[lead.id]
 
     def _plans(self, lead: Agent) -> bool:
-        """Whether the chat's lead plans for the owner's review first (its workflow's plan gate):
-        never in a run with steps, whose plan is a step's; else as its team does."""
+        """Whether the chat's lead plans for the owner's review first: it is in plan review (its
+        profile's Plan first, or its workflow's plan gate), or its team has the plan gate. A plan
+        that is a step's is none."""
+        if lead.plan_state is not None:
+            return True
         if lead.id not in self._planned:
             try:
                 gates = task_workflow.of_lead(self.store, lead, self.project.path).gates
@@ -269,26 +319,32 @@ def chat_list(
     """The project's chats, the last active first, without the archived and the snoozed ones;
     with `archived` only the archived ones, with `snoozed` only the snoozed ones: {id, title,
     state, marked_done, snoozed_until, archived, lead: {id, provider, status}, workflow, plans,
-    branch, worktree, worktree_agent, copy, repos, agents, ports, servers, created_at,
+    diagrams, planned, branch, worktree, worktree_agent, copy, repos, agents, ports, servers, created_at,
     last_activity}.
     `id` is the lead's. `state`: see the module; a plan review counts as a question.
     `marked_done`: {at, how} once the owner (`manual`) or the idle rule (`auto`) marked it
     done, also while its agents still finish, else null. `lead.status` tells how the lead's
     last turn ended.
-    `workflow` is null while the lead of a chat on Auto picks it (core/auto_pick.py).
-    `plans`: its workflow has a plan gate. `branch`, `worktree` and `worktree_agent` (whose it is,
+    `workflow` is null while the lead of a chat on Auto picks it (core/auto_pick.py), and while what
+    you ask needs none, `needs_no_workflow`. `worktree` is then the folder itself in one of several
+    repositories.
+    `plans`: its lead is in plan review, or its workflow has a plan gate. `diagrams`: when its last diagram
+    was drawn, null while it has none; `planned`: while a plan is in review, the repositories its
+    diagram changes something in. `branch`, `worktree` and `worktree_agent` (whose it is,
     maybe archived) are null while the chat has none; `copy` (folders.view), in a folder without
     Git, is what `worktree` is then. `repos`: in a folder of several repositories, those the chat
     changed, as of its last turn (repo_trees.measure): [{name, branch, base, added, removed,
     merged, edited_by, tests}] (repo_trees.Tree); else empty. `ports`
     ({first, last}) until something of it needed one; `servers`: what runs for it, on any port
-    (ports.server_view). First runs the idle rule and clear_worktrees when they are due."""
+    (ports.server_view). First runs the idle rule, clear_worktrees and the map's redraw (refresh_map) when they are due."""
     project = orch.project(project_name)
     orch.store.reconcile()
     auto_pick.resume(orch.store, orch._launch)  # a chat on Auto whose pick turn a crash left
     steps.resume(orch.store, orch._launch)  # what a crash or a sleep left of a workflow's run
+    lifecycle.resume_checks(orch.store, orch._launch)  # and of the checks of a chat's work
     orch.settle_chats()
     orch.tidy_worktrees()
+    orch.refresh_map(project)
     reader = _Reader(orch, project)
     views = [
         reader.view(lead)
@@ -359,6 +415,8 @@ def chat_checklists(orch: Facade, project_name: str, chat_id: str) -> list[dict[
             {
                 "agent_id": agent.id,
                 "name": agent.name,
+                "role": agent.role,
+                "purpose": agent.purpose,
                 "status": statuses[agent.id],
                 "source": "agent" if kept else "plan" if steps else None,
                 "steps": [{"text": step["text"], "state": step["state"]} for step in steps],
@@ -381,13 +439,16 @@ def start_chat(
     effort: str | None = None,
     branch: str | None = None,
     repo: str | None = None,
+    profile: str | None = None,
     trial: bool = False,
 ) -> dict[str, Any]:
     """Start a chat from its first message: a lead without a worktree, in a folder without Git
     with a copy of it (see the module), with
     the project's defaults for what is not given, titled from the message. `branch`: the
     local branch its worktrees start from, else the project's base branch; in a folder of several
-    repositories, the one of `repo` that its worktree there starts from. `trial`: the
+    repositories, the one of `repo` that its worktree there starts from. `profile`: an
+    automation preset for this chat alone, else the project's profile. `workflow`: `none` for a chat
+    that changes no file, whatever the project's own is. `trial`: the
     workflow editor's try of `workflow`, one with steps, on an issue: titled `Trial: …`, and
     its end checks the rules and delivers nothing (core/step_end.py). Returns {chat, run_id,
     note}; `note`: what choosing the provider had to tell, else null."""
@@ -403,6 +464,11 @@ def start_chat(
         raise OrchestratorError("'repo' says which repository 'branch' is in: name one")
     if trial and not workflow:
         raise OrchestratorError("a trial names the workflow it tries")
+    if profile is not None:
+        try:
+            automation.check_preset(profile)
+        except ValueError as exc:
+            raise OrchestratorError(str(exc)) from None
     title = title_of(f"{TRIAL_TITLE}{title_of(message)}" if trial else message)
     lead, run = orch.spawn(
         project_name,
@@ -417,6 +483,7 @@ def start_chat(
         provider=provider,
         model=model,
         effort=effort,
+        profile=profile,
         trial=trial,
     )
     reader, found = _find(orch, project_name, lead.id)
@@ -432,7 +499,7 @@ def in_trial(orch: Facade, agent_id: str) -> bool:
 
 
 def rename_chat(orch: Facade, project_name: str, chat_id: str, title: Any) -> dict[str, Any]:
-    """Give the chat another title; returns the chat."""
+    """Give the chat another title, which no model replaces; returns the chat."""
     given = " ".join(title.split()) if isinstance(title, str) else ""
     if not given:
         raise OrchestratorError("a chat's title is a text that is not empty")
@@ -663,9 +730,10 @@ def clear_worktrees(orch: Facade) -> list[str]:
                 owners = _finished_trees(_Reader(orch, project), lead, cutoff)
                 gone = [each for each in owners if _clear(orch, project, each)]
             if gone:
-                names = ", ".join(
-                    f"`{agent.branch or repo_trees.branch_of(agent.id)}`" for agent in gone
-                )
+                branches = [
+                    agent.branch or branch_names.branch_of(orch.store, agent) for agent in gone
+                ]
+                names = ", ".join(f"`{branch}`" for branch in branches)
                 note = f"Removed the worktree of {names}: merged or pushed. The branch stays."
                 with orch.store.transaction() as conn:
                     record.chat_note(conn, lead.id, note)
@@ -695,7 +763,8 @@ def _finished_trees(reader: _Reader, lead: Agent, cutoff: str) -> list[Agent]:
         and agent.cwd not in outside
         and Path(agent.cwd).is_dir()
     ]
-    if not owners or ids & (reader.asking | reader.busy) or lead.id in reader.checking:
+    at_work = reader.asking | reader.busy | reader.settling
+    if not owners or ids & at_work or lead.id in reader.checking:
         return []
     run = step_runs.latest(reader.store, lead.id)
     if run is not None and run.status == step_runs.RUNNING:

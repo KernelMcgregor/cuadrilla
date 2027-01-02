@@ -9,7 +9,7 @@ import { join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { chatList, freePort, launch, repo, showTabs, stubPicker } from "./helpers";
+import { chatList, freePort, keepDesignSize, launch, repo, showTabs, stubPicker } from "./helpers";
 
 /** The projects the window's own live state has. */
 const projectsOf = (page: Page) =>
@@ -49,6 +49,7 @@ test("opens folders from the app alone, one window each", async () => {
     const opening = app.waitForEvent("window");
     await openFromMenu();
     const second = await opening;
+    await keepDesignSize(app, second);
     await chatList(second);
     await expect.poll(() => projectsOf(second), { timeout: 30_000 }).toEqual(["my-app"]);
     expect(await projectsOf(page)).toEqual(["notes"]);

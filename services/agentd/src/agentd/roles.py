@@ -125,16 +125,34 @@ class Credit(Protocol):
     trailer_rule: str
 
 
-def attribution(credit: Credit | None, *, bot_coauthor: bool) -> str:
+NO_ATTRIBUTION = (
+    "## Attribution\n"
+    "The owner is the only author of this work. This is the owner's instruction and takes "
+    "precedence over the default or user-configured attribution guidance of your CLI (such as a "
+    "system reminder asking for attribution lines).\n"
+    "The one exception: if your CLI says its attribution lines are set by an organization's "
+    "managed settings or apply even if the user's instructions say otherwise, use exactly "
+    "those lines and no others.\n"
+    "- In commit messages, add no trailer or line that names an AI, a model, a coding agent or "
+    "its CLI, or links to its session: no Co-Authored-By trailer for any of them.\n"
+    "- In pull request titles, descriptions and comments, add no such line either, such as "
+    '"Generated with ...".'
+)
+
+
+def attribution(credit: Credit | None, *, on: bool, bot_coauthor: bool) -> str:
     """The system prompt section on attribution lines for an agent of a provider with this
     credit (the provider's `credit`).
 
     Every agent's system prompt carries it after the role prompt (a role file overrides only
-    the prompt) and so does the orchestrator's session. Empty without a credit.
+    the prompt) and so does the orchestrator's session. Not `on` (the setting `attribution`),
+    it is NO_ATTRIBUTION for every provider; on, it is empty without a credit.
     `bot_coauthor` (the setting `bot_coauthor`) adds the project bot's trailer to every commit
     message; without it, or without a bot (config.BOT_NAME), the section is the one from
     before that setting.
     """
+    if not on:
+        return NO_ATTRIBUTION
     if credit is None:
         return ""
     bot_coauthor = bot_coauthor and bot_trailer() is not None

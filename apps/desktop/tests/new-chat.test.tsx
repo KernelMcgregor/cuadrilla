@@ -18,7 +18,7 @@ import type { GitGraph } from "../src/main/git";
 import type { ServiceStatus } from "../src/main/service";
 import type { ListedIssue, TrackersState } from "../src/main/trackers";
 import { NewChat } from "../src/renderer/chats/NewChat";
-import { closeNewChat, newChatShown, openNewChat } from "../src/renderer/chats/newChatStore";
+import { closeNewChat, newChatShown, openNewChat, openNewChatAbout } from "../src/renderer/chats/newChatStore";
 import { RevealContext } from "../src/renderer/layout/reveal";
 import { selectedAgent } from "../src/renderer/session/selection";
 import type { LiveState } from "../src/renderer/tasks/state";
@@ -26,6 +26,7 @@ import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
 import { noGit } from "./fixtures/git";
 import { live } from "./fixtures/live";
+import { profile } from "./fixtures/profile";
 
 const RUNNING: ServiceStatus = {
   state: "running",
@@ -176,6 +177,15 @@ describe("NewChat", () => {
     expect(box().value).toBe("");
   });
 
+  it("begins with what it was opened to ask about, after what was written", async () => {
+    openNewChatAbout("About Orders router: ");
+    setup();
+    await waitFor(() => expect(box().value).toBe("About Orders router: "));
+    await userEvent.type(box(), "why?");
+    act(() => openNewChatAbout("About Postgres: "));
+    expect(box().value).toBe("About Orders router: why?\n\nAbout Postgres: ");
+  });
+
   it("sends with Enter, and Shift+Enter starts a new line", async () => {
     const { user } = setup();
     await waitFor(() => expect(call).toHaveBeenCalled());
@@ -203,6 +213,62 @@ describe("NewChat", () => {
     await user.click((await list(user, "Workflow")).getByRole("menuitem", { name: "Manage workflows…" }));
     expect(manage).toHaveBeenCalled();
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("gives this chat a profile of its own, and none when it is the folder's", async () => {
+    call.mockImplementation(async (method: string, path: string) => {
+      if (method === "POST") return { chat: { id: "fix-login-3f2a" } };
+      if (path === "/api/automation?project=my-app") return profile("review");
+      return { workflows: WORKFLOWS };
+    });
+    const { user } = setup();
+    await user.click(settings());
+    const row = await panel().findByRole("button", { name: /^Profile/ });
+    expect(row.textContent).toBe("ProfileReviewthis chat only");
+    let menu = await list(user, "Profile");
+    expect(options(menu)).toEqual(["Hands-on", "Review", "Autopilot"]);
+    await user.click(menu.getByRole("menuitemradio", { name: "Autopilot" }));
+    expect(panel().getByRole("button", { name: /^Profile/ }).textContent).toContain("Autopilot");
+    await user.type(box(), "Ship it{Enter}");
+    await waitFor(() =>
+      expect(posted()).toEqual([["POST", CHATS, { message: "Ship it", profile: "autopilot" }]]),
+    );
+
+    // The next chat starts from the folder's again, and picking that one sends nothing.
+    menu = await list(user, "Profile");
+    await user.click(menu.getByRole("menuitemradio", { name: "Review", checked: true }));
+    await user.type(box(), "And this{Enter}");
+    await waitFor(() => expect(posted().at(-1)).toEqual(["POST", CHATS, { message: "And this" }]));
+  });
+
+  it("shows what a skill says otherwise than the profile picked for the chat", async () => {
+    const conflict = {
+      dial: "pull_request",
+      value: "ready",
+      skill: "release",
+      file: ".claude/skills/release/SKILL.md",
+      line: "When the tests pass, open a pull request.",
+      profile_wins: false,
+    };
+    const project = "/api/automation?project=my-app";
+    call.mockImplementation(async (method: string, path: string) => {
+      if (method === "POST") return null;
+      if (path === project) return profile("autopilot");
+      if (path === `${project}&preset=hands-on`) {
+        return profile("hands-on", {}, { conflicts: [conflict] });
+      }
+      return { workflows: WORKFLOWS };
+    });
+    const { user } = setup();
+    await user.click(settings());
+    await panel().findByRole("button", { name: /^Profile/ });
+    expect(panel().queryByRole("switch")).toBeNull();
+    const menu = await list(user, "Profile");
+    await user.click(menu.getByRole("menuitemradio", { name: "Hands-on" }));
+    expect(await panel().findByText(conflict.line)).toBeTruthy();
+    await user.click(panel().getByRole("switch", { name: /profile wins over the release skill/ }));
+    const profile_wins = { dial: conflict.dial, file: conflict.file, on: true };
+    expect(posted()).toEqual([["POST", "/api/automation", { project: "my-app", profile_wins }]]);
   });
 
   it("goes back a step with Escape or Back, then closes; so does a click elsewhere", async () => {
@@ -249,6 +315,32 @@ describe("NewChat", () => {
         ["POST", CHATS, { message: "Patch the release", branch: "release" }],
       ]),
     );
+  });
+
+  it("starts from the project's work branch, and from the default one when you pick it", async () => {
+    const work = { branch: "develop", source: "you", skill: null };
+    const repos = [{ name: null, work, release: { ...work, branch: "main" }, branches: [] }];
+    const answer = call.getMockImplementation()!;
+    call.mockImplementation(async (method: string, path: string, body?: unknown) =>
+      path.endsWith("/branch-flow")
+        ? { repos, prefixes: [], protected: [] }
+        : (answer as (...args: unknown[]) => unknown)(method, path, body),
+    );
+    try {
+      const { user } = setup();
+      await user.click(settings());
+      await waitFor(() => expect(rows()).toContain("Branchfrom develop"));
+      await user.click(settings());
+      const menu = await list(user, "Branch");
+      expect(options(menu)).toEqual(["develop", "main", "release"]);
+      await user.click(menu.getByRole("menuitemradio", { name: "main" }));
+      await user.type(box(), "Fix it{Enter}");
+      await waitFor(() =>
+        expect(posted()).toEqual([["POST", CHATS, { message: "Fix it", branch: "main" }]]),
+      );
+    } finally {
+      call.mockImplementation(answer);
+    }
   });
 
   it("starts from the branch it was opened on, a pull request's from Source control", async () => {
@@ -387,7 +479,7 @@ describe("NewChat", () => {
     await user.click(settings());
     expect(rows()).toContain("Branchfrontend from pr-9");
     const menu = await list(user, "Branch");
-    await user.click(menu.getByRole("menuitemradio", { name: "What is checked out" }));
+    await user.click(menu.getByRole("menuitemradio", { name: "The work branch" }));
     expect(rows().some((row) => row?.startsWith("Branch"))).toBe(false);
     await user.type(box(), "Again");
     await user.click(send());

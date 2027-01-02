@@ -5,25 +5,30 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { Dictation, HOLD_MS, joinSpoken } from "../src/renderer/dictation/Dictation";
-import { fakeDictation, type FakeDictation, MODEL_BYTES } from "./fixtures/dictation";
+import { Dictation, HOLD_MS } from "../src/renderer/dictation/Dictation";
+import { useDictated } from "../src/renderer/dictation/useDictated";
+import { OpenSettingsContext } from "../src/renderer/layout/reveal";
+import { fakeDictation, type FakeDictation } from "./fixtures/dictation";
 
 // The microphone: what the button started, and the PCM a test makes it send.
 const microphone = vi.hoisted(() => ({
   send: null as ((pcm: ArrayBuffer) => void) | null,
+  level: null as ((level: number) => void) | null,
   stops: 0,
   fail: null as Error | null,
 }));
 vi.mock("../src/renderer/dictation/capture", () => ({
-  startCapture: async (send: (pcm: ArrayBuffer) => void) => {
+  startCapture: async (send: (pcm: ArrayBuffer) => void, level: (level: number) => void) => {
     if (microphone.fail !== null) throw microphone.fail;
     microphone.send = send;
+    microphone.level = level;
     return { stop: () => microphone.stops++ };
   },
 }));
 
 let dictation: FakeDictation;
 let now: number;
+const openSettings = vi.fn();
 
 beforeEach(() => {
   dictation = fakeDictation();
@@ -32,6 +37,8 @@ beforeEach(() => {
   microphone.stops = 0;
   microphone.fail = null;
   now = 1000;
+  openSettings.mockReset();
+  vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
   vi.spyOn(Date, "now").mockImplementation(() => now);
 });
 
@@ -40,19 +47,23 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function Box({ initial = "" }: { initial?: string }) {
+function Box({ initial = "", label = "Box" }: { initial?: string; label?: string }) {
   const [text, setText] = useState(initial);
-  const [active, setActive] = useState(false);
+  const dictated = useDictated();
   return (
-    <>
+    <OpenSettingsContext.Provider value={openSettings}>
       <textarea
-        aria-label="Box"
+        aria-label={label}
+        ref={dictated.box}
         value={text}
-        readOnly={active}
+        readOnly={dictated.writing}
         onChange={(event) => setText(event.target.value)}
       />
-      <Dictation value={text} onChange={setText} onActive={setActive} />
-    </>
+      <Dictation value={text} onChange={setText} {...dictated.mic} />
+      <button type="button" disabled={dictated.dictating}>
+        Send
+      </button>
+    </OpenSettingsContext.Provider>
   );
 }
 
@@ -63,6 +74,14 @@ function show(initial?: string) {
 
 const mic = (name: string) => screen.getByRole("button", { name });
 
+/** A dictation that listens. */
+async function listen() {
+  await tap("Dictate");
+  await waitFor(() => expect(mic("Stop dictating")).toBeTruthy());
+}
+
+const sendable = () => !(mic("Send") as HTMLButtonElement).disabled;
+
 /** A tap: pressed and released at once. */
 async function tap(name: string) {
   const button = mic(name);
@@ -71,15 +90,6 @@ async function tap(name: string) {
     fireEvent.pointerUp(button, { button: 0, pointerId: 1 });
   });
 }
-
-describe("joinSpoken", () => {
-  it("puts what was said after the text, with a space between", () => {
-    expect(joinSpoken("", "fix the login")).toBe("fix the login");
-    expect(joinSpoken("Please", "fix it")).toBe("Please fix it");
-    expect(joinSpoken("Please\n", "fix it")).toBe("Please\nfix it");
-    expect(joinSpoken("Please", "")).toBe("Please");
-  });
-});
 
 describe("Dictation", () => {
   it("a tap starts it, the words follow what is said after the text, a second tap stops it", async () => {
@@ -117,19 +127,140 @@ describe("Dictation", () => {
     expect(dictation.stopped).toEqual(["d-1"]);
   });
 
-  it("released while it starts, it stops as soon as it has started", async () => {
+  it("says it is connecting until the engine hears, then that it listens", async () => {
+    const box = show();
+    let open!: () => void;
+    const start = dictation.api.start;
+    dictation.api.start = () => new Promise((resolve) => (open = () => resolve(start())));
+    await tap("Dictate");
+    expect(screen.getByRole("status").textContent).toBe("Connecting…");
+    expect(document.querySelector(".waveform")).toBeNull();
+    expect(microphone.send).toBeNull();
+    await act(async () => open());
+    expect(screen.getByRole("status").textContent).toBe("Listening");
+    expect(box.readOnly).toBe(true);
+
+    await tap("Stop dictating");
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(document.querySelector(".waveform")).toBeNull();
+  });
+
+  it("given up while it connects, it is over at once, and starts again", async () => {
+    show();
+    const opens: (() => void)[] = [];
+    const start = dictation.api.start;
+    dictation.api.start = () => new Promise((resolve) => opens.push(() => resolve(start())));
+    await tap("Dictate");
+    await tap("Cancel dictation");
+    expect(mic("Dictate")).toBeTruthy();
+    expect(dictation.cancelled).toBe(1);
+
+    await tap("Dictate");
+    await act(async () => opens[0]()); // the first one's answer, late
+    expect(mic("Cancel dictation")).toBeTruthy();
+    expect(microphone.send).toBeNull();
+    await act(async () => opens[1]());
+    expect(mic("Stop dictating")).toBeTruthy();
+  });
+
+  it("held and let go while it connects, it ends once the engine is ready, without the microphone", async () => {
     show();
     let open!: () => void;
     const start = dictation.api.start;
     dictation.api.start = () => new Promise((resolve) => (open = () => resolve(start())));
-    const button = mic("Dictate");
-    fireEvent.pointerDown(button, { button: 0, pointerId: 1 });
-    await waitFor(() => expect(mic("Starting dictation")).toBeTruthy());
+    fireEvent.pointerDown(mic("Dictate"), { button: 0, pointerId: 1 });
     now += HOLD_MS;
-    fireEvent.pointerUp(button, { button: 0, pointerId: 1 });
-    expect(dictation.stopped).toEqual([]);
+    fireEvent.pointerUp(mic("Cancel dictation"), { button: 0, pointerId: 1 });
+    expect(dictation.cancelled).toBe(0); // macOS may be asking for its permission
     await act(async () => open());
-    await waitFor(() => expect(dictation.stopped).toEqual(["d-1"]));
+    expect(dictation.cancelled).toBe(1);
+    expect(microphone.send).toBeNull();
+    expect(mic("Dictate")).toBeTruthy();
+  });
+
+  it("draws the voice from the capture's levels, the newest on the right", async () => {
+    show();
+    await listen();
+    act(() => {
+      microphone.level!(0.25);
+      microphone.level!(1);
+    });
+    const bars = [...document.querySelectorAll<HTMLElement>(".waveform > span")];
+    expect(bars.slice(-3).map((bar) => bar.style.height)).toEqual(["0%", "25%", "100%"]);
+    act(() => {
+      for (let i = 0; i < 100; i++) microphone.level!(0.5);
+    });
+    expect(document.querySelectorAll(".waveform > span")).toHaveLength(bars.length);
+  });
+
+  it("Escape stops it, and closes nothing around it", async () => {
+    show();
+    await listen();
+    const outside = vi.fn();
+    document.addEventListener("keydown", outside);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(dictation.stopped).toEqual(["d-1"]);
+    expect(outside).not.toHaveBeenCalled();
+    act(() => dictation.end());
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(outside).toHaveBeenCalledTimes(1);
+    document.removeEventListener("keydown", outside);
+  });
+
+  it("writes at the cursor, and leaves it after the words", async () => {
+    const box = show("Please today");
+    box.focus();
+    box.setSelectionRange(6, 6);
+    await listen();
+    act(() => dictation.hear("fix the login"));
+    expect(box.value).toBe("Please fix the login today");
+    expect(box.selectionStart).toBe("Please fix the login".length);
+  });
+
+  it("can be edited as soon as it stops, and the last words still find their place", async () => {
+    const box = show();
+    await listen();
+    act(() => dictation.hear("fix the log"));
+    await tap("Stop dictating");
+    expect(box.readOnly).toBe(false);
+    expect(sendable()).toBe(false);
+    fireEvent.change(box, { target: { value: "fix the log today" } });
+    act(() => dictation.hear("fix the login"));
+    expect(box.value).toBe("fix the login today");
+    fireEvent.change(box, { target: { value: "mend it" } });
+    act(() => dictation.hear("fix the login page"));
+    expect(box.value).toBe("mend it");
+    act(() => dictation.end());
+    expect(sendable()).toBe(true);
+  });
+
+  it("gives up the dictation of another box when it starts", async () => {
+    render(
+      <>
+        <Box label="First" />
+        <Box label="Second" />
+      </>,
+    );
+    const press = async (at: number) => {
+      const button = document.querySelectorAll(".mic")[at];
+      await act(async () => {
+        fireEvent.pointerDown(button, { button: 0, pointerId: 1 });
+        fireEvent.pointerUp(button, { button: 0, pointerId: 1 });
+      });
+    };
+    await press(0);
+    await press(1);
+    expect(microphone.stops).toBe(1);
+    act(() => dictation.hear("fix it"));
+    const [first, second] = screen.getAllByRole<HTMLTextAreaElement>("textbox");
+    expect([first.value, second.value]).toEqual(["", "fix it"]);
+    expect([first.readOnly, second.readOnly]).toEqual([false, true]);
+
+    // Stopped, not given up: its last words still come.
+    await press(1);
+    await press(0);
+    act(() => dictation.hear("fix it now", "d-2"));
+    expect(second.value).toBe("fix it now");
   });
 
   it("works from the keyboard: Enter starts it and stops it", async () => {
@@ -150,109 +281,36 @@ describe("Dictation", () => {
     expect(dictation.audio).toEqual([{ id: "d-1", bytes: 3200 }]);
   });
 
-  it("asks for a key first, keeps it, then dictates", async () => {
-    dictation.key = null;
+  it.each(["speech", "microphone", "keyboard"] as const)(
+    "refused by the system (%s), it says so in a line with a link to System Settings",
+    async (fix) => {
+      show();
+      dictation.failStart = { error: "cuadrilla may not use it.", fix };
+      await tap("Dictate");
+      expect((await screen.findByRole("alert")).textContent).toContain("may not use it.");
+      await userEvent.click(screen.getByRole("button", { name: "Open System Settings" }));
+      expect(dictation.opened).toEqual([fix]);
+      expect(mic("Dictate")).toBeTruthy();
+      expect(openSettings).not.toHaveBeenCalled();
+    },
+  );
+
+  it("links to its settings when the engine chosen lacks something, and never opens them itself", async () => {
     show();
+    dictation.failStart = { error: "Dictation with Deepgram needs an API key.", fix: "settings" };
     await tap("Dictate");
-    const field = await screen.findByLabelText("Deepgram API key", { selector: "input" });
-    expect(dictation.started).toEqual([]);
-    const user = userEvent.setup();
-    await user.type(field, "dg-new-key{Enter}");
-    expect(dictation.key).toBe("dg-new-key");
-    await waitFor(() => expect(dictation.started).toEqual(["d-1"]));
-    expect(screen.queryByLabelText("Deepgram API key", { selector: "input" })).toBeNull();
+    const link = await screen.findByRole("button", { name: "Dictation settings" });
+    expect(openSettings).not.toHaveBeenCalled();
+    await userEvent.click(link);
+    expect(openSettings).toHaveBeenCalledWith("Dictation");
   });
 
-  it("forgets the key, and cancels the form with Escape", async () => {
-    dictation.key = null;
+  it("says so when the page may not have the microphone, and gives the dictation up", async () => {
     show();
+    microphone.fail = new DOMException("Permission denied", "NotAllowedError");
     await tap("Dictate");
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Cancel" }));
-    expect(screen.queryByRole("group", { name: "Dictation settings" })).toBeNull();
-
-    dictation.key = "dg-old";
-    dictation.failStart = new Error("Couldn't reach Deepgram, or it refused the API key.");
-    await tap("Dictate");
-    await user.click(await screen.findByRole("button", { name: "Dictation settings" }));
-    await user.click(await screen.findByRole("button", { name: "Forget key" }));
-    expect(dictation.key).toBeNull();
-
-    await tap("Dictate");
-    const field = await screen.findByLabelText("Deepgram API key", { selector: "input" });
-    await user.type(field, "{Escape}");
-    expect(screen.queryByRole("group", { name: "Dictation settings" })).toBeNull();
-  });
-
-  it("dictates on this machine once chosen, with no key and no form", async () => {
-    dictation.key = null;
-    dictation.engine = "local";
-    dictation.server = "/opt/homebrew/bin/whisper-server";
-    dictation.model = true;
-    show();
-    await tap("Dictate");
-    await waitFor(() => expect(dictation.started).toEqual(["d-1"]));
-    expect(screen.queryByRole("group", { name: "Dictation settings" })).toBeNull();
-  });
-
-  it("sets up dictation on this machine: whisper.cpp, then the model's download", async () => {
-    dictation.key = null;
-    show();
-    await tap("Dictate");
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole("radio", { name: "On this machine" }));
-    expect(screen.getByText(/brew install whisper-cpp/)).toBeTruthy();
-    const dictate = screen.getByRole("button", { name: "Dictate on this machine" });
-    expect((dictate as HTMLButtonElement).disabled).toBe(true);
-
-    dictation.server = "/usr/local/bin/whisper-server";
-    await user.click(screen.getByRole("button", { name: "Check again" }));
-    await user.click(await screen.findByRole("button", { name: "Download the speech model (148 MB)" }));
-    act(() => dictation.downloaded(MODEL_BYTES / 2));
-    expect(screen.getByRole("status").textContent).toContain("50%");
-    await act(async () => dictation.finishDownload());
-    await waitFor(() => expect((dictate as HTMLButtonElement).disabled).toBe(false));
-    expect(screen.queryByRole("status")).toBeNull();
-
-    await user.click(dictate);
-    expect(dictation.engine).toBe("local");
-    await waitFor(() => expect(dictation.started).toEqual(["d-1"]));
-  });
-
-  it("says why the model's download failed, and offers it again", async () => {
-    dictation.engine = "local";
-    dictation.server = "/usr/local/bin/whisper-server";
-    show();
-    await tap("Dictate");
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: /Download the speech model/ }));
-    await act(async () => dictation.finishDownload("Couldn't download the speech model."));
-    expect((await screen.findByRole("alert")).textContent).toContain("Couldn't download");
-    expect(screen.getByRole("button", { name: /Download the speech model/ })).toBeTruthy();
-    expect(dictation.model).toBe(false);
-  });
-
-  it("opens the settings on a right-click, and goes back to Deepgram with the key it keeps", async () => {
-    dictation.engine = "local";
-    show();
-    fireEvent.contextMenu(mic("Dictate"));
-    const user = userEvent.setup();
-    const deepgram = await screen.findByRole("radio", { name: "Deepgram" });
-    expect((screen.getByRole("radio", { name: "On this machine" }) as HTMLInputElement).checked).toBe(true);
-    await user.click(deepgram);
-    expect(screen.getByPlaceholderText("Saved key")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Save and dictate" }));
-    expect(dictation.engine).toBe("deepgram");
-    expect(dictation.key).toBe("dg-secret-123");
-    await waitFor(() => expect(dictation.started).toEqual(["d-1"]));
-  });
-
-  it("says why it couldn't start, and lets the microphone go", async () => {
-    show();
-    microphone.fail = new Error("Permission denied");
-    await tap("Dictate");
-    expect((await screen.findByRole("alert")).textContent).toContain("Permission denied");
-    expect(dictation.stopped).toEqual(["d-1"]);
+    expect((await screen.findByRole("alert")).textContent).toContain("may not use the microphone");
+    expect(dictation.cancelled).toBe(1);
     expect(mic("Dictate")).toBeTruthy();
   });
 

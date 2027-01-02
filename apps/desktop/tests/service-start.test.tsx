@@ -16,9 +16,9 @@ import { selectPlan } from "../src/renderer/plan/selection";
 import { PullPanel } from "../src/renderer/pr/PullPanel";
 import { ChatPanel } from "../src/renderer/chat/ChatPanel";
 import { selectAgent } from "../src/renderer/session/selection";
-import { SkillsPanel } from "../src/renderer/skills/SkillsPanel";
 import { WorkflowsPanel } from "../src/renderer/workflows/WorkflowsPanel";
 import "./fixtures/resize";
+import { fakeDiagram } from "./fixtures/diagram";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
 import { noGit, noIssues } from "./fixtures/git";
@@ -109,6 +109,7 @@ beforeEach(() => {
     release: noRelease(),
     forge: noForge(),
     dictation: fakeDictation().api,
+    diagram: fakeDiagram(),
     issues: noIssues(),
     service: {
       status: async () => status(state),
@@ -165,7 +166,7 @@ describe("a panel opened before the service is up", () => {
   // What these show is tested with each panel; here, that they ask again.
   it.each<[string, string, () => ReactElement]>([
     ["Usage", "/api/ledger", () => <UsageView onOpenSettings={() => {}} onStartChat={() => {}} />],
-    ["Skills", "/api/skills", () => <SkillsPanel />],
+    ["Skills and tools", "/api/inventory", () => <WorkflowsPanel go={{ page: "skills" }} />],
     [
       "Plan",
       "/api/decisions/4/plan",

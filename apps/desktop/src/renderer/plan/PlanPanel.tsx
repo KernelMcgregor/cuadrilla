@@ -17,12 +17,13 @@ import {
 import { Badge } from "../design/Badge";
 import { Button, IconButton } from "../design/Button";
 import { Icon } from "../design/Icon";
-import { InlineText } from "../design/InlineText";
+import { Markdown, TaskBox } from "../design/Markdown";
 import { Menu, type MenuItem } from "../design/Menu";
 import { HeaderActions } from "../chats/HeaderActions";
 import { NoChat } from "../chats/NoChat";
 import { useOpenChat, type OpenChat } from "../chats/open";
 import { Dictation } from "../dictation/Dictation";
+import { useBoxesDictated, useDictated, useTellDictating } from "../dictation/useDictated";
 import { answerPath } from "../inbox/inbox";
 import { useLiveState } from "../tasks/useLiveState";
 import {
@@ -69,7 +70,7 @@ function Review({ id, chat }: { id: number; chat: OpenChat }) {
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<string | null>(null);
-  const [dictating, setDictating] = useState(false);
+  const { dictating, onDictating } = useBoxesDictated();
   const [sending, setSending] = useState(false);
   // Approving drops what you wrote: asked first.
   const [dropping, setDropping] = useState(false);
@@ -276,7 +277,9 @@ function Review({ id, chat }: { id: number; chat: OpenChat }) {
         </p>
       )}
       <header>
-        <h2>{title}</h2>
+        <h2>
+          <Markdown text={title} inline />
+        </h2>
         {current && !live && <Badge>Closed</Badge>}
         {items.length > 0 && <Menu label="Plan actions" items={items} />}
       </header>
@@ -312,7 +315,7 @@ function Review({ id, chat }: { id: number; chat: OpenChat }) {
                     live={live}
                     dictating={dictating}
                     onChange={(value) => setComment(block.at, value)}
-                    onDictating={setDictating}
+                    onDictating={onDictating}
                     onWrite={(writing) => {
                       if (!writing && text.trim() === "") dropComment(block.at);
                       write(block.at, writing);
@@ -356,6 +359,8 @@ function Comment({
   onWrite(writing: boolean): void;
   onDelete(): void;
 }) {
+  const dictated = useDictated();
+  useTellDictating(dictated.dictating, onDictating);
   return (
     <div className="plan-comment">
       <p className="plan-comment-head">
@@ -371,14 +376,15 @@ function Comment({
             rows={1}
             autoFocus
             value={text}
-            readOnly={dictating}
+            ref={dictated.box}
+            readOnly={dictated.writing}
             onChange={(event) => onChange(event.target.value)}
           />
           <div className="plan-comment-actions">
             <Button onClick={() => onWrite(false)} disabled={dictating}>
               Add to my answer
             </Button>
-            <Dictation value={text} onChange={onChange} onActive={onDictating} />
+            <Dictation value={text} onChange={onChange} {...dictated.mic} />
           </div>
         </>
       ) : (
@@ -427,19 +433,23 @@ function useSpread(list: { readonly current: HTMLElement | null }) {
   });
 }
 
+/** A task list's item: its box, and what it says. */
+const TASK = /^\[([ xX])\]\s+(.*)$/;
+
 function Block({ block }: { block: PlanBlock }) {
   const { step } = block;
   if (step !== null) {
     return (
       <div className="plan-step">
         <span className="plan-step-number">{step.number}</span>
-        <span className="plan-step-text"><InlineText text={step.text} /></span>
+        <span className="plan-step-text">
+          <Markdown text={step.text} inline />
+        </span>
         {step.who !== null && <span className="plan-step-who">{step.who}</span>}
         {step.time !== null && <span className="plan-step-time">{step.time}</span>}
       </div>
     );
   }
-  const content = <InlineText text={block.content} />;
   switch (block.kind) {
     case "heading":
       return (
@@ -450,16 +460,25 @@ function Block({ block }: { block: PlanBlock }) {
           role="heading"
           aria-level={Math.max(3, block.level + 1)}
         >
-          {content}
+          <Markdown text={block.content} inline />
         </span>
       );
-    case "bullet":
-      return <span className="md-bullet">{content}</span>;
+    case "bullet": {
+      const [, box, rest] = TASK.exec(block.content) ?? [];
+      return (
+        <span className="md-bullet" data-task={box !== undefined}>
+          {box !== undefined && <TaskBox done={box !== " "} />}
+          <Markdown text={rest ?? block.content} inline />
+        </span>
+      );
+    }
     case "code":
       return <code className="md-code">{block.raw}</code>;
-    case "fence":
-      return <code className="md-code">{block.content}</code>;
     default:
-      return <span className="md-text">{content}</span>;
+      return (
+        <div className="md-text">
+          <Markdown text={block.text} file />
+        </div>
+      );
   }
 }

@@ -96,8 +96,11 @@ export function planLines(text: string): PlanLine[] {
   });
 }
 
-/** What the review draws as one: a paragraph's lines together, any other line on its own. */
+/** What the review draws as one: the lines of a paragraph, a table or a quote together, any other
+ *  line on its own. A fence is not drawn: the lines in it show as code. */
 export interface PlanBlock extends PlanLine {
+  /** Its lines, one under the other, as Markdown. */
+  text: string;
   /** A step of a numbered list; null for anything else. */
   step: PlanStep | null;
 }
@@ -125,7 +128,7 @@ export function planStep(content: string, team: ReadonlySet<string>): PlanStep {
   return { number, time, who: named ? who : null, text: named ? timed.replace(WHO, "") : timed };
 }
 
-/** The plan's lines as blocks. A comment on a paragraph quotes its first line. */
+/** The plan's lines as blocks. A comment on one of several lines quotes its first. */
 export function planBlocks(lines: readonly PlanLine[], team: ReadonlySet<string>): PlanBlock[] {
   const blocks: PlanBlock[] = [];
   lines.forEach((line, index) => {
@@ -139,12 +142,14 @@ export function planBlocks(lines: readonly PlanLine[], team: ReadonlySet<string>
         ((last.kind === "bullet" || last.kind === "numbered") && /^\s/.test(line.raw)));
     if (goesOn) {
       last.content += ` ${line.content}`;
+      last.text += `\n${line.content}`;
       if (last.kind === "numbered") last.step = planStep(last.content, team);
       return;
     }
-    if (line.kind === "blank") return;
+    if (line.kind === "blank" || line.kind === "fence") return;
     blocks.push({
       ...line,
+      text: line.content,
       step: line.kind === "numbered" ? planStep(line.content, team) : null,
     });
   });

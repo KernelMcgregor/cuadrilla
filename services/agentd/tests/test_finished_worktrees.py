@@ -17,7 +17,7 @@ from agentd.core import chats, launcher, memories, worktrees
 from agentd.models import Agent, RunStatus
 from agentd.service import Orchestrator, OrchestratorError
 
-pytestmark = pytest.mark.usefixtures("team_chats")
+pytestmark = pytest.mark.usefixtures("team_chats", "owner_commits")
 
 Later = Callable[..., None]
 

@@ -28,6 +28,7 @@ from agentd.providers.claude import (
     PARENT_SESSION_ENV,
     TASK_TOOLS,
     loadout_flags,
+    subject_hook,
     tool_search,
 )
 from agentd.service import Orchestrator
@@ -310,19 +311,22 @@ def fresh(argv: list[str]) -> list[str]:
     return [*argv[:at], "<uuid>", *argv[at + 1 :]]
 
 
-# What every agent turn's `--settings` holds: the memory rules file left out (#289).
-RULES_SETTINGS = '{"claudeMdExcludes": ["**/.claude/rules/agents-memory.md"]}'
+# What the `--settings` of an agent's turn hold: the warning of a commit's long subject (#728),
+# and the memory rules file left out (#289).
+WARNING = json.dumps(subject_hook())
+RULES = '"claudeMdExcludes": ["**/.claude/rules/agents-memory.md"]}'
+RULES_SETTINGS = '{"hooks": {"PreToolUse": [' + WARNING + "]}, " + RULES
 
 
 def guard_settings(canary: Path) -> str:
-    """The memory guard's `--settings` for this canary, with the rules file left out."""
+    """The memory guard's `--settings` for this canary, with what every turn's hold."""
     guard = shlex.join([sys.executable, "-I", memory_guard.__file__]) + " || exit 2"
     touch = shlex.join(["touch", str(canary)])
     return (
         '{"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": '
         + json.dumps(touch)
         + '}]}], "PreToolUse": [{"matcher": "Write|Edit|MultiEdit|NotebookEdit", "hooks": '
-        '[{"type": "command", "command": ' + json.dumps(guard) + "}]}]}, " + RULES_SETTINGS[1:]
+        '[{"type": "command", "command": ' + json.dumps(guard) + "}]}, " + WARNING + "]}, " + RULES
     )
 
 

@@ -86,7 +86,13 @@ CREATE TABLE IF NOT EXISTS agents (
     estimate_usd REAL,
     -- A chat's title, on its lead (core/chats.py); NULL: not started as a chat, nor renamed
     -- (and in rows of older code).
-    title TEXT
+    title TEXT,
+    -- Who gave the title: 'owner', 'model' (core/chat_titles.py); NULL: it is made from the
+    -- chat's first message (and in rows of older code).
+    title_by TEXT,
+    -- What the agent is for, in one line, from whoever started it (agent_names.py); NULL: not
+    -- said (and in rows of older code).
+    purpose TEXT
 );
 CREATE TABLE IF NOT EXISTS settings (
     scope TEXT PRIMARY KEY,  -- '' is global, otherwise a project name
@@ -155,7 +161,9 @@ CREATE TABLE IF NOT EXISTS deliveries (
 -- finds the runner dead treats the run as stopped, not as crashed (older code ignores it);
 -- ending: 1 once a lead's runner has its answer and is ending the turn, so that a stop waits
 -- for it to store the answer (launcher.stop_runs; older code ignores it);
--- typed: 1 for a message the owner typed in the app or the dashboard (corrections.py).
+-- typed: 1 for a message the owner typed in the app or the dashboard (corrections.py);
+-- settling: 1 from the start of the run's runner until it has decided what follows the run
+-- (core/lifecycle.run_ended), so that its chat works until then (older code ignores it).
 CREATE TABLE IF NOT EXISTS run_meta (
     run_id INTEGER PRIMARY KEY,
     agent_id TEXT NOT NULL,
@@ -171,7 +179,8 @@ CREATE TABLE IF NOT EXISTS run_meta (
     capabilities TEXT,
     memory TEXT,
     ending INTEGER NOT NULL DEFAULT 0,
-    typed INTEGER NOT NULL DEFAULT 0
+    typed INTEGER NOT NULL DEFAULT 0,
+    settling INTEGER NOT NULL DEFAULT 0
 );
 -- Archived agents: hidden from the default listings, everything else kept. Its own table
 -- for the same reasons as run_usage. A row whose restored_at is set is no longer archived
@@ -478,6 +487,17 @@ CREATE TABLE IF NOT EXISTS agent_repos (
     start TEXT NOT NULL,
     PRIMARY KEY (agent_id, name)
 );
+-- The files a chat's apply wrote to the project's folder (applied.py). content: the mode and the
+-- content's id as git has them, NULL for one it deleted: the file is the chat's while it has them.
+-- A table of its own, unknown to older code.
+CREATE TABLE IF NOT EXISTS applied_files (
+    project TEXT NOT NULL,
+    path TEXT NOT NULL,
+    chat_id TEXT NOT NULL,
+    content TEXT,
+    applied_at TEXT NOT NULL,
+    PRIMARY KEY (project, path)
+);
 -- The servers that run for each chat, as the service last saw them (chat_ports.sync).
 -- started_by: an agent's id | 'user' | NULL (not known); name: the program's.
 CREATE TABLE IF NOT EXISTS chat_servers (
@@ -580,6 +600,149 @@ CREATE TABLE IF NOT EXISTS workflow_picks (
     picked_at TEXT,
     claimed_at TEXT
 );
+-- Automation profiles (automation.py): what the owner chose at each level. project '', chat_id
+-- '': their defaults; chat_id '': the project's; else the chat's (its lead). preset: 'hands-on'
+-- | 'review' | 'autopilot' (NULL: the level before holds); dials: JSON {dial: value}, the ones
+-- changed here; merge_branches: JSON list (NULL: not set here). A table of its own, unknown to
+-- older code.
+CREATE TABLE IF NOT EXISTS automation_profiles (
+    project TEXT NOT NULL,
+    chat_id TEXT NOT NULL,
+    preset TEXT,
+    dials TEXT NOT NULL,
+    merge_branches TEXT,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (project, chat_id)
+);
+-- Where the owner's automation profile wins over a skill of the project (automation.py): on this
+-- dial, over the skill at this file (from the project's folder). No row: the skill wins. A table
+-- of its own, unknown to older code.
+CREATE TABLE IF NOT EXISTS skill_overrules (
+    project TEXT NOT NULL,
+    dial TEXT NOT NULL,
+    file TEXT NOT NULL,
+    PRIMARY KEY (project, dial, file)
+);
+-- The commands each project runs to be tried (run_commands.py), once the owner confirmed them: JSON
+-- [{repo, name, command, port}]. A table of its own, unknown to older code.
+CREATE TABLE IF NOT EXISTS run_commands (
+    project TEXT PRIMARY KEY,
+    commands TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+-- What the agents of a workflow's step may do without asking (approvals.py), as the profile said
+-- when the step's first turn began: a change applies from the next step. started_at: the step's,
+-- which a Retry sets anew. A table of its own, unknown to older code.
+CREATE TABLE IF NOT EXISTS step_permissions (
+    step_run INTEGER NOT NULL,
+    started_at TEXT NOT NULL,
+    level TEXT NOT NULL,
+    PRIMARY KEY (step_run, started_at)
+);
+-- What a chat's last delivery by its automation profile came to (core/git_deliver.py). state:
+-- JSON, the commits it had and the dials it followed; the same again has nothing to do. A table of
+-- its own, unknown to older code.
+CREATE TABLE IF NOT EXISTS chat_deliveries (
+    chat_id TEXT PRIMARY KEY,
+    state TEXT NOT NULL
+);
+-- The branch the owner chose for a chat's work to land in (landing.py), instead of the one its
+-- branch started from: another chat's, to stack work. A table of its own, unknown to older code.
+CREATE TABLE IF NOT EXISTS chat_bases (
+    chat_id TEXT PRIMARY KEY,
+    branch TEXT NOT NULL
+);
+-- The branches the owner chose for a project's repository (branch_flow.py): work, where chats start
+-- and land; release, where releases go. repo: '' for a project's only one; NULL: not chosen. A table
+-- of its own, unknown to older code.
+CREATE TABLE IF NOT EXISTS branch_flows (
+    project TEXT NOT NULL,
+    repo TEXT NOT NULL,
+    work TEXT,
+    release TEXT,
+    PRIMARY KEY (project, repo)
+);
+-- The rest of a project's branch flow. release_button: 0 hides Release; prefix: what the chats'
+-- branches begin with (repo_trees.PREFIXES). NULL: the default. A table of its own, unknown to older
+-- code.
+CREATE TABLE IF NOT EXISTS branch_flow_options (
+    project TEXT PRIMARY KEY,
+    release_button INTEGER,
+    prefix TEXT
+);
+-- The project's map (maps.py): the chat last asked to draw it (NULL: none yet), the commit each
+-- repository was at then, JSON {name: commit}, and the newest landing of a chat that was taken up. A
+-- table of its own, unknown to older code.
+CREATE TABLE IF NOT EXISTS project_map_asks (
+    project TEXT PRIMARY KEY,
+    chat_id TEXT,
+    commits TEXT NOT NULL,
+    landing TEXT
+);
+-- What the owner landed last of a chat in each repository, without a pull request (core/land.py).
+-- repo: '' for a project's only one; branch, head: the chat's branch and its commit then; base: the
+-- branch it went into; since: that one's commit before; made: after; way: merge | push. A table of
+-- its own, unknown to older code.
+CREATE TABLE IF NOT EXISTS chat_landings (
+    chat_id TEXT NOT NULL,
+    repo TEXT NOT NULL,
+    branch TEXT NOT NULL,
+    head TEXT NOT NULL,
+    base TEXT NOT NULL,
+    since TEXT NOT NULL,
+    made TEXT NOT NULL,
+    way TEXT NOT NULL,
+    landed_at TEXT NOT NULL,
+    PRIMARY KEY (chat_id, repo)
+);
+-- The agent that was asked to resolve the conflicts of a merge unfinished in the chat's worktree
+-- (core/conflicts.py), until that is finished or aborted. files: JSON, [{repo, path}] it was given;
+-- told: whether the chat has the line about how its turn ended. A table of its own, unknown to
+-- older code.
+CREATE TABLE IF NOT EXISTS chat_resolutions (
+    chat_id TEXT PRIMARY KEY,
+    agent_id TEXT NOT NULL,
+    run_id INTEGER NOT NULL,
+    files TEXT NOT NULL,
+    told INTEGER NOT NULL DEFAULT 0
+);
+-- The checks of what a chat's profile says *done* means (done_rounds.py): a row per time they ran.
+-- run_id: the lead's turn whose work they judged. step_run: the workflow step's, NULL outside
+-- one. by: turn, hook (Claude Code's Stop hook) or delivery (core/git_deliver.py). attempt, tries:
+-- which try of how many. work: the files they ran on, as one text. wants, checks: JSON. starts:
+-- how often its process was started. fix_run: the turn that got the failure. review_run: the
+-- review agent's turn. A table of its own, unknown to older code.
+CREATE TABLE IF NOT EXISTS done_rounds (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    chat_id TEXT NOT NULL,
+    run_id INTEGER NOT NULL,
+    step_run INTEGER,
+    by TEXT NOT NULL,
+    attempt INTEGER NOT NULL,
+    tries INTEGER NOT NULL,
+    work TEXT NOT NULL,
+    wants TEXT NOT NULL,
+    checks TEXT NOT NULL,
+    status TEXT NOT NULL,
+    outcome TEXT,
+    note TEXT,
+    pid INTEGER,
+    starts INTEGER NOT NULL DEFAULT 1,
+    fix_run INTEGER,
+    review_run INTEGER,
+    decision INTEGER,
+    started_at TEXT NOT NULL,
+    ended_at TEXT
+);
+CREATE INDEX IF NOT EXISTS done_rounds_chat ON done_rounds (chat_id, id);
+-- The chats whose check has ended (core/step_check.py, core/done_check.py), with its process `pid`
+-- still deciding what follows: run_meta's `settling` for a check. A table of its own, as older
+-- code does not read a step_runs row with a column it does not know.
+CREATE TABLE IF NOT EXISTS checks_settling (
+    chat_id TEXT NOT NULL,
+    pid INTEGER NOT NULL,
+    PRIMARY KEY (chat_id, pid)
+);
 """
 
 ANYONE = object()  # withdraw_queued/replace_queued: whoever queued the run
@@ -602,13 +765,17 @@ RUN_META_ADDED = (
     # 1: a message the owner typed in the app or the dashboard. 0: anything else without a
     # sender too (the command line and `cuadrilla chat`, which agents use; a decision's answer).
     ("typed", "INTEGER NOT NULL DEFAULT 0"),
+    # The automation profile as a chat's lead's turn started, JSON (automation.Profile.kept),
+    # which the Git steps after the turn follow (core/git_steps.py); NULL: not recorded.
+    ("profile", "TEXT"),
+    ("settling", "INTEGER NOT NULL DEFAULT 0"),
 )
 # agents columns added after its first version, in the order of SCHEMA's CREATE TABLE (a
 # rebuild copies the rows with SELECT *): effort, provider_sessions (Store.move_provider),
 # capabilities (Store.set_agent_capabilities), owned_paths and skills (set at creation),
 # plan_state (Store.set_plan_state), workflow (set at creation, on a task lead),
-# estimate_usd (Store.set_estimate, on a task's root) and title (Store.set_title, on a
-# chat's lead).
+# estimate_usd (Store.set_estimate, on a task's root), title and title_by (Store.set_title and
+# Store.sum_up_title, on a chat's lead) and purpose (set at creation).
 AGENTS_ADDED = (
     ("effort", "TEXT"),
     ("provider_sessions", "TEXT"),
@@ -619,6 +786,8 @@ AGENTS_ADDED = (
     ("workflow", "TEXT"),
     ("estimate_usd", "REAL"),
     ("title", "TEXT"),
+    ("title_by", "TEXT"),
+    ("purpose", "TEXT"),
 )
 # decisions columns added after its first version (decisions.py, plans.py). A question card
 # (several questions in one decision) keeps all of them in `questions` and their answers in
@@ -685,6 +854,18 @@ AGENT_REPOS_ADDED = (
     ("edited_by", "TEXT"),
     ("tests", "INTEGER"),
 )
+# chat_servers columns added after its first version. run: the name of the project's run command
+# that started it (run_commands.py), NULL for any other server.
+CHAT_SERVERS_ADDED = (("run", "TEXT"),)
+# done_rounds columns added after its first version. tried_at: when the owner tried the work and said
+# that it looks good, where nothing asked them for their OK (core/ready.py).
+DONE_ROUNDS_ADDED = (("tried_at", "TEXT"),)
+# automation_profiles columns added after its first version. plan_diagrams: whether the lead draws
+# its plan (automation.PLAN_DIAGRAMS), NULL: nothing chosen at this level.
+AUTOMATION_PROFILES_ADDED = (("plan_diagrams", "TEXT"),)
+# workflow_picks columns added after its first version. after_run: in a chat whose lead said that no
+# workflow is needed ('none'), the last turn that ended so (workflow_picks.py).
+WORKFLOW_PICKS_ADDED = (("after_run", "INTEGER"),)
 # run_usage columns added after its first version.
 RUN_USAGE_ADDED = (
     ("session_id", "TEXT"),
@@ -740,6 +921,9 @@ def known_schema() -> dict[str, set[str]]:
         added += (("notices", NOTICES_ADDED), ("agents", AGENTS_ADDED))
         added += (("chat_record", CHAT_RECORD_ADDED), ("step_runs", STEP_RUNS_ADDED))
         added += (("workflow_runs", WORKFLOW_RUNS_ADDED), ("agent_repos", AGENT_REPOS_ADDED))
+        added += (("chat_servers", CHAT_SERVERS_ADDED), ("done_rounds", DONE_ROUNDS_ADDED))
+        added += (("workflow_picks", WORKFLOW_PICKS_ADDED),)
+        added += (("automation_profiles", AUTOMATION_PROFILES_ADDED),)
         for table, columns in (*added, ("decisions", DECISIONS_ADDED)):
             present = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
             for name, ddl in columns:
@@ -884,6 +1068,8 @@ class RunMeta:
     memory: str | None = None  # JSON: the memory entries it was given (runner.memory_section)
     ending: int = 0  # 1: a lead's runner has its answer and is ending the turn
     typed: int = 0  # the owner typed it in the app or the dashboard
+    profile: str | None = None  # JSON: the automation profile as it started (git_steps.note)
+    settling: int = 0  # 1: its runner has not decided yet what follows it
     known: bool = True  # False: queued by code from before run metadata
 
     @classmethod
@@ -947,6 +1133,10 @@ class Store:
                 ("step_runs", STEP_RUNS_ADDED),
                 ("workflow_runs", WORKFLOW_RUNS_ADDED),
                 ("agent_repos", AGENT_REPOS_ADDED),
+                ("chat_servers", CHAT_SERVERS_ADDED),
+                ("done_rounds", DONE_ROUNDS_ADDED),
+                ("workflow_picks", WORKFLOW_PICKS_ADDED),
+                ("automation_profiles", AUTOMATION_PROFILES_ADDED),
             ):
                 present = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
                 for name, ddl in added:
@@ -960,6 +1150,10 @@ class Store:
         self._complete_run_meta()
         with self._conn() as conn:
             conn.execute("CREATE INDEX IF NOT EXISTS run_meta_unchecked ON run_meta(checked)")
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS run_meta_settling ON run_meta(run_id)"
+                " WHERE settling = 1"
+            )
             conn.execute("CREATE INDEX IF NOT EXISTS chat_record_batch ON chat_record(batch)")
         if any(column["name"] == "project" and column["notnull"] for column in columns):
             self._make_agent_project_nullable()
@@ -1183,14 +1377,19 @@ class Store:
         return [from_row(Project, row) for row in rows]
 
     def delete_project(self, name: str) -> None:
-        """The registration with its settings, its budget and what is left of its chats'
-        record."""
+        """The registration with its settings, its budget, its automation profile, its run
+        commands and what is left of its chats' record."""
         with self._conn() as conn:
             conn.execute("DELETE FROM chat_record WHERE project = ?", (name,))
             conn.execute("DELETE FROM corrections WHERE project = ?", (name,))
             conn.execute("DELETE FROM settings WHERE scope = ?", (name,))
             conn.execute("DELETE FROM budgets WHERE scope = ?", (name,))
+            conn.execute("DELETE FROM automation_profiles WHERE project = ?", (name,))
+            conn.execute("DELETE FROM skill_overrules WHERE project = ?", (name,))
+            conn.execute("DELETE FROM run_commands WHERE project = ?", (name,))
             conn.execute("DELETE FROM chat_merges WHERE project = ?", (name,))
+            conn.execute("DELETE FROM applied_files WHERE project = ?", (name,))
+            conn.execute("DELETE FROM project_map_asks WHERE project = ?", (name,))
             conn.execute("DELETE FROM projects WHERE name = ?", (name,))
 
     # -- settings ---------------------------------------------------------
@@ -1221,8 +1420,8 @@ class Store:
         conn.execute(
             "INSERT INTO agents (id, project, parent_id, name, role, provider, model, cwd,"
             " branch, base_ref, session_id, permission, created_at, effort, capabilities,"
-            " owned_paths, skills, plan_state, workflow, title)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " owned_paths, skills, plan_state, workflow, title, purpose)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 agent.id,
                 agent.project,
@@ -1244,6 +1443,7 @@ class Store:
                 agent.plan_state,
                 agent.workflow,
                 agent.title,
+                agent.purpose,
             ),
         )
         return agent
@@ -1279,9 +1479,22 @@ class Store:
             conn.execute("UPDATE agents SET estimate_usd = ? WHERE id = ?", (usd, agent_id))
 
     def set_title(self, agent_id: str, title: str) -> None:
-        """The title of the chat `agent_id` leads (core/chats.py)."""
+        """The title the owner gives the chat `agent_id` leads (core/chats.py)."""
         with self._conn() as conn:
-            conn.execute("UPDATE agents SET title = ? WHERE id = ?", (title, agent_id))
+            conn.execute(
+                "UPDATE agents SET title = ?, title_by = 'owner' WHERE id = ?", (title, agent_id)
+            )
+
+    def sum_up_title(self, agent_id: str, title: str, first: str) -> bool:
+        """Put the title a model wrote (core/chat_titles.py) in place of `first`, the one made
+        from the chat's first message. False: the chat has another by now, or the owner gave it."""
+        with self._conn() as conn:
+            cursor = conn.execute(
+                "UPDATE agents SET title = ?, title_by = 'model'"
+                " WHERE id = ? AND title = ? AND title_by IS NULL",
+                (title, agent_id, first),
+            )
+        return cursor.rowcount == 1
 
     def set_workflow(self, agent_id: str, workflow: str) -> None:
         """The workflow of the chat `agent_id` leads, picked on Auto (core/auto_pick.py)."""
@@ -1379,10 +1592,25 @@ class Store:
             conn.execute("DELETE FROM chat_record WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM corrections WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM chat_states WHERE chat_id = ?", (agent_id,))
+            conn.execute("DELETE FROM automation_profiles WHERE chat_id = ?", (agent_id,))
+            conn.execute("DELETE FROM chat_deliveries WHERE chat_id = ?", (agent_id,))
+            conn.execute("DELETE FROM chat_bases WHERE chat_id = ?", (agent_id,))
+            conn.execute("DELETE FROM chat_landings WHERE chat_id = ?", (agent_id,))
+            conn.execute(
+                "DELETE FROM chat_resolutions WHERE chat_id = ? OR agent_id = ?",
+                (agent_id, agent_id),
+            )
+            conn.execute("DELETE FROM checks_settling WHERE chat_id = ?", (agent_id,))
+            conn.execute("DELETE FROM done_rounds WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM chat_ports WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM chat_servers WHERE chat_id = ?", (agent_id,))
             conn.execute(
                 "DELETE FROM step_turns WHERE run_id IN (SELECT id FROM runs WHERE agent_id = ?)",
+                (agent_id,),
+            )
+            conn.execute(
+                "DELETE FROM step_permissions WHERE step_run IN (SELECT s.id FROM step_runs s"
+                " JOIN workflow_runs w ON w.id = s.workflow_run WHERE w.chat_id = ?)",
                 (agent_id,),
             )
             conn.execute(
@@ -1408,6 +1636,7 @@ class Store:
             conn.execute("DELETE FROM agent_pauses WHERE agent_id = ?", (agent_id,))
             conn.execute("DELETE FROM checklists WHERE agent_id = ?", (agent_id,))
             conn.execute("DELETE FROM agent_repos WHERE agent_id = ?", (agent_id,))
+            conn.execute("DELETE FROM applied_files WHERE chat_id = ?", (agent_id,))
             conn.execute("UPDATE agents SET parent_id = NULL WHERE parent_id = ?", (agent_id,))
             conn.execute("DELETE FROM agents WHERE id = ?", (agent_id,))
 
@@ -1698,6 +1927,14 @@ class Store:
                 "UPDATE run_meta SET memory = ? WHERE run_id = ?", (json.dumps(entries), run_id)
             )
 
+    def set_run_profile(self, run_id: int, data: dict[str, Any]) -> None:
+        """Record the automation profile the run's turn started with (a run without a run_meta
+        row, queued by older code, keeps none)."""
+        with self._conn() as conn:
+            conn.execute(
+                "UPDATE run_meta SET profile = ? WHERE run_id = ?", (json.dumps(data), run_id)
+            )
+
     def memory_given(self, project: str | None) -> dict[tuple[str, str], int]:
         """How many of the project's agents (None: of all) had each memory entry in a turn, by its
         scope and id (set_run_memory)."""
@@ -1791,6 +2028,44 @@ class Store:
         launcher.stop_runs)."""
         with self._conn() as conn:
             conn.execute("UPDATE run_meta SET ending = 1 WHERE run_id = ?", (run_id,))
+
+    def mark_settling(self, run_id: int, settling: bool) -> None:
+        """Record that the run's runner has started, or that what follows the run is decided
+        (see at_work)."""
+        with self._conn() as conn:
+            conn.execute(
+                "UPDATE run_meta SET settling = ? WHERE run_id = ?", (int(settling), run_id)
+            )
+
+    def mark_check_settling(self, chat_id: str, pid: int, settling: bool) -> None:
+        """Record that the process `pid` is about to end a check of the chat's work, or that it
+        has decided what follows (see at_work)."""
+        with self._conn() as conn:
+            if settling:
+                conn.execute("INSERT OR IGNORE INTO checks_settling VALUES (?, ?)", (chat_id, pid))
+            else:
+                conn.execute(
+                    "DELETE FROM checks_settling WHERE chat_id = ? AND pid = ?", (chat_id, pid)
+                )
+
+    def at_work(self) -> tuple[set[str], set[str]]:
+        """The agents with a waiting or running run, and those with an ended one whose runner
+        still decides what follows it; the leads of the chats whose ended check has its process
+        still deciding that are among the second. One query: an agent that goes from one to the
+        other, or whose next run was queued meanwhile, is in either."""
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT agent_id, NULL AS pid, 1 AS active FROM runs"
+                f" WHERE status IN ('{ACTIVE[0]}', '{ACTIVE[1]}')"
+                " UNION ALL SELECT r.agent_id, r.pid, 0 FROM run_meta m"
+                " JOIN runs r ON r.id = m.run_id"
+                f" WHERE m.settling = 1 AND r.status NOT IN ('{ACTIVE[0]}', '{ACTIVE[1]}')"
+                " UNION ALL SELECT chat_id, pid, 0 FROM checks_settling"
+            ).fetchall()
+        active = {row["agent_id"] for row in rows if row["active"]}
+        return active, {
+            row["agent_id"] for row in rows if not row["active"] and pid_alive(row["pid"])
+        }
 
     def mark_checked(self, run_id: int) -> bool:
         """Record that the ended run's parents were checked; False if that was done before."""
@@ -2067,6 +2342,23 @@ class Store:
         if self.on_run_end:
             for run_id, agent_id, recheck in ended:
                 self.on_run_end(run_id, agent_id, recheck)
+        self._clear_settling()
+
+    def _clear_settling(self) -> None:
+        """Take `settling` off the ended runs and checks whose process died before it did: another
+        one may get its pid."""
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT r.id, r.pid FROM run_meta m JOIN runs r ON r.id = m.run_id"
+                f" WHERE m.settling = 1 AND r.status NOT IN ('{ACTIVE[0]}', '{ACTIVE[1]}')"
+            ).fetchall()
+            checks = conn.execute("SELECT chat_id, pid FROM checks_settling").fetchall()
+        for row in rows:
+            if not pid_alive(row["pid"]):
+                self.mark_settling(row["id"], False)
+        for row in checks:
+            if not pid_alive(row["pid"]):
+                self.mark_check_settling(row["chat_id"], row["pid"], False)
 
     # -- usage ------------------------------------------------------------
 

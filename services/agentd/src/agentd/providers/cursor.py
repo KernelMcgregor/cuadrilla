@@ -39,6 +39,7 @@ from .base import (
     Event,
     FileEdit,
     Invocation,
+    QuickTurn,
     RunContext,
     ToolCall,
     Usage,
@@ -102,8 +103,8 @@ def user_config_dir() -> Path:
 
 def turn_settings(ctx: RunContext, permission: str) -> dict[str, Any]:
     """The turn's `cli-config.json`: the user's settings (none when they cannot be read), the
-    `orch` server's tools allowed, and in the default mode no approval mode of the user's that
-    would lift the sandbox."""
+    `orch` server's tools allowed, Cursor's own attribution off unless the turn has it,
+    and in the default mode no approval mode of the user's that would lift the sandbox."""
     try:
         settings = json.loads((user_config_dir() / SETTINGS_FILE).read_text(encoding="utf-8"))
     except OSError, ValueError:
@@ -119,9 +120,18 @@ def turn_settings(ctx: RunContext, permission: str) -> dict[str, Any]:
     if ctx.mcp:  # an agent that is not a lead: the messaging tools only
         tools = ("*",) if ctx.lead else kit.MESSAGING_TOOLS
         allow += [f"Mcp({PLUGIN_SERVER}:{tool})" for tool in tools]
+    if ctx.may:
+        # Cursor's rules name a command, not its arguments: the rest of the deny list is out of
+        # their reach, so no level leaves the sandbox.
+        bare = (each.removesuffix(" *") for each in ctx.denied)
+        deny += [f"Shell({command})" for command in bare if not re.search(r"[\s*]", command)]
+    if permission == kit.ANSWER:  # not even what the user allows in their own sessions
+        allow = []
     settings["permissions"] = {**rules, "allow": allow, "deny": deny}
-    if permission == DEFAULT_PERMISSION:
+    if permission != "force":
         settings["approvalMode"] = "allowlist"
+    if not ctx.attribution:
+        settings["attribution"] = {"attributeCommitsToAgent": False, "attributePRsToAgent": False}
     return settings
 
 
@@ -205,6 +215,9 @@ class CursorProvider:
     credit = kit.Credit("[Cursor](https://cursor.com/cli)", kit.TRAILER_IF_ADDED)
     cache_effect = {"model": "restarts", "effort": "may restart"}
     config_env = ("CURSOR_CONFIG_DIR", "CURSOR_DATA_DIR")
+    # Cursor's own cheapest, which every paid plan includes; cheaper ones of other vendors are
+    # billed apart, and not on every plan. It takes no effort.
+    quick_turn = QuickTurn("composer-2.5", None, kit.ANSWER)
 
     # An empty list (the CLI missing, failing or logged out) is asked for again.
     catalog = kit.ModelCatalog(_lookup_models, retry_when=lambda models, note: not models)
@@ -249,7 +262,7 @@ class CursorProvider:
     def invocation(self, ctx: RunContext) -> Invocation:
         agent = ctx.agent
         permission = agent.permission or DEFAULT_PERMISSION
-        if permission not in PERMISSIONS:
+        if permission not in (*PERMISSIONS, kit.ANSWER):
             raise ValueError(
                 f"Cursor takes the permission mode {' or '.join(PERMISSIONS)}, not {permission!r}"
             )
@@ -259,6 +272,8 @@ class CursorProvider:
         if agent.session_id:
             argv += ["--resume", agent.session_id]
         argv += ["--force"] if permission == "force" else ["--sandbox", "enabled"]
+        if permission == kit.ANSWER:
+            argv += ["--mode", "ask"]  # read-only
         for directory in ctx.writable_dirs:
             argv += ["--add-dir", directory]
         model = model_argument(ctx.model, ctx.effort, notes)

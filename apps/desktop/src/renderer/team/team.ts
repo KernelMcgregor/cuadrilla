@@ -14,14 +14,34 @@ import {
   type Checklist,
   type RecordEntry,
 } from "../chat/record";
+import { spoken } from "../chat/words";
 import { chatPath } from "../chats/api";
 import type { AgentView, LiveState } from "../tasks/state";
-import { LOOKS } from "../design/Avatar";
-import { statusOf, waitingOnYou } from "../tasks/tree";
+import { LEAD, LOOKS } from "../design/Avatar";
+import { statusOf, statusTone, waitingOnYou } from "../tasks/tree";
+
+/** What an agent is for, as its name's chip and the line under it say it. */
+export interface Job {
+  /** Its role, in words. */
+  role: string;
+  purpose: string;
+}
+
+/** The job of an agent or of its checklist; null when it has no purpose: only its name shows. */
+export function jobOf(of: { role?: string; purpose?: string | null } | null): Job | null {
+  if (!of?.role || !of.purpose) return null;
+  // A role its lead wrote for it alone is named after its id (`own.build.fix-odds-3f2a`).
+  return { role: of.role.startsWith("own.") ? "Own role" : spoken(of.role), purpose: of.purpose };
+}
 
 export interface Member {
   id: string;
+  /** As the app calls it (`shownName`). */
   name: string;
+  /** Its role and what it is for; null: whoever started it did not say. */
+  job: Job | null;
+  /** By its id; "" when an older service does not say it of an archived one. */
+  role: string;
   status: string;
   /** How far below the lead it is; an archived agent counts as right below it. */
   depth: number;
@@ -82,7 +102,8 @@ export function members(
     if (seen.has(agent.id)) return;
     seen.add(agent.id);
     const checklist = lists.get(agent.id) ?? null;
-    out.push({ id: agent.id, name: agent.name, status: agent.status, depth, agent, checklist });
+    const { id, status } = agent;
+    out.push({ id, name: shownName(agent, chatId), job: jobOf(agent), role: agent.role, status, depth, agent, checklist });
     for (const each of agents) if (each.parent_id === agent.id) add(each, depth + 1);
   };
   const lead = agents.find((agent) => agent.id === chatId);
@@ -93,7 +114,10 @@ export function members(
     // Archived, or at work under an archived one.
     const agent = agents.find((each) => each.id === id) ?? null;
     if (agent) add(agent, 1);
-    else out.push({ id, name, status, depth: id === chatId ? 0 : 1, agent, checklist });
+    else {
+      const depth = id === chatId ? 0 : 1;
+      out.push({ id, name: id === chatId ? LEAD : name, job: jobOf(checklist), role: checklist.role ?? "", status, depth, agent, checklist });
+    }
   }
   return out;
 }
@@ -180,6 +204,33 @@ export function activity(
   return { text: `${status[0].toUpperCase()}${status.slice(1)}` };
 }
 
+/** How an agent of the chat stands, in a word, and what it is at while it works. */
+export function standing(
+  member: Member,
+  team: readonly Member[],
+  state: LiveState | null,
+  using: string | null,
+): { word: string; tone?: "working" | "waiting" | "failed" | "done"; doing: string | null } {
+  const { text, tone } = activity(member, team, state, using);
+  if (member.agent === null || tone !== undefined) return { word: text, tone, doing: null };
+  const status = statusOf(member.agent);
+  if (status !== "running" && status !== "idle") {
+    return { word: text, tone: statusTone(member.agent), doing: null };
+  }
+  return { word: "Working", tone: "working", doing: text === "Working" ? null : text };
+}
+
+/** Its role as its chip says it: "worker". */
+export const roleWord = (role: string): string =>
+  role === "" ? "agent" : role.startsWith("own.") ? "own role" : spoken(role).toLowerCase();
+
+/** What it is for; a chat's lead always is for the same, and says none. */
+export const purposeOf = (member: Member, chatId: string): string | null =>
+  member.job?.purpose ??
+  (member.id === chatId && member.role === "lead"
+    ? "Plans the task, splits it and checks the result"
+    : null);
+
 /** The colour of each agent's square: the lead's, then its workers' in the tree's order. Workers
  *  called by a number (w1, w2) have its colour, and the others those left. The Team and Changes
  *  tabs read it from the same live agents, so an agent has one colour. */
@@ -206,8 +257,19 @@ export function looks(
 /** The colours the others have beside numbered workers, whose first two are the most used. */
 const BESIDE_NUMBERS = [3, 5, 4, 6, 1, 2];
 
-/** A chat's lead called just "lead" is written as a name. */
-export const shownName = (name: string) => (name === "lead" ? "Lead" : name);
+/** What the app calls an agent of the chat. Its lead is "Lead": the lead's own name is made from
+ *  the task's text. An agent at the top that leads nothing, outside any chat, keeps its name. */
+export function shownName(
+  { id, name, role, title }: Pick<AgentView, "id" | "name" | "role" | "title">,
+  chatId: string,
+): string {
+  // Only a chat's lead has a title; one started from the command line may have none.
+  const leads = title != null || (id === chatId && role === "lead");
+  return leads || name === "lead" ? LEAD : name;
+}
+
+/** The chat an agent is of, to open it: by its title, else the agent by its name. */
+export const chatName = ({ name, title }: Pick<AgentView, "name" | "title">) => title ?? name;
 
 /** For each agent of the list, the lines that join it to those above: the depths they are at,
  *  and whether each goes on to the next agent. */
@@ -274,7 +336,7 @@ export async function readMessages(
     [...new Set(leads)].map(async (id) => {
       const path = `/api/teams/${encodeURIComponent(id)}/messages`;
       const found = asMessages(await window.openfleet.agentd.call("GET", path));
-      if (found === null) throw new Error("agentd sent no messages");
+      if (found === null) throw new Error("The service sent no messages");
       return found;
     }),
   );

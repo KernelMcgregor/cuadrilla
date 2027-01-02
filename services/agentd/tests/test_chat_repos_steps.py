@@ -150,20 +150,47 @@ def test_a_pull_request_opens_in_each_changed_repository(
         both(root)
         (root / "compose.yml").write_text("more\n")
 
-    lead, _ = ended(orch, folder, {"action": "pull_request"}, change)
+    lead, root = ended(orch, folder, {"action": "pull_request"}, change)
     run_end(orch, lead)
 
     note = notes(orch, lead)[-1]
     assert "in backend" in note and "in frontend" in note
-    assert "1 file outside the repositories" in note
+    assert "1 file in the folder, outside any repo, for you to apply: `compose.yml`." in note
     created = [call for call in gh["calls"]() if call.startswith("pr create")]
     assert "--base trunk" in created[0] and "--base main" in created[1], created
-    assert all(git.branch_exists(path, f"orch/{lead}") for path in bare.values())
+    assert all(git.branch_exists(path, f"orch/{root.name}") for path in bare.values())
     body = gh["body"].read_text()
     assert "`backend`: 1 file changed against `trunk`" in body
 
 
+def test_the_folders_changed_files_are_named(orch: Orchestrator, folder: Path) -> None:
+    def change(*names: str) -> Any:
+        def write(root: Path) -> None:
+            for name in names:
+                (root / name).parent.mkdir(exist_ok=True)
+                (root / name).write_text("n\n")
+
+        return write
+
+    end = {"action": "pull_request"}
+    lead, _ = ended(orch, folder, end, change("PLAN.md", "docs/api.md"))
+    run_end(orch, lead)
+    said = "2 notes in the folder, outside any repo, for you to apply: `PLAN.md`, `docs/api.md`."
+    assert said in notes(orch, lead)[-1]
+
+    lead, _ = ended(orch, folder, end, change("a.md", "b.md", "c.yml", "d.md", "e.md"))
+    run_end(orch, lead)
+    assert "5 files in the folder" in notes(orch, lead)[-1]
+    assert "`a.md`, `b.md`, `c.yml` and 2 more." in notes(orch, lead)[-1]
+
+
+def may_merge(orch: Orchestrator) -> None:
+    branches = ["trunk", "main"]
+    orch.set_automation_profile("my-app", dials={"merge": "listed"}, merge_branches=branches)
+
+
 def test_a_merge_goes_into_every_repository(orch: Orchestrator, folder: Path) -> None:
+    may_merge(orch)
     for name in ("backend", "frontend"):
         config_of(folder / name, "allow_merge: true\n")
     lead, _ = ended(orch, folder, {"action": "merge"}, both)
@@ -176,6 +203,9 @@ def test_a_merge_goes_into_every_repository(orch: Orchestrator, folder: Path) ->
 def test_a_merge_refused_in_one_repository_merges_none(
     orch: Orchestrator, folder: Path, refusal: str
 ) -> None:
+    may_merge(orch)
+    if refusal == "uncommitted":  # and what is left is not committed for the owner
+        orch.set_automation_profile("my-app", dials={"commit": "you"})
     config_of(folder / "backend", "allow_merge: true\n")
     config_of(folder / "frontend", f"allow_merge: {str(refusal != 'permission').lower()}\n")
 
@@ -198,6 +228,7 @@ def test_a_merge_refused_in_one_repository_merges_none(
 def test_a_merge_that_stopped_half_way_says_what_it_did(
     orch: Orchestrator, folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    may_merge(orch)
     for name in ("backend", "frontend"):
         config_of(folder / name, "allow_merge: true\n")
     lead, _ = ended(orch, folder, {"action": "merge"}, both)

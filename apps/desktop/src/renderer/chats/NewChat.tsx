@@ -1,8 +1,9 @@
 // New chat (ADR 0013, ADR 0015): the Chats view's main area as a chat app's first screen, where a
 // folder opens. A large composer: attach a file of the folder, dictate, send, and one settings
-// button (ChatSettings.tsx) for the model with its program and the effort (ADR 0014: the folder's
-// by default, and only programs installed and signed in), a workflow (Auto: the folder's default,
-// else the one the lead picks) and, in a Git folder, the branch to start from.
+// button (ChatSettings.tsx) for the chat's automation profile (the folder's by default), the model
+// with its program and the effort (ADR 0014: the folder's by default, and only programs installed
+// and signed in), a workflow (Auto: the folder's default, else the one the lead picks) and, in a
+// Git folder, the branch to start from.
 // Send starts a chat with the message (`POST /api/projects/<name>/chats`) and opens it. Below, the
 // folder's open issues that have no chat yet: picking one starts the chat from it, and links the
 // two. An issue picked here may ask for a workflow (Debug for a bug), which is picked if the folder
@@ -12,10 +13,14 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 
 import type { ListedIssue } from "../../main/trackers";
 import { issueLabel } from "../../main/issueRules";
+import { ChatConflicts } from "../automation/ChatConflicts";
+import { type Preset, profileChoice, useProfile } from "../automation/automation";
 import { Button, IconButton } from "../design/Button";
+import { useBranchFlow } from "../flow/flow";
 import { Icon } from "../design/Icon";
 import { Menu } from "../design/Menu";
 import { Dictation } from "../dictation/Dictation";
+import { useDictated } from "../dictation/useDictated";
 import { issueId, workflowFor } from "../issues/issues";
 import { useDraft } from "../layout/drafts";
 import { useReveal } from "../layout/reveal";
@@ -42,7 +47,8 @@ import { readWorkflows, startChat, type WorkflowChoice } from "./start";
 
 /** How many issue cards are offered. */
 export const CARDS = 3;
-/** The agents' own branches, which no chat starts from. */
+/** The agents' own branches, which no chat starts from; a chat's on another prefix is known by
+ *  the live state. */
 const AGENT_BRANCH = /^orch\//;
 
 export function NewChat({
@@ -60,7 +66,7 @@ export function NewChat({
   const [text, setText] = useDraft("new-chat", "");
   const [attachments, setAttachments] = useDraft<Attachment[]>("new-chat:attached", []);
   // "": Auto, the folder's own workflow, else the lead's pick. The branch: null, the project's
-  // base branch.
+  // work branch.
   const [workflow, setWorkflow] = useDraft("new-chat:workflow", "");
   const [branch, setBranch] = useDraft<string | null>("new-chat:branch", null);
   // In a folder of several repositories, the one that branch is in.
@@ -69,6 +75,8 @@ export function NewChat({
   const [program, setProgram] = useDraft("new-chat:program", "");
   const [model, setModel] = useDraft("new-chat:model", "");
   const [effort, setEffort] = useDraft("new-chat:effort", "");
+  // The automation profile of this chat alone: null, the folder's.
+  const [ownProfile, setOwnProfile] = useDraft<Preset | null>("new-chat:profile", null);
   const [workflows, setWorkflows] = useState<WorkflowChoice[]>([]);
   const [branches, setBranches] = useState<string[]>([]);
   // Why the workflows or the branches could not be read.
@@ -79,13 +87,22 @@ export function NewChat({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // While a dictation writes into the box, it is read-only and can't be sent.
-  const [dictating, setDictating] = useState(false);
+  const dictated = useDictated();
+  const { dictating } = dictated;
 
   // The window's folder is one project (main/folders.ts).
   const project = state?.projects[0];
   const name = project?.name;
   const git = project !== undefined && project.git !== false;
-  const base = project?.base_branch ?? "";
+  // What the service starts it from with none picked: the work branch (flow/flow.ts).
+  const { flow } = useBranchFlow(name ?? null, starts);
+  const base = (git && flow?.repos[0]?.work.branch) || (project?.base_branch ?? "");
+  const ofProject = useProfile(name === undefined ? null : { project: name }, starts);
+  const { profile } = ofProject;
+  const ofChat = useProfile(
+    name === undefined || ownProfile === null ? null : { project: name, preset: ownProfile },
+    starts,
+  );
 
   // Only programs that can run here are offered; a choice that no longer can is dropped, with
   // its model and effort, which belong to it.
@@ -129,6 +146,15 @@ export function NewChat({
     setWorkflow(asked);
   }, [shown, workflows]);
 
+  // What it was opened to ask about, once, after what you had written.
+  const textApplied = useRef<NewChatShown | null>(null);
+  useEffect(() => {
+    const about = shown?.text;
+    if (about === undefined || textApplied.current === shown) return;
+    textApplied.current = shown;
+    setText((now) => (now.trim() === "" ? about : now.includes(about.trim()) ? now : `${now.trimEnd()}\n\n${about}`));
+  }, [shown]);
+
   // The branch it was opened on (a pull request's), once; your own pick stays after.
   const branchApplied = useRef<NewChatShown | null>(null);
   useEffect(() => {
@@ -138,6 +164,9 @@ export function NewChat({
     setBranch(asked);
     setRepo(shown.repo);
   }, [shown]);
+
+  const taken = useRef(new Set<string>());
+  taken.current = new Set((project?.agents ?? []).flatMap((each) => each.branch || []));
 
   // The folder's own branches, the base first, read again when New chat opens: a pull request's
   // branch may have just been fetched.
@@ -150,7 +179,7 @@ export function NewChat({
         if (!current) return;
         const own = graph.branches
           .map((each) => each.name)
-          .filter((each) => !AGENT_BRANCH.test(each));
+          .filter((each) => !AGENT_BRANCH.test(each) && !taken.current.has(each));
         setBranches(own);
         setNoBranches(null);
         setBranch((chosen) => (chosen !== null && own.includes(chosen) ? chosen : null));
@@ -193,7 +222,7 @@ export function NewChat({
     };
   }, []);
 
-  // A pull request's branch in one repository; the others start from what is checked out.
+  // A pull request's branch in one repository; the others start from their work branch.
   const inRepo =
     !git && branch !== null && childRepos(project).some((each) => each.name === repo)
       ? { branch, repo: repo! }
@@ -216,9 +245,11 @@ export function NewChat({
         ...((picked !== "" || pickedModel !== "" || pickedEffort !== "") && { provider: runsOn }),
         ...(pickedModel !== "" && { model: pickedModel }),
         ...(pickedEffort !== "" && { effort: pickedEffort }),
+        ...(profile !== null && ownProfile !== null && { profile: ownProfile }),
       });
       setText("");
       setAttachments([]);
+      setOwnProfile(null);
       selectAgent(id);
       reveal("chat");
     } catch (failure) {
@@ -291,7 +322,7 @@ export function NewChat({
     groups: [
       {
         title: "Branches",
-        options: (branches.length > 0 ? branches : [base]).map((each) => ({
+        options: [base, ...branches.filter((each) => each !== base)].map((each) => ({
           key: each,
           text: each,
           chosen: each === from,
@@ -310,7 +341,7 @@ export function NewChat({
         title: "Branches",
         options: [
           { key: "asked", text: inRepo.branch, chosen: true, pick: () => {} },
-          { key: "", text: "What is checked out", chosen: false, pick: () => setBranch(null) },
+          { key: "", text: "The work branch", chosen: false, pick: () => setBranch(null) },
         ],
       },
     ],
@@ -340,7 +371,8 @@ export function NewChat({
           }
           rows={1}
           value={text}
-          readOnly={dictating}
+          ref={dictated.box}
+          readOnly={dictated.writing}
           autoFocus
           onChange={(event) => setText(event.target.value)}
           onKeyDown={onKeyDown}
@@ -385,6 +417,10 @@ export function NewChat({
           <span className="new-chat-end">
             <ChatSettings
               summary={[...runsWith, workflowChoice.value].filter(Boolean).join(" · ")}
+              profile={
+                profile && profileChoice(profile, ownProfile ?? profile.preset, setOwnProfile)
+              }
+              conflicts={<ChatConflicts chat={ofChat.profile} project={ofProject} />}
               model={programs.length > 0 ? modelChoice : null}
               effort={
                 efforts.length > 0
@@ -402,7 +438,7 @@ export function NewChat({
               picks={shown?.picksWorkflow ? shown : null}
               disabled={state === null}
             />
-            <Dictation value={text} onChange={setText} onActive={setDictating} />
+            <Dictation value={text} onChange={setText} {...dictated.mic} />
             <Button variant="primary" type="submit" aria-label="Send" disabled={!ready}>
               <Icon name="send" size="sm" />
             </Button>

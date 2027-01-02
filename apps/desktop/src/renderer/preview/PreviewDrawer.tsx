@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 
 import type { PreviewLog } from "../../main/previewLog";
 import { Button } from "../design/Button";
+import { Count } from "../design/Counts";
 import { Tab, Tabs } from "../design/Tabs";
 
 type View = "console" | "network";
@@ -53,7 +54,7 @@ export function PreviewDrawer({ tab, log }: { tab: string; log: PreviewLog }) {
         <Tabs label="Drawer">
           {views.map(([id, name, count]) => (
             <Tab key={id} selected={view === id} onClick={() => setView(id)}>
-              {`${name} ${count}`}
+              {name} <Count value={count} />
             </Tab>
           ))}
         </Tabs>

@@ -554,6 +554,73 @@ describe("selecting an element", () => {
     expect(await manager.still(id)).toBeNull();
   });
 
+  describe("redrawn at another size", () => {
+    const WIDE: Rect = { x: 354, y: 116, width: 2206, height: 900 };
+
+    /** A tab with its button picked, then taken off the window: `page` says how it answers. */
+    async function picked() {
+      const home = mkdtempSync(join(tmpdir(), "orch-home-"));
+      const { manager, views, shown } = setup(() => {}, home);
+      const id = manager.open("/wt/a", "localhost:3000");
+      manager.place(AREA, null);
+      const page = { ...BUTTON, gone: false, resizedAfter: 1 };
+      const pointer = pointable(views[0], page);
+      const { send } = views[0].protocol!;
+      let asked = 0;
+      views[0].protocol!.send = async (method, params) => {
+        if (method === "Runtime.evaluate") return { result: { value: ++asked >= page.resizedAfter } };
+        if (method === "DOM.scrollIntoViewIfNeeded" && page.gone) throw new Error("no such node");
+        return send(method, params);
+      };
+      const picking = manager.pick(id);
+      await settled();
+      pointer.click();
+      await picking;
+      manager.hide();
+      views[0].captured = [];
+      return { manager, view: views[0], shown, id, page, asked: () => asked };
+    }
+
+    it("lays the page out off the window, and says where the element went", async () => {
+      const { manager, view, shown, id, page, asked } = await picked();
+      page.box = { x: 900, y: 40, width: 120, height: 40 };
+      page.resizedAfter = 3;
+      expect(await manager.redraw(id, WIDE, null)).toEqual({
+        still: { png: view.screenshot, at: { x: 0, y: 0, width: 2206, height: 900 } },
+        box: page.box,
+      });
+      // Captured only once the page had the size.
+      expect(asked()).toBe(3);
+      expect(view.bounds).toEqual(WIDE);
+      expect(view.captured).toEqual([{ x: 0, y: 0, width: 2206, height: 900 }]);
+      expect(shown).toEqual([]);
+    });
+
+    it("keeps to the device's size", async () => {
+      const { manager, id } = await picked();
+      const again = await manager.redraw(id, WIDE, { width: 390, height: 844 });
+      expect(again?.still?.at).toEqual({ x: 908, y: 0, width: 390, height: 844 });
+    });
+
+    it("gives no place for an element that is gone or not displayed", async () => {
+      const { manager, id, page } = await picked();
+      page.box = { x: 0, y: 0, width: 0, height: 0 };
+      expect(await manager.redraw(id, WIDE, null)).toMatchObject({ box: null });
+      page.gone = true;
+      const again = await manager.redraw(id, WIDE, null);
+      expect(again?.box).toBeNull();
+      expect(again?.still).not.toBeNull();
+    });
+
+    it("gives nothing once the page is placed again", async () => {
+      const { manager, view, id } = await picked();
+      const again = manager.redraw(id, WIDE, null);
+      manager.place(AREA, null);
+      expect(await again).toBeNull();
+      expect(view.bounds).toEqual(AREA);
+    });
+  });
+
   it("gives no screenshot of an element out of sight, or when the capture fails", async () => {
     const home = mkdtempSync(join(tmpdir(), "orch-home-"));
     const { manager, views } = setup((view) => (view.screenshot = null), home);

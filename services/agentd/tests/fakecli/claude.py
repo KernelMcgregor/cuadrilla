@@ -17,6 +17,12 @@
   (`mcp__<server>__<tool>`: on that server) over stdio (mcpclient.py, one server process
   for the turn); the outcome is the reply's text on one line (JSON compacted), or
   `error: <text>`.
+- `RUN <command>` goes through its permission rules first, as Claude Code 2.1.330 does: a deny
+  rule of `--settings` refuses it in every mode; in a mode that asks (`acceptEdits`, or
+  FAKE_CLAUDE_ASKS=1) with `--permission-prompt-tool stdio` it writes a `can_use_tool` request and
+  waits on stdin for the answer. Refused with `interrupt`, the turn ends with an error result and
+  exit 1; FAKE_CLAUDE_DEAF=1: it goes on waiting instead. With that option it reads stdin line
+  by line, and ends only once stdin is closed.
 - `EDIT <path>` (relative to its working directory) runs the PreToolUse hooks of
   `--settings` whose matcher takes `Edit`, as Claude does before an edit: one that exits 2
   refuses it (`refused: <its stderr>`); otherwise the file is written (`edited`).
@@ -25,11 +31,13 @@
 from __future__ import annotations
 
 import contextlib
+import fnmatch
 import json
 import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from fakecli import mcpclient, private_file
@@ -142,8 +150,14 @@ class Dialect:
         target.write_text("edited by the fake claude\n")
         return "edited"
 
+    def reviews(self) -> bool:
+        """Whether it answers a review of the chat's work, which it approves."""
+        return '"verdict"' in (self.option("--json-schema") or "")
+
     def scenario(self, words: list[str]) -> tuple[list[dict], str] | None:
         """PLAN / PLAN_PARTIAL: ExitPlanMode through the matching PreToolUse hooks."""
+        if self.reviews():  # the request it quotes is no scenario of its own
+            return None
         if "PLAN" in words:
             plan = PLAN_TEXT
         elif "PLAN_PARTIAL" in words:
@@ -188,6 +202,49 @@ class Dialect:
                     answers.append(f"hook {done.returncode}: {done.stderr.strip()}")
         return allowed
 
+    def hosted(self) -> bool:
+        """Whether something answers its permission prompts on stdin."""
+        return self.option("--permission-prompt-tool") == "stdio"
+
+    def read(self) -> str:
+        return sys.stdin.readline() if self.hosted() else sys.stdin.read()
+
+    def ended(self) -> None:
+        if self.hosted():
+            sys.stdin.read()
+
+    def permit(self, call_id: str, command: str):
+        rules = json.loads(self.option("--settings") or "{}").get("permissions", {}).get("deny", [])
+        shell = [rule[5:-1] for rule in rules if rule.startswith("Bash(")]
+        if any(fnmatch.fnmatchcase(command, pattern) for pattern in shell):
+            text = f"Permission to use Bash with command {command} has been denied."
+            return self.refusal(call_id, text), "denied"
+        asks = os.environ.get("FAKE_CLAUDE_ASKS") == "1"
+        if not self.hosted() or not (asks or self.option("--permission-mode") == "acceptEdits"):
+            return None
+        given = {"command": command, "description": "A command"}
+        request = {"subtype": "can_use_tool", "tool_name": "Bash", "input": given}
+        line = {"type": "control_request", "request_id": f"ask-{call_id}", "request": request}
+        print(json.dumps(line), flush=True)
+        answer = json.loads(sys.stdin.readline())["response"]
+        assert answer["request_id"] == f"ask-{call_id}"
+        if answer["response"]["behavior"] == "allow":
+            assert answer["response"]["updatedInput"] == given
+            return None
+        if os.environ.get("FAKE_CLAUDE_DEAF") == "1":
+            time.sleep(600)
+        assert answer["response"]["interrupt"] is True
+        lines = self.refusal(call_id, "The tool use was rejected")
+        for line in [*lines, *self.result("", True, None)]:
+            print(json.dumps(line), flush=True)
+        self.ended()
+        sys.exit(1)
+
+    @staticmethod
+    def refusal(call_id: str, text: str) -> list[dict]:
+        done = {"type": "tool_result", "tool_use_id": call_id, "content": text, "is_error": True}
+        return [{"type": "user", "message": {"content": [done]}}]
+
     def prompt(self, raw: str) -> str:
         if self.option("--input-format") == "stream-json":
             return json.loads(raw.splitlines()[0])["message"]["content"][0]["text"]
@@ -231,8 +288,7 @@ class Dialect:
         done = {"stdout": output, "stderr": "", "interrupted": False, "isImage": False}
         return self.call(call_id, "Bash", {"command": command}, output, done)
 
-    @staticmethod
-    def result(text: str, error: bool, usage: dict | None) -> list[dict]:
+    def result(self, text: str, error: bool, usage: dict | None) -> list[dict]:
         line = {
             "type": "result",
             "subtype": "error_during_execution" if error else "success",
@@ -240,6 +296,8 @@ class Dialect:
             "result": text,
             "session_id": SESSION,
         }
+        if not error and self.reviews():
+            line["structured_output"] = {"verdict": "APPROVE", "findings": [], "tests": "none"}
         if usage:  # this invocation's figures, per model
             line["total_cost_usd"] = usage["cost_usd"]
             line["model_usage_since_last_result"] = {

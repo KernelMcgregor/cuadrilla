@@ -1,13 +1,16 @@
 // The composer's one settings button (screen 25): what the chat runs with, in a few words, over a
-// small panel with a row each for the model, the effort, the workflow and the branch. A row with
+// small panel with a row each for the profile (screen 39), the model, the effort, the workflow and
+// the branch. In an open chat it has the profile and the model, and opens upwards. A row with
 // more to choose from opens its list in the same panel; picking, or Back, returns to the rows.
 // Escape goes back a step, then closes; a click or the focus elsewhere closes it.
 
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { Button, IconButton } from "../design/Button";
 import { Icon } from "../design/Icon";
 import { Segmented } from "../design/Segmented";
+import { wordOf } from "../design/glossary";
+import { useTerm } from "../design/Term";
 
 export interface Option {
   key: string;
@@ -42,21 +45,29 @@ const LEAST = 160;
 
 export function ChatSettings({
   summary,
+  profile,
+  conflicts,
   model,
   effort,
   workflow,
   branch,
   picks,
+  above = false,
   disabled = false,
 }: {
   /** The button's text: "Opus 5.5 · High · Auto". */
   summary: string;
+  profile: Choice | null;
+  /** Under the profile's row: what the project's skills say otherwise (ChatConflicts). */
+  conflicts?: ReactNode;
   model: Choice | null;
-  effort: EffortChoice | null;
-  workflow: Choice;
-  branch: Choice | null;
+  effort?: EffortChoice | null;
+  workflow?: Choice;
+  branch?: Choice | null;
   /** Opens at the workflows, once for each one given. */
   picks?: object | null;
+  /** The panel opens over the button, which has no icon: an open chat's composer. */
+  above?: boolean;
   disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -66,12 +77,12 @@ export function ChatSettings({
   const panel = useRef<HTMLDivElement>(null);
   /** The row to focus when its list closes. */
   const from = useRef<string | null>(null);
-  const list = [model, workflow, branch].find((each) => each?.label === listed) ?? null;
+  const list = [profile, model, workflow, branch].find((each) => each?.label === listed) ?? null;
   const shown = list?.label ?? null;
 
   const pickedFor = useRef<object | null>(null);
   useEffect(() => {
-    if (!picks || disabled || pickedFor.current === picks) return;
+    if (!picks || disabled || workflow === undefined || pickedFor.current === picks) return;
     pickedFor.current = picks;
     setOpen(true);
     setListed(workflow.label);
@@ -96,6 +107,11 @@ export function ChatSettings({
     const at = panel.current;
     if (!open || at === null) return;
     const fit = () => {
+      if (above) {
+        const top = root.current?.getBoundingClientRect().top ?? 0;
+        at.style.maxHeight = `${Math.max(LEAST, top - 2 * MARGIN)}px`;
+        return;
+      }
       const page = at.closest(".new-chat-screen")?.getBoundingClientRect();
       const room = (page?.bottom ?? window.innerHeight) - at.getBoundingClientRect().top - MARGIN;
       at.style.maxHeight = `${Math.max(LEAST, room)}px`;
@@ -103,7 +119,7 @@ export function ChatSettings({
     fit();
     window.addEventListener("resize", fit);
     return () => window.removeEventListener("resize", fit);
-  }, [open]);
+  }, [open, above]);
 
   useEffect(() => {
     if (!open) return;
@@ -144,26 +160,12 @@ export function ChatSettings({
     items[(next + items.length) % items.length].focus();
   }
 
-  const row = (choice: Choice) => (
-    <button
-      type="button"
-      className="chat-settings-row"
-      data-row={choice.label}
-      data-step
-      onClick={() => show(choice.label)}
-    >
-      <span className="chat-settings-label">{choice.label}</span>
-      <span className="chat-settings-value">
-        <span>{choice.value}</span>
-        {choice.note !== undefined && <small>{choice.note}</small>}
-      </span>
-      <Icon name="collapsed" size="sm" />
-    </button>
-  );
+  const row = (choice: Choice) => <Row choice={choice} onOpen={() => show(choice.label)} />;
 
   return (
     <div
       className="chat-settings"
+      data-above={above}
       ref={root}
       onKeyDown={onKeyDown}
       onBlur={(event) => {
@@ -180,7 +182,7 @@ export function ChatSettings({
         disabled={disabled}
         onClick={() => (open ? close() : setOpen(true))}
       >
-        <Icon name="settings" size="sm" />
+        {!above && <Icon name="settings" size="sm" />}
         <span className="chat-settings-summary">{summary}</span>
         <span className="caret" aria-hidden />
       </Button>
@@ -188,15 +190,17 @@ export function ChatSettings({
         <div className="chat-settings-panel" role="dialog" aria-label="Chat settings" ref={panel}>
           {list === null ? (
             <>
+              {profile !== null && row(profile)}
+              {profile !== null && conflicts}
               {model !== null && row(model)}
-              {effort !== null && (
+              {effort != null && (
                 <div className="chat-settings-row">
                   <span className="chat-settings-label">Effort</span>
                   <Segmented label="Effort" {...effort} />
                 </div>
               )}
-              {row(workflow)}
-              {branch !== null && row(branch)}
+              {workflow !== undefined && row(workflow)}
+              {branch != null && row(branch)}
             </>
           ) : (
             <>
@@ -256,5 +260,30 @@ export function ChatSettings({
         </div>
       )}
     </div>
+  );
+}
+
+/** A choice as it stands; it opens its list. */
+function Row({ choice, onOpen }: { choice: Choice; onOpen(): void }) {
+  const term = useTerm(wordOf(choice.label));
+  return (
+    <>
+      <button
+        {...term.props}
+        type="button"
+        className="chat-settings-row"
+        data-row={choice.label}
+        data-step
+        onClick={onOpen}
+      >
+        <span className="chat-settings-label">{choice.label}</span>
+        <span className="chat-settings-value">
+          <span>{choice.value}</span>
+          {choice.note !== undefined && <small>{choice.note}</small>}
+        </span>
+        <Icon name="collapsed" size="sm" />
+      </button>
+      {term.tip}
+    </>
   );
 }

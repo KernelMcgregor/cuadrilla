@@ -6,6 +6,9 @@ A chat on Auto has a row from its creation: `picking` until its pick turn is ove
 `starting` while one process begins its run (`claim`), then `started` once the run has begun,
 or could not (`done`). A process that dies while starting leaves the row `starting`, which a
 later one takes over once it is older than a grace period (`stale`).
+
+A lead that answers, or acts by a quick action, needs no workflow: it picks NONE, and the chat stays
+`picking`, so that a later message that asks for a change can still have one.
 """
 
 from __future__ import annotations
@@ -17,6 +20,7 @@ from .models import Agent
 from .store import Store, now
 
 PICKING, STARTING, STARTED = "picking", "starting", "started"
+NONE = "none"  # in place of a workflow's name
 
 
 @dataclass(frozen=True)
@@ -26,9 +30,10 @@ class Pick:
     why: str | None
     status: str
     claimed_at: str | None
+    after_run: int | None = None  # with NONE before: the workflow's task came after this run
 
 
-COLUMNS = "chat_id, workflow, why, status, claimed_at"
+COLUMNS = "chat_id, workflow, why, status, claimed_at, after_run"
 
 
 def on_auto(agent: Agent) -> bool:
@@ -68,6 +73,16 @@ def choose(store: Store, chat_id: str, workflow: str, why: str) -> bool:
             (workflow, why, now(), chat_id, PICKING),
         )
     return cursor.rowcount == 1
+
+
+def went_without(store: Store, chat_id: str, run_id: int) -> None:
+    """A turn of a chat that picked NONE has ended, the run `run_id`."""
+    with store.connection() as conn:
+        conn.execute(
+            "UPDATE workflow_picks SET after_run = ? WHERE chat_id = ? AND workflow = ?"
+            " AND after_run IS NOT ?",
+            (run_id, chat_id, NONE, run_id),
+        )
 
 
 def claim(store: Store, found: Pick) -> bool:

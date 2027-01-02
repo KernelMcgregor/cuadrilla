@@ -33,15 +33,21 @@ LAYERS = {
     "replies": "domain",
     "timeline": "domain",
     "textfmt": "domain",
+    "agent_names": "domain",  # what an agent is called, and the line on what it is for
+    "branch_flow": "domain",  # owns its tables: where chats start and land, where releases go
+    "branch_names": "domain",  # the names of the agents' branches and worktree folders
     "errors": "domain",
     "notify": "domain",  # notification rules; its run SQL moves to the store in task 6
     "board": "domain",  # self-contained feature owning its table
     "decisions": "domain",  # self-contained feature owning its table
+    "automation": "domain",  # self-contained feature owning its table: automation profiles
+    "approvals": "domain",  # what a turn stopped to ask the owner, and what they allowed
     "overnight": "domain",  # self-contained feature owning its table: overnight mode
     "record": "domain",  # self-contained feature owning its table: the record of every chat
     "edits": "domain",  # what a tool call changed in the files it wrote
     "chat_state": "domain",  # self-contained feature owning its table: what is set on a chat
     "step_runs": "domain",  # owns its tables: the record of a chat's runs of a workflow with steps
+    "done_rounds": "domain",  # owns its table: the checks of what a profile says done means
     "step_team": "domain",  # the agents a workflow's step may start
     "rules": "domain",  # a workflow's rules on the diff, and the project's committed settings
     "dependencies": "domain",  # the dependencies of manifests and lockfiles
@@ -51,18 +57,29 @@ LAYERS = {
     "capabilities": "domain",  # the registry of agent capabilities and their resolution
     "mcp": "domain",  # MCP servers added in cuadrilla: entries, checks, what is shown
     "skills": "domain",  # the skill registry: every skill an agent could be routed
+    "harness_files": "domain",  # what each harness reads: folders, files, built-in tools
+    "skill_lines": "domain",  # what skills say on an automation profile's dials
+    "inventory": "domain",  # what shapes a project's agents, read from those files
     "skill_routing": "domain",  # the skills of each agent's slice, out of the registry
     "workflows": "domain",  # workflow files: format, lookup and validation
     "archon": "domain",  # Archon's workflow files, read as ours
     "workflow_picks": "domain",  # owns its table: a chat on Auto, until its lead picks
+    "plan_files": "domain",  # where a plan review is, and its files
+    "plan_first": "domain",  # the Plan first dial, read as a chat's work starts
+    "diagram_lines": "domain",  # when a chat's lead draws its plan and what it changed
     "plans": "domain",  # plan review: the reviewer, the answers, the task folder
     "task_workflow": "domain",  # a task's workflow at run time: its lead and its roles
     "memory": "domain",  # memory files: user, project and private (M3)
     "corrections": "domain",  # self-contained feature owning its table: the owner's corrections
     "memory_prompt": "domain",  # what each agent reads of memory: routing, precedence
     "preview": "domain",  # the desktop app's browser tools, signed for an agent's turn
+    "owner": "domain",  # the owner's secret, which the desktop app's calls carry
     "issues": "domain",  # issue statuses that leads set, through the desktop app
+    "applied": "domain",  # owns its table: the files a chat applied to the folder
+    "maps": "domain",  # owns its table: the project's map on disk, and the chat that draws it
+    "landing": "domain",  # owns its tables: where a chat's work lands, and what landed
     "repo_trees": "domain",  # owns its table: the worktrees of a folder's repositories
+    "run_commands": "domain",  # owns its table: what a project runs, found and confirmed
     "launch": "domain",  # a worktree's .claude/launch.json: its dev servers
     "store": "infra",
     "git": "infra",
@@ -72,6 +89,7 @@ LAYERS = {
     "keep_awake": "infra",
     "desktop": "infra",
     "config": "infra",  # paths and environment
+    "permissions": "infra",  # the levels of what agents may do, and the deny list
     "redact": "infra",  # tokens of well-known formats, and their removal
     "app_open": "infra",  # requests to the open window of `cuadrilla app`
     "autostart": "infra",  # launchd agent and systemd user unit for `cuadrilla web`
@@ -81,6 +99,7 @@ LAYERS = {
     "commit_guard": "infra",  # hook script used by the Claude provider
     "listeners": "infra",  # which processes listen on a port, and where they come from
     "procstart": "infra",  # the kernel's record of a process's start, against a reused pid
+    "diagrams": "domain",  # the Diagrams capability: its pinned release, and drawing with it
     "devserver": "infra",  # dev server processes, their ports and their record
 }
 # The runner is a process entry point that uses the core (core/lifecycle); the core starts it

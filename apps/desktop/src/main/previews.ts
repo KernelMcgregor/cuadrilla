@@ -126,6 +126,18 @@ export interface Still {
   at: Rect;
 }
 
+/** The page with its picked element, laid out again at another size. */
+export interface Redrawn {
+  /** Null when the page gave no image. */
+  still: Still | null;
+  /** Where the element is now in the page's viewport; null when the page no longer shows it. */
+  box: Rect | null;
+}
+
+/** How long a page that is off the window has to take a new size, and how often to look. */
+const RESIZE_TIMEOUT_MS = 1_000;
+const RESIZE_POLL_MS = 25;
+
 /** `open`'s options: an agent opens its tabs as their owner, in the background. */
 export interface OpenOptions {
   owner?: string;
@@ -196,6 +208,21 @@ interface Tab {
   sharedWith: Set<string>;
   state: PageState | null;
   log: TabLog;
+  /** The backend node id of the element last picked in it. */
+  picked: number | null;
+}
+
+/** Waits until the page has this size. One that never says so is taken as it is. */
+async function resized(cdp: Cdp, { width, height }: Size): Promise<void> {
+  const expression = `innerWidth === ${width} && innerHeight === ${height}`;
+  const deadline = Date.now() + RESIZE_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    const answer = (await cdp
+      .send("Runtime.evaluate", { expression, returnByValue: true })
+      .catch(() => null)) as { result?: { value?: unknown } } | null;
+    if (answer?.result?.value === true) return;
+    await new Promise((done) => setTimeout(done, RESIZE_POLL_MS));
+  }
 }
 
 export class PreviewManager {
@@ -273,6 +300,7 @@ export class PreviewManager {
       owner: owner ?? null,
       sharedWith: new Set(),
       state: null,
+      picked: null,
       log,
     };
     // An agent's tab is attached before it loads, so its console has the page's first
@@ -402,6 +430,7 @@ export class PreviewManager {
       }
     }
     if (node === null) return null;
+    tab.picked = node;
     // Read and captured on the page it was clicked on, or not at all.
     const url = tab.view.url;
     const { element, viewport, stack } = await readElement(tab.view.cdp(), node, tab.worktree);
@@ -427,11 +456,45 @@ export class PreviewManager {
     const tab = this.tab(id);
     const at = this.bounds();
     if (this.shown !== tab || at === null || this.area === null) return null;
-    const { x, y } = this.area;
+    return this.capture(tab, this.area, at);
+  }
+
+  /** Lays the tab in front out for `area` and `device` as `place` would, but leaves it off the
+   *  window if it is, and gives a still of it with the picked element's new place, scrolled into
+   *  view. Null when it was placed again, or another tab came in front, before it was done. */
+  async redraw(id: string, area: Rect, device: Size | null): Promise<Redrawn | null> {
+    const tab = this.tab(id);
+    if (tab !== this.active) return null;
+    this.area = area;
+    this.device = device;
+    const at = this.bounds()!;
+    tab.view.setBounds(at);
+    await resized(tab.view.cdp(), at);
+    const box = tab.picked === null ? null : await this.boxOf(tab, tab.picked);
+    const still = await this.capture(tab, area, at);
+    return this.area === area && this.active === tab ? { still, box } : null;
+  }
+
+  private async capture(tab: Tab, area: Rect, at: Rect): Promise<Still | null> {
     const { width, height } = at;
     const png = await tab.view.capture({ x: 0, y: 0, width, height }).catch(() => null);
     if (png === null) return null;
-    return { png, at: { x: at.x - Math.round(x), y: at.y - Math.round(y), width, height } };
+    return {
+      png,
+      at: { x: at.x - Math.round(area.x), y: at.y - Math.round(area.y), width, height },
+    };
+  }
+
+  /** Where the element is once scrolled into view; null when it is gone or not displayed. */
+  private async boxOf(tab: Tab, node: number): Promise<Rect | null> {
+    try {
+      const cdp = tab.view.cdp();
+      await cdp.send("DOM.scrollIntoViewIfNeeded", { backendNodeId: node });
+      const { box } = (await readElement(cdp, node, tab.worktree)).element;
+      return box.width > 0 && box.height > 0 ? box : null;
+    } catch {
+      return null;
+    }
   }
 
   /** Stops pointing, if you are. */

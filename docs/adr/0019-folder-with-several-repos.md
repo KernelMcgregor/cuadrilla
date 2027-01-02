@@ -1,6 +1,7 @@
 # ADR 0019: A folder with several repositories
 
-**Status:** accepted, 2026-12-24; extends [ADR 0013](0013-folder-window-chat-task.md) and
+**Status:** accepted, 2026-12-24; Source control is by task since
+[ADR 0031](0031-source-control-by-task.md); extends [ADR 0013](0013-folder-window-chat-task.md) and
 [ADR 0015](0015-reviewed-design.md)
 
 ## Context

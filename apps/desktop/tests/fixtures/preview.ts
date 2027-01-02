@@ -74,6 +74,7 @@ export function fakePreview(): FakePreview {
       push();
       return id;
     }),
+    start: vi.fn(async (chatId: string) => void record("start", [chatId])),
     navigate: vi.fn(async (id: string, url: string) => {
       record("navigate", [id, url]);
       find(id).url = load(url);
@@ -112,6 +113,10 @@ export function fakePreview(): FakePreview {
       });
     }),
     still: vi.fn(async () => null),
+    redraw: vi.fn(async (id: string, area: Rect, device: Size | null) => {
+      record("redraw", [id, area, device]);
+      return null;
+    }),
     cancelPick: vi.fn(async () => {
       record("cancelPick", []);
       fake.choose(null);

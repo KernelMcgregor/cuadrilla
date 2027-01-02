@@ -7,6 +7,9 @@ import type { ReactNode } from "react";
 import type { IconName } from "../design/Icon";
 import { ChangesPanel } from "../changes/ChangesPanel";
 import { ChatPanel } from "../chat/ChatPanel";
+import { ConflictsPanel } from "../conflicts/ConflictsPanel";
+import { DiagramPanel } from "../diagram/DiagramPanel";
+import { MapView } from "../diagram/MapView";
 import { IssuesPanel } from "../issues/IssuesPanel";
 import { MemoryView } from "../memory/MemoryView";
 import { PlanPanel } from "../plan/PlanPanel";
@@ -16,6 +19,7 @@ import { SourcePanel } from "../source/SourcePanel";
 import { TeamPanel } from "../team/TeamPanel";
 import { TerminalPanel } from "../terminal/TerminalPanel";
 import { UsageView } from "../usage/UsageView";
+import type { Page } from "../workflows/Side";
 import { WorkflowsPanel } from "../workflows/WorkflowsPanel";
 import type { Target } from "../palette/search";
 import type { SectionTitle } from "../settings/SettingsDialog";
@@ -31,13 +35,16 @@ export const VIEWS: Record<ViewId, { title: string; icon: IconName }> = {
   issues: { title: "Issues", icon: "issues" },
   memory: { title: "Memory", icon: "memory" },
   workflows: { title: "Workflows", icon: "workflows" },
+  map: { title: "Map", icon: "map" },
   usage: { title: "Usage", icon: "usage" },
 };
 
-/** The workflow and the memory the palette opened last, for the view that shows each. */
+/** The workflow and the memory the palette opened last, for the view that shows each, and the
+ *  page of Workflows that Settings did. */
 export interface Opened {
   workflow?: Extract<Target, { kind: "workflow" }>;
   memory?: Extract<Target, { kind: "memory" }>;
+  page?: { page: Page };
 }
 
 /** What a view may ask of the window. */
@@ -47,6 +54,10 @@ export interface ViewActions {
   startChatOn(branch: string, repo?: string): void;
   /** Opens New chat in the Chats view. */
   startChat(): void;
+  /** The same, its message begun with `text`. */
+  askAbout(text: string): void;
+  /** Opens a chat or a file, as the search does. */
+  open(target: Target): void;
   /** The Issues view as a list or a board, and the way to change it: the layout keeps it. */
   issuesLayout: IssuesLayout;
   showIssues(layout: IssuesLayout): void;
@@ -60,7 +71,10 @@ export const TOOLS: Record<ToolId, (opened: Opened, actions: ViewActions) => Rea
     <IssuesPanel layout={issuesLayout} onLayout={showIssues} />
   ),
   memory: ({ memory }) => <MemoryView show={memory} />,
-  workflows: ({ workflow }) => <WorkflowsPanel show={workflow} />,
+  workflows: ({ workflow, page }) => <WorkflowsPanel show={workflow} go={page} />,
+  map: (_opened, { askAbout, open, openSettings }) => (
+    <MapView onAsk={askAbout} onOpen={open} onOpenSettings={() => openSettings("Capabilities")} />
+  ),
   usage: (_opened, { openSettings, startChat }) => (
     <UsageView onOpenSettings={openSettings} onStartChat={startChat} />
   ),
@@ -70,8 +84,10 @@ export const TABS: Record<Exclude<TabId, "file">, { title: string; body: ReactNo
   chat: { title: "Chat", body: <ChatPanel /> },
   team: { title: "Team", body: <TeamPanel /> },
   changes: { title: "Changes", body: <ChangesPanel /> },
+  conflicts: { title: "Conflicts", body: <ConflictsPanel /> },
   terminal: { title: "Terminal", body: <TerminalPanel /> },
   preview: { title: "Preview", body: <PreviewPanel /> },
   plan: { title: "Plan", body: <PlanPanel /> },
+  diagram: { title: "Diagram", body: <DiagramPanel /> },
   pr: { title: "Pull request", body: <PullPanel /> },
 };

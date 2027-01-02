@@ -54,6 +54,13 @@ def configured() -> tuple[str, str] | None:
     return (url, secret) if url and secret else None
 
 
+def own_env() -> dict[str, str]:
+    """The two variables, for a process of ours that opens a page itself (core/done_check.py) and
+    calls take_secret first; {} without the desktop."""
+    found = configured()
+    return {URL_ENV: found[0], SECRET_ENV: found[1]} if found else {}
+
+
 def sign(secret: str, agent_id: str, worktree: str) -> str:
     """The hex HMAC-SHA256 of `agent + "\\n" + worktree`: the same as the app's
     (packages/browser-tools/src/auth.ts); both test suites check one vector."""

@@ -148,7 +148,7 @@ def bring_back(store: Store, agent: Agent) -> list[str]:
                 if root.exists() or not kept.is_dir():
                     continue
                 try:
-                    notes += folders.make_copy(store, owner, project)
+                    notes += folders.make_copy(store, owner, project, again=True)
                 except copies.CopyError as exc:
                     if owner.cwd == agent.cwd:
                         raise git.GitError(str(exc)) from None

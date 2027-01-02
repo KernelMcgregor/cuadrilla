@@ -419,6 +419,15 @@ def github(now: datetime, pulls: dict[str, tuple[str, str, str]]) -> list[dict[s
             }
             for number, *_ in ISSUES
         ),
+        *(  # Ethera's repos have none open
+            {
+                "method": "GET",
+                "path": f"/repos/ethera/{name}/pulls",
+                "query": {"state": "open", **PAGE},
+                "response": [],
+            }
+            for name in ("backend", "frontend", "admin")
+        ),
         {
             "method": "GET",
             "path": f"{REPO}/pulls",

@@ -2,37 +2,25 @@
 // dark, with the demo project as its content (services/agentd/tests/demo). The shots land in
 // shots/ at the repo's root, beside a report of how far each is from its design image.
 // SCREENS=02,17 shoots only those; CHANGED_FILES=<file> those that the files it lists, one per
-// line, can change (CI: a pull request's); nothing is shown on the desktop.
+// line, can change (CI: a pull request's); nothing is shown on the desktop. Some are shot at other
+// widths too (screens.ts, `widths`), which have no design image to match.
 
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
-import { freePort, launch, stubPicker } from "../e2e/helpers";
 import { capture, size } from "./capture";
+import { open, reset, seed, type Theme } from "./demo";
 import { compare, type Score } from "./score";
-import { changedScreens, SCREENS, type Context, type Scene, type Screen } from "./screens";
+import { wider } from "./sideways";
+import { changedScreens, SCREENS, WIDTHS, type Context, type Screen } from "./screens";
 
 const ROOT = resolve(__dirname, "../../..");
 const OUT = join(ROOT, "shots");
 const DESIGN = join(ROOT, "docs/design");
-const AGENTD = join(ROOT, "services/agentd");
-const PYTHON = join(AGENTD, ".venv/bin/python");
 const THEMES = ["light", "dark"] as const;
-type Theme = (typeof THEMES)[number];
-
-/** What the demo's seeder made (services/agentd/tests/demo/__main__.py). */
-interface Demo {
-  home: string;
-  user: string;
-  folder: string | null;
-  now: string;
-  bin: string;
-  env: Record<string, string>;
-}
 
 function wanted(): Screen[] {
   const only = process.env.SCREENS?.split(",").map((n) => n.trim().padStart(2, "0"));
@@ -40,51 +28,6 @@ function wanted(): Screen[] {
   const changed = process.env.CHANGED_FILES;
   if (changed) return changedScreens(readFileSync(changed, "utf8").split("\n").filter(Boolean));
   return SCREENS;
-}
-
-function seed(dir: string, scene: Scene, theme: Theme): Demo {
-  const out = execFileSync(PYTHON, ["-m", "tests.demo", dir, "--scene", scene, "--theme", theme], {
-    cwd: AGENTD,
-    encoding: "utf8",
-  });
-  return JSON.parse(out) as Demo;
-}
-
-async function open(demo: Demo): Promise<{ app: ElectronApplication; page: Page }> {
-  const app = await launch(demo.home, await freePort(), {
-    ...demo.env,
-    PATH: `${demo.bin}:${process.env.PATH ?? ""}`,
-    HOME: demo.user,
-    TZ: "UTC",
-    // The Terminal tab's shell: the demo's bash, quiet about macOS's default shell.
-    SHELL: "/bin/bash",
-    BASH_SILENCE_DEPRECATION_WARNING: "1",
-  });
-  const page = await app.firstWindow();
-  // The window may be there before its page: `size` finds it by the page's address.
-  await page.waitForURL(/^file:/);
-  await size(app, 1440, 900);
-  // The design's window is a Mac's: its shortcuts, and the room its top bar leaves the buttons.
-  await app.context().addInitScript(() => {
-    Object.defineProperty(Navigator.prototype, "platform", { get: () => "MacIntel" });
-  });
-  await app.context().clock.setFixedTime(new Date(demo.now));
-  await expect(page.getByTestId("service-state")).toHaveAttribute("data-state", "running", {
-    timeout: 60_000,
-  });
-  if (demo.folder !== null) {
-    await stubPicker(app, demo.folder);
-    await page.getByRole("button", { name: "Open folder…" }).click();
-    await expect(page.getByTestId("shell")).toBeVisible({ timeout: 60_000 });
-  }
-  return { app, page };
-}
-
-/** Back to the scene as it opened: no menu, dialog or view left over from the last screen. */
-async function reset(page: Page, demo: Demo): Promise<void> {
-  await page.reload();
-  const ready = demo.folder === null ? page.getByRole("button", { name: "Open folder…" }) : page.getByTestId("shell");
-  await expect(ready).toBeVisible({ timeout: 60_000 });
 }
 
 /** The screens that change the project come last. */
@@ -121,9 +64,32 @@ for (const scene of scenes) {
       const { app, page } = await open(demo);
       const context: Context = { app };
       const failed: string[] = [];
+      const record = async (screen: Screen, file: string, error?: string) => {
+        const score =
+          theme === scored(screen)
+            ? await compare(app, join(DESIGN, `${screen.name}.png`), file, join(OUT, `${screen.name}.side.png`))
+            : { file, differs: null, side: null };
+        report.push({
+          name: screen.name,
+          theme,
+          ...score,
+          ...(screen.missing ? { missing: screen.missing } : {}),
+          ...(error ? { error } : {}),
+        });
+      };
       try {
         const own = screens.filter((s) => s.scene === scene);
+        const shot = new Map<string, string>();
         for (const screen of own.sort((a, b) => turn(a) - turn(b))) {
+          const file = join(OUT, `${screen.name}${theme === "dark" ? ".dark" : ""}.png`);
+          // Its steps would not work twice: the terminals and the page of the first time are open.
+          const like = screen.like === undefined ? undefined : shot.get(screen.like);
+          if (like !== undefined) {
+            copyFileSync(like, file);
+            await record(screen, file);
+            continue;
+          }
+          await size(app, 1440, 900);
           await reset(page, demo);
           // A screen the app can't reach is still shot as it stands, and fails the run after
           // the others are shot.
@@ -140,19 +106,16 @@ for (const scene of scenes) {
           }
           // Let the panels settle: fonts, the live state's next poll, transitions.
           await page.waitForTimeout(1_500);
-          const file = join(OUT, `${screen.name}${theme === "dark" ? ".dark" : ""}.png`);
           await capture(app, page, file);
-          const score =
-            theme === scored(screen)
-              ? await compare(app, join(DESIGN, `${screen.name}.png`), file, join(OUT, `${screen.name}.side.png`))
-              : { file, differs: null, side: null };
-          report.push({
-            name: screen.name,
-            theme,
-            ...score,
-            ...(screen.missing ? { missing: screen.missing } : {}),
-            ...(error ? { error } : {}),
-          });
+          if (error === undefined) shot.set(screen.name, file);
+          await record(screen, file, error);
+          for (const width of screen.widths && error === undefined ? WIDTHS : []) {
+            await size(app, width, 900);
+            await page.waitForTimeout(700);
+            const sideways = await wider(page, "body", true);
+            if (sideways.length > 0) failed.push(`${screen.name}: scrolls sideways at ${width}: ${sideways.join(", ")}`);
+            await capture(app, page, file.replace(/\.png$/, `.${width}.png`));
+          }
         }
       } finally {
         await app.close();

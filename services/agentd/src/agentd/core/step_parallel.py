@@ -20,8 +20,8 @@ from __future__ import annotations
 import uuid
 from pathlib import Path
 
-from .. import config, copies, git, record, repo_trees, step_runs, task_workflow
-from ..models import Agent, Project
+from .. import branch_names, config, copies, git, record, repo_trees, step_runs, task_workflow
+from ..models import Agent
 from ..step_runs import StepRun, WorkflowRun
 from ..store import ARCHIVE_AUTO, Store
 from . import access, folders
@@ -43,17 +43,23 @@ def agents(
     store: Store, run: WorkflowRun, block: StepRun, lead: Agent
 ) -> tuple[list[tuple[str, Agent]], Agent | None]:
     """The agents of the block's steps, each (step id, agent), not stored yet, and the one whose
-    worktree is the chat's (None: it has none)."""
+    worktree is the chat's (None: it has none). The caller holds branch_names.lock until they
+    are stored."""
     project = store.get_project(lead.project) if lead.project else None
     assert project is not None  # a chat has a project
     host = chat_tree(store, lead)
     base = host.branch if host else lead.base_ref or project.base_branch
     if not project.git:  # a copy of the lead's copy (dispatch.create_agent)
         host, base = lead, lead.id
-        _copied(store, lead, project)
+    chat = task_workflow.chat_lead(store, lead.id)
+    prefix = branch_names.prefix_of(store, project)
+    names = None
+    if chat and chat.title is not None:
+        names = branch_names.Names(store, project, chat)
     found = []
     for step in run.definition_of(block)["parallel"]["steps"]:
         agent_id = _free_id(store, step["id"][:32].rstrip("-"))
+        tree = names.of_agent(lead, step["id"]) if names else agent_id
         found.append(
             (
                 step["id"],
@@ -64,8 +70,8 @@ def agents(
                     name=step["id"],
                     role=task_workflow.step_role(step["id"]),
                     provider=run.provider,
-                    cwd=str(config.worktrees_dir(project.name) / agent_id),
-                    branch=f"orch/{agent_id}" if project.git else "",
+                    cwd=str(config.worktrees_dir(project.name) / tree),
+                    branch=prefix + tree if project.git else "",
                     base_ref=base,
                     permission=lead.permission,
                 ),
@@ -74,9 +80,12 @@ def agents(
     return found, host
 
 
-def _copied(store: Store, lead: Agent, project: Project) -> None:
-    """Make the lead's copy, which its steps start from, before a turn of the lead has (a block
-    that is the first step). Raises JoinError."""
+def prepare(store: Store, lead: Agent) -> None:
+    """In a folder without Git, make the lead's copy, which its steps start from, before a turn
+    of the lead has (a block that is the first step). Raises JoinError."""
+    project = store.get_project(lead.project) if lead.project else None
+    if project is None or project.git:
+        return
     if copies.of(project.name, lead.id, lead.cwd).made:
         return
     try:

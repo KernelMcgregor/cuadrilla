@@ -200,6 +200,16 @@ describe("GitLabForge merge requests", () => {
     await forge("merge-requests", "requestReview").requestReview(REPO, 7, ["dev-three"]);
   });
 
+  it("takes a merge request out of draft by its title", async () => {
+    const path = "/projects/my-group%2Fmy-app/merge_requests/7";
+    fake = fakeFetch(API, [
+      { method: "GET", path, response: { title: "Draft: feat: dark theme" } },
+      { method: "PUT", path, body: { title: "feat: dark theme" }, response: {} },
+    ]);
+    await new GitLabForge({ token: "placeholder-token", fetch: fake.fetch }).markPullRequestReady(REPO, 7);
+    fake.assertAllUsed();
+  });
+
   it("merges at the head seen, and says why it did not", async () => {
     const sha = "3".repeat(40);
     const merging = (answer: Partial<Recording>) => {

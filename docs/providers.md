@@ -1,7 +1,7 @@
 # Providers
 
 A *provider* is the coding-agent CLI (the harness) that runs an agent's turns. cuadrilla
-supports seven: Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Antigravity CLI and Grok Build. It checks which of them this machine can
+supports eight: Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Antigravity CLI, Grok Build and Factory Droid. It checks which of them this machine can
 start, and new agents and projects get one of those.
 
 - [Supported harnesses](#supported-harnesses)
@@ -14,6 +14,10 @@ start, and new agents and projects get one of those.
   - [Antigravity CLI (`agy`)](#antigravity-cli-agy)
   - [Which Google CLI](#which-google-cli)
   - [Grok Build (`grok`)](#grok-build-grok)
+  - [Factory Droid (`droid`)](#factory-droid-droid)
+- [Permissions](#permissions)
+  - [The deny list](#the-deny-list)
+  - [When an agent needs your approval](#when-an-agent-needs-your-approval)
 - [Availability](#availability)
   - [Where the CLI is looked for](#where-the-cli-is-looked-for)
   - [When no provider is available](#when-no-provider-is-available)
@@ -34,8 +38,9 @@ start, and new agents and projects get one of those.
 | Gemini CLI | `gemini` | `gemini` |
 | Antigravity CLI | `agy` | `agy` |
 | Grok Build | `grok` | `grok` |
+| Factory Droid | `droid` | `droid` |
 
-The registry order (`claude`, `codex`, `opencode`, `cursor`, `gemini`, `agy`, `grok`, then [other providers](#other-providers)) is the
+The registry order (`claude`, `codex`, `opencode`, `cursor`, `gemini`, `agy`, `grok`, `droid`, then [other providers](#other-providers)) is the
 order in which "the first available one" is chosen. Model and effort are set per provider
 ([configuration.md](configuration.md#model-and-effort)).
 
@@ -50,8 +55,8 @@ Anthropic's coding agent CLI, run as `claude -p --output-format stream-json`.
 | role prompt | every turn |
 | compaction | Claude Code's own `/compact`, with optional instructions |
 | loadout | every key but `codex_user_config` and `opencode_user_config` ([configuration.md](configuration.md#loadout)) |
-| attribution | the Claude Code line ([concepts.md](concepts.md#agents-and-roles)) |
-| permissions | `--permission-mode auto` by default |
+| attribution (when on) | the Claude Code line ([concepts.md](concepts.md#agents-and-roles)) |
+| permissions | by the project's [automation profile](#permissions): `--permission-mode acceptEdits`, `--permission-mode auto` or `--dangerously-skip-permissions`; its own modes with `--permission` |
 
 Limits: none listed. `cuadrilla chat` runs only Claude Code.
 
@@ -66,14 +71,15 @@ OpenAI's coding agent CLI, run as `codex exec --json`.
 | role prompt | first turn of a conversation |
 | compaction | a turn with a lowered auto-compaction limit, without instructions |
 | loadout | `codex_user_config` only |
-| attribution | the Codex line, in the first turn |
-| permissions | the `workspace-write` sandbox by default |
+| attribution (when on) | the Codex line, in the first turn |
+| permissions | the `workspace-write` sandbox at every level of the [profile](#permissions), and `approval_policy="never"`; its other sandbox modes with `--permission` |
 
 Limits:
 
 - reports no cost: budgets do not count its turns
 - gets its role prompt and attribution only in the first turn
 - compacts without instructions, once its context size is known
+- runs commands in its sandbox at every level of the automation profile, and never asks
 - of the loadout only `codex_user_config` applies: `tools` and `memory` do not restrict it
 
 Codex names the files it edits without their diffs. cuadrilla makes them for the chat's record
@@ -94,8 +100,8 @@ private server of its own (`--standalone`). cuadrilla supports opencode 2.2.3 or
 | role prompt | every turn |
 | compaction | none: the Compact button and `cuadrilla compact` refuse an opencode agent |
 | loadout | `tools`, `mcp`, `setting_sources`, `slash_commands` and `opencode_user_config` ([configuration.md](configuration.md#loadout)) |
-| attribution | the OpenCode line, every turn |
-| permissions | `default`: no `--auto`, so every request that would ask is rejected and the turn goes on; `auto`: `--auto` |
+| attribution (when on) | the OpenCode line, every turn |
+| permissions | by the [profile](#permissions), else `default`: no `--auto`, so every request that would ask is rejected and the turn goes on; `auto`: `--auto` |
 
 Limits:
 
@@ -207,8 +213,8 @@ a signed-in CLI yet.
 | role prompt | first turn of a conversation |
 | compaction | none: the Compact button and `cuadrilla compact` refuse a Cursor agent |
 | loadout | none |
-| attribution | the Cursor line, in the first turn |
-| permissions | `default`: Cursor's sandbox (`--sandbox enabled`), and a request that would ask for approval is rejected; `force`: `--force`, no sandbox |
+| attribution (when on) | the Cursor line, in the first turn |
+| permissions | at every level of the [profile](#permissions) `default`: Cursor's sandbox (`--sandbox enabled`), and a request that would ask for approval is rejected; `force`: `--force`, no sandbox |
 
 Limits:
 
@@ -263,8 +269,8 @@ standard input. The turn, its flags and its events were read from the published 
 | role prompt | first turn of a conversation |
 | compaction | none: the Compact button and `cuadrilla compact` refuse a Gemini CLI agent |
 | loadout | none |
-| attribution | the Gemini CLI line, in the first turn |
-| permissions | `default`: edits in the worktree and shell commands are allowed, any other request that would ask for approval is rejected; `yolo`: every request is approved. Neither has a sandbox |
+| attribution (when on) | the Gemini CLI line, in the first turn |
+| permissions | by the [profile](#permissions), else `default`: edits in the worktree and shell commands are allowed, any other request that would ask for approval is rejected; `yolo`: every request is approved. Neither has a sandbox |
 
 Limits:
 
@@ -323,8 +329,8 @@ they have not been tried with a signed-in CLI yet.
 | role prompt | first turn of a conversation |
 | compaction | none: the Compact button and `cuadrilla compact` refuse an Antigravity CLI agent |
 | loadout | none |
-| attribution | the Antigravity CLI line, in the first turn |
-| permissions | `default`: edits in the worktree, shell commands, web requests and MCP tools run without asking, and any other action that would ask is skipped; `yolo`: every action is approved. Neither has a sandbox |
+| attribution (when on) | the Antigravity CLI line, in the first turn |
+| permissions | by the [profile](#permissions), else `default`: edits in the worktree, shell commands, web requests and MCP tools run without asking, and any other action that would ask is skipped; `yolo`: every action is approved. Neither has a sandbox |
 
 Limits:
 
@@ -349,9 +355,9 @@ What else to know:
 - **Model and effort.** The models are the ones `agy models` lists for your account. Effort is
   passed as `--effort`; a model that takes fewer levels may refuse one.
 - **Permissions.** A turn runs in the CLI's `accept-edits` mode with its `toolPermission`
-  setting at `always-proceed` for that turn only (`--settings`, never saved): your own
-  `permissions` rules in `~/.gemini/antigravity-cli/settings.json` still win, so an action you
-  deny stays denied. A headless turn skips an action that would ask, says so on its error
+  setting at `always-proceed` (`request-review` in Hands-on) for that turn only (`--settings`,
+  never saved), with your own `permissions` rules from `~/.gemini/antigravity-cli/settings.json`
+  and the deny list: an action you deny stays denied. A headless turn skips an action that would ask, says so on its error
   output and goes on.
 - **Answer schemas** are given to the CLI (`--json-schema`), which enforces them.
 - **Configuration.** Your `~/.gemini` is used as it is and not changed. Every turn sets
@@ -399,8 +405,8 @@ published binary 2.0.25 carries; they have not been tried with a signed-in CLI y
 | role prompt | first turn of a conversation |
 | compaction | none: the Compact button and `cuadrilla compact` refuse a Grok Build agent |
 | loadout | none |
-| attribution | the Grok Build line, in the first turn |
-| permissions | `default`: reads, shell commands, edits in the worktree and the `orch` tools are allowed, any other request is refused without asking (`--permission-mode dontAsk`); `always-approve`: every request is approved (`--always-approve`). Neither has a sandbox |
+| attribution (when on) | the Grok Build line, in the first turn |
+| permissions | by the [profile](#permissions), else `default`: reads, shell commands, edits in the worktree and the `orch` tools are allowed, any other request is refused without asking (`--permission-mode dontAsk`); `always-approve`: every request is approved (`--always-approve`). Neither has a sandbox |
 
 Limits:
 
@@ -447,6 +453,56 @@ What else to know:
 - **The prompt** is in a private file (`--prompt-file`, with `--verbatim`), removed with the
   turn: it is not in the process list, and it has no size limit.
 
+### Factory Droid (`droid`)
+
+Factory's coding agent CLI, run as `droid exec -f <file> -o stream-json`. Its flags and
+autonomy levels come from Factory's documentation. The fields of its stream, its words when it
+stops for want of autonomy and `FACTORY_HOME_OVERRIDE` come from the published binary 1.42.0.
+None of it has been tried with a signed-in CLI yet.
+
+| | |
+|---|---|
+| efforts | `off`, `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `dynamic` |
+| cost | not reported |
+| role prompt | every turn |
+| compaction | none: the Compact button and `cuadrilla compact` refuse a Factory Droid agent |
+| loadout | none |
+| attribution (when on) | the Factory Droid line |
+| permissions | by the [profile](#permissions), else `--auto medium`; its own levels with `--permission low`, `medium` or `high` |
+
+Limits:
+
+- reports Factory credits, not a cost: budgets do not count its turns
+- cannot compact: Droid compacts on its own, and that is not reported
+- does not report the context size
+- asks for an answer schema in the prompt without enforcing it
+- takes no MCP servers added in cuadrilla (`mcp:<name>`) yet, as Codex; the `orch` server it does
+- of the loadout nothing applies: the user's Droid settings, AGENTS.md files, MCP servers, skills and hooks load as in the user's own sessions
+- stays at autonomy `medium` on Autopilot: its rules cannot block all of the deny list
+- has no sandbox unless the user's settings turn one on
+
+What else to know:
+
+- **Login.** `droid` signs you in on its first interactive start, or set `FACTORY_API_KEY`. The
+  check counts the key as a login. A sign-in may be kept in the keychain, which isn't read, so
+  without the key the status is `unknown`.
+- **Model and effort.** The picker offers a few of the models Factory lists; any model id that
+  `droid exec --help` names works (`-m`). The effort is `-r`; a model takes only its own levels.
+- **Configuration.** Droid takes MCP servers only from `mcp.json` in its home (`~/.factory`) and
+  in the project. So each agent has a Factory home of its own (`FACTORY_HOME_OVERRIDE`). For each
+  turn it holds your `mcp.json` with the `orch` server added. Everything else in it is a link to
+  your own Factory home, so your login, settings and sessions are used as they are, and your files
+  aren't changed.
+- **Permissions.** See [Permissions](#permissions). The deny list goes in as `block` rules of a
+  `--settings` file for the turn, and a command you allowed in the chat as an `allow` rule.
+- **Commands and edits in the chat's record.** Droid doesn't report a command's exit code, so the
+  record leaves the outcome of a command that ran open. cuadrilla takes from an edit only the path
+  of its file, and makes the diff from the files themselves.
+- **Sessions** are kept with your own (`~/.factory/sessions`). A later turn continues one with
+  `-s <id>`, and `cuadrilla attach` opens it with `droid --resume <id>`.
+- **The prompt and the role prompt** are private files, removed with the turn, so they aren't in
+  the process list.
+
 More on these: [agents.md](agents.md#context-and-compaction),
 [architecture.md](architecture.md#platform-support-and-limitations).
 `cuadrilla providers --json` lists the same limits for each provider.
@@ -464,6 +520,7 @@ An agent's checklist is the task list, todos or plan its own program keeps
 | Cursor | its todos |
 | Gemini CLI | `write_todos`, which 0.74.1 offers to Gemini 2 models only |
 | Grok Build | its plan |
+| Factory Droid | none is reported |
 | Antigravity CLI | none is reported |
 
 An agent that keeps no list, by its program or by its own choice, is shown its lead's plan
@@ -472,6 +529,94 @@ models only when asked to, so cuadrilla adds `TaskCreate`, `TaskUpdate` and `Tas
 `tools` of every agent (not to `none`). The formats of Claude Code's tools were read from
 2.1.330 and those of the other programs from their published packages or source; no signed-in
 run was tried.
+
+## Permissions
+
+What an agent may do without asking comes from its project's or its chat's
+[automation profile](automation.md), which has three levels. It is the only setting of a profile
+that depends on the program: commits, pushes, pull requests, merges and the checks of *done means*
+are cuadrilla's own work. (Claude Code also runs the project's `checks` as its turn ends, so that a
+failure goes back in the same turn.) Each program gets the
+nearest of its own settings ([ADR 0028](adr/0028-permissions-per-harness.md)):
+
+| program | Read and edit files (Hands-on) | Edit files and run safe commands (Review) | Everything but the deny list (Autopilot) |
+|---|---|---|---|
+| Claude Code | `--permission-mode acceptEdits` | `--permission-mode auto`, whose own check decides what is safe | `--dangerously-skip-permissions` |
+| Codex | `workspace-write` sandbox, never asks | the same | the same |
+| OpenCode | shell commands ask | shell commands run | `--auto` |
+| Cursor | `--sandbox enabled` | the same | the same |
+| Gemini CLI | `--approval-mode auto_edit`; shell commands ask | and a policy that allows shell commands | `--approval-mode yolo` |
+| Antigravity CLI | `toolPermission: request-review`; shell commands are skipped | `toolPermission: always-proceed` | the same |
+| Grok Build | `dontAsk`, no rule for shell commands | and a rule that allows them | `--always-approve` |
+| Factory Droid | `--auto low` | `--auto medium` | the same |
+
+A program goes past its own approvals only where its deny rules still hold. Where they don't
+reach far enough, the program keeps its sandbox or its narrower mode, and Autopilot adds nothing.
+
+What does not match, by program:
+
+- **Codex** can't edit without running commands: in Hands-on it runs them in its sandbox without
+  asking. The sandbox has no network and doesn't write outside the worktree.
+- **Cursor** also runs commands in its sandbox in Hands-on. Its deny rules name a command, not
+  its arguments.
+- **OpenCode, Gemini CLI, Antigravity CLI and Grok Build** don't tell a safe command from another:
+  from Review on they run every command that the deny list leaves.
+- **Antigravity CLI, Grok Build, Cursor and Codex** don't report what they refuse in a way that
+  cuadrilla can turn into a question: the turn goes on without it.
+- **Factory Droid** has rules that match the first words of a command, with no wildcard between
+  them. They block `git push --force`, but not `git push origin --force` or `rm -rf /`. Its
+  `--auto high` allows forced pushes, so Autopilot keeps `medium`, which refuses them by itself
+  (by Factory's documentation; not yet seen in a run). Droid's `medium` runs builds, tests,
+  commits and pushes, and decides by itself what else is safe: the spellings its rules miss are
+  left to that judgement.
+
+The level is read as a turn starts; in a workflow with steps, as the step starts, for every turn
+of it. `cuadrilla spawn --permission <mode>` sets one agent's mode whatever the profile says; the deny
+list goes with it. An agent in plan review runs in plan mode.
+
+### The deny list
+
+These are refused at every level, and no chat or skill can change that:
+
+- another user's rights: `sudo`, `doas`, `su`;
+- rewriting or deleting what is on the remote: `git push` with `--force`, `-f`, `--mirror`,
+  `--delete`, `-d` or a `+branch`. `--force-with-lease` is allowed;
+- `gh repo delete` and `gh repo archive`;
+- publishing a package: `npm`, `pnpm`, `yarn`, `bun`, `cargo` and `uv publish`, `twine upload`,
+  `gem push`;
+- deleting `/` or your home folder by name, and formatting or overwriting a disk.
+
+Claude Code, OpenCode, Gemini CLI, Antigravity CLI and Grok Build get all of it (Antigravity CLI doesn't
+document whether it holds in its freest mode, so it never runs in that one). Cursor gets the
+commands without arguments, and Codex none: their sandboxes stay on instead. Factory Droid gets
+the patterns that a command's first words can match (`sudo`, `git push --force`, `npm publish`,
+...), and stays at `--auto medium`, which by Factory's documentation refuses forced pushes and
+`sudo` by itself. The list looks at
+the command an agent runs, in its usual spelling. It doesn't see a script that does one of these
+things, and it misses other spellings: `rm -rf /*`, `git push origin :branch`, flags run together
+as in `-uf`, or a call through `bash -c`. It guards against accidents and is no sandbox.
+
+### When an agent needs your approval
+
+Agents run with nobody at the terminal. When Claude Code, OpenCode or Gemini CLI would ask, or
+Factory Droid stops at an action above its level, the turn stops and the Inbox asks you, with the
+command, file or page:
+
+- **Allow it in this chat**: the agent does it and goes on. The same request doesn't ask again in
+  that chat: the same command, or any change to the same file. OpenCode and Gemini CLI look at each
+  command of a list (`a && b`) by itself, so each of them is allowed.
+- **Don't allow it**: the agent goes on without it. Any other answer refuses too, and the agent
+  gets your words.
+
+A workflow's step waits meanwhile. The answer is yours to give. When the desktop app started the
+service, it takes the answer, and the answer for a workflow's step, only with a secret that the app
+holds and agents never get, so answer in the app: the browser dashboard is refused there. A
+service you started yourself can't tell. `cuadrilla decide` refuses inside an agent's turn, which
+guards against accidents only: agents run as you and can write the state's files
+([ADR 0028](adr/0028-permissions-per-harness.md)). [Overnight mode](overnight.md) answers *Don't allow it*, so it never raises what agents may
+do. OpenCode and Gemini CLI ask this way for shell commands only. Factory Droid asks about the
+call it stopped at. A command you allow there may also run with more arguments after it: Droid's
+rules match the first words of a command.
 
 ## Availability
 
@@ -502,7 +647,7 @@ chosen as one list ([usage.md](usage.md)).
 | `available` | the CLI was found and answered `--version` | yes |
 | `not_installed` | the CLI was not found, its `#!` interpreter (such as `node`) is missing, it could not be started, or its version is older than the provider's `min_version` (opencode: 2.2.3, Cursor: 2026.1, Gemini CLI: 0.74, Grok Build: 2.0) | no |
 | `not_logged_in` | the provider's own login check failed; opencode has one, where only a failing `opencode auth list` counts, and Cursor, where `cursor-agent status` shows no login and no key is set, and Gemini CLI, where neither its settings nor the environment name a login, and Grok Build, where neither its `auth.json` nor `XAI_API_KEY` is there | no |
-| `unknown` | the CLI was found but `--version` failed or did not answer within 5 seconds, the provider names no CLI, opencode's `opencode auth list` lists no login, Cursor has a key but no login or had its headless mode turned off, Gemini CLI is set to sign in with Google, or the check has not run yet | yes |
+| `unknown` | the CLI was found but `--version` failed or did not answer within 5 seconds, the provider names no CLI, opencode's `opencode auth list` lists no login, Cursor has a key but no login or had its headless mode turned off, Gemini CLI is set to sign in with Google, Factory Droid has no `FACTORY_API_KEY` (its sign-in isn't checked), or the check has not run yet | yes |
 
 `unknown` can be chosen: the check could not tell, and the turn shows whether the CLI works.
 
@@ -720,6 +865,7 @@ protocol in `src/agentd/providers/base.py`. Its self-description is optional:
 | `min_version` | the oldest CLI version it supports, such as `(2, 2, 3)`; an older one is `not_installed` | any version |
 | `reports_context` | whether it reports the context size | not said |
 | `cache_effect` | what a model or effort switch does to the prompt cache: `{"model": …, "effort": …}`, each `restarts`, `may restart` or `keeps` | `may restart` |
+| `quick_turn` | the cheap model (or what finds one the account has), effort and permission mode of a small question of cuadrilla's own, such as a [chat's title](configuration.md#chat-titles) (`providers/base.py`, `QuickTurn`) | its chats keep their first line as the title |
 | `config_env` | the variables that point its CLI at its configuration, carried into the background service | none |
 | `carries_mcp_servers` | whether its turns get the [MCP servers](mcp.md) added in cuadrilla | no |
 | `credit` | its agents' attribution section: `link`, the CLI credited after cuadrilla in a pull request description, and `trailer_rule`, how a commit's trailer names cuadrilla (`providers/kit.py`, `Credit`) | no attribution section |

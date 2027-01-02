@@ -203,7 +203,8 @@
           "items": { "$ref": "#/$defs/result" }
         },
         "loop": { "$ref": "#/$defs/loop" },
-        "caps": { "$ref": "#/$defs/caps" }
+        "caps": { "$ref": "#/$defs/caps" },
+        "done_means": { "$ref": "#/$defs/done_means" }
       }
     },
     "agent": {
@@ -290,6 +291,28 @@
         "fresh_context": {
           "description": "Whether each round starts a new session (the default).",
           "type": "boolean"
+        }
+      }
+    },
+    "done_means": {
+      "description": "What this step changes in the checks the chat's automation profile asks for before a step is done.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "add": {
+          "description": "Checks this step needs too.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "enum": ["tests", "lint", "types", "build", "review", "preview", "owner"] }
+        },
+        "skip": {
+          "description": "Checks this step does without. A merge still needs them.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "enum": ["tests", "lint", "types", "build", "review", "preview", "owner"] }
         }
       }
     },

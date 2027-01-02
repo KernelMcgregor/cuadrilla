@@ -18,7 +18,13 @@ labels: [bug]
 created: 2026-12-01T09:00:00.000Z
 updated: 2026-12-01T09:00:00.000Z
 ---
-Signing in fails after a password reset.
+Signing in fails after a **password reset**.
+
+| Browser | Fails |
+| --- | --- |
+| Any | yes |
+
+See the [report](https://example.com/report).
 `;
 
 test("starts a chat from an issue, and lists the chat on it", async () => {
@@ -58,6 +64,21 @@ test("starts a chat from an issue, and lists the chat on it", async () => {
     await row.click();
     const detail = view.getByRole("region", { name: "T-1 Fix the login" });
     await expect(detail).toContainText("Signing in fails after a password reset.");
+    // Its Markdown is drawn, and a link opens in the browser, never in the window.
+    await expect(detail.getByRole("cell", { name: "Any" })).toBeVisible();
+    await expect(detail).not.toContainText("**");
+    await app.evaluate(({ shell }) => {
+      shell.openExternal = async (url) => {
+        process.env.OPENED_FOR_TEST = url;
+      };
+    });
+    const address = page.url();
+    await detail.getByRole("link", { name: "report" }).click();
+    await expect
+      .poll(() => app.evaluate(() => process.env.OPENED_FOR_TEST))
+      .toBe("https://example.com/report");
+    expect(page.url()).toBe(address);
+    expect(app.windows()).toHaveLength(1);
     await expect(detail.getByRole("button", { name: "Open chat" })).toHaveCount(0);
     await expect(detail.getByRole("button", { name: "Workflow: Debug" })).toBeVisible({
       timeout: 15_000,

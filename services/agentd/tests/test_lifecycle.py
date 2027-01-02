@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
 import pytest
 
 from agentd import desktop, notify, runner
-from agentd.core import compaction, lifecycle, memories
+from agentd.core import chats, compaction, launcher, lifecycle, memories
 from agentd.core import steps as step_runner
 from agentd.models import COMPACT, Run, RunStatus
 from agentd.service import Orchestrator
@@ -200,3 +201,101 @@ def test_a_run_that_is_no_longer_active_ends_nothing(
     runner.main(run.id + 100)  # missing
 
     assert seen == []
+
+
+def chat_state_of(orch: Orchestrator, project: str, chat: str) -> tuple[str, bool]:
+    """The chat's state, and whether the live state lists it as checked."""
+    (view,) = [view for view in orch.chat_list(project) if view["id"] == chat]
+    return view["state"], chat in orch.checking()
+
+
+@pytest.fixture
+def chat(orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch) -> tuple[str, int]:
+    """A chat whose first turn is queued, for the test to run: its id and the run's."""
+    monkeypatch.setattr(launcher, "launch", lambda store, run: None)
+    # The chat list's sweep would move the workflow on itself.
+    monkeypatch.setattr(step_runner, "resume", lambda store, launch: None)
+    started = orch.start_chat(project, "hello", workflow="solo")
+    return started["chat"]["id"], started["run_id"]
+
+
+def test_a_chat_works_until_what_follows_its_turn_is_decided(
+    orch: Orchestrator, project: str, chat: tuple[str, int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lead, run_id = chat
+    seen: list[Any] = []
+
+    def moving_on(store: Store, *args: Any) -> None:
+        seen.append((store.get_run(run_id).status.value, *chat_state_of(orch, project, lead)))
+
+    monkeypatch.setattr(step_runner, "run_ended", moving_on)
+
+    runner.main(run_id)
+
+    assert seen == [("done", "working", True)]
+    assert chat_state_of(orch, project, lead) == ("in_review", False)
+
+
+def test_a_runner_that_died_before_it_decided_leaves_no_chat_working(
+    orch: Orchestrator, project: str, chat: tuple[str, int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lead, run_id = chat
+    monkeypatch.setattr(lifecycle, "run_ended", lambda *args, **more: None)
+    runner.main(run_id)
+    assert chat_state_of(orch, project, lead) == ("working", True)
+    orch.store.mark_checked(run_id)  # it died after the notifications: nobody ends the run again
+
+    orch.store.update_run(run_id, pid=2**30)  # no such process
+
+    assert orch.store.at_work() == (set(), set())
+    orch.store.reconcile()
+    assert orch.store.meta(run_id).settling == 0
+
+
+def test_a_check_that_died_before_it_decided_leaves_no_chat_working(
+    orch: Orchestrator, project: str, chat: tuple[str, int]
+) -> None:
+    lead, run_id = chat
+    runner.main(run_id)
+    orch.store.mark_check_settling(lead, os.getpid(), True)
+    assert chat_state_of(orch, project, lead) == ("working", True)
+    orch.store.mark_check_settling(lead, os.getpid(), False)
+
+    orch.store.mark_check_settling(lead, 2**30, True)  # no such process
+
+    assert orch.store.at_work() == (set(), set())
+    orch.store.reconcile()
+    with orch.store.connection() as conn:
+        assert conn.execute("SELECT * FROM checks_settling").fetchall() == []
+
+
+def test_a_check_that_ends_while_the_chats_are_read_is_not_missed(
+    orch: Orchestrator, project: str, chat: tuple[str, int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lead, run_id = chat
+    runner.main(run_id)
+    running = {lead}
+    at_work = Store.at_work
+
+    def ending(store: Store) -> tuple[set[str], set[str]]:
+        read = at_work(store)
+        running.clear()  # the check ends right after the turns were read
+        return read
+
+    monkeypatch.setattr(chats, "_checked", lambda store: set(running))
+    monkeypatch.setattr(Store, "at_work", ending)
+    assert orch.checking() == [lead]
+
+    running.add(lead)
+    reader = chats._Reader(orch, orch.project(project))
+    assert reader.state(orch.agent(lead)) == "working"
+
+
+def test_a_chat_marked_done_as_its_turn_ends_is_done(
+    orch: Orchestrator, project: str, chat: tuple[str, int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lead, run_id = chat
+    monkeypatch.setattr(lifecycle, "run_ended", lambda *args, **more: None)
+    runner.main(run_id)
+
+    assert orch.mark_chat_done(project, lead)["state"] == "done"

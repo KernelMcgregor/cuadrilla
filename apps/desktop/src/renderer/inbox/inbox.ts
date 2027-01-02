@@ -37,7 +37,8 @@ export function questionsOf(decision: DecisionView): DecisionQuestion[] {
   ];
 }
 
-export function kindOf(decision: DecisionView): "plan" | "memory" | "question" {
+export function kindOf(decision: DecisionView): "plan" | "memory" | "action" | "question" {
+  if (decision.kind === "quick_action") return "action";
   return decision.kind === "plan" || decision.kind === "memory" ? decision.kind : "question";
 }
 
@@ -69,7 +70,7 @@ export const decisionMark = (decision: DecisionView): ReadMarks => ({
 export const isRead = (marks: ReadMarks, mark: ReadMarks): boolean =>
   Object.entries(mark).every(([name, at]) => marks[name] === at);
 
-const TITLES = { plan: "plan ready", memory: "remember this?", question: "question for you" };
+const TITLES = { plan: "plan ready", memory: "remember this?", action: "needs your OK", question: "question for you" };
 
 /** What waits, after its chat's title: "Interruption queue: plan ready". */
 export function titleOf(decision: DecisionView, chat: string | null): string {

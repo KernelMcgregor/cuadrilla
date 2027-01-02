@@ -13,7 +13,7 @@ import { List, ListRow } from "../design/List";
 import { Button } from "../design/Button";
 import { Empty } from "../design/Empty";
 import { allTokens, asLedger, money, tokenCount, type Ledger, type LedgerRow } from "../ledger/ledger";
-import { programLabel } from "../chats/models";
+import { modelName, programLabel } from "../chats/models";
 import type { SectionTitle } from "../settings/SettingsDialog";
 import type { ProviderView } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
@@ -145,7 +145,7 @@ export function UsageView({
               </Button>
             }
           >
-            {error}
+            Usage couldn&rsquo;t be loaded. {error}
           </Empty>
         ) : ledger === null ? (
           <p className="placeholder">Reading the spend…</p>
@@ -169,7 +169,7 @@ export function UsageView({
         ) : unread ? (
           <p className="placeholder">Reading the spend…</p>
         ) : shown === "models" ? (
-          report !== null && <Models report={report} />
+          report !== null && <Models report={report} providers={state?.providers ?? []} />
         ) : usage === null ? null : shown === "workflows" ? (
           <Workflows rows={usage.workflows} />
         ) : nothingSpent(ledger) ? (
@@ -553,16 +553,21 @@ function Workflows({ rows }: { rows: readonly UsedWorkflow[] }) {
   );
 }
 
-function Models({ report }: { report: Report }) {
+function Models({ report, providers }: { report: Report; providers: readonly ProviderView[] }) {
   const title = "Every model, all recorded spend";
   const rows = [...report.rows].sort((a, b) => (b.cost_usd ?? 0) - (a.cost_usd ?? 0));
+  const named = (model: string) =>
+    modelName(
+      providers.find((each) => each.models.some(({ value }) => value === model)),
+      model,
+    );
   return (
     <section className="usage-card" aria-label={title}>
       <h4>{title}</h4>
       {rows.length === 0 ? (
         <p className="placeholder">No recorded spend yet.</p>
       ) : (
-        <SpendTable label="Spend by model" first="Model" rows={rows} total={report.total} />
+        <SpendTable label="Spend by model" first="Model" rows={rows} total={report.total} named={named} />
       )}
     </section>
   );
@@ -588,16 +593,21 @@ function SpendTable({
   rows,
   total,
   agents = false,
+  named,
 }: {
   label: string;
   first: string;
   rows: LedgerRow[];
   total?: LedgerRow;
   agents?: boolean;
+  /** What a row's label is called; the label itself is then on the hover. */
+  named?(label: string): string;
 }) {
-  const row = (each: LedgerRow, name: string) => (
+  const row = (each: LedgerRow, name: string, title?: string) => (
     <tr key={`${each.removed}:${each.project}:${each.key}`} data-removed={each.removed}>
-      <th scope="row">{name}</th>
+      <th scope="row" title={title}>
+        {name}
+      </th>
       {agents && <td>{each.agents ?? ""}</td>}
       <td>{each.turns ?? "?"}</td>
       <td>{tokenCount(allTokens(each.tokens))}</td>
@@ -611,19 +621,32 @@ function SpendTable({
       </td>
     </tr>
   );
+  const starred = rows.some((each) => each.unpriced > 0) || (total?.unpriced ?? 0) > 0;
   return (
-    <table className="usage-table" aria-label={label}>
-      <thead>
-        <tr>
-          <th scope="col">{first}</th>
-          {agents && <th scope="col">Agents</th>}
-          <th scope="col">Turns</th>
-          <th scope="col">Tokens</th>
-          <th scope="col">Cost</th>
-        </tr>
-      </thead>
-      <tbody>{rows.map((each) => row(each, each.label))}</tbody>
-      {total !== undefined && <tfoot>{row(total, "Total")}</tfoot>}
-    </table>
+    <>
+      <table className="usage-table" aria-label={label}>
+        <thead>
+          <tr>
+            <th scope="col">{first}</th>
+            {agents && <th scope="col">Agents</th>}
+            <th scope="col">Turns</th>
+            <th scope="col">Tokens</th>
+            <th scope="col">Cost</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((each) =>
+            named === undefined ? row(each, each.label) : row(each, named(each.label), each.label),
+          )}
+        </tbody>
+        {total !== undefined && <tfoot>{row(total, "Total")}</tfoot>}
+      </table>
+      {starred && (
+        <p className="usage-note">
+          * Some turns reported no cost, so the real cost is higher. A turn is one run of an agent,
+          from a message to its answer.
+        </p>
+      )}
+    </>
   );
 }

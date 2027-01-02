@@ -1,9 +1,13 @@
 // Electron's main process: the windows, one per folder (ADR 0013), supervision of the Python service (ADR 0002), the
 // renderer's way to it, the browser preview's tabs, and the browser tools agents drive them
-// with (ADR 0005), and dictation (ADR 0009).
+// with (ADR 0005), and dictation (ADR 0009, ADR 0034).
 
+import { randomBytes } from "node:crypto";
+import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import {
   app,
@@ -15,16 +19,30 @@ import {
   type MessageBoxOptions,
   net,
   type OpenDialogOptions,
+  protocol,
   safeStorage,
+  screen,
   session,
   shell,
   systemPreferences,
   type WebContents,
 } from "electron";
 
-import { AgentdClient } from "./agentd";
+import { AgentdClient, OWNER_SECRET_ENV } from "./agentd";
 import { ABOUT_CREDITS, bundleLayout, forgeBinDir, setupService } from "./bundle";
 import { serveChatWatches } from "./chatWatches";
+import { exportDiagram } from "./diagramExport";
+import {
+  addressOf,
+  asDiagramRef,
+  DIAGRAM_SCHEME,
+  type DiagramDeps,
+  type DiagramRef,
+  exportName,
+  FORMATS,
+  isDiagramAddress,
+  servePage,
+} from "./diagrams";
 import { describeCliTool, installCliTool } from "./cliTool";
 import { listFiles, readText } from "./files";
 import { type BranchChecks, cliForge, PullReader, type PullsResult } from "./forge";
@@ -44,10 +62,22 @@ import {
 import { type CommitDetails, readCommit, readCommitDiff } from "./commit";
 import { type FileDiff, readFileDiff } from "./fileDiff";
 import { findProject, type GitHead, readGraph, readHead } from "./git";
+import type { Hunk } from "./hunks";
 import { startBridge } from "./browserBridge";
-import { DictationManager, EngineStore, hintsFrom, KeyStore, type Socket } from "./dictation";
+import {
+  DictationError,
+  DictationManager,
+  EngineStore,
+  hintsFrom,
+  KeyStore,
+  type Socket,
+  type Started,
+  systemPane,
+} from "./dictation";
+import { helperPath, MacStream, runHelper } from "./speech";
 import { findServer, LocalEngine, serverDeps } from "./whisper";
 import { LayoutStore } from "./layouts";
+import { isOutsideLink } from "./links";
 import {
   checkCloneUrl,
   checkProjectName,
@@ -93,7 +123,8 @@ import {
   type StartReviewResult,
 } from "./reviews";
 import { type ServiceStatus, ServiceSupervisor } from "./service";
-import { type BranchList, Branches, chatBranches, worktreeOf } from "./branches";
+import { type BranchList, Branches, chatBranches, chatSwitchRefusal, remoteBranches, worktreeOf } from "./branches";
+import { type NewPullResult, openBranchPull } from "./branchPull";
 import {
   SourceControl,
   type SourceState,
@@ -101,7 +132,9 @@ import {
   type SyncAction,
   type SyncResult,
 } from "./source";
+import { type ConflictedFileResult, Conflicts, type ConflictState } from "./conflicts";
 import { Stashes } from "./stashes";
+import { chatTree, TaskReader, type TaskWork, unwatched } from "./tasks";
 import { serviceSettings } from "./settings";
 import { useLoginShellPath } from "./shellPath";
 import {
@@ -116,7 +149,8 @@ import {
   setupDeps,
   systemDeps,
 } from "./system";
-import { findAgent, type TerminalInfo, TerminalManager } from "./terminals";
+import { ReadyPreviews, servesPage } from "./readyPreviews";
+import { agentGone, findAgent, type TerminalInfo, TerminalManager } from "./terminals";
 import { chatOf, cliGitHub, keyedLinear, Trackers } from "./trackers";
 import { serveLinearKey, serveTrackers } from "./trackersIpc";
 
@@ -126,10 +160,19 @@ import { serveLinearKey, serveTrackers } from "./trackersIpc";
 // start has no fallback.
 if (process.env.OPENFLEET_E2E === "1") app.disableHardwareAcceleration();
 
+// Said before the app is ready, as Electron asks: the diagrams' pages have addresses of their own.
+protocol.registerSchemesAsPrivileged([
+  { scheme: DIAGRAM_SCHEME, privileges: { standard: true, secure: true } },
+]);
+
 function createWindow(): BrowserWindow {
+  // As wide as the app is designed at, where the screen has it; under 800 its top bar has no room.
+  const room = screen.getPrimaryDisplay().workAreaSize;
   const window = new BrowserWindow({
-    width: 1200,
-    height: 800,
+    width: Math.min(1440, room.width),
+    height: Math.min(900, room.height),
+    minWidth: 800,
+    minHeight: 480,
     title: "cuadrilla",
     // On macOS the close, minimise and full-screen buttons sit in the app's own top bar, next to
     // the folder's name, with no title bar of their own (styles.css: .topbar).
@@ -144,6 +187,19 @@ function createWindow(): BrowserWindow {
       sandbox: true,
       nodeIntegration: false,
     },
+  });
+  // A link in a text (renderer/design/Markdown.tsx) opens in the user's browser, and nothing
+  // leads the window itself away from the app.
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    if (isOutsideLink(url)) void shell.openExternal(url).catch(() => {});
+    return { action: "deny" };
+  });
+  window.webContents.on("will-navigate", (event) => {
+    if (event.url !== window.webContents.getURL()) event.preventDefault();
+  });
+  // The only frames are the diagrams' (diagrams.ts), and nothing leads one of them elsewhere.
+  window.webContents.on("will-frame-navigate", (event) => {
+    if (!event.isMainFrame && !isDiagramAddress(event.url)) event.preventDefault();
   });
   if (process.env.ELECTRON_RENDERER_URL) window.loadURL(process.env.ELECTRON_RENDERER_URL);
   else window.loadFile(join(__dirname, "../renderer/index.html"));
@@ -285,6 +341,40 @@ async function main(): Promise<void> {
     if (page !== null) await shell.openExternal(page);
   });
   ipcMain.handle("forge:signInCancel", () => signIns.cancel());
+  // The diagrams' pages (diagrams.ts), which the service names the file of, their exports and the
+  // way to open one in the browser.
+  const diagramDeps: DiagramDeps = {
+    page: (ref) => agentd.diagramPage(ref),
+    read: (path) => readFile(path, "utf8"),
+  };
+  protocol.handle(DIAGRAM_SCHEME, ({ url }) => servePage(url, diagramDeps, true));
+  const diagram = (channel: string, run: (sender: WebContents, ref: DiagramRef, ...args: unknown[]) => Promise<unknown>) =>
+    ipcMain.handle(`diagram:${channel}`, async (event, ref: unknown, ...args: unknown[]) => {
+      try {
+        return { ok: true, data: (await run(event.sender, asDiagramRef(ref), ...args)) ?? null };
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) };
+      }
+    });
+  diagram("prepare", async (_sender, ref) => void (await agentd.diagramPage(ref)));
+  diagram("open", async (_sender, ref) =>
+    shell.openExternal(pathToFileURL(await agentd.diagramPage(ref)).href),
+  );
+  diagram("export", async (sender, ref, format, title, dark) => {
+    const as = FORMATS.find((each) => each === format);
+    if (as === undefined || !isText(title)) throw new Error("Not a format to export to.");
+    await agentd.diagramPage(ref); // says why there is none before it asks where to save it
+    const from = BrowserWindow.fromWebContents(sender);
+    const options = { defaultPath: exportName(title, as), filters: [{ name: as.toUpperCase(), extensions: [as] }] };
+    const { canceled, filePath } = from
+      ? await dialog.showSaveDialog(from, options)
+      : await dialog.showSaveDialog(options);
+    if (canceled || !filePath) return false;
+    // A sheet of paper is white.
+    const theme = as === "png" && dark === true ? "dark" : "light";
+    await exportDiagram(`${addressOf(ref)}?theme=${theme}`, as, filePath, diagramDeps);
+    return true;
+  });
   // A new agent may open a tab before the live state names it: it goes to the folder used last.
   const bridge = await startBridge(
     previews.agentHost(({ agent }) => {
@@ -298,10 +388,14 @@ async function main(): Promise<void> {
       return trackers.setByAgent(folder, chatOf(liveState, agent), issue, status);
     },
   );
-  // The end-to-end tests sign as an agent would, so they need what the service gets.
+  // The owner's secret: the service takes answers to approvals only with it (agentd.ts).
+  const ownerSecret = randomBytes(32).toString("hex");
+  // The end-to-end tests sign as an agent would, and set up a folder as the owner would, so they
+  // need what the service gets.
   if (process.env.OPENFLEET_E2E === "1") {
     (globalThis as { openfleetBrowserBridge?: Record<string, string> }).openfleetBrowserBridge =
       bridge.env;
+    (globalThis as { openfleetOwnerSecret?: string }).openfleetOwnerSecret = ownerSecret;
   }
 
   // The packaged app runs the service from the environment its bundled uv makes in the support
@@ -322,7 +416,7 @@ async function main(): Promise<void> {
       : null,
     // The secret goes to the service only, not into the app's own environment, which every
     // other child (a terminal, say) would inherit.
-    env: { ...process.env, ...bridge.env },
+    env: { ...process.env, ...bridge.env, [OWNER_SECRET_ENV]: ownerSecret },
   });
 
   ipcMain.handle("service:status", () => supervisor.current);
@@ -347,7 +441,7 @@ async function main(): Promise<void> {
   });
   // agentd's routes for the renderer, which can't reach it (see agentd.ts). A failure comes
   // back as a value: an error thrown here reaches the renderer wrapped in Electron's words.
-  const agentd = new AgentdClient(agentdDeps, supervisor.url);
+  const agentd = new AgentdClient(agentdDeps, supervisor.url, ownerSecret);
   ipcMain.handle("agentd:call", async (_event, method: unknown, path: unknown, body: unknown) => {
     try {
       if ((method !== "GET" && method !== "POST") || typeof path !== "string") {
@@ -399,8 +493,8 @@ async function main(): Promise<void> {
     folderState(liveState, folderOf(event.sender)?.path ?? null),
   );
 
-  // Dictation: the engine chosen, the Deepgram key, encrypted with the OS keychain, whisper.cpp
-  // for dictation on this machine (whisper.ts), and a stream for each window that dictates,
+  // Dictation: the engine chosen, the Mac's own speech recognition (speech.ts), the Deepgram key,
+  // encrypted with the OS keychain, whisper.cpp (whisper.ts), and a stream for each window that dictates,
   // with hints from the live state (dictation.ts). The key never leaves here.
   const engines = new EngineStore(home);
   const keys = new KeyStore(home, safeStorage);
@@ -411,10 +505,24 @@ async function main(): Promise<void> {
     () => findServer(process.env, process.platform),
     (url, init) => net.fetch(url, init),
   );
+  const speech = helperPath(process.platform, {
+    packaged: app.isPackaged,
+    resources: process.resourcesPath,
+    app: app.getAppPath(),
+  });
   const dictations = new DictationManager({
     engine: () => engines.read(),
     keys,
     local: () => local.transcriber(),
+    mac:
+      speech === null
+        ? null
+        : (hints, listener) => {
+              if (!existsSync(speech)) {
+                throw new DictationError("Build the speech helper first: node scripts/build-speech.mjs");
+              }
+              return new MacStream(runHelper(speech, hints), listener);
+            },
     open: (url, protocols) => new WebSocket(url, protocols) as unknown as Socket,
     hints: () => hintsFrom(liveState),
     microphone: () =>
@@ -430,12 +538,12 @@ async function main(): Promise<void> {
       return { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
   };
-  ipcMain.handle("dictation:hasKey", () => keys.has());
   ipcMain.handle("dictation:saveKey", (_event, key: unknown) => answer(() => keys.save(key)));
   ipcMain.handle("dictation:forgetKey", () => answer(() => keys.clear()));
   ipcMain.handle("dictation:setup", () =>
     answer(async () => ({
       engine: await engines.read(),
+      mac: speech !== null,
       hasKey: await keys.has(),
       local: await local.status(),
     })),
@@ -464,13 +572,28 @@ async function main(): Promise<void> {
         dictating.delete(sender.id);
       });
     }
-    return answer(() =>
-      dictations.start(sender.id, (id) => ({
-        text: (text) => tell("dictation:text", id, text),
-        ended: (error) => tell("dictation:ended", id, error),
-      })),
-    );
+    return answer(async (): Promise<Started> => {
+      try {
+        const id = await dictations.start(sender.id, (id) => ({
+          text: (text) => tell("dictation:text", id, text),
+          ended: (error) => tell("dictation:ended", id, error),
+        }));
+        return { id };
+      } catch (error) {
+        return {
+          error: error instanceof Error ? error.message : String(error),
+          fix: error instanceof DictationError ? error.fix : "settings",
+        };
+      }
+    });
   });
+  ipcMain.on("dictation:cancel", (event) => dictations.cancel(event.sender.id));
+  ipcMain.handle("dictation:openSystem", (_event, fix: unknown) =>
+    answer(async () => {
+      const pane = process.platform === "darwin" ? systemPane(fix) : null;
+      if (pane !== null) await shell.openExternal(pane);
+    }),
+  );
   // Audio and the stop are sent without waiting for an answer, as keystrokes are.
   ipcMain.on("dictation:audio", (event, id: unknown, pcm: unknown) =>
     dictations.audio(event.sender.id, id, pcm),
@@ -526,9 +649,41 @@ async function main(): Promise<void> {
   });
   // Its Source control view: what it has to commit, push and pull, and the view's actions.
   const source = new SourceControl(runGit, runGitRemote, (path) => shell.trashItem(path));
+  // In a chat's worktree, whose settings its agents can write, only what you ask for runs.
+  const chatSource = new SourceControl(unwatched(runGit), unwatched(runGitRemote), (path) =>
+    shell.trashItem(path),
+  );
+  const conflicts = new Conflicts(source, runGit, runGitRemote);
+  const chatConflicts = new Conflicts(chatSource, unwatched(runGit), unwatched(runGitRemote));
+  /** Where the page's action is: a repository of the window's folder or, with a chat's id, that
+   *  chat's worktree of it; null when there is none: never the checkout in its place. */
+  const placeOf = async (sender: WebContents, repo: unknown, chat: unknown) => {
+    if (chat === undefined) {
+      const path = await windowRepo(sender, repo);
+      return path === null ? null : { path, run: runGit, source, conflicts };
+    }
+    const folder = folderOf(sender);
+    const path = folder && (await chatTree(runGit, liveState, folder.path, chat, repo));
+    return path
+      ? { path, run: unwatched(runGit), source: chatSource, conflicts: chatConflicts }
+      : null;
+  };
+  const noPlace = (chat: unknown) =>
+    chat === undefined
+      ? "This window has no such repository."
+      : "This chat has no worktree there now.";
   ipcMain.handle("git:source", async (event, repo: unknown): Promise<SourceState | null> => {
     const path = await windowRepo(event.sender, repo);
     return path === null ? null : source.read(path);
+  });
+  // What each chat has in its worktree, for the sections by task.
+  const taskReaders = new Map<string, TaskReader>();
+  ipcMain.handle("git:tasks", async (event): Promise<TaskWork[]> => {
+    const folder = folderOf(event.sender);
+    if (folder === null) return [];
+    const reader = taskReaders.get(folder.path) ?? new TaskReader(runGit);
+    taskReaders.set(folder.path, reader);
+    return reader.read(liveState, folder.path);
   });
   ipcMain.handle("git:sync", async (event, action: unknown, repo: unknown): Promise<SyncResult> => {
     const path = await windowRepo(event.sender, repo);
@@ -537,6 +692,24 @@ async function main(): Promise<void> {
       return { ok: false, error: "git:sync needs fetch, pull or push" };
     return source.sync(path, action as SyncAction);
   });
+  /** The branch the page showed; null for a detached head. */
+  const isSeen = (value: unknown): value is string | null => value === null || isText(value);
+  // Commit, then push: to the branch's remote, or to another branch there. Your checkout alone: a
+  // chat's work leaves its worktree by Land.
+  ipcMain.handle(
+    "git:commitPush",
+    async (event, message: unknown, to: unknown, repo: unknown, seen: unknown): Promise<SyncResult> => {
+      const path = await windowRepo(event.sender, repo);
+      if (path === null) return { ok: false, error: "This window has no such repository." };
+      if (typeof message !== "string" || !(to === undefined || typeof to === "string"))
+        return { ok: false, error: "git:commitPush needs a message" };
+      return source.commitPush(path, message, to, isSeen(seen) ? seen : undefined);
+    },
+  );
+  ipcMain.handle("git:remoteBranches", async (event, repo: unknown): Promise<string[]> => {
+    const path = await windowRepo(event.sender, repo);
+    return path === null ? [] : remoteBranches(runGit, path);
+  });
   ipcMain.handle("git:addRemote", async (event, url: unknown, repo: unknown): Promise<SyncResult> => {
     const path = await windowRepo(event.sender, repo);
     if (path === null) return { ok: false, error: "This window has no such repository." };
@@ -544,13 +717,16 @@ async function main(): Promise<void> {
     return source.addRemote(path, url);
   });
   // One changed file, before and after, for the diff beside the sidebar.
-  ipcMain.handle("git:diff", async (event, file: unknown, side: unknown, repo: unknown): Promise<FileDiff> => {
-    const path = await windowRepo(event.sender, repo);
-    if (path === null) return { kind: "failed", error: "This window has no such repository." };
-    if (!isText(file) || (side !== "staged" && side !== "unstaged"))
-      return { kind: "failed", error: "git:diff needs a file and a side" };
-    return readFileDiff(runGit, path, file, side);
-  });
+  ipcMain.handle(
+    "git:diff",
+    async (event, file: unknown, side: unknown, repo: unknown, chat: unknown): Promise<FileDiff> => {
+      const at = await placeOf(event.sender, repo, chat);
+      if (at === null) return { kind: "failed", error: noPlace(chat) };
+      if (!isText(file) || (side !== "staged" && side !== "unstaged"))
+        return { kind: "failed", error: "git:diff needs a file and a side" };
+      return readFileDiff(at.run, at.path, file, side);
+    },
+  );
   // A commit picked in the graph, and one of the files it changed.
   ipcMain.handle(
     "git:commitDetails",
@@ -571,25 +747,118 @@ async function main(): Promise<void> {
   );
   const isPaths = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText);
   for (const action of ["stage", "unstage"] as const) {
-    ipcMain.handle(`git:${action}`, async (event, paths: unknown, repo: unknown): Promise<SyncResult> => {
-      const path = await windowRepo(event.sender, repo);
-      if (path === null) return { ok: false, error: "This window has no such repository." };
-      if (!isPaths(paths)) return { ok: false, error: `git:${action} needs the files` };
-      return source[action](path, paths);
+    ipcMain.handle(
+      `git:${action}`,
+      async (event, paths: unknown, repo: unknown, chat: unknown): Promise<SyncResult> => {
+        const at = await placeOf(event.sender, repo, chat);
+        if (at === null) return { ok: false, error: noPlace(chat) };
+        if (!isPaths(paths)) return { ok: false, error: `git:${action} needs the files` };
+        return at.source[action](at.path, paths);
+      },
+    );
+  }
+  const isHunk = (value: unknown): value is Hunk =>
+    typeof value === "object" &&
+    value !== null &&
+    isText((value as Hunk).header) &&
+    isText((value as Hunk).id);
+  for (const action of ["stageHunk", "unstageHunk"] as const) {
+    ipcMain.handle(
+      `git:${action}`,
+      async (event, file: unknown, hunk: unknown, repo: unknown, chat: unknown): Promise<SyncResult> => {
+        const at = await placeOf(event.sender, repo, chat);
+        if (at === null) return { ok: false, error: noPlace(chat) };
+        if (!isText(file) || !isHunk(hunk))
+          return { ok: false, error: `git:${action} needs a file and a hunk` };
+        return at.source[action](at.path, file, hunk);
+      },
+    );
+  }
+  ipcMain.handle(
+    "git:discard",
+    async (event, file: unknown, repo: unknown, chat: unknown): Promise<SyncResult> => {
+      const at = await placeOf(event.sender, repo, chat);
+      if (at === null) return { ok: false, error: noPlace(chat) };
+      if (!isText(file)) return { ok: false, error: "git:discard needs a file" };
+      return at.source.discard(at.path, file);
+    },
+  );
+  ipcMain.handle(
+    "git:commit",
+    async (event, message: unknown, repo: unknown, chat: unknown, seen: unknown): Promise<SyncResult> => {
+      const at = await placeOf(event.sender, repo, chat);
+      if (at === null) return { ok: false, error: noPlace(chat) };
+      if (typeof message !== "string") return { ok: false, error: "git:commit needs a message" };
+      return at.source.commit(at.path, message, isSeen(seen) ? seen : undefined);
+    },
+  );
+  // What a merge or a rebase left in conflict there, and each way out of it.
+  ipcMain.handle("git:conflicts", async (event, repo: unknown, chat: unknown): Promise<ConflictState | null> => {
+    const at = await placeOf(event.sender, repo, chat);
+    return at === null ? null : at.conflicts.read(at.path);
+  });
+  ipcMain.handle(
+    "git:conflictedFile",
+    async (event, file: unknown, repo: unknown, chat: unknown): Promise<ConflictedFileResult> => {
+      const at = await placeOf(event.sender, repo, chat);
+      if (at === null) return { kind: "failed", error: noPlace(chat) };
+      if (!isText(file)) return { kind: "failed", error: "git:conflictedFile needs a file" };
+      return at.conflicts.file(at.path, file);
+    },
+  );
+  ipcMain.handle(
+    "git:chooseConflict",
+    async (
+      event,
+      file: unknown,
+      index: unknown,
+      result: unknown,
+      seen: unknown,
+      repo: unknown,
+      chat: unknown,
+    ): Promise<SyncResult> => {
+      const at = await placeOf(event.sender, repo, chat);
+      if (at === null) return { ok: false, error: noPlace(chat) };
+      const { yours, theirs } = (seen ?? {}) as { yours?: unknown; theirs?: unknown };
+      if (
+        !isText(file) ||
+        !Number.isInteger(index) ||
+        typeof yours !== "string" ||
+        typeof theirs !== "string" ||
+        !(result === null || typeof result === "string")
+      )
+        return { ok: false, error: "git:chooseConflict needs a file, a conflict and its result" };
+      return at.conflicts.choose(at.path, file, index as number, result, { yours, theirs });
+    },
+  );
+  ipcMain.handle(
+    "git:keepSide",
+    async (event, file: unknown, side: unknown, repo: unknown, chat: unknown): Promise<SyncResult> => {
+      const at = await placeOf(event.sender, repo, chat);
+      if (at === null) return { ok: false, error: noPlace(chat) };
+      if (!isText(file) || (side !== "yours" && side !== "theirs"))
+        return { ok: false, error: "git:keepSide needs a file and a side" };
+      return at.conflicts.keep(at.path, file, side);
+    },
+  );
+  ipcMain.handle("git:resolveFile", async (event, file: unknown, repo: unknown, chat: unknown): Promise<SyncResult> => {
+    const at = await placeOf(event.sender, repo, chat);
+    if (at === null) return { ok: false, error: noPlace(chat) };
+    if (!isText(file)) return { ok: false, error: "git:resolveFile needs a file" };
+    return at.conflicts.resolve(at.path, file);
+  });
+  ipcMain.handle("git:reopenConflicts", async (event, files: unknown, repo: unknown, chat: unknown): Promise<SyncResult> => {
+    const at = await placeOf(event.sender, repo, chat);
+    if (at === null) return { ok: false, error: noPlace(chat) };
+    if (!isPaths(files)) return { ok: false, error: "git:reopenConflicts needs the files" };
+    return at.conflicts.reopen(at.path, files);
+  });
+  for (const [channel, action] of [["git:finishMerge", "finish"], ["git:abortMerge", "abort"]] as const) {
+    ipcMain.handle(channel, async (event, repo: unknown, chat: unknown): Promise<SyncResult> => {
+      const at = await placeOf(event.sender, repo, chat);
+      return at === null ? { ok: false, error: noPlace(chat) } : at.conflicts[action](at.path);
     });
   }
-  ipcMain.handle("git:discard", async (event, file: unknown, repo: unknown): Promise<SyncResult> => {
-    const path = await windowRepo(event.sender, repo);
-    if (path === null) return { ok: false, error: "This window has no such repository." };
-    if (!isText(file)) return { ok: false, error: "git:discard needs a file" };
-    return source.discard(path, file);
-  });
-  ipcMain.handle("git:commit", async (event, message: unknown, repo: unknown): Promise<SyncResult> => {
-    const path = await windowRepo(event.sender, repo);
-    if (path === null) return { ok: false, error: "This window has no such repository." };
-    if (typeof message !== "string") return { ok: false, error: "git:commit needs a message" };
-    return source.commit(path, message);
-  });
   // Its branches, to switch, create, rename and delete; a chat's is its agents' alone.
   const branches = new Branches(source, runGit, runGitRemote);
   const owned = (sender: WebContents) => chatBranches(liveState, folderOf(sender)?.path ?? "");
@@ -597,18 +866,39 @@ async function main(): Promise<void> {
     const path = await windowRepo(event.sender, repo);
     return path === null ? null : branches.read(path);
   });
-  ipcMain.handle("git:switchBranch", async (event, name: unknown, repo: unknown): Promise<SyncResult> => {
+  ipcMain.handle("git:switchBranch", async (event, name: unknown, repo: unknown, chat: unknown): Promise<SyncResult> => {
+    if (chat !== undefined) {
+      const folder = folderOf(event.sender)?.path ?? "";
+      return { ok: false, error: chatSwitchRefusal(liveState, folder, String(chat)) };
+    }
     const path = await windowRepo(event.sender, repo);
     if (path === null) return { ok: false, error: "This window has no such repository." };
     if (!isText(name)) return { ok: false, error: "git:switchBranch needs a branch" };
     return branches.switch(path, name, owned(event.sender));
   });
-  ipcMain.handle("git:createBranch", async (event, name: unknown, repo: unknown): Promise<SyncResult> => {
-    const path = await windowRepo(event.sender, repo);
-    if (path === null) return { ok: false, error: "This window has no such repository." };
-    if (typeof name !== "string") return { ok: false, error: "git:createBranch needs a name" };
-    return branches.create(path, name);
-  });
+  ipcMain.handle(
+    "git:createBranch",
+    async (event, name: unknown, from: unknown, repos: unknown): Promise<SyncResult> => {
+      if (typeof name !== "string" || !(from === undefined || typeof from === "string"))
+        return { ok: false, error: "git:createBranch needs a name" };
+      if (repos === undefined) {
+        const path = await windowRepo(event.sender, undefined);
+        if (path === null) return { ok: false, error: "This window has no such repository." };
+        return branches.create(path, name, from);
+      }
+      if (!isPaths(repos) || repos.length === 0)
+        return { ok: false, error: "Pick a repository for the branch." };
+      const places: { name: string; path: string }[] = [];
+      for (const repo of repos) {
+        const path = await windowRepo(event.sender, repo);
+        if (path === null) return { ok: false, error: "This window has no such repository." };
+        places.push({ name: repo, path });
+      }
+      return places.length === 1
+        ? branches.create(places[0].path, name, from)
+        : branches.createIn(places, name, from);
+    },
+  );
   ipcMain.handle(
     "git:renameBranch",
     async (event, name: unknown, to: unknown, repo: unknown): Promise<SyncResult> => {
@@ -664,10 +954,25 @@ async function main(): Promise<void> {
   const pulls = new PullReader({ run: runGit, forge, now: Date.now });
   ipcMain.handle(
     "git:pulls",
-    async (_event, project: unknown, repo: unknown): Promise<PullsResult> => {
+    async (_event, project: unknown, repo: unknown, fresh: unknown): Promise<PullsResult> => {
       const found = await projectRepo(project, repo);
       if (found === null) return { ok: false, error: noRepo(project, repo) };
+      if (fresh === true) pulls.forget(found.path);
       return pulls.read(found.path);
+    },
+  );
+  // One of the branch just pushed from your checkout.
+  ipcMain.handle(
+    "git:openBranchPull",
+    async (event, pull: unknown, repo: unknown): Promise<NewPullResult> => {
+      const path = await windowRepo(event.sender, repo);
+      if (path === null) return { ok: false, error: "This window has no such repository." };
+      const { base, title, body } = (pull ?? {}) as Record<string, unknown>;
+      if (!isText(base) || !isText(title) || typeof body !== "string")
+        return { ok: false, error: "git:openBranchPull needs a base and a title" };
+      const result = await openBranchPull({ run: runGit, forge }, path, { base, title, body });
+      if (result.ok) pulls.forget(path);
+      return result;
     },
   );
   // The checks of its other pushed branches.
@@ -685,7 +990,7 @@ async function main(): Promise<void> {
     now: Date.now,
     async spawn(body) {
       const reply = (await agentd.call("POST", "/api/agents", body)) as { agent_id?: unknown };
-      if (!isText(reply?.agent_id)) throw new Error("agentd gave no agent id");
+      if (!isText(reply?.agent_id)) throw new Error("The service gave no agent id");
       return { agent_id: reply.agent_id };
     },
   };
@@ -890,10 +1195,27 @@ async function main(): Promise<void> {
   });
   // A new agent's worktree may not be there yet: it waits a little for it. The answer is a
   // value, as an error thrown in a handler reaches the renderer wrapped in Electron's words.
-  ipcMain.handle("terminal:open", async (_event, agentId: unknown, another: unknown) => {
+  ipcMain.handle("terminal:open", async (_event, agentId: unknown, another: unknown, repo: unknown) => {
     try {
       if (!isText(agentId)) throw new Error("terminal:open needs an agent");
-      return { ok: true, data: await terminals.open(agentId, another === true) };
+      return { ok: true, data: await terminals.open(agentId, another === true, isText(repo) ? repo : null) };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+  // The project's run commands: agentd says what they are, only once you confirmed them.
+  ipcMain.handle("terminal:run", async (_event, agentId: unknown) => {
+    try {
+      if (!isText(agentId)) throw new Error("terminal:run needs an agent");
+      return { ok: true, data: await terminals.run(agentId) };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+  ipcMain.handle("terminal:restart", async (_event, id: unknown) => {
+    try {
+      if (!isText(id)) throw new Error("terminal:restart needs a terminal");
+      return { ok: true, data: await terminals.restart(id) };
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
@@ -960,6 +1282,9 @@ async function main(): Promise<void> {
   preview("close", (tabs, id) => tabs.close(tabId(id)));
   preview("pick", (tabs, id) => tabs.pick(tabId(id)));
   preview("still", (tabs, id) => tabs.still(tabId(id)));
+  preview("redraw", (tabs, id, rect, device) =>
+    tabs.redraw(tabId(id), asRect(rect), asSize(device)),
+  );
   preview("cancelPick", (tabs) => tabs.cancelPick());
   preview("log", (tabs, id) => tabs.log(tabId(id)));
   preview("clearLog", (tabs, id) => tabs.clearLog(tabId(id)));
@@ -973,6 +1298,31 @@ async function main(): Promise<void> {
   preview("place", (tabs, rect, device) => tabs.place(asRect(rect), asSize(device)));
   preview("hide", (tabs) => tabs.hide());
   preview("external", (_tabs, url) => shell.openExternal(localPage(url)));
+
+  // A chat that is ready to test: its run commands and its page (readyPreviews.ts).
+  const readyPreviews = new ReadyPreviews({
+    state: () => liveState,
+    run: (id) => terminals.run(id),
+    previews: (id) => {
+      const folder = folderOfAgent(liveState, id);
+      return folder === null || windows.windowOf(folder) === null ? null : previews.of(folder);
+    },
+    isPage: servesPage,
+    wait: (ms) => new Promise((done) => setTimeout(done, ms)),
+    startedAt: Date.now(),
+  });
+  ipcMain.handle("preview:start", async (event, chatId: unknown) => {
+    try {
+      const folder = folderOf(event.sender)?.path;
+      if (!isText(chatId) || folder === undefined || folderOfAgent(liveState, chatId) !== folder) {
+        throw new Error("preview:start needs a chat of the window's folder");
+      }
+      await readyPreviews.start(chatId);
+      return { ok: true, data: null };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
 
   const openWindow = (): BrowserWindow => {
     const opened = createWindow();
@@ -1108,6 +1458,12 @@ async function main(): Promise<void> {
     if (parent === null) return { state: "cancelled" };
     return showFolder(from, await cloneRepository(newFolderDeps, source, parent));
   });
+  // Where macOS lets an app read a folder it was refused (NoGit.tsx).
+  ipcMain.handle("folder:openPrivacy", () =>
+    shell.openExternal(
+      "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders",
+    ),
+  );
   ipcMain.handle(
     "folder:create",
     async (event, name: unknown, withGit: unknown): Promise<OpenResult> => {
@@ -1176,6 +1532,8 @@ async function main(): Promise<void> {
     if (status.state === "running" && stopLive === null) {
       stopLive = agentd.live((state) => {
         liveState = state;
+        terminals.closeCommands((id) => agentGone(state, id));
+        readyPreviews.update();
         for (const window of windows.all()) {
           tell(window, "agentd:state", folderState(state, windows.folderOf(window)?.path ?? null));
         }

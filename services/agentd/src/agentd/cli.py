@@ -34,6 +34,7 @@ from .service import (
 from .settings import (
     ARCHIVE_AFTER,
     ARCHIVE_AFTER_DEFAULT,
+    ATTRIBUTION,
     BOT_COAUTHOR,
     COMPACT_AT,
     COMPACT_AT_DEFAULT,
@@ -298,6 +299,7 @@ def chat(
         )
     data = orch().settings()
     tier = data.get("orchestrator", {}).get("claude", {})
+    attribution = data.get(ATTRIBUTION) is True
     bot_coauthor = data.get(BOT_COAUTHOR) is True
     model = model or tier.get("model")
     effort = effort or tier.get("effort")
@@ -323,13 +325,14 @@ def chat(
     chosen = replace(chosen, slash_commands=True)
     # No capability wirings here: only `tool_search = always` adds ToolSearch (for `orch`).
     search, _ = tool_search(chosen, own_server=True)
+    rule = roles.attribution(credit, on=attribution, bot_coauthor=bot_coauthor)
     argv = [
         "claude",
         "--mcp-config", mcp_config(),
         "--append-system-prompt",
-        f"{role.prompt}\n\n{CHAT_NOTE}\n\n{roles.attribution(credit, bot_coauthor=bot_coauthor)}",
+        f"{role.prompt}\n\n{CHAT_NOTE}\n\n{rule}",
         "--allowedTools", "mcp__orch", f"Bash({CLI} *)",
-        *loadout_flags(chosen, search=search),
+        *loadout_flags(chosen, search=search, attribution=attribution),
     ]  # fmt: skip
     if resume:
         argv.append("--continue")
@@ -733,9 +736,17 @@ def config_show(project: Annotated[str | None, typer.Option("--project", "-p")] 
         on = data.get(DESKTOP_NOTIFICATIONS, True) is not False
         default = "" if DESKTOP_NOTIFICATIONS in data else " (default)"
         typer.echo(f"  desktop notifications: {'on' if on else 'off'}{default}")
+        attributed = data.get(ATTRIBUTION) is True
+        default = "" if ATTRIBUTION in data else " (default)"
+        typer.echo(
+            "  attribution lines in agents' commits and pull requests: "
+            f"{'on' if attributed else 'off'}{default}"
+        )
         on = data.get(BOT_COAUTHOR) is True
         default = "" if BOT_COAUTHOR in data else " (default)"
         unused = " (no bot yet: no trailer)" if on and roles.bot_trailer() is None else ""
+        if on and not attributed:
+            unused = " (attribution is off: no trailer)"
         typer.echo(
             f"  bot co-author trailer in agents' commits: {'on' if on else 'off'}{default}{unused}"
         )
@@ -918,13 +929,35 @@ def config_desktop_notifications(
     config_show(None)
 
 
+@config_app.command("attribution")
+def config_attribution(
+    value: Annotated[str, typer.Argument(help='"on" or "off"; "" clears (default: off).')],
+) -> None:
+    """Whether agents add attribution lines to their commits and pull requests (default off:
+    you are the only author).
+
+    Off, agents are told to add none, and the attribution of their own CLI is turned off
+    where it has a setting for it. On, a pull request ends with a line that names the project
+    and the CLI, and a commit's co-author trailer names the project. Applies to turns started
+    after the change. An organization's managed attribution settings take precedence.
+    """
+    o = orch()
+    try:
+        data = o.settings()
+        data[ATTRIBUTION] = value
+        o.update_settings(data)
+    except OrchestratorError as exc:
+        raise fail(exc) from None
+    config_show(None)
+
+
 @config_app.command("bot-coauthor")
 def config_bot_coauthor(
     value: Annotated[str, typer.Argument(help='"on" or "off"; "" clears (default: off).')],
 ) -> None:
     """Whether agents add the trailer that credits the project's GitHub App bot to every
-    commit message (default off), so that GitHub lists the project under a repository's
-    Contributors.
+    commit message (default off; only while `attribution` is on), so that GitHub lists the
+    project under a repository's Contributors.
 
     The project has no GitHub App yet, so for now no trailer is added even when on.
     Applies to turns started after the change. An organization's managed attribution
@@ -1496,7 +1529,7 @@ def spawn(
         typer.Option(
             help="Claude permission mode / Codex sandbox mode / opencode: default or auto /"
             " Cursor: default or force / Gemini CLI, Antigravity CLI: default or yolo /"
-            " Grok Build: default or always-approve."
+            " Grok Build: default or always-approve / Factory Droid: low, medium or high."
         ),
     ] = None,
     granted: Annotated[

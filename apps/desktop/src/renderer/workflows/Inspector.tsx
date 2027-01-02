@@ -9,6 +9,7 @@ import { parse as parseYaml, stringify } from "yaml";
 import { Avatar } from "../design/Avatar";
 import { Field } from "../design/Field";
 import { Icon, type IconName } from "../design/Icon";
+import { Markdown } from "../design/Markdown";
 import { Menu, type MenuItem } from "../design/Menu";
 import type { LiveState } from "../tasks/state";
 import {
@@ -39,6 +40,9 @@ const WORDS: Record<string, string> = {
   max_rounds: "At most, in rounds",
   fresh_context: "Start each round afresh",
   caps: "Limits",
+  done_means: "Done means",
+  add: "Checks it adds",
+  skip: "Checks it leaves out",
   minutes: "Minutes",
   cost_usd: "Cost in dollars",
   read_only: "Read-only",
@@ -59,6 +63,8 @@ const CHOICES: Record<string, string> = {
   first: "The first that passes",
   merge: "Merge into base",
   none: "Nothing",
+  types: "Type check",
+  owner: "Your OK",
 };
 /** What the fields call the file's keys and choices. */
 export const WORDED: Pick<FormExtras, "word" | "choice"> = {
@@ -431,10 +437,17 @@ function SubAgents({
 }
 
 /** A saved role in a few words: its model, and the first files it owns or what it is for. */
-function aboutRole(role: RoleRow | undefined): string {
+function aboutRole(role: RoleRow | undefined): ReactNode {
   if (role === undefined) return "";
   const model = role.model === "" ? "" : modelFamily(role.model);
-  return [model, role.owns[0] || role.description].filter(Boolean).join(" · ");
+  const files = role.owns[0] ?? "";
+  return (
+    <>
+      {model}
+      {model !== "" && (files || role.description) && " · "}
+      {files || <Markdown text={role.description} inline links={false} />}
+    </>
+  );
 }
 
 const EXTRAS: FormExtras = {

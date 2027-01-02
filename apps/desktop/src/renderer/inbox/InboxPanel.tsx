@@ -2,25 +2,33 @@
 // mode's morning summary, until you put it away; then the live state's open decisions, oldest
 // first; then the chats whose agents finished. A plan is approved in place, or opened; a question
 // is answered in place, with an option or in your own words (typed or dictated), once you ask for
-// its form; a memory card with one of its scopes. A decision not read yet is highlighted. Mark
-// all read takes the highlights off and the results out, but not a failed one; a decision stays until it is answered,
+// its form; a memory card with one of its scopes. A finished chat has its next step, which opens
+// the chat where you take it. A decision not read yet is highlighted. Mark all read takes the
+// highlights off and the results out, but not a failed one; a decision stays until it is answered,
 // and leaves when the next live state no longer lists it.
 
 import { useEffect, useState, type ReactNode } from "react";
 
+import { QuickActionCard, quickActionOf } from "../chat/QuickActionCard";
+import { asOutcome, nextOf, useRead } from "../chat/outcome";
 import { agentsOf, chatOf } from "../chat/record";
+import { chatPath } from "../chats/api";
 import { ago, type ListedChat } from "../chats/list";
 import { pullsOf, useBranchPulls } from "../chats/pulls";
 import { Dot } from "../design/Badge";
 import { Button } from "../design/Button";
-import { Dictation } from "../dictation/Dictation";
+import { Rows } from "../design/List";
+import { Markdown } from "../design/Markdown";
+import { DictatedBox } from "../dictation/DictatedBox";
+import { useBoxesDictated } from "../dictation/useDictated";
 import { useDraft } from "../layout/drafts";
-import { useReveal } from "../layout/reveal";
+import type { TabId } from "../layout/model";
+import { useReveal, useTry } from "../layout/reveal";
 import { SummaryCard } from "../overnight/SummaryCard";
 import { APPROVE, asPlanView, planPath } from "../plan/plan";
 import { answeringPlan, isWritingPlan, selectPlan } from "../plan/selection";
-import { selectAgent } from "../session/selection";
-import { childRepos, type DecisionView } from "../tasks/state";
+import { selectAgent, writeIn } from "../session/selection";
+import { childRepos, type DecisionView, memoryEntry } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import {
   answerBody,
@@ -91,29 +99,35 @@ export function InboxPanel({
         </ul>
       )}
       {need > 0 && (
-        <ul className="cards" aria-label="Waiting on you">
+        <Rows className="cards" aria-label="Waiting on you">
           {open.map((decision) => (
             <Waiting
               key={decision.id}
               decision={decision}
-              chat={chatOf(decision.agent_id, agents, chats)?.title ?? null}
+              chat={
+                chatOf(decision.agent_id, agents, chats)?.title ??
+                // Until the chats are read: the lead's own name is a cut of the task's text.
+                agents.find((agent) => agent.id === decision.agent_id)?.title ??
+                null
+              }
               unread={unread.includes(decision)}
               onRead={() => onRead(decisionMark(decision))}
             />
           ))}
-        </ul>
+        </Rows>
       )}
       {finished.length > 0 && (
-        <ul className="cards" aria-label="Finished">
+        <Rows className="cards" aria-label="Finished">
           {finished.map((chat) => (
             <Result
               key={chat.id}
               chat={chat}
+              project={project?.name ?? null}
               pulls={pullsOf(chat, pulls).map(({ number }) => number)}
               onRead={() => onRead(chatMark(chat))}
             />
           ))}
-        </ul>
+        </Rows>
       )}
       {unread.length + ended.length > 0 && (
         <div className="inbox-foot">
@@ -170,17 +184,48 @@ function Row({
   );
 }
 
-/** A chat whose agents finished: how it ended, and the way to its result. */
+/** What a finished chat's next step says, and the tab where you take it, as What happened has them
+ *  (chat/OutcomeCard.tsx). Nothing lands or is marked done from here. */
+const STEPS: Record<string, { text: string; tab: TabId; title: string }> = {
+  test: { text: "Test it", tab: "preview", title: "Open the chat's Preview" },
+  land: { text: "Land", tab: "chat", title: "Open the chat, to choose how it lands" },
+  commit: { text: "Commit the changes", tab: "changes", title: "Open the chat's changes" },
+  mark_done: { text: "Mark done", tab: "chat", title: "Open the chat, to look and mark it done" },
+  ask: { text: "Tell the lead how to go on", tab: "chat", title: "Open the chat, to write to its lead" },
+};
+
+/** A chat whose agents finished: how it ended, the way to its result, and its next step once that
+ *  is read. */
 function Result({
   chat,
+  project,
   pulls,
   onRead,
 }: {
   chat: ListedChat;
+  project: string | null;
   pulls: readonly number[];
   onRead(): void;
 }) {
   const openChat = useOpenChat();
+  const reveal = useReveal();
+  const tryIt = useTry();
+  const outcome = useRead(
+    project === null ? null : `${chatPath(project, chat.id)}/outcome`,
+    `${chat.state} ${chat.last_activity}`,
+    asOutcome,
+  );
+  const next = nextOf(outcome, chat.state);
+  const step = next === null ? undefined : STEPS[next];
+
+  function take(tab: TabId) {
+    onRead();
+    if (tab === "preview") return tryIt(chat.id);
+    selectAgent(chat.id);
+    if (next === "ask") writeIn(chat.id);
+    reveal(tab);
+  }
+
   const failed = chat.lead?.status === "failed";
   const stopped = chat.lead?.status === "stopped";
   const how = failed
@@ -211,6 +256,13 @@ function Result({
       }
     >
       <p className="body">{open}Moved to In review.</p>
+      {step && (
+        <div className="options">
+          <Button title={step.title} onClick={() => take(step.tab)}>
+            {step.text}
+          </Button>
+        </div>
+      )}
     </Row>
   );
 }
@@ -233,6 +285,7 @@ function Waiting({
   const [error, setError] = useState<string | null>(null);
   const openChat = useOpenChat();
   const kind = kindOf(decision);
+  const action = quickActionOf(decision);
 
   async function send(body: object) {
     setSending(true);
@@ -275,6 +328,15 @@ function Waiting({
       {kind === "question" && <Questions {...answering} />}
       {kind === "memory" && <Memory {...answering} />}
       {kind === "plan" && <Plan {...answering} />}
+      {kind === "action" &&
+        (action ? (
+          <>
+            <QuickActionCard decision={decision} card={action} onAnswer={onRead} />
+            <div className="options">{see}</div>
+          </>
+        ) : (
+          <Questions {...answering} />
+        ))}
       {error !== null && (
         <p className="error" role="alert">
           {error}
@@ -301,7 +363,7 @@ function Questions({ decision, busy, send, onRead, see }: Answering) {
     `answers:${decision.id}`,
     questions.map(() => ""),
   );
-  const [dictating, setDictating] = useState(false);
+  const { dictating, onDictating } = useBoxesDictated();
   const [error, setError] = useState<string | null>(null);
   const many = questions.length > 1;
   const [answering, setAnswering] = useState(answers.some((answer) => answer !== ""));
@@ -325,9 +387,9 @@ function Questions({ decision, busy, send, onRead, see }: Answering) {
     return (
       <>
         {questions.map((asked, n) => (
-          <p key={n} className="body">
-            {asked.question}
-          </p>
+          <div key={n} className="body">
+            <Markdown text={asked.question} />
+          </div>
         ))}
         <div className="options">
           <Button
@@ -356,7 +418,9 @@ function Questions({ decision, busy, send, onRead, see }: Answering) {
         const label = many ? `Answer ${n + 1}` : "Answer";
         return (
           <fieldset key={n} disabled={busy}>
-            <legend className="body">{asked.question}</legend>
+            <legend className="body">
+              <Markdown text={asked.question} inline />
+            </legend>
             {asked.options.length > 0 && (
               <div
                 className="options"
@@ -371,29 +435,24 @@ function Questions({ decision, busy, send, onRead, see }: Answering) {
                     data-recommended={option === asked.recommendation}
                     onClick={() => set(n, option)}
                   >
-                    {option}
+                    <Markdown text={option} inline links={false} />
                   </button>
                 ))}
               </div>
             )}
             {asked.recommendation && (
-              <p className="recommendation">Recommended: {asked.recommendation}</p>
+              <p className="recommendation">
+                Recommended: <Markdown text={asked.recommendation} inline />
+              </p>
             )}
-            <span className="answer">
-              <textarea
-                aria-label={label}
-                rows={2}
-                value={answers[n]}
-                readOnly={dictating}
-                placeholder="Pick an option or write your answer"
-                onChange={(event) => set(n, event.target.value)}
-              />
-              <Dictation
-                value={answers[n]}
-                onChange={(text) => set(n, text)}
-                onActive={setDictating}
-              />
-            </span>
+            <DictatedBox
+              label={label}
+              rows={2}
+              value={answers[n]}
+              placeholder="Pick an option or write your answer"
+              onChange={(text) => set(n, text)}
+              onDictating={onDictating}
+            />
           </fieldset>
         );
       })}
@@ -403,7 +462,9 @@ function Questions({ decision, busy, send, onRead, see }: Answering) {
         </p>
       )}
       {decision.without_answer && (
-        <p className="note">Without an answer: {decision.without_answer}</p>
+        <p className="note">
+          Without an answer: <Markdown text={decision.without_answer} inline />
+        </p>
       )}
       <div className="options">
         <Button variant="primary" type="submit" disabled={busy || dictating}>
@@ -417,11 +478,13 @@ function Questions({ decision, busy, send, onRead, see }: Answering) {
 
 /** A memory card: the entry proposed, and its scopes; a scope answers it at once. */
 function Memory({ decision, busy, send }: Answering) {
-  const entry = decision.candidate ?? {};
+  const entry = memoryEntry(decision) ?? {};
   return (
     <>
       {entry.title && <p className="body entry">{entry.title}</p>}
-      <p className="body">{entry.body || decision.question}</p>
+      <div className="body">
+        <Markdown text={entry.body || (decision.question ?? "")} />
+      </div>
       <div className="options" role="group" aria-label="Remember where">
         {(decision.options ?? []).map((option) => (
           <Button

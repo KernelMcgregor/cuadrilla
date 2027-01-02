@@ -3,7 +3,8 @@ file's patch, the branch's commits, the worktree's files and one file's content
 (core/code_view.py). `ROUTES` is mounted by app.py, behind its LocalOnly middleware (the Host
 check) like every other route.
 
-GET only, but for reverting a file (POST). File contents are more than the rest of the API
+GET only, but for reverting a file and committing the chosen ones (core/commit_files.py), a POST
+each. File contents are more than the rest of the API
 shows, so these routes also refuse a request another site's page makes: an `Origin` other
 than this server's, or a `Sec-Fetch-Site` of `cross-site` or `same-site` (another port of the
 same host is the same site). The page's own requests are same-origin; a typed address is `none`.
@@ -106,3 +107,23 @@ def revert(
     """`path`, a changed file, back to how the base has it; with `to`, the `snapshot` an
     earlier revert answered, back to that: {path, snapshot}."""
     return orch.revert_file(agent_id, body.get("path"), body.get("to"))
+
+
+@route("/api/agents/{agent_id}/code/uncommitted")
+def uncommitted(orch: Orchestrator, agent_id: str, request: Request) -> dict[str, Any]:
+    """What is not committed, per repository, and a message drafted from the chat."""
+    return orch.code_uncommitted(agent_id)
+
+
+@route("/api/agents/{agent_id}/code/uncommitted/patch")
+def hunks(orch: Orchestrator, agent_id: str, request: Request) -> dict[str, Any]:
+    """`?path=` one uncommitted file's hunks."""
+    return orch.code_hunks(agent_id, request.query_params.get("path"))
+
+
+@route("/api/agents/{agent_id}/code/commit", post=True)
+def commit(
+    orch: Orchestrator, agent_id: str, request: Request, body: dict[str, Any]
+) -> dict[str, Any]:
+    """Commit `files`, [{path, version, hunks}] of one repository, with `message`."""
+    return orch.commit_files(agent_id, body.get("message"), body.get("files"))

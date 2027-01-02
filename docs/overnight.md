@@ -22,13 +22,16 @@ carries it as `overnight`. The commands are in [usage.md](usage.md#overnight-mod
   approved it without you", and the run's report says "approved by overnight mode". A gate that
   was already waiting when you turned it on passes at the service's next tick, within about 15
   seconds.
-- **Plan reviews.** A lead whose workflow has the plan gate starts without it: it writes its plan
-  to its task folder and goes ahead. A plan that was already waiting for your review is approved.
+- **Plan reviews.** The profile's [Plan first](automation.md#plan-first) is *No* while it is on. A
+  lead whose workflow has the plan gate starts without it: it writes its plan to its task folder
+  and goes ahead. A plan that was already waiting for your review is approved.
 - **Questions.** Leads and their teams are told to decide rather than wait, and to write down
   each assumption. A question an agent asks anyway (`request_decision`) gets the agent's own
   recommendation as its answer, or the first option when it gave none. The agent is told that
   overnight mode gave the answer. Questions that were already waiting when you turned it on are
   answered the same way at the next tick.
+- **Your OK for finished work.** Where the profile's *done means* asks for it, overnight mode says
+  that the work is done, once every other check has passed. A merge still needs your own OK.
 - **The question before a pull request.** The lead opens the pull request once the work is
   checked, without asking first.
 
@@ -36,10 +39,10 @@ Every answer overnight mode gives is recorded as its own: a decision it closed h
 `answered_by: overnight`. Those answers are never offered as memories, and never reused as your
 answers to the same question later ([agents.md](agents.md)).
 
-Permission prompts need nothing from overnight mode. Agents run headless, and no agent program
-shows you a prompt in that mode: each run already uses the program's own mode for not asking
-(Claude Code's `auto` mode; for the others, see [providers.md](providers.md)). Overnight mode
-doesn't switch any program into a mode that lifts its sandbox.
+What agents may do without asking stays as the project's [automation profile](automation.md) says
+([providers.md](providers.md#permissions)). A [quick action](agents.md#quick-actions)'s card waits for you. When an agent asks for your approval, overnight mode
+answers *Don't allow it*, and the agent goes on without it. It never switches a program into a
+mode that allows more.
 
 ## What still holds
 
@@ -49,7 +52,7 @@ doesn't switch any program into a mode that lifts its sandbox.
   you, as it does by day.
 - A step's caps (turns, minutes, cost) and the budgets still stop a runaway agent. A cap that
   is reached waits for you; overnight mode never retries it.
-- A failed step, an end that couldn't happen and a memory card all wait for you.
+- Work whose checks still fail after the profile's tries, a failed step, an end that couldn't happen and a memory card all wait for you.
 - Secrets are still kept out of prompts, and the summary's texts are redacted.
 
 ## Turning itself off

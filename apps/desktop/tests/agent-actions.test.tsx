@@ -9,6 +9,7 @@ import type { TabId } from "../src/renderer/layout/model";
 import { RevealContext } from "../src/renderer/layout/reveal";
 import { selectAgent, selectedAgent } from "../src/renderer/session/selection";
 import { TeamPanel } from "../src/renderer/team/TeamPanel";
+import { fakeDiagram } from "./fixtures/diagram";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
 import { noGit, noIssues } from "./fixtures/git";
@@ -48,6 +49,7 @@ beforeEach(() => {
     release: noRelease(),
     forge: noForge(),
     dictation: fakeDictation().api,
+    diagram: fakeDiagram(),
     issues: noIssues(),
     service: {
       status: async () => RUNNING,
@@ -111,29 +113,35 @@ async function showTeam() {
   await screen.findByRole("listitem", { name: "docs" });
 }
 
+/** Picks the agent: its actions are in its details. */
+async function details(name: string) {
+  await userEvent.click(within(card(name)).getByRole("button", { name }));
+  return within(screen.getByRole("article", { name }));
+}
+
 async function choose(name: string, action: string) {
-  await userEvent.click(within(card(name)).getByRole("button", { name: `Actions for ${name}` }));
+  await userEvent.click((await details(name)).getByRole("button", { name: `Actions for ${name}` }));
   await userEvent.click(screen.getByRole("menuitem", { name: action }));
 }
 
-describe("an agent's actions on its card in the Team tab", () => {
+describe("an agent's actions in the Team tab", () => {
   it("shows its status, context, and whether it waits on you or is taken over", async () => {
     await showTeam();
-    const lead = card("fix-login");
+    const lead = card("Lead");
     expect(within(lead).getByText("Working")).toBeTruthy();
-    expect(within(lead).getByTitle("ctx 24% · 48k of 200k").textContent).toBe("Opus");
+    expect(within(lead).getByTitle("ctx 24% · 48k of 200k").textContent).toBe("claude · Opus");
     expect(within(card("tests")).getByText("Waiting on you · Taken over")).toBeTruthy();
   });
 
   it("says that a finished agent whose agents still work waits for them", async () => {
     await showTeam();
-    act(() => pushState(live([agent("lead-1a2b", { name: "fix-login", children_running: 1 })])));
-    expect(within(card("fix-login")).getByText("Waiting for its agents")).toBeTruthy();
+    act(() => pushState(live([agent("lead-1a2b", { name: "fix-login", role: "lead", children_running: 1 })])));
+    expect(within(card("Lead")).getByText("Waiting for its agents")).toBeTruthy();
   });
 
   it("has none for an archived agent", async () => {
     await showTeam();
-    expect(within(card("docs")).queryByRole("button", { name: "Actions for docs" })).toBeNull();
+    expect((await details("docs")).queryByRole("button", { name: "Actions for docs" })).toBeNull();
   });
 
   it("opens the agent's terminal, and shows it with the agent's chat", async () => {
@@ -148,7 +156,7 @@ describe("an agent's actions on its card in the Team tab", () => {
     terminal.api.open.mockRejectedValueOnce(new Error("/gone is not a directory"));
     await showTeam();
     await choose("tests", "Open terminal");
-    expect((await within(card("tests")).findByRole("alert")).textContent).toBe(
+    expect((await screen.findByRole("alert")).textContent).toBe(
       "/gone is not a directory",
     );
     expect(reveal).not.toHaveBeenCalled();
@@ -163,7 +171,7 @@ describe("an agent's actions on its card in the Team tab", () => {
 
   it("stops and compacts an agent", async () => {
     await showTeam();
-    await choose("fix-login", "Stop");
+    await choose("Lead", "Stop");
     expect(call).toHaveBeenCalledWith("POST", "/api/agents/lead-1a2b/stop", {});
 
     await choose("tests", "Compact");
@@ -226,13 +234,13 @@ describe("an agent's actions on its card in the Team tab", () => {
     expect(screen.queryByRole("form", { name: "Model of tests" })).toBeNull();
   });
 
-  it("shows agentd's error on the card", async () => {
+  it("shows agentd's error in its details", async () => {
     await showTeam();
     answers["/api/agents/lead-1a2b/compact"] = () => {
       throw new Error("nothing to compact");
     };
-    await choose("fix-login", "Compact");
-    expect((await within(card("fix-login")).findByRole("alert")).textContent).toBe(
+    await choose("Lead", "Compact");
+    expect((await screen.findByRole("alert")).textContent).toBe(
       "nothing to compact",
     );
   });

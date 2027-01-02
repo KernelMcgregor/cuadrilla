@@ -19,6 +19,48 @@ export function toPcm16(samples: Float32Array, rate: number): Int16Array {
   return out;
 }
 
+/** How often the capture says how loud your voice is. */
+export const LEVEL_MS = 50;
+/** What the quietest and the tallest bar of the waveform stand for, in dBFS: a quiet room, and
+ *  someone speaking up. */
+const QUIET_DB = -55;
+const LOUD_DB = -15;
+
+/** How loud samples are, from 0 (a quiet room) to 1, by ear: on a scale of decibels. */
+export function loudness(samples: Float32Array): number {
+  let sum = 0;
+  for (const sample of samples) sum += sample * sample;
+  if (sum === 0) return 0;
+  const db = 10 * Math.log10(sum / samples.length);
+  return Math.max(0, Math.min(1, (db - QUIET_DB) / (LOUD_DB - QUIET_DB)));
+}
+
+/** Collects the capture's small blocks and tells how loud each `LEVEL_MS` of them is. */
+export class Meter {
+  private readonly held: Float32Array;
+  private count = 0;
+
+  constructor(
+    rate: number,
+    private readonly tell: (level: number) => void,
+  ) {
+    this.held = new Float32Array(Math.round((rate * LEVEL_MS) / 1000));
+  }
+
+  push(samples: Float32Array): void {
+    let from = 0;
+    while (from < samples.length) {
+      const part = samples.subarray(from, from + this.held.length - this.count);
+      this.held.set(part, this.count);
+      this.count += part.length;
+      from += part.length;
+      if (this.count < this.held.length) return;
+      this.count = 0;
+      this.tell(loudness(this.held));
+    }
+  }
+}
+
 /** Collects the capture's small blocks and sends them as PCM chunks of about `ms`. */
 export class Chunker {
   private held: Float32Array[] = [];

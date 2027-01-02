@@ -1,8 +1,9 @@
 # Capabilities
 
 A *capability* is something extra an agent's CLI gets for its turns, beyond its role prompt and
-its [loadout](configuration.md#loadout). cuadrilla has two built in: `chrome`, the browser tools
-of Claude in Chrome, and `preview`, the desktop app's browser tools on its Preview panel. Every
+its [loadout](configuration.md#loadout). cuadrilla has three built in: `chrome`, the browser
+tools of Claude in Chrome; `preview`, the desktop app's browser tools on its Preview panel; and
+`diagrams`, with which a chat's lead draws. Every
 MCP server you add in cuadrilla is one too, named `mcp:<name>`
 ([MCP servers](#mcp-servers)). Capabilities are off by default. They are turned on and off
 globally, per project, per role and per agent, and every agent shows which ones its next turn
@@ -15,12 +16,14 @@ gets.
 - [Giving capabilities from agents](#giving-capabilities-from-agents)
 - [`chrome`: Claude in Chrome](#chrome-claude-in-chrome)
 - [`preview`: Preview browser tools](#preview-preview-browser-tools)
+- [`diagrams`: Diagrams](#diagrams-diagrams)
+- [Code graph: not available](#code-graph-not-available)
 - [MCP servers](#mcp-servers)
 - [Adding a capability](#adding-a-capability)
 
 ## Capabilities, the loadout and tools
 
-A *tool* of Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Antigravity CLI or Grok Build is one thing the model can call, such as `Bash` or
+A *tool* of Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Antigravity CLI, Grok Build or Factory Droid is one thing the model can call, such as `Bash` or
 `mcp__orch__spawn_agent`. The loadout's `tools` key lists the CLI's built-in tools and
 restricts them. A capability adds: one name stands for what a CLI needs for a whole feature,
 such as a flag that brings a set of tools (`chrome` brings Claude in Chrome's browser tools).
@@ -35,9 +38,10 @@ cuadrilla capabilities [--project PROJECT] [--json]
 
 ```
 $ cuadrilla capabilities --project my-app
-  NAME     PROVIDERS  GLOBAL         PROJECT  STATUS       REASON
-  chrome   claude     off (default)  inherit  unknown      needs the Claude in Chrome extension, a running browser and a claude.ai login, which cuadrilla cannot see
-  preview  claude     off (default)  inherit  unavailable  needs the desktop app: only a service it started has its browser tools (OPENFLEET_BROWSER_URL and OPENFLEET_BROWSER_SECRET are not set)
+  NAME      PROVIDERS                                           GLOBAL         PROJECT  STATUS       REASON
+  chrome    claude                                              off (default)  inherit  unknown      needs the Claude in Chrome extension, a running browser and a claude.ai login, which cuadrilla cannot see
+  preview   claude                                              off (default)  inherit  unavailable  needs the desktop app: only a service it started has its browser tools (OPENFLEET_BROWSER_URL and OPENFLEET_BROWSER_SECRET are not set)
+  diagrams  claude,codex,opencode,cursor,gemini,agy,grok,droid  off (default)  inherit  unknown      installed when you turn it on
 role reviewer: chrome off (final)
 role tester (my-app): chrome on
 ```
@@ -55,7 +59,7 @@ their capability names, transport, command or URL origin, levels and last status
 |---|---|
 | `unknown` | cuadrilla cannot tell whether it works here; the agent's turn shows whether it does |
 | `unavailable` | known not to work for this process, with the reason: no provider that supports it is usable here, or the capability's own check says so (for `chrome`, for example `ANTHROPIC_API_KEY is set: Claude in Chrome needs a claude.ai login`) |
-| `available` | the capability's own check says it works (for `preview`: the desktop app started the service) |
+| `available` | the capability's own check says it works (for `preview`: the desktop app started the service; for `diagrams`: it is installed) |
 
 The check is best effort: it looks at the provider check (`cuadrilla providers`) and at the
 environment of the process that asks, reads no file and no credential, and runs nothing
@@ -113,7 +117,7 @@ global or the project level is not final: a role or an agent setting below it ca
 capability on again.
 
 A name that is not registered is refused when it is set (`unknown capability 'jira' (known:
-chrome)`), by the commands and by the settings API alike. `inherit` also accepts a name that is
+chrome, preview, diagrams)`), by the commands and by the settings API alike. `inherit` also accepts a name that is
 no longer registered, so that a setting left by a removed plugin can be cleared; until then, a
 turn that would have it skips it with the note `not registered here`. For an MCP server the
 refusal names the servers added and the command that adds one (`cuadrilla mcp add`), and
@@ -222,9 +226,9 @@ Requires:
 - the Claude in Chrome extension, version 1.0.36 or later, in Chrome or another supported Chromium browser, running while the turn runs
 - Claude Code logged in with a claude.ai account: not an API key, a long-lived token or a third-party cloud provider (Bedrock, Vertex)
 
-It is Claude only. A Codex, OpenCode, Cursor, Gemini CLI, Antigravity CLI or Grok Build agent skips it, with a note;
+It is Claude only. A Codex, OpenCode, Cursor, Gemini CLI, Antigravity CLI, Grok Build or Factory Droid agent skips it, with a note;
 `cuadrilla providers` shows `chrome` in the `CAPABILITIES` column of `claude` and `-` for
-`codex`, `opencode`, `cursor`, `gemini`, `agy` and `grok`.
+`codex`, `opencode`, `cursor`, `gemini`, `agy`, `grok` and `droid`.
 
 Every Claude turn without `chrome` runs with `CLAUDE_CODE_ENABLE_CFC=0`, so an agent never gets
 the browser by accident, for example through your own Claude Code setting that turns Claude in
@@ -335,7 +339,7 @@ check its own web work. The app serves the tools as an MCP server on `127.0.0.1`
 Requires:
 
 - the desktop app, which starts this service and serves the tools
-- a Claude agent: Codex, OpenCode, Cursor, Gemini CLI, Antigravity CLI and Grok Build don't carry cuadrilla's MCP servers yet
+- a Claude agent: Codex, OpenCode, Cursor, Gemini CLI, Antigravity CLI, Grok Build and Factory Droid don't carry cuadrilla's MCP servers yet
 
 The tools are `list_pages`, `open_page`, `navigate_page`, `read_page`, `screenshot_page`,
 `click`, `hover`, `type`, `handle_dialog` and `read_console`.
@@ -361,6 +365,102 @@ reads the console before it reports done, and says what they showed.
 ```sh
 cuadrilla capabilities on preview --role worker
 ```
+
+## `diagrams`: Diagrams
+
+A chat's lead can draw: a plan, a change, or how the parts of the project connect, as an
+interactive page. You turn it on in the desktop app, in **Settings › Capabilities**, or with
+`cuadrilla capabilities on diagrams`.
+
+| | |
+|---|---|
+| providers | `claude`, `codex`, `opencode`, `cursor`, `gemini`, `agy`, `grok`, `droid` |
+| default | off |
+| when on | a lead of a project gets the `diagrams` skill in its prompt and the `draw_diagram` and `draw_map` tools; nothing is added to the program's command line, and other agents get nothing |
+| when off | nothing |
+| reaches | the description a chat's lead writes, which this service draws as a page among the agent's own files; the first install downloads one pinned release |
+
+It needs:
+
+- Node 18 or later on the PATH
+
+**What it installs.** Turning it on, at any level, downloads one pinned release of
+[Archify](https://github.com/tt-a1i/archify) (Apache-2.0, 6.7 MB), checks its SHA-256 and unpacks it
+in `capabilities/diagrams/` of cuadrilla's home: once, not in your project and not among the skills
+of your own Claude Code or Codex. Without Node, or when the download isn't the release it should be,
+nothing is turned on, and the command or Settings says why. Once no project, role or agent has it on,
+that folder is removed; when the last one that had it is a project you remove or an agent you delete,
+it goes the next time Diagrams is turned off. Diagrams that were drawn stay.
+
+**How it draws.** The lead writes a description as JSON in its working directory and calls
+`draw_diagram` with its path. cuadrilla runs the program, with its update check off, the page's links
+to its site hidden and none of your other environment variables, and keeps the page with the agent's
+own files. When something is wrong with the description, the lead gets the reasons and corrects it.
+So it works with every program, also where the program's sandbox could not draw. If the release is
+missing, after an update of cuadrilla for example, the first drawing installs it.
+
+**Where you see it.** In the desktop app, a chat with a drawing has a **Diagram** tab, and the **Map**
+view shows [the project map](#the-project-map). Both can be saved as PNG or PDF
+([apps/desktop](../apps/desktop/README.md#diagrams)).
+
+While it is on, **Skills and tools** lists the `diagrams` skill under *Added in the app*, with the
+programs that get it. The spike behind these choices: [research/archify.md](research/archify.md).
+
+### The project map
+
+One diagram of every repository in the folder and how they connect, with a few more views where they
+help ([ADR 0042](adr/0042-project-map.md)). **Draw the map**, in the Map view, starts a chat whose lead
+reads each repository at its [work branch](adr/0037-branch-flow.md) and calls `draw_map`. cuadrilla checks that each
+part's file is in that repository, draws the view and saves it in the folder's `.knowledge/map/`:
+
+- `<view>.json`: a view, in the same form as a chat's description; `architecture` comes first.
+- `sources.json`: the file behind each part, and the commit each repository was read at.
+
+The map is stale once a work branch has commits past the one that was read, without counting merges
+and commits that touch only `.knowledge/` or `.agents/`. **Redraw** asks the same chat to bring it up to
+date. So does a chat that lands, once for all that landed since the last time: a turn that costs like
+any other, and that turning Diagrams off stops.
+
+The lead of every chat has the map in its prompt, also while Diagrams is off: the parts, their files
+and the links, and how far behind it is. A view that you write yourself is shown and read too, but its
+age isn't known, and no landing replaces it. In a single repository, commit the map as the rest of
+`.knowledge/`; in a folder of several it is in none of them, so Git doesn't keep it.
+
+### The plan and what changed
+
+A chat's lead draws two diagrams without being asked:
+
+- **Its plan,** before it hands it over: for your review, or for the gate after a workflow's plan
+  step. **Plan diagrams** decides when: every time, for large tasks (the default, by the measure of
+  [Plan first](automation.md#plan-first)), or never.
+- **What changed,** once the work is done, when files changed. The lead describes the project before
+  and after, and cuadrilla compares the two. A part whose files the Git diff has is marked as changed
+  even where the lead missed it, and the lead is told of the changed files that no part names. In a
+  folder without Git nothing is checked.
+
+Nothing checks that the lead does draw them. Two kinds of chat don't ask for *What changed*: one whose
+workflow ends in a report or in nothing, and one whose last step is a parallel block, after which the
+lead has no turn.
+
+Both descriptions are JSON in the chat's task folder, `.agents/tasks/<chat>/`: `plan.json` and
+`delta.json`, beside the written plans. cuadrilla leaves that folder out of the commits it makes, as
+[it does the plans](workflows.md#at-run-time); commit the files yourself, or ask the lead to, to keep
+them with the work.
+
+## Code graph: not available
+
+[ADR 0035](adr/0035-codebase-agent.md) planned a second capability beside Diagrams: an index of the code
+that agents ask who calls a function, or which route a page uses. It was dropped after a trial, so there is
+nothing to turn on and nothing is installed.
+
+[codebase-memory-mcp](https://github.com/DeusData/codebase-memory-mcp) (MIT) was tried for it in December 2026. It found
+callers quickly, but it missed common links between repositories, didn't see the changes in agents'
+worktrees, and saved neither time nor money over the tasks tried. The figures, and what
+would change the answer: [research/code-graph.md](research/code-graph.md). With those limits, you can
+still [add it yourself](mcp.md#adding-a-server) as an MCP server, for Claude Code's agents.
+
+Agents search and read the code instead, and [the project map](#the-project-map) is drawn from what the
+lead read.
 
 ## MCP servers
 
@@ -403,6 +503,7 @@ built-in one ([configuration.md](configuration.md#environment-variables)). The a
 | `requires` | what it needs, one phrase each (optional) |
 | `check` | returns `(status, reason)`: instant and offline, it reads no file and runs nothing (optional; without it the status is `unknown`) |
 | `docs` | where it is documented (optional) |
+| `install`, `remove`, `install_error` | what puts what it needs on this machine when it is turned on, and takes it away once nothing has it on; an `install_error` that `install` raises refuses the change (optional) |
 
 ```python
 # my_capabilities.py, importable by cuadrilla (for example on PYTHONPATH)

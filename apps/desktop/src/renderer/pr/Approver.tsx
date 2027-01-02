@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 
 import { chatPath } from "../chats/api";
 import { Button } from "../design/Button";
-import { InlineText } from "../design/InlineText";
+import { Markdown } from "../design/Markdown";
 import { asChatRun, type RunRow, type WorkflowRun } from "../workflows/runs";
 import type { Merge } from "./Side";
 import { Face } from "./Thread";
@@ -59,13 +59,13 @@ export function Approver({ run, merge }: { run: WorkflowRun; merge: Merge }) {
         {why !== null && (
           <>
             {" "}
-            Escalated to you: <InlineText text={why} />
+            Escalated to you: <Markdown text={why} inline />
           </>
         )}
       </p>
       {why !== null && merge.can && !merge.asking && (
         <div className="pr-actions">
-          <Button disabled={merge.draft || merge.busy} onClick={merge.ask}>
+          <Button disabled={merge.busy} onClick={merge.ask}>
             Merge anyway
           </Button>
         </div>

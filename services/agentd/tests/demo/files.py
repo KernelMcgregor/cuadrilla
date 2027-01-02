@@ -561,3 +561,234 @@ PASSKEY = {
         *(f"// The credential's field {n}." for n in range(1, 103)),
     )
 }
+
+
+# Ethera, a folder of two repos worked hands-on (screen 34). What Invoice export to CSV leaves to
+# commit: +34 -2, +41 and +28 in backend; +22 -5 and +60 in frontend.
+def _list(changed: bool) -> str:
+    def either(before: list[str], after: list[str]) -> list[str]:
+        return after if changed else before
+
+    return lines(
+        'import { Table } from "./Table";',
+        'import { Toolbar } from "./Toolbar";',
+        "",
+        *(f"// {n}" for n in range(4, 52)),
+        "export function InvoiceList({ filters }: Props) {",
+        "  const invoices = useInvoices(filters);",
+        *either([], ["  const exportUrl = `/invoices/export.csv?${toQuery(filters)}`;"]),
+        "  return (",
+        "    <main>",
+        "      <h1>Invoices</h1>",
+        *(f"      {{/* {n} */}}" for n in range(1, 6)),
+        *either(
+            ['      <Toolbar title="Invoices" />'],
+            [
+                '      <Toolbar title="Invoices">',
+                '        <a className="btn" href={exportUrl}>Export CSV</a>',
+                "      </Toolbar>",
+            ],
+        ),
+        *(f"      {{/* {n} */}}" for n in range(6, 14)),
+        *either([], ['      {console.log("filters", filters)}']),
+        *(f"      {{/* {n} */}}" for n in range(14, 24)),
+        *either(
+            [f"      <Column name={{{n}}} />" for n in range(1, 5)],
+            [f'      <Column key="{n}" name={{columns[{n}]}} />' for n in range(1, 18)],
+        ),
+        "    </main>",
+        "  );",
+        "}",
+    )
+
+
+INVOICES_TS = lines(
+    'import { Router } from "express";',
+    "",
+    "export const invoices = Router();",
+    'invoices.get("/", (_, res) => res.json([]));',
+    'invoices.get("/:id", (_, res) => res.json({}));',
+)
+ETHERA_BACKEND = {"src/routes/invoices.ts": INVOICES_TS}
+ETHERA_FRONTEND = {"src/InvoiceList.tsx": _list(False)}
+ETHERA_BACKEND_CHANGED = {
+    "src/routes/invoices.ts": lines(
+        *INVOICES_TS.splitlines()[:3],
+        *(f"invoices.use(step{n});" for n in range(1, 35)),
+    ),
+    "src/csv.ts": lines(*(f"export const column{n} = {n};" for n in range(1, 42))),
+    "src/routes/invoices.test.ts": lines(*(f'test("row {n}", row({n}));' for n in range(1, 29))),
+}
+ETHERA_FRONTEND_CHANGED = {
+    "src/InvoiceList.tsx": _list(True),
+    "src/debug/mockInvoices.ts": lines(*(f"export const mock{n} = {n};" for n in range(1, 61))),
+}
+
+
+# Ethera as the screens that are easy to follow show it (41 to 47), with Python in backend. What
+# Invoice export to CSV commits: +34 -2 and +41, then +28, in backend; +13 -1, then +9 -4, in
+# frontend. The new route is at line 44 of its file, as on screen 44.
+_LIST_ROUTE = [
+    *(f"# {n}" for n in range(3, 40)),
+    '@router.get("/invoices")',
+    "def list_invoices(q: InvoiceQuery = Depends()):",
+    "    return invoices.search(q)",
+    "",
+]
+_EXPORT_ROUTE = [
+    '@router.get("/invoices/export.csv")',
+    "def export_invoices(q: InvoiceQuery = Depends()):",
+    "    rows = invoices.search(q, limit=None)",
+    "    return StreamingResponse(csv.rows(rows),",
+    '        media_type="text/csv",',
+    '        headers={"Content-Disposition": "attachment; filename=invoices.csv"})',
+]
+_SHOWN = [f"      <Column name={{{n}}} />" for n in range(1, 5)]
+_TOOLBAR = '      <Toolbar title="Invoices" />'
+
+
+def _invoice_list(toolbar: list[str], columns: list[str]) -> str:
+    return lines(
+        'import { Table } from "./Table";',
+        *(f"// {n}" for n in range(2, 20)),
+        "export function InvoiceList({ filters }: Props) {",
+        "  return (",
+        "    <main>",
+        *toolbar,
+        *(f"      {{/* {n} */}}" for n in range(1, 10)),
+        *columns,
+        "    </main>",
+        "  );",
+        "}",
+    )
+
+
+EASY_BACKEND = {
+    "app/routers/invoices.py": lines(
+        "from fastapi import APIRouter, Depends",
+        "from app.models import InvoiceQuery",
+        *_LIST_ROUTE,
+    ),
+    "app/settings.py": lines('EXPORT_LIMIT = "10_000"'),
+}
+EASY_FRONTEND = {"src/InvoiceList.tsx": _invoice_list([_TOOLBAR], _SHOWN)}
+EASY_ROUTE = {
+    "app/routers/invoices.py": lines(
+        "from fastapi import APIRouter, Depends, StreamingResponse",
+        "from app import csv, InvoiceQuery",
+        *_LIST_ROUTE,
+        *_EXPORT_ROUTE,
+        *(f"# Streams part {n}." for n in range(1, 27)),
+    ),
+    "app/csv.py": lines(*(f"COLUMN_{n} = {n}" for n in range(1, 42))),
+}
+EASY_ROUTE_WHY = (
+    "The list's filters already live in `InvoiceQuery`, so the export reuses them: it exports "
+    "exactly what the list shows. Rows stream, so a large export doesn't load into memory."
+)
+# What Team seats on the billing page commits.
+EASY_SEATS = {"app/seats.py": lines(*(f"SEAT_{n} = {n}" for n in range(1, 13)))}
+EASY_ROUTE_TEST = {
+    "tests/test_export.py": lines(*(f"# Row {n} has its amount." for n in range(1, 29)))
+}
+_BUTTON = [
+    '      <Toolbar title="Invoices">',
+    *(f"        {{/* Export CSV, part {n} */}}" for n in range(1, 12)),
+    "      </Toolbar>",
+]
+EASY_BUTTON = {"src/InvoiceList.tsx": _invoice_list(_BUTTON, _SHOWN)}
+# As it is while the button is being made (screen 42).
+EASY_BUTTON_FIRST = {
+    "src/InvoiceList.tsx": _invoice_list(
+        [
+            '      <Toolbar title="Invoices">',
+            '        <a className="btn" href={exportUrl}>',
+            "          Export CSV",
+            "        </a>",
+            "      </Toolbar>",
+        ],
+        _SHOWN,
+    )
+}
+EASY_FILTERS = {
+    "src/InvoiceList.tsx": _invoice_list(
+        _BUTTON, [f'      <Column key="{n}" filters={{filters}} />' for n in range(1, 10)]
+    )
+}
+
+# What main has once the chat is done, on the same lines (screen 47).
+CONFLICTS_BACKEND = {
+    "app/routers/invoices.py": lines(
+        "from fastapi import APIRouter, Depends, Request",
+        "from app.models import InvoiceQuery, Team, current_team",
+        *_LIST_ROUTE,
+        _EXPORT_ROUTE[0],
+        "def export_invoices(q: InvoiceQuery = Depends(),",
+        "                    team: Team = Depends(current_team)):",
+        "    rows = invoices.search(q, team=team)",
+        *_EXPORT_ROUTE[3:],
+        *(f"# Streams part {n}." for n in range(1, 27)),
+    ),
+    "app/csv.py": lines(*(f"COLUMN_{n} = {n * 2}" for n in range(1, 42))),
+}
+CONFLICTS_FRONTEND = {
+    "src/InvoiceList.tsx": _invoice_list(['      <Toolbar title="Team invoices" />'], _SHOWN)
+}
+
+# What screen 52 has besides: staged in frontend, on release/2.5; not staged in backend, whose
+# develop has two commits to push.
+_BANNER_TOP = [
+    *(f"// {n}" for n in range(1, 12)),
+    "export function TrialBanner({ daysLeft }: Props) {",
+]
+COMMIT_TO_FRONTEND = {
+    "src/TrialBanner.tsx": lines(
+        *_BANNER_TOP, '  return <div className="banner">', "    {daysLeft} days left in your trial"
+    )
+}
+COMMIT_TO_BANNER = {
+    "src/TrialBanner.tsx": lines(
+        *_BANNER_TOP,
+        '  return <div className="banner banner--wrap">',
+        "    {daysLeft} days left in your trial",
+        '    <a href="/billing">Choose a plan</a>',
+    ),
+    "src/TrialBanner.test.tsx": lines('test("wraps on a small screen", () => {});'),
+}
+COMMIT_TO_BACKEND = ("Log slow queries", "Name the slow query's route")
+
+# What screen 44 has besides: not committed in your checkout, and in the chats' worktrees.
+BY_TASK_YOURS = {
+    "app/settings.py": lines('EXPORT_LIMIT = "50_000"'),
+    ".knowledge/invoices.md": lines("# Invoices", "", "- An export has what the list shows."),
+}
+BY_TASK_EXPORT = {
+    "app/routers/invoices.py": EASY_ROUTE["app/routers/invoices.py"].replace(
+        "    rows = invoices.search(q, limit=None)",
+        "    rows = invoices.search(q, limit=settings.EXPORT_LIMIT)",
+    ),
+    "app/paging.py": lines("PAGE = 1_000"),
+}
+BY_TASK_SEATS_MORE = {
+    "app/seats.py": lines(*(f"SEAT_{n} = {n * 2}" for n in range(1, 13))),
+    "app/billing/prices.py": lines("SEAT = 12"),
+    "tests/test_seats.py": lines("# A team of none has no seats."),
+}
+BY_TASK_AUDIT = (
+    "Add the audit table",
+    "Record who changed a role",
+    "Record sign-ins",
+    "List the log for admins",
+    "Test the audit log",
+)
+
+# What the last commit of develop writes in each repo before a release, and what is changed since and
+# not committed (screen 53).
+RELEASE_LAST = {
+    "backend": {"app/settings.py": lines('EXPORT_LIMIT = "10_000"')},
+    "frontend": COMMIT_TO_FRONTEND,
+}
+RELEASE_CHANGED = {
+    "backend": {"app/settings.py": lines('EXPORT_LIMIT = "50_000"')},
+    "frontend": COMMIT_TO_BANNER,
+}

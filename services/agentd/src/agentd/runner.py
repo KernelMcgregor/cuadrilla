@@ -22,11 +22,13 @@ import sys
 import threading
 import time
 import uuid
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 from . import (
+    approvals,
+    branch_flow,
     capabilities,
     chat_ports,
     checklists,
@@ -42,12 +44,14 @@ from . import (
     memory_prompt,
     messages,
     notify,
+    owner,
     plans,
     preview,
     providers,
     record,
     repo_trees,
     roles,
+    run_commands,
     settings,
     skill_routing,
     task_workflow,
@@ -59,9 +63,12 @@ from .core import (
     auto_pick,
     bus,
     costs,
+    done_means,
     folders,
+    git_steps,
     lifecycle,
     memories,
+    project_map,
     read_only,
     steps,
     worktrees,
@@ -83,7 +90,10 @@ from .models import (
 )
 from .providers import McpServer, RunContext, locate
 from .providers.base import (
+    ASK,
     NOTIFICATION_RESULT,
+    STDERR_FILE,
+    Ask,
     Invocation,
     Planning,
     Wiring,
@@ -162,12 +172,13 @@ def prepare_workspace(
     return [] if shared_git.is_relative_to(cwd) else [str(shared_git)]
 
 
-def keep_out_of_git(cwd: Path) -> None:
-    """Give each of worktrees.WORKING_DIRS a `.gitignore` of `*`, so `git add -A` leaves the
-    agent's identity file and notes out of its commits; the tracked `.gitignore` and `info/exclude`
-    (which the user's own checkout shares) stay as they are. One already there is kept, and
-    nothing is written through a link, which could point outside the working directory."""
-    for folder in worktrees.WORKING_DIRS:
+def keep_out_of_git(cwd: Path, folders: Sequence[str] = worktrees.WORKING_DIRS) -> None:
+    """Give each of `folders` (the agent's own, by default worktrees.WORKING_DIRS) a `.gitignore`
+    of `*`, so `git add -A` leaves its files, such as the agent's identity file and notes, out of
+    its commits; the tracked `.gitignore` and `info/exclude` (which the user's own checkout
+    shares) stay as they are. One already there is kept, and nothing is written through a link,
+    which could point outside the working directory."""
+    for folder in folders:
         path = cwd / folder / ".gitignore"
         steps = [cwd / ".agents", cwd / folder, path]
         if path.exists() or any(step.is_symlink() for step in steps):
@@ -264,23 +275,27 @@ def system_prompt(
     project: Project | None,
     role: roles.Role,
     *,
+    attribution: bool = False,
     bot_coauthor: bool,
     trees: list[repo_trees.Tree] | None = None,
     workflow: str = "",
     team: str = "",
     memory: str = "",
     identity: str = "",
+    runs: str = "",
+    project_map: str = "",
 ) -> str:
-    """The role prompt, the attribution rule and the agent's context, then, when given, a
-    task lead's workflow section (task_workflow.brief), its Team (bus.team_prompt), its Memory
-    (memory_section) and its Identity (identity_section)."""
+    """The role prompt, the attribution rule and the agent's context, with the project's run
+    commands (`runs`, run_commands.brief), then, when given, a task lead's workflow section
+    (task_workflow.brief), its Team (bus.team_prompt), a lead's Project map (project_map.brief), its
+    Memory (memory_section) and its Identity (identity_section)."""
     context = [
         f"You are agent `{agent.id}` (role: {agent.role})"
         + (f" in project `{project.name}`." if project else "."),
         f"Working directory: {agent.cwd}",
     ]
     if project and not project.git:
-        context.append(folders.context(agent, project, trees))
+        context.append(folders.context(agent, project, trees, lead=role.lead))
     if agent.branch:
         context.append(
             f"You work on branch `{agent.branch}` in your own git worktree, "
@@ -288,11 +303,15 @@ def system_prompt(
         )
     elif agent.base_ref and project and project.git:
         context.append(f"Your task's worktrees start from branch `{agent.base_ref}`.")
+    if runs:
+        context.append(runs)
     credit = roles.attribution(
-        getattr(providers.PROVIDERS.get(agent.provider), "credit", None), bot_coauthor=bot_coauthor
+        getattr(providers.PROVIDERS.get(agent.provider), "credit", None),
+        on=attribution,
+        bot_coauthor=bot_coauthor,
     )
     prompt = f"{role.prompt}\n\n{credit}" if credit else role.prompt
-    sections = ["## Context\n" + "\n".join(context), workflow, team, memory, identity]
+    sections = ["## Context\n" + "\n".join(context), workflow, team, project_map, memory, identity]
     return "\n\n".join([prompt, *filter(None, sections)])
 
 
@@ -319,13 +338,14 @@ def memory_section(store: Store, run_id: int, agent: Agent, project: Project | N
 
 
 def routed_skills(
-    store: Store, run_id: int, agent: Agent, *, lead: bool = False
+    store: Store, run_id: int, agent: Agent, *, lead: bool = False, on: Sequence[str] = ()
 ) -> tuple[str, tuple[str, ...]]:
     """For an agent whose skills are routed (agents.skills): the system prompt section that
     preloads them, and every other skill of its working directory, to hide. Logs what was
     routed and its size against every skill's. A `lead` also gets the LEAD_SKILLS it can
-    route, its working directory's or built in (skill_routing.py), never hidden. ("", ()) for
-    an agent without routing or lead skills."""
+    route, its working directory's or built in (skill_routing.py), never hidden, and in a
+    project those of the capabilities its turn has (`on`). ("", ()) for an agent without routing
+    or lead skills."""
     if agent.skills is None and not lead:
         return "", ()
     cwd = Path(agent.cwd)
@@ -333,7 +353,10 @@ def routed_skills(
     if lead:
         registry = skill_routing.with_built_in(registry)
     routable = skill_routing.routable(registry)
-    extra = [name for name in skill_routing.LEAD_SKILLS if name in routable] if lead else []
+    wanted = list(skill_routing.LEAD_SKILLS)
+    if agent.project is not None:
+        wanted += [skill for name, skill in skill_routing.CAPABILITY_SKILLS.items() if name in on]
+    extra = [name for name in wanted if name in routable] if lead else []
     claude = getattr(providers.PROVIDERS.get(agent.provider), "claude_skills", False)
     if agent.skills is None:
         loaded = skill_routing.preload(
@@ -409,6 +432,9 @@ def execute(
     # Nor the desktop's secret: kept in memory to sign the turn's browser tools (preview.py).
     preview.take_secret()
     project_path = project.path if project else None
+    if project and folders.on_checkouts(store, agent, project):
+        # As a lead in a single repository: no branch and no worktree until files are to be written.
+        agent = dataclasses.replace(agent, cwd=project.path, branch=None)
     for note in worktrees.bring_back(store, agent):  # first: a role may be in one
         store.add_event(run.id, agent.id, "info", note)
         record.note(store, run, note)
@@ -418,7 +444,8 @@ def execute(
     provider = providers.get(agent.provider)
     if agent.owned_paths and not getattr(provider, "enforces_ownership", False):
         raise TurnRefused(OWNERSHIP_UNENFORCED.format(provider=agent.provider))
-    if agent.plan_state and not getattr(provider, "reviews_plans", False):
+    by_answer = task_workflow.plans_by_answer(store, agent)
+    if agent.plan_state and not (plans.holds(agent.provider) or by_answer):
         raise TurnRefused(PLAN_UNSUPPORTED.format(provider=agent.provider))
     kind = store.meta(run.id).kind
     compact = kind == COMPACT
@@ -456,6 +483,8 @@ def execute(
     writable = prepare_workspace(agent, project, trees)
     if handover := steps.handover_dir(store, agent):
         writable.append(handover)
+        if agent.plan_state or by_answer:  # its plan is no work of the step's, to be committed
+            keep_out_of_git(Path(agent.cwd), [f".agents/tasks/{agent.id}"])
     if task_roles(store, agent, project):
         role = task_workflow.role_of(store, agent, project_path)
     scratch = config.run_dir(run.id)
@@ -467,12 +496,16 @@ def execute(
     )
     if compact:  # the CLI's own `/compact` is a slash command; the rest of the loadout stays
         resolved = dataclasses.replace(resolved, slash_commands=True)
-    if steps.reads_only(store, agent):  # whatever the role or a loadout file grants
+    # Whatever the role or a loadout file grants. A planning turn in plan mode needs its own.
+    if steps.reads_only(store, agent) or (agent.plan_state and by_answer):
         resolved = dataclasses.replace(resolved, tools=read_only.tools(resolved.tools))
     # Every kind of turn, compactions too: one is a turn of the same session, and the same
     # tools keep its prompt cache (an "off" wiring must reach it as well).
     granted = capabilities.resolve(store, agent)
-    preloaded, hidden = routed_skills(store, run.id, agent, lead=role.lead)
+    preloaded, hidden = routed_skills(store, run.id, agent, lead=role.lead, on=granted.on)
+    if not compact:
+        done_means.turn_starts(store, agent)
+        git_steps.note(store, run.id, agent)  # before the brief, which says who commits
     # Every process the CLI starts inherits this mark, also those that leave its session.
     token = f"{run.id}-{uuid.uuid4().hex}"
     mark = f"{TURN_ENV}={token}"
@@ -491,6 +524,8 @@ def execute(
     if lost or not (compact or getattr(provider, "resumes", True)):
         prompt = record.with_summary(record.summary(store, agent, run.id), prompt)
     identity = identity_section(agent)
+    allowed = approvals.allowed(store, agent)
+    attribution = settings.attribution(store)
     ctx = RunContext(
         agent=agent,
         prompt=prompt,
@@ -499,15 +534,19 @@ def execute(
             project,
             role,
             trees=trees,
+            attribution=attribution,
             bot_coauthor=settings.bot_coauthor(store),
             workflow=workflow_brief(store, agent, role),
             team=bus.team_prompt(store, agent),
             memory=memory_section(store, run.id, agent, project),
             identity=identity,
+            runs=run_commands.brief(store, project) if project else "",
+            project_map=project_map.brief(store, project) if project and role.lead else "",
         )
         + preloaded,
         scratch=scratch,
         identity=identity,
+        attribution=attribution,
         mcp=mcp_server(agent),  # every agent; one that is not a lead gets the messaging tools
         lead=role.lead or task_workflow.step_starts_agents(store, agent),
         output_schema=None if compact else run.output_schema,
@@ -522,6 +561,10 @@ def execute(
         # commit guard among them; elsewhere the system prompt alone says who commits.
         no_commit=getattr(provider, "enforces_ownership", False)
         and task_workflow.commits_refused(store, agent),
+        stop_hook=() if compact else tuple(done_means.stop_hook(store, run.id, agent) or ()),
+        may=approvals.level(store, agent),
+        allowed_commands=tuple(sorted(each.what for each in allowed if each.command)),
+        protected_branches=tuple(branch_flow.protected_in(store, project)) if project else (),
         **settings.resolve(store, agent, role),
     )
     invocation = provider.invocation(ctx)
@@ -540,7 +583,7 @@ def execute(
         invocation = _plain(provider, plain_ctx)
     note_invocation(store, run.id, agent.id, invocation)
 
-    stderr_path = scratch / "stderr.log"
+    stderr_path = scratch / STDERR_FILE
     last_text, results, errors, reported_model, session_id = "", [], [], None, None
     # The size after the last model request (None after a compaction no request followed),
     # a compaction seen, and the context window per model from the results.
@@ -562,10 +605,11 @@ def execute(
     )
     in_repos = repo_trees.Turn(store, trees, agent.id)
     commands: set[str] = set()  # the calls that run one, by id: any of them may change files
+    refused: Ask | None = None  # what the turn stops for, to ask the owner
 
     def handle(event: Event) -> None:
         nonlocal session_id, reported_model, noted_capabilities, context, first_context
-        nonlocal compaction, answered, last_text, acted
+        nonlocal compaction, answered, last_text, acted, refused
         if event.session_id:
             store.set_session(agent.id, event.session_id)
             session_id = event.session_id
@@ -575,6 +619,16 @@ def execute(
                 noted_capabilities = note_server_statuses(
                     store, run.id, noted_capabilities, given, event.mcp
                 )
+            return
+        if event.kind == ASK and event.ask:
+            # Once the turn stops, nothing more of it runs.
+            known = event.ask in allowed and refused is None
+            if event.ask.id is not None:  # the CLI waits for the answer
+                tell(child, provider.answer_ask(event.ask, known), more=True)
+            if not known:
+                refused = refused or event.ask
+            elif event.ask.id is None:  # not asked again: the answer would change nothing
+                store.add_event(run.id, agent.id, "info", STILL_REFUSED)
             return
         if event.kind == "context":
             context = event.usage
@@ -661,11 +715,14 @@ def execute(
         known: dict[int, tuple[int, int]] = {}
         try:
             stream = turn_stream(provider)  # in here: a failure ends the started CLI
-            with contextlib.suppress(BrokenPipeError):  # a CLI that exited unasked
-                child.stdin.write(invocation.stdin)
-                child.stdin.close()
-            eof, exited_at = False, None
+            tell(child, invocation.stdin, more=invocation.asks)
+            eof, exited_at, stop_by = False, None, None
             while True:
+                if refused:
+                    # The CLI that asked ends the turn itself, with its cost; no other does.
+                    stop_by = stop_by or time.monotonic() + ASKED_GRACE_SECONDS
+                    if refused.id is None or time.monotonic() >= stop_by:
+                        break
                 try:
                     line = lines.get(timeout=0.5)
                 except queue.Empty:
@@ -688,6 +745,9 @@ def execute(
                     raw.flush()
                     for event in stream.feed(line):
                         handle(event)
+                    if answered:  # it asks nothing any more: the CLI ends once stdin does
+                        with contextlib.suppress(OSError):
+                            child.stdin.close()
                     if answered and role.lead:
                         # A lead's turn ends with its answer: a background command it left
                         # running must not keep it unreachable (the CLI would stay alive
@@ -702,9 +762,9 @@ def execute(
                 if stopped:
                     raise Stopped
             if not (answered and role.lead):  # a lead's turn ended above, with its answer
-                if eof:
+                if eof and not refused:
                     code = child.wait()
-                else:  # the CLI is gone; end whatever holds its stdout
+                else:  # the CLI is gone, or refused what it needs; end what is left of the turn
                     end_turn(child, mark)
                     code = child.returncode
             # The stream has ended (for a lead: with its answer) and the exit code is known;
@@ -755,6 +815,18 @@ def execute(
         store.add_event(run.id, agent.id, "info", submitted)
         if result and not result.is_error and code == 0:
             result = dataclasses.replace(result, text=submitted)
+    elif by_answer and not compact and not refused and code == 0 and result and not result.is_error:
+        answer = result.text or last_text  # the plan itself, which stays in the chat
+        if path := plans.from_answer(store, agent, run.id, answer):
+            note = plans.submitted(store, store.get_agent(agent.id) or agent, path)[0]
+            store.add_event(run.id, agent.id, "info", note)
+            record.note(store, run, note)
+    if refused:  # the owner is asked in the Inbox, and the answer starts the next turn
+        text = approvals.stopped(approvals.ask(store, agent, refused))
+        result = dataclasses.replace(
+            result or Event("result"), text=text, is_error=False, structured=None
+        )
+        code = 0
     if result and not result.is_error and code == 0:
         text = compact_summary(measured) if compact else result.text or last_text
         structured = result.structured
@@ -789,6 +861,21 @@ SESSION_LOST = (
     "The {provider} session of this chat no longer exists: a new one started from a summary of"
     " the chat's record"
 )
+
+
+STILL_REFUSED = "the program refused this although the owner allowed it in this chat"
+ASKED_GRACE_SECONDS = 10.0  # a CLI that was refused what it asked for ends its turn in this time
+
+
+def tell(child: subprocess.Popen[str], text: str, more: bool = False) -> None:
+    """Write to the CLI's stdin, and close it unless there may be `more`; a CLI that has exited
+    is told nothing."""
+    assert child.stdin
+    with contextlib.suppress(OSError, ValueError):  # it exited, or its stdin is closed
+        child.stdin.write(text)
+        child.stdin.flush()
+        if not more:
+            child.stdin.close()
 
 
 def complete_call(call: ToolCall, files: edits.Files, called: dict[str, float]) -> None:
@@ -939,7 +1026,6 @@ def without_unset_servers(
     return capabilities.Resolution(items, tuple(wirings)), unset
 
 
-PRIVATE_FILE_MODE = 0o600
 PRIVATE_RUN_FILE = re.compile(r"^mcp-(\d+)\.json\Z")  # config.mcp_config_file
 
 
@@ -971,14 +1057,8 @@ class PrivateFiles:
 
     def write(self, files: dict[Path, str]) -> None:
         for path, content in files.items():
-            directory = config.private_dir()
-            if path.parent != directory:
-                path.parent.mkdir(mode=config.PRIVATE_DIR_MODE, parents=True, exist_ok=True)
             self.paths.add(path)
-            path.unlink(missing_ok=True)
-            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
-            with os.fdopen(os.open(path, flags, PRIVATE_FILE_MODE), "w", encoding="utf-8") as out:
-                out.write(content)
+            config.write_private_file(path, content)
         if files:
             try:
                 self.sweep()
@@ -1050,14 +1130,15 @@ OWNERSHIP_SLOW = (
 
 def planning(store: Store, agent: Agent, scratch: Path) -> Planning | None:
     """The turn's plan review, for an agent planning or waiting for its review: until it is
-    approved, every turn of the agent runs in plan mode."""
-    if agent.plan_state not in (plans.PLANNING, plans.REVIEW):
+    approved, every turn of the agent runs in plan mode. None on a program without one, where the
+    turn's answer is the plan."""
+    if agent.plan_state not in (plans.PLANNING, plans.REVIEW) or not plans.holds(agent.provider):
         return None
     return Planning(
         agent_id=agent.id,
         plans_dir=plans.plans_dir(store, agent),
         setting=plans.relative_plans_dir(store, agent),
-        record=scratch / "plan-submitted",
+        record=scratch / plans.RECORD,
     )
 
 
@@ -1116,6 +1197,7 @@ def _child_env(
     env.update(invocation.env)
     # The desktop's secret signs for agents (preview.py); what an agent runs never sees it.
     env.pop(preview.SECRET_ENV, None)
+    env.pop(owner.ENV, None)  # the owner's (owner.py), in case a process kept it
     # Who runs the commands of this turn, for the command (grants: what it may give); a
     # sub-agent's runner inherits its lead's id from the lead's MCP server.
     env["ORCH_AGENT_ID"] = agent.id
@@ -1527,6 +1609,7 @@ def main(run_id: int) -> None:
         return
     kind = store.meta(run_id).kind
     store.update_run(run_id, pid=os.getpid())
+    store.mark_settling(run_id, True)  # until run_ended, below, has decided what follows
     signal.signal(signal.SIGTERM, _raise_stopped)
     signal.signal(signal.SIGINT, _raise_stopped)
     try:

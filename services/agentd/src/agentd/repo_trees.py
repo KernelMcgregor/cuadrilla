@@ -13,13 +13,44 @@ from __future__ import annotations
 import contextlib
 import os
 import shlex
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import config, copies, git, record, rules
+from . import config, copies, git, landing, record, rules
 from .models import Agent, Project, ToolCall
 from .store import Store
+
+BRANCH_PREFIX = "orch/"
+PREFIXES = (BRANCH_PREFIX, "feature/")  # that the owner can have the chats' branches begin with
+
+
+def prefix_of(store: Store, project: str) -> str:
+    """What the names of the project's new branches begin with (branch_flow.set_options)."""
+    with store.connection() as conn:
+        row = conn.execute(
+            "SELECT prefix FROM branch_flow_options WHERE project = ?", (project,)
+        ).fetchone()
+    return row["prefix"] if row and row["prefix"] in PREFIXES else BRANCH_PREFIX
+
+
+def bare(branch: str) -> str:
+    """An agent's branch without what it begins with."""
+    prefix = next((each for each in PREFIXES if branch.startswith(each)), "")
+    return branch.removeprefix(prefix)
+
+
+def is_agents(branch: str) -> bool:
+    """Whether only an agent's branch has such a name. A chat's on another prefix is told by
+    `chat_branches`: the owner's own begin with `feature/` too."""
+    return branch.startswith(BRANCH_PREFIX)
+
+
+def chat_branches(store: Store, project: str) -> set[str]:
+    """The branches of the project's agents, archived ones too."""
+    own = {agent.branch for agent in store.list_agents(project) if agent.branch}
+    return own | {tree.branch for trees in of_project(store, project).values() for tree in trees}
 
 
 @dataclass(frozen=True)
@@ -117,10 +148,16 @@ def sources(project: Project) -> list[Path]:
     return git.repositories_in(project.path)
 
 
-def ensure(store: Store, owner: Agent, project: Project) -> dict[str, str]:
+def ensure(
+    store: Store,
+    owner: Agent,
+    project: Project,
+    start: Callable[[Path], str | None] = lambda repo: None,
+) -> dict[str, str]:
     """Give the made workspace of `owner` the worktrees it lacks: each repository's when it is
     new, one cloned in since, and one whose directory was deleted. A name the chat made something
-    of itself stays the chat's. Returns the repositories that could not have one, with why."""
+    of itself stays the chat's. `start`: what a new branch in a repository starts from, None for
+    what is checked out there (branch_flow.start_ref). Returns the repositories that could not have one, with why."""
     copy = copies.of(project.name, owner.id, owner.cwd)
     if not copy.made or copy.repos is None:
         return {}
@@ -136,23 +173,32 @@ def ensure(store: Store, owner: Agent, project: Project) -> dict[str, str]:
                     git.git(repo, "worktree", "prune")
                     git.add_worktree(repo, path, tree.branch, tree.start)
                 else:
-                    _add(store, owner, copy, repo, path)
+                    _add(store, owner, copy, repo, path, start)
             except (git.GitError, OSError) as exc:
                 failed[repo.name] = str(exc)
     return failed
 
 
-def _add(store: Store, owner: Agent, copy: copies.Copy, repo: Path, path: Path) -> None:
-    """A new repository of the workspace, on a branch from what is checked out in the owner's
-    checkout, or from the branch of the agent the workspace starts from."""
+def _add(
+    store: Store,
+    owner: Agent,
+    copy: copies.Copy,
+    repo: Path,
+    path: Path,
+    begin: Callable[[Path], str | None],
+) -> None:
+    """A new repository of the workspace, on a branch from `begin`'s, else from what is checked out
+    in the owner's checkout, or from the branch of the agent the workspace starts from."""
     git.ensure_initial_commit(repo)
     head = git.git(repo, "rev-parse", "HEAD", timeout=git.CHECK_TIMEOUT)
-    base = git.head_branch(repo) or head
-    if owner.base_ref and git.branch_exists(repo, from_branch := branch_of(owner.base_ref)):
+    base = begin(repo) or git.head_branch(repo) or head
+    first = store.get_agent(owner.base_ref) if owner.base_ref else None
+    if first and git.branch_exists(repo, from_branch := _branch(store, first, repo.name)):
         base = from_branch
-    ref = f"refs/heads/{base}" if base != head else head
+    here = base != head and git.branch_exists(repo, base)
+    ref = f"refs/heads/{base}" if here else base
     start = git.git(repo, "rev-parse", f"{ref}^{{commit}}", timeout=git.CHECK_TIMEOUT)
-    branch = branch_of(owner.id)
+    branch = _branch(store, owner, repo.name)
     copies.leave_out(copy, repo.name)  # first: its files are never the copy's
     with store.connection() as conn:  # before the worktree, so that none is there unrecorded
         conn.execute(
@@ -168,14 +214,14 @@ def _add(store: Store, owner: Agent, copy: copies.Copy, repo: Path, path: Path) 
         raise
 
 
-def begin_at(store: Store, agent_id: str, name: str, base: str, start: str) -> None:
+def begin_at(store: Store, agent: Agent, name: str, base: str, start: str) -> None:
     """Have the agent's branch in the repository `name` start from `base`, at the commit `start`,
     when its workspace is made (ensure)."""
     with store.connection() as conn:
         conn.execute(
             "INSERT INTO agent_repos (agent_id, name, branch, base_ref, start)"
             " VALUES (?, ?, ?, ?, ?)",
-            (agent_id, name, branch_of(agent_id), base, start),
+            (agent.id, name, branch_of(agent, prefix_of(store, agent.project or "")), base, start),
         )
 
 
@@ -184,8 +230,46 @@ def _forget(store: Store, agent_id: str, name: str) -> None:
         conn.execute("DELETE FROM agent_repos WHERE agent_id = ? AND name = ?", (agent_id, name))
 
 
-def branch_of(agent_id: str) -> str:
-    return f"orch/{agent_id}"
+def branch_of(owner: Agent, prefix: str = BRANCH_PREFIX) -> str:
+    """The branch a copy's owner gets in the repositories: its folder's name (branch_names.py)."""
+    return prefix + Path(owner.cwd).name
+
+
+def _branch(store: Store, owner: Agent, name: str) -> str:
+    """The owner's branch in the repository `name`: the recorded one, else the one it has in the
+    others, which may have been renamed since they were made."""
+    trees = of_project(store, owner.project or "").get(owner.id, [])
+    here = next((tree for tree in trees if tree.name == name), None)
+    if trees:
+        return (here or trees[0]).branch
+    return branch_of(owner, prefix_of(store, owner.project or ""))
+
+
+def rename(store: Store, owner: Agent, trees: list[Tree], branch: str) -> None:
+    """Give the owner's branch in every repository of its workspace the new name `branch`, and
+    tell the workspaces that started from it. Raises GitError, with all of them as they were."""
+    done: list[Tree] = []
+    try:
+        for tree in trees:
+            git.git(tree.repo, "branch", "-m", tree.branch, branch, timeout=git.CHECK_TIMEOUT)
+            done.append(tree)
+        with store.transaction() as conn:
+            for tree in trees:
+                conn.execute(
+                    "UPDATE agent_repos SET branch = ? WHERE agent_id = ? AND name = ?",
+                    (branch, owner.id, tree.name),
+                )
+                conn.execute(
+                    "UPDATE agent_repos SET base_ref = ? WHERE base_ref = ? AND name = ?"
+                    " AND agent_id IN (SELECT id FROM agents WHERE project = ?)",
+                    (branch, tree.branch, tree.name, owner.project),
+                )
+            landing.rename_base(conn, owner.project or "", trees[0].branch, branch)
+    except BaseException:
+        for tree in done:
+            with contextlib.suppress(git.GitError):
+                git.git(tree.repo, "branch", "-m", branch, tree.branch, timeout=git.CHECK_TIMEOUT)
+        raise
 
 
 def touched(tree: Tree) -> bool:
@@ -422,10 +506,17 @@ def described(trees: list[Tree]) -> str:
     return ", ".join(f"`{tree.name}` (from `{tree.base_ref}`)" for tree in trees)
 
 
-def brief(trees: list[Tree], folder: str) -> str:
-    """What an agent of the workspace is told about where it works."""
+SAY_WHICH = (
+    "In your plan, or in your first message to the user when you write no plan, say which of these"
+    " repositories the task touches and, for each of the others, why it does not."
+)
+
+
+def brief(trees: list[Tree], folder: str, lead: bool = False) -> str:
+    """What an agent of the workspace is told about where it works; a `lead` also says which
+    repositories its task is about."""
     branch = trees[0].branch
-    return (
+    text = (
         f"Your working directory has the shape of `{folder}`, a folder that holds several Git"
         f" repositories. Each is a worktree here, on the branch `{branch}`: {described(trees)}."
         f" Change files only here, never in `{folder}` itself. Change whichever repositories the"
@@ -435,3 +526,4 @@ def brief(trees: list[Tree], folder: str) -> str:
         f" here are a copy {config.PROJECT_NAME} keeps: they have no Git, and the user applies"
         " your changes to them."
     )
+    return f"{text} {SAY_WHICH}" if lead else text

@@ -293,6 +293,16 @@ def from_data(data: dict[str, Any], source: str = "", origin: str = "") -> Workf
     )
 
 
+def plans_itself(workflow: Workflow) -> bool:
+    """Whether the workflow has the owner approve a plan of its own: a gate between two of its
+    steps, or, without steps, `gates.plan`. The Plan first dial is not read then
+    (plan_first.py)."""
+    if not workflow.stepped:
+        return workflow.gates.get("plan") is True
+    work = [n for n, step in enumerate(workflow.steps) if "agent" in step or "parallel" in step]
+    return any("gate" in step and work[0] < n < work[-1] for n, step in enumerate(workflow.steps))
+
+
 def as_team(workflow: Workflow) -> Workflow | None:
     """The workflow as a lead that runs no steps takes it: one lead and its team
     (docs/workflows.md#outside-a-chat). A file with steps keeps its roles, messaging,
@@ -542,6 +552,11 @@ def _check_steps(steps: list[dict[str, Any]], end: dict[str, Any]) -> None:
                     raise _Invalid(
                         f"{where}.parallel.steps.{n}.loop: a loop goes on the whole parallel"
                         " block, not inside it"
+                    )
+                if "done_means" in sub:
+                    raise _Invalid(
+                        f"{where}.parallel.steps.{n}.done_means: a parallel step is not checked by"
+                        " itself; put it on the step after the block"
                     )
                 _check_agent(sub["agent"], f"{where}.parallel.steps.{n}.agent")
             if "until" in block and block.get("wait") != "first":

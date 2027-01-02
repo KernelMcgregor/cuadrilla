@@ -165,6 +165,31 @@ def test_fable_workflows_are_not_offered_without_the_owners_consent(
         auto_pick.pick(orch.store, on_claude, "frontier", WHY)
 
 
+def test_a_message_that_changes_no_file_runs_no_workflow_and_the_next_picks(
+    orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lead = auto(orch, project, monkeypatch)
+    text = brief(orch, lead)
+    assert "with `none`" in text and "`quick_action`" in text
+
+    assert mcp_server.pick_workflow("none", "")["workflow"] == "none"
+    end_turn(orch)
+    orch.chat_list(project)  # its sweep starts nothing either
+    assert step_runs.latest(orch.store, lead) is None
+    chat = next(c for c in orch.chat_list(project) if c["id"] == lead)
+    assert chat["workflow"] is None and chat["needs_no_workflow"] is True
+    assert chat["state"] == "in_review"
+    assert notes(orch, lead) == []
+
+    orch.send(lead, "Now fix the banner")
+    mcp_server.pick_workflow("solo", WHY)
+    end_turn(orch)
+    run = run_of(orch, lead)
+    assert (run.workflow, run.task) == ("solo", "Now fix the banner")
+    chat = next(c for c in orch.chat_list(project) if c["id"] == lead)
+    assert chat["workflow"] == "solo" and chat["needs_no_workflow"] is False
+
+
 def test_a_turn_that_picks_nothing_runs_default_and_says_so(
     orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:

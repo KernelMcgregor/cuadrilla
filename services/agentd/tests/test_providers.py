@@ -15,7 +15,7 @@ from agentd import memory
 from agentd.loadout import Loadout
 from agentd.models import Agent, Event, Usage
 from agentd.providers import McpServer, RunContext, claude, get, kit
-from agentd.providers.claude import loadout_flags
+from agentd.providers.claude import loadout_flags, subject_hook
 
 # The real lookup; conftest replaces the module attribute with a recorded answer.
 REAL_REQUEST_MODEL_LIST = claude.request_model_list
@@ -344,7 +344,8 @@ def test_claude_memory_adds_write_and_edit_behind_the_guard_on_every_turn(
     )
     settings = json.loads(argv[argv.index("--settings") + 1])
     assert "disableAllHooks" not in settings  # a user's or project's kill switch is respected
-    (entry,) = settings["hooks"]["PreToolUse"]
+    entry, warning = settings["hooks"]["PreToolUse"]
+    assert warning == subject_hook()
     assert entry["matcher"] == "Write|Edit|MultiEdit|NotebookEdit"
     command = entry["hooks"][0]["command"]
     assert command.startswith(sys.executable) and command.endswith("memory_guard.py || exit 2")
@@ -358,7 +359,8 @@ def test_claude_memory_adds_write_and_edit_behind_the_guard_on_every_turn(
     assert message["message"]["content"] == [{"type": "text", "text": "do it"}]
     # Without memory: as before, nothing waits for a canary.
     assert plain.canary is None and plain.stdin == "do it"
-    assert "hooks" not in settings_of(plain.argv) and "--input-format" not in plain.argv
+    assert settings_of(plain.argv)["hooks"] == {"PreToolUse": [subject_hook()]}
+    assert "--input-format" not in plain.argv
     assert (
         plain.argv[plain.argv.index("--tools") + 1]
         == "Bash,Read,Glob,Grep,TaskCreate,TaskUpdate,TaskList"
@@ -402,7 +404,8 @@ def test_claude_memory_leaves_tools_that_already_write_alone(tmp_path: Path) -> 
     ).argv
     default = claude.invocation(loadout_context(tmp_path, Loadout(memory=True), False)).argv
 
-    assert "hooks" not in settings_of(worker) and "hooks" not in settings_of(default)
+    assert settings_of(worker)["hooks"] == {"PreToolUse": [subject_hook()]}
+    assert settings_of(default)["hooks"] == {"PreToolUse": [subject_hook()]}
     assert (
         worker[worker.index("--tools") + 1]
         == "Bash,Read,Edit,Write,Glob,Grep,TaskCreate,TaskUpdate,TaskList"

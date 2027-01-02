@@ -17,7 +17,11 @@ export interface AgentView {
   id: string;
   project: string;
   name: string;
+  /** Its chat's title, on the lead of one; null or missing: it leads none, or an older agentd. */
+  title?: string | null;
   role: string;
+  /** What it is for, in one line; null or missing: not said, or an older agentd. */
+  purpose?: string | null;
   provider: string;
   /** What the next turn runs with: the agent's own, else its project's or the default. */
   model: string | null;
@@ -29,6 +33,8 @@ export interface AgentView {
   /** Whether that worktree has a `.claude/launch.json`: the IDE shows its preview then. */
   launch_config?: boolean;
   branch: string | null;
+  /** What that started from; null: the project's base branch. Older agentd: none. */
+  base_ref?: string | null;
   /** The only paths it may edit, relative to its worktree; null: no restriction. */
   owned_paths?: string[] | null;
   /** The provider's conversation, null before its first turn. */
@@ -63,8 +69,13 @@ export interface ProjectView {
   git?: boolean;
   /** Its repositories (ADR 0019); older agentd: none. */
   repos?: { name: string; path: string; branch: string | null }[];
+  /** The system refuses to let the service read the folder, so `git` and `repos` say nothing;
+   *  older agentd: none. */
+  refused?: boolean;
   /** The program its chats run on unless they name one; older agentd: none. */
   default_provider?: string;
+  /** When its map last changed (.knowledge/map/); null or missing: it has none, or an older agentd. */
+  map?: string | null;
   agents: AgentView[];
 }
 
@@ -73,6 +84,55 @@ export interface ProjectView {
  *  it over. */
 export const childRepos = (project: ProjectView | null | undefined) =>
   project?.git === false ? (project.repos ?? []).filter((repo) => repo.path !== project.path) : [];
+
+/** The entry a memory card proposes. */
+export interface MemoryEntry {
+  title?: string;
+  body?: string;
+  type?: string;
+  topic?: string;
+  /** From the owner's corrections (core/corrections.py). */
+  learned?: boolean;
+  /** The curator's run it is from (memories.propose_curated). */
+  run?: number;
+}
+
+/** The entry of a memory card; null: the decision is of another kind. */
+export const memoryEntry = (decision: DecisionView): MemoryEntry | null =>
+  decision.kind === "memory" ? ((decision.candidate ?? null) as MemoryEntry | null) : null;
+
+/** A quick action's card (`card_of` in services/agentd/src/agentd/core/quick_actions.py). */
+export interface QuickAction {
+  action: string;
+  heading: string;
+  /** Its button, and the answer that does it. */
+  confirm: string;
+  /** Why it asks: "Your profile asks before pull requests." */
+  asks: string;
+  /** The pull requests' or the commits'; null: it has none. */
+  title: string | null;
+  body: string | null;
+  repos: QuickActionRepo[];
+  commands: string[];
+  /** Goes with the answer, which is for the card as you saw it. */
+  version: string;
+}
+
+export interface QuickActionRepo {
+  /** Null: the project's only one. */
+  name: string | null;
+  source: string | null;
+  target: string | null;
+  commits: number | null;
+  files: number | null;
+  /** The files, commits or pull request it is about. */
+  names: string[];
+  notes: string[];
+  /** Your checkout, where its files change. */
+  checkout: string | null;
+  /** Why there is nothing to do here; the rest is null then. */
+  skipped: string | null;
+}
 
 export interface DecisionView {
   id: number;
@@ -85,23 +145,15 @@ export interface DecisionView {
   options?: string[];
   recommendation?: string | null;
   created_at?: string;
-  /** `plan`: a plan review; `memory`: a memory card; null: a question or a question card. */
+  /** `plan`: a plan review; `memory`: a memory card; `quick_action`: what a lead asks to do on your
+   *  checkouts (chat/QuickActionCard.tsx); null: a question or a question card. */
   kind?: string | null;
   /** A plan review: the plan file it is about. */
   plan_path?: string | null;
   /** Every question, the first one included; several for a question card. */
   questions?: { question: string; options: string[]; recommendation: string | null }[];
-  /** A memory card: the entry proposed. */
-  candidate?: {
-    title?: string;
-    body?: string;
-    type?: string;
-    topic?: string;
-    /** From the owner's corrections (core/corrections.py). */
-    learned?: boolean;
-    /** The curator's run it is from (memories.propose_curated). */
-    run?: number;
-  } | null;
+  /** A memory card: the entry proposed; a quick action: its card. */
+  candidate?: MemoryEntry | QuickAction | null;
   agent_name?: string;
   /** `archived` (an answer restores it), `gone`, or null. */
   agent_state?: string | null;
@@ -139,7 +191,22 @@ export interface ServerView {
   pid: number | null;
   /** An agent's id, `user`, or null when it could not be told. */
   started_by: string | null;
+  /** The name of the project's run command that started it; null for another. Older agentd: none. */
+  run?: string | null;
   since: string | null;
+}
+
+/** A chat whose change waits for you to try it (`ready_to_test` in agentd's core/ready.py). */
+export interface ReadyView {
+  chat: string;
+  project: string | null;
+  /** The checks that made it ready, and when they ended. */
+  round: number;
+  since: string | null;
+  /** Its Preview starts by itself. */
+  preview: boolean;
+  /** Who commits, by the profile: `you` or `step`. */
+  commits: string;
 }
 
 export interface LiveState {
@@ -150,6 +217,8 @@ export interface LiveState {
   settings?: SettingsView;
   /** Older agentd: none. */
   servers: ServerView[];
+  /** Older agentd: none. */
+  ready?: ReadyView[];
   /** Overnight mode (overnight/overnight.ts); older agentd: none. */
   overnight?: OvernightView;
 }
@@ -172,6 +241,7 @@ export function asLiveState(raw: unknown): LiveState | null {
     servers: list<ServerView>(body.servers).filter(
       (each) => typeof each?.chat === "string" && typeof each.port === "number",
     ),
+    ready: list<ReadyView>(body.ready).filter((each) => typeof each?.chat === "string"),
     ...(overnight !== null && { overnight }),
   };
 }

@@ -16,7 +16,10 @@ import type {
 
 import type { ChatPush, Method } from "../main/agentd";
 import type { BranchList } from "../main/branches";
-import type { DictationSetup, Engine } from "../main/dictation";
+import type { NewPull, NewPullResult } from "../main/branchPull";
+import type { ConflictedFileResult, ConflictState, WhichSide } from "../main/conflicts";
+import type { DiagramFormat, DiagramRef } from "../main/diagrams";
+import type { DictationSetup, Engine, Fix, Started } from "../main/dictation";
 import type { PickedElement } from "../main/elementPick";
 import type { FileList } from "../main/files";
 import type { BranchChecks, PullsResult } from "../main/forge";
@@ -28,9 +31,11 @@ import type { Folder, OpenResult, ShownFolder } from "../main/folders";
 import type { CommitDetails } from "../main/commit";
 import type { FileDiff, Side } from "../main/fileDiff";
 import type { GitGraph, GitHead } from "../main/git";
+import type { TaskWork } from "../main/tasks";
+import type { Hunk } from "../main/hunks";
 import type { SourceState, SyncAction, SyncResult } from "../main/source";
 import type { PreviewLog } from "../main/previewLog";
-import type { PreviewTab, Rect, Size, Still } from "../main/previews";
+import type { PreviewTab, Rect, Redrawn, Size, Still } from "../main/previews";
 import type { ReleaseStatus } from "../main/release";
 import type { RepoSummary } from "../main/repos";
 import type {
@@ -98,6 +103,8 @@ const api = {
     /** Make a folder of this name in one chosen in the system's picker, and open it. */
     create: (name: string, withGit: boolean): Promise<OpenResult> =>
       ipcRenderer.invoke("folder:create", name, withGit),
+    /** Open System Settings where macOS lets the app read a folder. */
+    openPrivacy: (): Promise<void> => ipcRenderer.invoke("folder:openPrivacy"),
     /** The folder's files, by their paths in it (src/main/files.ts). */
     files: (): Promise<FileList> => invoke("folder:files"),
     /** The text of one of them; a thrown error says why it can't be shown. */
@@ -202,7 +209,8 @@ const api = {
     cancel: (): Promise<void> => ipcRenderer.invoke("forge:signInCancel"),
   },
   /** The Git of the window's folder. `repo` names one of its repositories, by its directory, when
-   *  it holds several (src/main/repos.ts). */
+   *  it holds several (src/main/repos.ts); `chat`, a chat's id, means its worktree in place of
+   *  your checkout (src/main/tasks.ts). */
   git: {
     /** The folder's repositories: its own, or those one level down in it; none without Git. */
     repos: (): Promise<RepoSummary[]> => ipcRenderer.invoke("git:repos"),
@@ -219,6 +227,8 @@ const api = {
     /** The window's folder for Source control: its branch, changes and commits to push and pull;
      *  null without Git. */
     source: (repo?: string): Promise<SourceState | null> => ipcRenderer.invoke("git:source", repo),
+    /** What each chat has in its worktree: its changes, and its commits that haven't landed. */
+    tasks: (): Promise<TaskWork[]> => ipcRenderer.invoke("git:tasks"),
     /** Fetch, Pull or Push the window's folder; a failure says why, in git's words. */
     sync: (action: SyncAction, repo?: string): Promise<SyncResult> =>
       ipcRenderer.invoke("git:sync", action, repo),
@@ -226,8 +236,8 @@ const api = {
     addRemote: (url: string, repo?: string): Promise<SyncResult> =>
       ipcRenderer.invoke("git:addRemote", url, repo),
     /** A changed file before and after: what is staged of it, or what isn't. */
-    diff: (path: string, side: Side, repo?: string): Promise<FileDiff> =>
-      ipcRenderer.invoke("git:diff", path, side, repo),
+    diff: (path: string, side: Side, repo?: string, chat?: string): Promise<FileDiff> =>
+      ipcRenderer.invoke("git:diff", path, side, repo, chat),
     /** A commit's message and files, by its full hash; null when it can't be read. */
     commitDetails: (hash: string, repo?: string): Promise<CommitDetails | null> =>
       ipcRenderer.invoke("git:commitDetails", hash, repo),
@@ -235,25 +245,75 @@ const api = {
     commitDiff: (hash: string, path: string, repo?: string): Promise<FileDiff> =>
       ipcRenderer.invoke("git:commitDiff", hash, path, repo),
     /** Puts changes in the next commit, or takes them out; paths as `source` lists them. */
-    stage: (paths: string[], repo?: string): Promise<SyncResult> =>
-      ipcRenderer.invoke("git:stage", paths, repo),
-    unstage: (paths: string[], repo?: string): Promise<SyncResult> =>
-      ipcRenderer.invoke("git:unstage", paths, repo),
+    stage: (paths: string[], repo?: string, chat?: string): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:stage", paths, repo, chat),
+    unstage: (paths: string[], repo?: string, chat?: string): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:unstage", paths, repo, chat),
+    /** The same for one hunk of a file, as `diff` lists them; refused once it has changed. */
+    stageHunk: (path: string, hunk: Hunk, repo?: string, chat?: string): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:stageHunk", path, hunk, repo, chat),
+    unstageHunk: (path: string, hunk: Hunk, repo?: string, chat?: string): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:unstageHunk", path, hunk, repo, chat),
     /** Undoes what isn't staged of a file; a new file goes to the Trash. */
-    discard: (path: string, repo?: string): Promise<SyncResult> =>
-      ipcRenderer.invoke("git:discard", path, repo),
-    /** Commits what is staged. */
-    commit: (message: string, repo?: string): Promise<SyncResult> =>
-      ipcRenderer.invoke("git:commit", message, repo),
+    discard: (path: string, repo?: string, chat?: string): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:discard", path, repo, chat),
+    /** Commits what is staged. `seen`: the branch it is meant for, refused on another. */
+    commit: (message: string, repo?: string, chat?: string, seen?: string | null): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:commit", message, repo, chat, seen),
+    /** Commits what is staged in your checkout and pushes it: to the branch's remote or, with `to`,
+     *  to another branch there, one of `remoteBranches` or a new one. */
+    commitPush: (message: string, to?: string, repo?: string, seen?: string | null): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:commitPush", message, to, repo, seen),
+    /** Every branch of the remotes (`origin/main`), as last fetched. */
+    remoteBranches: (repo?: string): Promise<string[]> =>
+      ipcRenderer.invoke("git:remoteBranches", repo),
+    /** Opens a pull request of the branch checked out, already pushed, into `base`. */
+    openBranchPull: (pull: NewPull, repo?: string): Promise<NewPullResult> =>
+      ipcRenderer.invoke("git:openBranchPull", pull, repo),
+    /** What a merge, a rebase, a cherry-pick or a revert left in conflict; null: none is unfinished
+     *  and nothing conflicts. */
+    conflicts: (repo?: string, chat?: string): Promise<ConflictState | null> =>
+      ipcRenderer.invoke("git:conflicts", repo, chat),
+    /** Both sides of each conflict of one of its files. */
+    conflictedFile: (path: string, repo?: string, chat?: string): Promise<ConflictedFileResult> =>
+      ipcRenderer.invoke("git:conflictedFile", path, repo, chat),
+    /** Writes `result` in the place of a conflict (null: both sides again); refused when its
+     *  sides are not `seen` any more. */
+    chooseConflict: (
+      path: string,
+      index: number,
+      result: string | null,
+      seen: { yours: string; theirs: string },
+      repo?: string,
+      chat?: string,
+    ): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:chooseConflict", path, index, result, seen, repo, chat),
+    /** Takes a whole file from one side, and marks it resolved. */
+    keepSide: (path: string, side: WhichSide, repo?: string, chat?: string): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:keepSide", path, side, repo, chat),
+    /** Marks a file resolved: it is staged. */
+    resolveFile: (path: string, repo?: string, chat?: string): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:resolveFile", path, repo, chat),
+    /** Puts the files' conflicts back as Git made them. */
+    reopenConflicts: (paths: string[], repo?: string, chat?: string): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:reopenConflicts", paths, repo, chat),
+    /** Commits the merge, or goes on with the rebase. */
+    finishMerge: (repo?: string, chat?: string): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:finishMerge", repo, chat),
+    /** Puts everything back as it was before the merge or the rebase. */
+    abortMerge: (repo?: string, chat?: string): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:abortMerge", repo, chat),
     /** The local branches and those only a remote has; null without Git. */
     branches: (repo?: string): Promise<BranchList | null> =>
       ipcRenderer.invoke("git:branches", repo),
-    /** Checks out one of `branches`; git's reason when your changes are in the way. */
-    switchBranch: (name: string, repo?: string): Promise<SyncResult> =>
-      ipcRenderer.invoke("git:switchBranch", name, repo),
-    /** A new branch from the commit checked out, switched to. */
-    createBranch: (name: string, repo?: string): Promise<SyncResult> =>
-      ipcRenderer.invoke("git:createBranch", name, repo),
+    /** Checks out one of `branches` with your uncommitted changes; refused, with nothing changed,
+     *  when they conflict there, and always in a chat's worktree. */
+    switchBranch: (name: string, repo?: string, chat?: string): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:switchBranch", name, repo, chat),
+    /** A new branch from a branch or a commit, else from the commit checked out, switched to. The
+     *  same in each of `repos`, in a folder that holds several. */
+    createBranch: (name: string, from?: string, repos?: string[]): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:createBranch", name, from, repos),
     renameBranch: (name: string, to: string, repo?: string): Promise<SyncResult> =>
       ipcRenderer.invoke("git:renameBranch", name, to, repo),
     /** How many commits a delete of the branch would lose; null when there is no such branch. */
@@ -272,9 +332,10 @@ const api = {
       ipcRenderer.invoke("git:applyStash", hash, repo),
     dropStash: (hash: string, repo?: string): Promise<SyncResult> =>
       ipcRenderer.invoke("git:dropStash", hash, repo),
-    /** The project's open pull requests, or why they can't be read (no remote, no sign-in). */
-    pulls: (project: string, repo?: string): Promise<PullsResult> =>
-      ipcRenderer.invoke("git:pulls", project, repo),
+    /** The project's open pull requests, or why they can't be read (no remote, no sign-in).
+     *  `fresh`: the host is asked now, as one was just opened. */
+    pulls: (project: string, repo?: string, fresh?: boolean): Promise<PullsResult> =>
+      ipcRenderer.invoke("git:pulls", project, repo, fresh),
     /** The checks of the pushed branches that no open pull request is from, by name. */
     branchChecks: (project: string, repo?: string): Promise<BranchChecks> =>
       ipcRenderer.invoke("git:branchChecks", project, repo),
@@ -380,10 +441,21 @@ const api = {
   terminal: {
     /** The agent's live terminal, or a new shell in its worktree (always a new one with
      *  `another`); a thrown error says why not. */
-    async open(agentId: string, another = false): Promise<TerminalInfo> {
-      const result: CallResult = await ipcRenderer.invoke("terminal:open", agentId, another);
+    async open(agentId: string, another = false, repo: string | null = null): Promise<TerminalInfo> {
+      const result: CallResult = await ipcRenderer.invoke("terminal:open", agentId, another, repo);
       if (!result.ok) throw new Error(result.error);
       return result.data as TerminalInfo;
+    },
+    /** Run the project's confirmed run commands in the agent's worktree, a terminal each; those
+     *  that run already are left alone. */
+    async run(agentId: string): Promise<void> {
+      const result: CallResult = await ipcRenderer.invoke("terminal:run", agentId);
+      if (!result.ok) throw new Error(result.error);
+    },
+    /** End a run command and start it again in the same terminal. */
+    async restart(id: string): Promise<void> {
+      const result: CallResult = await ipcRenderer.invoke("terminal:restart", id);
+      if (!result.ok) throw new Error(result.error);
     },
     /** Take the agent's conversation over in a terminal (agentd holds its turns meanwhile);
      *  a thrown error says why not, such as a turn that is running. */
@@ -413,14 +485,12 @@ const api = {
       return () => ipcRenderer.removeListener("terminal:changed", listener);
     },
   },
-  /** Dictation (src/main/dictation.ts): the main process holds the Deepgram key, whisper.cpp
+  /** Dictation (src/main/dictation.ts): the main process holds the engines, the Deepgram key
    *  and the stream; the page sends the microphone's PCM and hears the transcript back. */
   dictation: {
     /** The engine chosen and what each has: never the key itself. */
     setup: (): Promise<DictationSetup> => invoke("dictation:setup"),
     setEngine: (engine: Engine): Promise<void> => invoke("dictation:setEngine", engine),
-    /** Whether a key is kept; the key itself never comes back. */
-    hasKey: (): Promise<boolean> => ipcRenderer.invoke("dictation:hasKey"),
     saveKey: (key: string): Promise<void> => invoke("dictation:saveKey", key),
     forgetKey: (): Promise<void> => invoke("dictation:forgetKey"),
     /** Downloads whisper.cpp's speech model; `onDownload` tells how far it has come. */
@@ -431,8 +501,13 @@ const api = {
       ipcRenderer.on("dictation:download", listener);
       return () => ipcRenderer.removeListener("dictation:download", listener);
     },
-    /** A new dictation's id; this window's last one ends. A thrown error says why not. */
-    start: (): Promise<string> => invoke("dictation:start"),
+    /** A new dictation's id, once its engine hears, or why there is none; this window's last one
+     *  ends. */
+    start: (): Promise<Started> => invoke("dictation:start"),
+    /** Ends this window's dictation without its last words, also one that still starts. */
+    cancel: (): void => ipcRenderer.send("dictation:cancel"),
+    /** Opens the pane of System Settings that puts `fix` right. */
+    openSystem: (fix: Fix): Promise<void> => invoke("dictation:openSystem", fix),
     audio: (id: string, pcm: ArrayBuffer): void => ipcRenderer.send("dictation:audio", id, pcm),
     /** No more audio: the last words come, then `onEnded`. */
     stop: (id: string): void => ipcRenderer.send("dictation:stop", id),
@@ -450,6 +525,17 @@ const api = {
       return () => ipcRenderer.removeListener("dictation:ended", listener);
     },
   },
+  /** The diagrams' pages (src/main/diagrams.ts): the frame that shows one loads it by its address;
+   *  each call throws why there is none. */
+  diagram: {
+    /** Has the page drawn where it isn't yet, so that the frame finds it. */
+    prepare: (ref: DiagramRef): Promise<void> => invoke("diagram:prepare", ref),
+    /** Opens the page in your browser. */
+    open: (ref: DiagramRef): Promise<void> => invoke("diagram:open", ref),
+    /** Asks where to save it; false when you cancelled. */
+    export: (ref: DiagramRef, format: DiagramFormat, title: string, dark: boolean): Promise<boolean> =>
+      invoke("diagram:export", ref, format, title, dark),
+  },
   /** The browser preview's tabs, kept by the main process (src/main/previews.ts). Each call
    *  throws with the main process's message when it fails: a URL it won't open, say. */
   preview: {
@@ -457,6 +543,9 @@ const api = {
     /** A new tab on the worktree's session, in front; its id. */
     open: (worktree: string, url?: string): Promise<string> =>
       invoke("preview:open", worktree, url),
+    /** The Preview of a chat that is ready to test: its run commands and its page, once per
+     *  change. Throws why the commands could not be run. */
+    start: (chatId: string): Promise<void> => invoke("preview:start", chatId),
     navigate: (id: string, url: string): Promise<void> => invoke("preview:navigate", id, url),
     back: (id: string): Promise<void> => invoke("preview:back", id),
     forward: (id: string): Promise<void> => invoke("preview:forward", id),
@@ -468,6 +557,10 @@ const api = {
     pick: (id: string): Promise<PickedElement | null> => invoke("preview:pick", id),
     /** What the tab in front shows now, to draw while the window covers its page. */
     still: (id: string): Promise<Still | null> => invoke("preview:still", id),
+    /** The same page laid out for another `area` while it stays off the window, and where its
+     *  picked element went; null when the page was placed or changed meanwhile. */
+    redraw: (id: string, area: Rect, device: Size | null): Promise<Redrawn | null> =>
+      invoke("preview:redraw", id, area, device),
     cancelPick: (): Promise<void> => invoke("preview:cancelPick"),
     /** What the tab's page has logged and fetched: text, to be shown as text. */
     log: (id: string): Promise<PreviewLog> => invoke("preview:log", id),

@@ -11,13 +11,20 @@ repository's issues ([CONTRIBUTING.md](CONTRIBUTING.md)).
 | isolation | | [devcontainers](#devcontainers), [permissions](#permission-profiles-and-approvals) | |
 | integrations | | [harnesses](#more-harness-integrations), [ACP](#acp-as-a-generic-provider), [GitHub](#github-automations), [trackers](#issue-tracker-links-for-the-board) | |
 | workflow | [code view](#worktree-code-view) | [merging](#merge-assistance), [playbooks](#reusable-playbooks), [schedules](#scheduled-and-event-triggered-turns) | |
-| operations | [CI](#ci-for-the-public-repository) | [releases](#safe-upgrades-and-releases), [observability](#observability), [costs](#budgets-and-cost-reports), [backup](#state-backup-export-and-move), [refactoring](#the-rest-of-the-internal-refactoring) | |
+| operations | | [releases](#safe-upgrades-and-releases), [observability](#observability), [costs](#budgets-and-cost-reports), [backup](#state-backup-export-and-move), [refactoring](#the-rest-of-the-internal-refactoring) | |
 | platforms | [Linux](#linux-tested-end-to-end) | | [Windows](#windows-support) |
 | team | | | [team projects](#team-level-project-management) |
 
-The near term makes the dashboard reachable safely and the agents' work visible. The next
-phase isolates agents, connects them to more tools, and makes long-running use dependable.
-The later phase is for what needs shared state or a new platform layer.
+The direction is **your codebase's agent**: one that knows every repository in your folder, shows it
+as diagrams, and does what you ask in a sentence, coding or not
+([ADR 0035](docs/adr/0035-codebase-agent.md)). Its first version is built:
+[quick actions](docs/usage.md#quick-actions), [Git in any
+direction](docs/usage.md#moving-work-between-branches), and [diagrams with the project
+map](docs/capabilities.md#diagrams-diagrams).
+
+The near term makes the dashboard reachable safely, and makes the agents' work visible. The next
+phase isolates agents, connects them to more tools, and makes long-running use dependable. The
+later phase is for what needs shared state or a new platform layer.
 
 ## Near term
 
@@ -57,38 +64,24 @@ Which actions are allowed remotely: everything, or only reading and answering de
 
 #### Worktree code view
 
-**What it means.** You could look at the code an agent wrote without opening a terminal: the
-files of its worktree and the diff against the base branch, next to its conversation. The
-working assumption is read-only browsing and diffs.
+**What it means.** You could look at the code an agent wrote, and change it, without opening a
+terminal: the files of its worktree and the diff against the base branch, next to its
+conversation.
 
-**Today.** Read-only browsing is done. **Code** in the agent view of an agent with its own
-[git worktree](docs/concepts.md#worktrees-and-branches) shows the files it changed against the
-base branch, committed and uncommitted together, with each file's patch, and the worktree's
-files with their content ([usage.md](docs/usage.md#dashboard)). Only files git tracks or would
-track are served, symbolic links are never followed, binary files are not shown, and large
-lists, patches and files are cut. `cuadrilla status` still shows only the commits and the
+**Today.** Reading and commenting are done. The desktop app's
+[Changes tab](apps/desktop/README.md#the-changes-tab) shows what a chat changed, by folder, agent or
+commit. A comment on a line goes to the file's agent, and you can revert a file or commit the parts you
+choose. In the dashboard, **Code** in the agent view of an agent with its own
+[git worktree](docs/concepts.md#worktrees-and-branches) shows its changes and files, to read only
+([usage.md](docs/usage.md#dashboard)). `cuadrilla status` shows only the commits and the
 uncommitted files.
 
-**What remains.** Review comments sent back to the agent, editing, and the code view on the
-command line. Serving file contents widens what the dashboard exposes (it already refuses
-other hosts and other sites), which ties this item to authentication.
+**What remains.** Editing a file there, and the code view on the command line. Serving file
+contents widens what the dashboard exposes (it already refuses other hosts and other sites), which
+ties this item to authentication.
 
 **Open questions.** Whether an agent that shares another agent's worktree, and a lead in the
-main checkout, should get the code view too.
-
-### Operations
-
-#### CI for the public repository
-
-**What it means.** Tests and linters would run on every pull request, so that outside
-contributions are checked before review.
-
-**Today.** GitHub Actions runs the checks of [CONTRIBUTING.md](CONTRIBUTING.md#checks) on
-every push to `master` and every pull request: the suite on Linux and on macOS (with the
-desktop extras there), the linters and the link test.
-
-**Open questions.** Whether the Linux run should include the `app` extra (PyQt6), which no
-test needs today.
+main checkout, should get the dashboard's code view too.
 
 ### Platforms
 
@@ -129,8 +122,8 @@ first.
 toolchain and a boundary between them and the rest of the machine. cuadrilla's service could
 run in a Docker container too.
 
-**Today.** Every turn is a detached runner process on the host that runs `claude -p` or
-`codex exec` in the agent's worktree. Claude's permission mode or Codex's sandbox is the only
+**Today.** Every turn is a detached runner process on the host that runs the
+provider's CLI in the agent's worktree. That CLI's permission settings or sandbox are the only
 boundary ([architecture](docs/architecture.md#how-it-works-at-run-time)). The
 [background service](docs/desktop.md#background-service) is a launchd agent or a systemd
 user unit.
@@ -142,44 +135,38 @@ features stay, such as notifications and keeping the machine awake.
 
 #### Permission profiles and approvals
 
-**What it means.** Per role or project, you could set what agents may do (push, network
-access, deleting files), and an agent that needs more would ask you from the dashboard, like a
-decision. Agents and logs would never carry secret values. Devcontainers would be the
-isolation layer underneath.
+**What it means.** Per role, you could set what agents may do (push, network access, deleting
+files), and an agent that needs more would ask you, whatever program it runs on. Agents and logs would never carry
+secret values. Devcontainers would be the isolation layer underneath.
 
-**Today.** Claude agents run with `--permission-mode auto` and Codex agents in the
-`workspace-write` sandbox. `cuadrilla spawn --permission` changes this for one agent
-([permissions](docs/configuration.md#providers-and-permissions)), and the
+**Today.** Done in part. A project's or a chat's [automation profile](docs/automation.md) sets what
+agents may do without asking, and a [deny list](docs/providers.md#the-deny-list) holds at every level.
+When Claude Code, OpenCode, Gemini CLI or Factory Droid needs more, the turn stops and
+[the Inbox asks you](docs/providers.md#when-an-agent-needs-your-approval). The
 [loadout](docs/configuration.md#loadout) sets the built-in tools per role and project. The
 service and the launcher pass only a fixed set of environment variables to agents.
 
-**Open questions.** Where rules are enforced (the CLI's own permissions, hooks, a container).
-How a headless turn waits for an approval. How secrets are kept out of prompts, events and
-logs.
+**Open questions.** How to ask for the programs that don't report what they refuse (Codex, Cursor,
+Antigravity CLI, Grok Build). Whether a role needs limits of its own beside the profile. How secrets
+are kept out of prompts, events and logs.
 
 ### Integrations
 
 #### More harness integrations
 
-**What it means.** Agents could run on more coding-agent CLIs than Claude Code, Codex and
-OpenCode, chosen per project or per agent as today, including locally hosted models where a
-harness supports them.
+**What it means.** Agents could run on more coding-agent CLIs than the eight supported today, chosen
+per project or per agent, and the newer ones would have what some lack today, such as cost,
+compaction and the MCP servers you add.
 
-**Planned.** Cursor's `agent` CLI and Google's `gemini` CLI are milestone M8's
-([ADR 0014](docs/adr/0014-any-agent-one-history.md)); DeepSeek, Grok and local models come
-through OpenCode.
+**Today.** Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Antigravity CLI, Grok Build and Factory
+Droid are [supported](docs/providers.md#supported-harnesses); DeepSeek and local models come
+[through OpenCode](docs/providers.md#connecting-deepseek-grok-or-a-local-model). Providers implement a
+small protocol (`providers/base.py`) and are registered in the package or with `ORCH_PROVIDERS`
+([other providers](docs/providers.md#other-providers)). What each one can't do, such as report its
+cost, is listed with it ([limitations](docs/architecture.md#platform-support-and-limitations)).
 
-**Today.** The plug-in interface exists. Providers implement a small protocol
-(`providers/base.py`) and are registered in the package or with `ORCH_PROVIDERS`
-([providers](docs/configuration.md#providers-and-permissions)). Codex and OpenCode show
-what an integration with fewer features looks like: Codex with no cost, a context size only
-from its session files and compaction as a separate turn, OpenCode with no compaction and an
-answer schema asked for in the prompt
-([limitations](docs/architecture.md#platform-support-and-limitations)).
-
-**Open questions.** Which harnesses come first. What a provider must support (structured
-answers, the `orch` MCP tools for leads, usage and cost, compaction), and how missing
-features are shown.
+**Open questions.** Which harnesses come next, and which of the missing features can be filled in by
+cuadrilla.
 
 #### ACP as a generic provider
 
@@ -206,54 +193,59 @@ needed for this exact case: a client that is not an editor, with agents running 
 
 #### GitHub automations
 
-**What it means.** Per project and opt-in, cuadrilla could watch pull requests, reviews and CI
-with `gh`, and turn events into board items or messages to the project lead.
+**What it means.** Per project and opt-in, cuadrilla could act on pull requests, reviews and CI by
+itself: turn an event into an issue on the board or a message to a chat's lead.
 
-**Today.** The lead role answers PR review comments it is given and asks before every push.
-Nothing watches GitHub.
+**Today.** While a folder is open, the desktop app
+[follows its pull requests](apps/desktop/README.md#keeping-up-with-the-host), their comments, reviews and
+checks. You send a comment to the agent that owns the file with a click. Nothing starts an agent on
+an event.
 
-**Open questions.** Polling needs a running process, and webhooks need a reachable server
-(see [schedules](#scheduled-and-event-triggered-turns) and
+**Open questions.** Acting with no folder open needs a process that polls, or a reachable server for
+webhooks (see [schedules](#scheduled-and-event-triggered-turns) and
 [authentication](#dashboard-authentication-and-safe-exposure)). Which events act on their own,
 and which become a decision for you?
 
 #### Issue-tracker links for the board
 
-**What it means.** Board items could be linked to GitHub Issues, or kept in sync with them,
-with other trackers later.
+**What it means.** Issues could come from more trackers than today's.
 
-**Today.** A [board item](docs/board.md) links to an agent, a branch, the message it was made
-from and the decisions that block it. There are no links to outside trackers.
+**Today.** The desktop app's [board](apps/desktop/README.md#the-board) shows GitHub issues and Projects,
+a Linear team's issues and the folder's own, and keeps their status in step both ways
+([issue trackers](apps/desktop/README.md#issue-trackers)). The dashboard's
+[task board](docs/board.md) has its own items, with no links to outside trackers.
 
-**Open questions.** A one-way link or a two-way sync, and which side owns an item's state.
+**Open questions.** Which trackers come next, and whether the dashboard's board should show the same
+issues.
 
 ### Workflow
 
 #### Merge assistance
 
-**What it means.** Help with bringing agent branches together: integration branches, a
-preview of conflicts across branches, and a merge queue that waits for your approval.
+**What it means.** More help with bringing many branches together: integration branches, a preview of
+conflicts across several branches at once, and a merge queue that waits for your approval.
 
-**Today.** Agents never merge; you do. `--base` starts a branch on an earlier one. The board
-moves an item to done when its branch is merged, rebased or reworded commits included, but
-it does not detect a squash merge of more than one commit.
+**Today.** For one branch at a time this is done. You can
+[land a chat's work](docs/usage.md#landing-work) with a pull request or without, stack a chat on
+another, [merge, rebase or cherry-pick](docs/usage.md#moving-work-between-branches) any branch and
+see first which files conflict, and [resolve the conflicts](docs/usage.md#resolving-conflicts) yourself
+or let an agent do it. Agents merge only where your
+[profile allows it](docs/automation.md#letting-it-merge). The dashboard's task board moves an item to
+done when its branch is merged, but it does not detect a squash merge of more than one commit.
 
-**Open questions.** Who resolves a conflict (an agent in its worktree?), and how this fits
-merges that happen on GitHub.
+**Open questions.** What a queue does when one of its branches fails, and how it fits merge queues on
+GitHub. How much to offer by dragging in History, beyond a cherry-pick.
 
 #### Reusable playbooks
 
-**What it means.** Named multi-agent recipes, such as implement, review and fix with a round
-limit, a test matrix, or a release check, that you or a lead start with parameters. Projects
-could also have brief templates.
+**What it means.** You or a lead could start a multi-agent recipe with parameters, such as the
+versions of a test matrix. Projects could also have templates for briefs.
 
-**Today.** The building blocks exist: roles as Markdown files, `--after`, `{{result:…}}`,
-`--base`, shared worktrees and output schemas. The lead's prompt allows at most two review
-rounds. There is no declarative pipeline layer
-([providers and permissions](docs/configuration.md#providers-and-permissions)).
+**Today.** The recipes themselves are built: [workflows](docs/workflows.md) have steps, gates, loops
+with a cap, parallel steps and endings. Eleven ship with cuadrilla, and you write your own as a file or on
+a canvas. They take no parameters, and there are no brief templates.
 
-**Open questions.** Where a playbook lives (the project, the home), and how it differs from a
-custom role.
+**Open questions.** Whether parameters belong in the workflow file, and how a chat asks for them.
 
 #### Scheduled and event-triggered turns
 
@@ -296,8 +288,9 @@ record of how each notification was shown, and export of results and decisions.
 **Today.** The dashboard shows each agent's runs and events, `cuadrilla logs` and
 `cuadrilla status` show them in the terminal, and every turn keeps its logs in
 `logs/run-<id>/`. A board item's detail shows its history and runs. On macOS the window of
-`cuadrilla app` logs its notification state to `logs/app.log`. There is no search and no
-export.
+`cuadrilla app` logs its notification state to `logs/app.log`. The desktop app
+searches a folder's chats, archived ones included, and saves a period's chats with their spend as CSV. Logs can't be
+searched, and results and decisions can't be exported.
 
 **Open questions.** What is searched, how long it is kept, and how exports stay free of
 private data.

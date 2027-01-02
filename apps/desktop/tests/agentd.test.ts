@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { AgentdClient, allowed, type AgentdDeps, SseParser } from "../src/main/agentd";
+import {
+  AgentdClient,
+  allowed,
+  type AgentdDeps,
+  OWNER_HEADER,
+  SseParser,
+} from "../src/main/agentd";
 
 const BASE = "http://127.0.0.1:9123";
 
@@ -14,7 +20,26 @@ describe("allowed", () => {
     expect(allowed("POST", "/api/overnight")).toBe(true);
     expect(allowed("POST", "/api/overnight/seen")).toBe(true);
     expect(allowed("POST", "/api/overnight/other")).toBe(false);
-    expect(allowed("GET", "/api/skills?project=my-app")).toBe(true);
+    expect(allowed("GET", "/api/inventory?project=my-app")).toBe(true);
+    expect(allowed("POST", "/api/inventory/skill/save")).toBe(true);
+    expect(allowed("POST", "/api/inventory/skill/copy")).toBe(true);
+    expect(allowed("GET", "/api/inventory/instruction?project=my-app&path=%2Fa%2FAGENTS.md")).toBe(true);
+    expect(allowed("GET", "/api/inventory/skill?project=my-app&path=%2Fa%2FSKILL.md")).toBe(true);
+    expect(allowed("GET", "/api/diagrams")).toBe(true);
+    expect(allowed("POST", "/api/diagrams")).toBe(true);
+    expect(allowed("POST", "/api/capabilities")).toBe(false);
+    expect(allowed("GET", "/api/automation")).toBe(true);
+    expect(allowed("GET", "/api/automation?project=my+app&chat=fix-login-3f2a")).toBe(true);
+    expect(allowed("POST", "/api/automation")).toBe(true);
+    expect(allowed("POST", "/api/automation/other")).toBe(false);
+    expect(allowed("GET", "/api/projects/my%20app/run-commands")).toBe(true);
+    expect(allowed("POST", "/api/projects/my-app/run-commands")).toBe(true);
+    expect(allowed("GET", "/api/projects/my-app/branch-flow")).toBe(true);
+    expect(allowed("POST", "/api/projects/my-app/branch-flow")).toBe(true);
+    expect(allowed("POST", "/api/projects/my-app/release")).toBe(true);
+    expect(allowed("GET", "/api/projects/my-app/release")).toBe(false);
+    // What a chat runs, with its folders and variables, is the main process's to ask.
+    expect(allowed("POST", "/api/agents/fix-login-3f2a/run-commands")).toBe(false);
     expect(allowed("GET", "/api/workflows")).toBe(true);
     expect(allowed("GET", "/api/workflows?project=my-app")).toBe(true);
     expect(allowed("GET", "/api/workflows/schema")).toBe(true);
@@ -47,7 +72,32 @@ describe("allowed", () => {
     expect(allowed("GET", "/api/projects/my%20app/chats/fix-login-3f2a/record")).toBe(true);
     expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/record?before=40")).toBe(true);
     expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/checklists")).toBe(true);
+    expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/team")).toBe(true);
+    expect(allowed("POST", "/api/projects/my-app/chats/fix-login-3f2a/team")).toBe(false);
     expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/steps")).toBe(true);
+    expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/outcome")).toBe(true);
+    expect(allowed("POST", "/api/projects/my-app/chats/fix-login-3f2a/outcome")).toBe(false);
+    // Source control's sections by task: who made what, and the files applied from a chat.
+    expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/team")).toBe(true);
+    expect(allowed("GET", "/api/projects/my%20app/applied")).toBe(true);
+    expect(allowed("POST", "/api/projects/my-app/applied")).toBe(false);
+    expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/pull-request")).toBe(true);
+    expect(allowed("POST", "/api/projects/my-app/chats/fix-login-3f2a/pull-request")).toBe(true);
+    expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/land")).toBe(true);
+    expect(allowed("GET", "/api/projects/my-app/new-pull-request")).toBe(true);
+    expect(allowed("GET", "/api/projects/my-app/new-pull-request?head=release%2F1&base=main&fetch=1")).toBe(true);
+    expect(allowed("POST", "/api/projects/my-app/new-pull-request")).toBe(true);
+    expect(allowed("POST", "/api/projects/my-app/new-pull-request/draft")).toBe(true);
+    expect(allowed("POST", "/api/projects/my-app/new-pull-request/other")).toBe(false);
+    // Work moved between branches, and what conflicts.
+    expect(allowed("GET", "/api/projects/my%20app/branches")).toBe(true);
+    expect(allowed("POST", "/api/projects/my-app/move/plan")).toBe(true);
+    expect(allowed("POST", "/api/projects/my-app/move")).toBe(true);
+    expect(allowed("GET", "/api/projects/my-app/move")).toBe(false);
+    expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/conflicts")).toBe(true);
+    for (const action of ["land", "land-base", "pull-request-ready", "merge", "conflicts", "merge-over"]) {
+      expect(allowed("POST", `/api/projects/my-app/chats/fix-login-3f2a/${action}`)).toBe(true);
+    }
     expect(allowed("GET", "/api/projects/my%20app/workflows/spec-first/runs")).toBe(true);
     expect(allowed("GET", "/api/projects/my-app/chats?archived=1")).toBe(true);
     expect(allowed("GET", "/api/projects/my-app/chats?snoozed=1")).toBe(true);
@@ -59,7 +109,7 @@ describe("allowed", () => {
     expect(allowed("POST", "/api/projects/my%20app/init-git")).toBe(true);
     expect(allowed("GET", "/api/projects/my-app/init-git")).toBe(false);
     expect(allowed("POST", "/api/settings")).toBe(true);
-    for (const action of ["rename", "done", "working", "snooze", "archive", "delete", "undo", "apply"]) {
+    for (const action of ["rename", "done", "looks-good", "working", "snooze", "archive", "delete", "undo", "apply"]) {
       expect(allowed("POST", `/api/projects/my-app/chats/fix-login-3f2a/${action}`)).toBe(true);
     }
     expect(allowed("POST", "/api/agents/fix-login-3f2a/restore")).toBe(true);
@@ -76,8 +126,8 @@ describe("allowed", () => {
     expect(allowed("GET", "/api/agents")).toBe(false);
     expect(allowed("POST", "/api/ledger")).toBe(false);
     expect(allowed("GET", "/api/ledger/limit")).toBe(false);
-    expect(allowed("POST", "/api/skills?project=my-app")).toBe(false);
-    expect(allowed("GET", "/api/skills/check")).toBe(false);
+    expect(allowed("POST", "/api/inventory?project=my-app")).toBe(false);
+    expect(allowed("GET", "/api/inventory/other")).toBe(false);
     expect(allowed("POST", "/api/workflows")).toBe(false);
     expect(allowed("GET", "/api/workflows/save")).toBe(false);
     expect(allowed("POST", "/api/workflows/delete")).toBe(false);
@@ -275,6 +325,14 @@ describe("AgentdClient.call", () => {
     });
   });
 
+  it("sends the owner's secret it was given, and none without one", async () => {
+    const { deps, sent } = fakeDeps(() => reply(200, {}));
+    await new AgentdClient(deps, BASE, "s3cret").call("POST", "/api/decisions/7/answer", { answer: 1 });
+    await new AgentdClient(deps, BASE).call("POST", "/api/decisions/7/answer", { answer: 1 });
+    expect(sent[0].init.headers).toMatchObject({ [OWNER_HEADER]: "s3cret" });
+    expect(Object.keys(sent[1].init.headers as object)).not.toContain(OWNER_HEADER);
+  });
+
   it("sends a GET without a body", async () => {
     const { deps, sent } = fakeDeps(() => reply(200, { projects: [] }));
     await new AgentdClient(deps, BASE).call("GET", "/api/state");
@@ -289,11 +347,17 @@ describe("AgentdClient.call", () => {
     );
   });
 
-  it("names the status when the error has no message", async () => {
-    const { deps } = fakeDeps(() => new Response("nope", { status: 500 }));
-    await expect(new AgentdClient(deps, BASE).call("GET", "/api/state")).rejects.toThrow(
-      "agentd answered 500",
+  it("says a failure without a message in plain words, never its status", async () => {
+    const said = async (status: number, body: string) => {
+      const { deps } = fakeDeps(() => new Response(body, { status }));
+      return new AgentdClient(deps, BASE).call("GET", "/api/state").then(String, (e: Error) => e.message);
+    };
+    // A service from before the route answers as Starlette does (issue #664).
+    expect(await said(404, "Not Found")).toBe(
+      "The service is older than this app. Restart the service, then try again.",
     );
+    expect(await said(500, "Internal Server Error")).toBe("The service had an error. Try again.");
+    expect(await said(502, "{}")).toBe("The service had an error. Try again.");
   });
 
   it("refuses a route outside the allowlist without sending it", async () => {
@@ -337,7 +401,8 @@ describe("AgentdClient.call", () => {
     }
     expect(sent).toEqual([]);
     await client.call("POST", "/api/settings/switch", { key: "keep_awake", on: false });
-    expect(sent).toHaveLength(1);
+    await client.call("POST", "/api/settings/switch", { key: "attribution", on: true });
+    expect(sent).toHaveLength(2);
   });
 
   it("says when agentd does not answer", async () => {
@@ -345,7 +410,7 @@ describe("AgentdClient.call", () => {
       throw new TypeError("fetch failed");
     });
     await expect(new AgentdClient(deps, BASE).call("GET", "/api/state")).rejects.toThrow(
-      "agentd is not reachable",
+      "The service can't be reached.",
     );
   });
 });

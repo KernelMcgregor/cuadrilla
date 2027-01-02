@@ -14,9 +14,12 @@ import { Badge } from "../design/Badge";
 import { Button } from "../design/Button";
 import { Empty } from "../design/Empty";
 import { Field } from "../design/Field";
+import { wordOf } from "../design/glossary";
 import { Icon } from "../design/Icon";
-import { List, ListRow } from "../design/List";
-import type { DecisionView } from "../tasks/state";
+import { List, ListRow, Rows } from "../design/List";
+import { Markdown } from "../design/Markdown";
+import { useTerm } from "../design/Term";
+import { memoryEntry, type DecisionView } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { AddNote } from "./AddNote";
 import {
@@ -35,6 +38,7 @@ import {
   lineOf,
   memoryPath,
   reasons,
+  typeMeaning,
   TYPES,
   typeName,
   usedBy,
@@ -152,12 +156,13 @@ export function MemoryView({ show }: { show?: { project: string; title: string }
         <div className="memory-kinds" data-empty={listed.length === 0 || undefined}>
           <List label="Kinds">
             {KINDS.filter(([kind]) => kind !== "fact" || counts.fact > 0).map(([kind, title]) => (
-              <ListRow
+              <KindRow
                 key={kind}
+                kind={kind}
                 title={title}
-                meta={counts[kind]}
+                count={counts[kind]}
                 selected={at === kind}
-                onClick={() => setPicked(kind)}
+                onPick={() => setPicked(kind)}
               />
             ))}
           </List>
@@ -187,7 +192,11 @@ export function MemoryView({ show }: { show?: { project: string; title: string }
           <h3 id="memory-list-title">
             {at === "waiting" ? "Waiting for your OK" : at === "all" ? "Memory" : kindTitle(at)}
           </h3>
-          {listed.length > 0 && <p>What agents learned in {project}, mostly from you</p>}
+          {listed.length > 0 && (
+            <p title={`What agents learned in ${project}, mostly from you`}>
+              What agents learned in {project}, mostly from you
+            </p>
+          )}
           <Button onClick={() => setAdding(true)}>
             <Icon name="add" size="sm" />
             Add note
@@ -200,13 +209,13 @@ export function MemoryView({ show }: { show?: { project: string; title: string }
           </p>
         )}
         {at === "waiting" ? (
-          <ul className="memory-cards" aria-label="Suggestions">
+          <Rows className="memory-cards" aria-label="Suggestions">
             {cards.map((card) => (
               <li key={card.id}>
                 <WaitingCard card={card} />
               </li>
             ))}
-          </ul>
+          </Rows>
         ) : entries === null && error !== null ? (
           <Empty
             icon="memory"
@@ -250,7 +259,7 @@ export function MemoryView({ show }: { show?: { project: string; title: string }
             No memory matches.
           </Empty>
         ) : (
-          <ul className="memory-entries" aria-label="Memory entries">
+          <Rows className="memory-entries" aria-label="Memory entries">
             {rows.map((each) => (
               <EntryCard
                 key={keyOf(each)}
@@ -262,7 +271,7 @@ export function MemoryView({ show }: { show?: { project: string; title: string }
                 }}
               />
             ))}
-          </ul>
+          </Rows>
         )}
       </section>
       {adding ? (
@@ -295,6 +304,29 @@ export function MemoryView({ show }: { show?: { project: string; title: string }
   );
 }
 
+/** A kind in the sidebar, with what it holds in a tooltip. */
+function KindRow({
+  kind,
+  title,
+  count,
+  selected,
+  onPick,
+}: {
+  kind: Kind;
+  title: string;
+  count: number;
+  selected: boolean;
+  onPick(): void;
+}) {
+  const term = useTerm(kind === "all" ? null : wordOf(kindName(kind)), { beside: true });
+  return (
+    <>
+      <ListRow {...term.props} title={title} meta={count} selected={selected} onClick={onPick} />
+      {term.tip}
+    </>
+  );
+}
+
 function EntryCard({
   entry,
   selected,
@@ -322,20 +354,27 @@ function EntryCard({
             </Badge>
           ))}
         </span>
-        <span className="memory-line">{lineOf(entry)}</span>
+        <span className="memory-line">
+          <Markdown text={lineOf(entry)} inline links={false} />
+        </span>
         <span className="memory-from">{cameFrom(entry)}</span>
       </button>
     </li>
   );
 }
 
-function KindBadge({ entry }: { entry: MemoryEntry }) {
+/** `stop`: Tab stops at it; not on a card, where it repeats down the list inside a button. */
+function KindBadge({ entry, stop = false }: { entry: MemoryEntry; stop?: boolean }) {
   const kind = kindOf(entry);
+  const { props, tip } = useTerm(kind === null ? null : wordOf(kindName(kind)));
   return (
     kind !== null && (
-      <span className="memory-kind" data-kind={kind}>
-        {kindName(kind)}
-      </span>
+      <>
+        <dfn {...props} className="term memory-kind" data-kind={kind} tabIndex={stop ? 0 : undefined}>
+          {kindName(kind)}
+        </dfn>
+        {tip}
+      </>
     )
   );
 }
@@ -372,7 +411,7 @@ function Reasons({ entry }: { entry: MemoryEntry }) {
 function WaitingCard({ card }: { card: DecisionView }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const entry = card.candidate ?? {};
+  const entry = memoryEntry(card) ?? {};
 
   async function answer(option: string) {
     setBusy(true);
@@ -389,8 +428,10 @@ function WaitingCard({ card }: { card: DecisionView }) {
   return (
     <article className="memory-card" aria-label={entry.title ?? card.question}>
       <h4>{entry.title ?? "Remember this?"}</h4>
-      {entry.body && <p>{entry.body}</p>}
-      <p className="memory-note">{card.question}</p>
+      {entry.body && <Markdown text={entry.body} />}
+      <p className="memory-note">
+        <Markdown text={card.question ?? ""} inline />
+      </p>
       <div className="memory-actions" role="group" aria-label="Remember where">
         {(card.options ?? []).map((option) => (
           <Button
@@ -452,7 +493,7 @@ function EntryDetail({
   return (
     <section className="memory-detail" aria-label={entry.title}>
       <header>
-        <KindBadge entry={entry} />
+        <KindBadge entry={entry} stop />
         <span className="memory-file">{whereKept(entry)}</span>
       </header>
       {mode === "edit" ? (
@@ -479,7 +520,9 @@ function EntryDetail({
             );
           })}
           {!entry.active && <p className="memory-note">{inactive(entry)}</p>}
-          <p className="memory-body">{entry.body}</p>
+          <div className="memory-body">
+            <Markdown text={entry.body} />
+          </div>
           <h4>Why it was saved</h4>
           <Reasons entry={entry} />
           <h4>Applies to</h4>
@@ -579,7 +622,7 @@ function EditForm({
       <Field label="Title">
         <input {...field("title")} required />
       </Field>
-      <Field label="Type">
+      <Field label="Type" about={typeMeaning(changes.type)}>
         <select {...field("type")}>
           {/* An older type stays, until you pick another. */}
           {!TYPES.some(([type]) => type === entry.type) && (

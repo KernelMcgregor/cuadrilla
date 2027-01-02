@@ -12,7 +12,6 @@ import type { ServiceStatus } from "../src/main/service";
 import type { IssueMove, ListedIssue, TrackerSettings, TrackersState } from "../src/main/trackers";
 import {
   columnsOf,
-  highlightOf,
   lanesOf,
   movedCards,
   nameProblem,
@@ -204,15 +203,6 @@ describe("the board's columns", () => {
       ...COLUMNS,
     ]);
   });
-
-  it("slides a moved card, or only fades it in with Reduce Motion", () => {
-    const asks = (reduce: boolean) => (query: string) => ({
-      matches: reduce && query === "(prefers-reduced-motion: reduce)",
-    });
-    expect(highlightOf(asks(false))).toBe("slide");
-    expect(highlightOf(asks(true))).toBe("fade");
-    expect(highlightOf(undefined)).toBe("slide");
-  });
 });
 
 describe("the board's lanes and dots", () => {
@@ -328,7 +318,7 @@ describe("Board", () => {
     const card = screen.getByRole("button", { name: /#12.*Login fails/ });
     expect(card.textContent).toContain("GitHub");
     expect(card.textContent).toContain("1/3");
-    expect(await within(card).findByText(/lead working/)).toBeTruthy();
+    expect(await within(card).findByText(/Lead working/)).toBeTruthy();
     expect(screen.getByRole("button", { name: /T-1.*Write the docs/ }).textContent).toContain(
       "Local",
     );
@@ -511,7 +501,7 @@ describe("the Issues view as a board", () => {
     };
     await act(async () => changed());
     expect(titles("Done")).toEqual(["#12 Login fails"]);
-    expect(await screen.findByText(/lead moved/)).toBeTruthy();
+    expect(await screen.findByText(/Lead moved/)).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "List" }));
     expect(screen.queryByRole("region", { name: "Live" })).toBeNull();
   });

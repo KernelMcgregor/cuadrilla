@@ -26,6 +26,27 @@ links. Paths are under `services/agentd/src/agentd/`; search for the symbol.
   `corrections` (`corrections.py`: the owner's corrections, a memory card on the second),
   `workflow_runs`, `step_runs`, `step_turns` (`step_runs.py`: a chat's runs of a workflow with
   steps, pinned, a row per step).
+- `automation_profiles` (`automation.py`): how much agents do without the owner, by level
+  (defaults, project, chat); `resolve` gives each dial's effective value and its source.
+  `core/git_steps.py` commits after a step or a turn by it, and starts `core/git_deliver.py`, which
+  pushes, opens the pull request and merges. Both only once `core/done_means.py` says that the
+  work is done: `core/done_check.py` runs the checks, `done_rounds` (`done_rounds.py`) keeps each
+  result with the Git tree it was made on. `core/ready.py` says which chats are ready to test, whose
+  Preview the desktop app starts (`main/readyPreviews.ts`). `core/open_pr.py` opens one when the owner asks (`core/new_pull.py`: between any two branches, with no chat), and
+  `core/quick_actions.py` does the Git a lead asks for on the owner's checkouts, after a card (a decision of
+  kind `quick_action`; `core/quick_plans.py`), and
+  `core/land.py` lands the work without one: a merge or a push into the base (`landing.py`: the base
+  chosen and what landed, `chat_bases` and `chat_landings`). `core/conflicts.py` starts the merge of a
+  base that conflicts in the chat's worktree and has an agent resolve it (`chat_resolutions`);
+  `core/unfinished.py` holds back what follows a turn meanwhile. `core/move.py` merges, rebases and
+  cherry-picks between any two branches, worked out on objects first (`git.replay`).
+  `branch_flow.py` says where chats start and land and where releases go (`branch_flows`); `core/branch_flow.py`
+  changes it and opens a release's pull requests.
+  `core/outcome.py` sums a chat up: how it ended, its repositories, checks and next step.
+- `skill_overrules` (`automation.py`): where the profile wins over a skill (`skill_lines.py`)
+- `approvals.py`: what an agent may do without asking (`level`, pinned per step in
+  `step_permissions`), and the decisions of kind `permission` a stopped turn asks the owner;
+  `permissions.py`: the levels and the deny list, which each provider turns into its options.
 - Schema changes are additive: new tables in `SCHEMA`, new columns in the `*_ADDED` lists.
 
 ## Agents talking today
