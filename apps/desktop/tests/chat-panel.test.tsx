@@ -1058,6 +1058,37 @@ describe("ChatPanel", () => {
     });
   });
 
+  describe("the env file of the chat", () => {
+    const env = { repo: "", name: "my-app", mode: "own", by: "lead", why: "It migrates.", own: true };
+    const files = { files: [".env"], left: {}, outdated: [], edited: [] };
+    const shown = async (fields: object, archived = false) => {
+      const plain = call.getMockImplementation() as (method: string, path: string) => unknown;
+      call.mockImplementation(async (method: string, path: string) => {
+        if (path === `${CHAT}/env-files`) return { repos: [{ ...env, ...files, ...fields }] };
+        const reply = (await plain(method, path)) as { chats?: { archived?: boolean }[] };
+        if (path.startsWith("/api/projects/my-app/chats") && reply.chats) reply.chats[0].archived = archived;
+        return reply;
+      });
+      return open();
+    };
+
+    it("says what was picked, and switches it", async () => {
+      const log = await shown({});
+      const line = await within(log).findByRole("region", { name: "Env file of my-app" });
+      await userEvent.click(within(line).getByRole("button", { name: "Use mine instead" }));
+      expect(call).toHaveBeenCalledWith("POST", `${CHAT}/env-files`, { repo: "", mode: "mine" });
+      act(() => selectAgent("core-3f2a")); // one worker's conversation
+      await waitFor(() => expect(screen.queryByRole("region", { name: "Env file of my-app" })).toBeNull());
+    });
+
+    it("offers nothing in an archived chat", async () => {
+      await shown({ mode: "mine", outdated: [".env"] }, true);
+      await waitFor(() => expect(call).toHaveBeenCalledWith("GET", `${CHAT}/env-files`));
+      await act(async () => {});
+      expect(screen.queryByRole("region", { name: /env file/i })).toBeNull();
+    });
+  });
+
   describe("a quick action that waits for your OK", () => {
     const repo = { commits: 2, files: 3, names: [], notes: [], checkout: null, skipped: null };
     const card = {

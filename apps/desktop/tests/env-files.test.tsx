@@ -17,7 +17,7 @@ const CHAT = "/api/projects/my-app/chats/lead-1a2b/env-files";
 
 let envs: RepoEnv[];
 let setups: unknown[];
-const call = vi.fn(async (method: string, path: string, body?: unknown): Promise<unknown> => {
+const answer = async (method: string, path: string, body?: unknown): Promise<unknown> => {
   if (path !== PATH) return { repos: path.endsWith("/setup") ? setups : [] };
   if (method === "POST") {
     const { repo, files, ...rest } = body as { repo: string; files?: string[] } & Partial<RepoEnv>;
@@ -32,7 +32,8 @@ const call = vi.fn(async (method: string, path: string, body?: unknown): Promise
     );
   }
   return { repos: envs };
-});
+};
+const call = vi.fn(answer);
 const posted = () =>
   call.mock.calls.filter(([method]) => method === "POST").map(([, path, body]) => [path, body]);
 
@@ -44,7 +45,7 @@ beforeEach(() => {
   ];
   const command = { command: "npm ci", confirmed: true, found: "npm ci", found_in: ["package-lock.json"] };
   setups = ["backend", "frontend"].map((name) => ({ repo: name, name, ...command }));
-  call.mockClear();
+  call.mockReset().mockImplementation(answer);
   window.openfleet = {
     service: { status: async () => ({ state: "running" }), onStatus: () => () => {} },
     agentd: { call, current: async () => live([agent("lead-1a2b")]), onState: () => () => {} },
@@ -99,6 +100,22 @@ describe("the env file in Settings > Worktrees", () => {
     call.mockRejectedValueOnce(new Error("only the owner chooses env files"));
     await userEvent.click(within(frontend).getByRole("button", { name: "Its own" }));
     expect((await screen.findByRole("alert")).textContent).toBe("only the owner chooses env files");
+    expect(within(frontend).getAllByRole("checkbox")).toHaveLength(2); // as it was
+  });
+
+  it("builds a second click on the first, before that one is kept", async () => {
+    const { frontend } = await show();
+    let keep = (_: unknown) => {};
+    call.mockImplementationOnce(() => new Promise((resolve) => (keep = resolve)));
+    await userEvent.click(within(frontend).getByRole("checkbox", { name: /local/ }));
+    await userEvent.click(within(frontend).getByRole("checkbox", { name: /packages/ }));
+    expect(posted()).toHaveLength(1); // one after the other
+    window.dispatchEvent(new Event("focus")); // no read in between
+    await act(async () => keep({ repos: envs }));
+    await waitFor(() => expect(posted()).toHaveLength(2));
+    expect(posted()[1]).toEqual([PATH, { repo: "frontend", files: [] }]);
+    const boxes = within(frontend).getAllByRole<HTMLInputElement>("checkbox");
+    await waitFor(() => expect(boxes.map((each) => each.checked)).toEqual([false, false]));
   });
 
   it("has a place for the folder's own, which has nothing to set up", async () => {
@@ -109,11 +126,15 @@ describe("the env file in Settings > Worktrees", () => {
   });
 
   it("shows none of it with a service that has none", async () => {
-    envs = [];
+    call.mockImplementation(async (_, path) => {
+      if (path === PATH) throw new Error("Not Found");
+      return { repos: setups };
+    });
     render(<WorktreeSettings project="my-app" />);
     await screen.findByRole("form", { name: "backend" });
     expect(screen.queryByText("Env file")).toBeNull();
     expect(screen.queryByText(/Agents see the names/)).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
 
@@ -127,8 +148,11 @@ describe("the env file of a chat", () => {
     await userEvent.click(screen.getByRole("button", { name: "Use mine instead" }));
     expect(onUse).toHaveBeenCalledWith("backend", "mine");
 
-    rerender(<PickedEnv env={chatEnv({ by: "owner" })} onUse={onUse} />);
-    expect(bar.textContent).toContain("backend has your env file. You chose this.");
+    expect([isPicked(env), isPicked({ ...env, by: "owner" }), isPicked(chatEnv({ by: "owner" }))]).toEqual([true, true, false]);
+    rerender(<PickedEnv env={{ ...env, files: [], left: { ".env": ".env.example isn't there" } }} onUse={onUse} />);
+    expect(bar.textContent).toContain("backend has no env file.");
+    rerender(<PickedEnv env={chatEnv({ by: "lead", why: "It reads only." })} onUse={onUse} />);
+    expect(bar.textContent).toContain("backend has your env file. It reads only.");
     onUse.mockRejectedValueOnce(new Error("not now"));
     await userEvent.click(screen.getByRole("button", { name: "Give it its own" }));
     expect((await screen.findByRole("alert")).textContent).toBe("not now");
@@ -136,9 +160,14 @@ describe("the env file of a chat", () => {
 
   it("offers yours that changed, and says what an agent's change comes to", async () => {
     const onUse = vi.fn(async () => {});
-    render(<EnvNews env={chatEnv({ outdated: [".env"], edited: [".env"] })} onUse={onUse} />);
+    const env = chatEnv({ files: [".env", "a/.env"], outdated: [".env"], edited: ["a/.env"] });
+    const { rerender } = render(<EnvNews env={env} onUse={onUse} />);
     expect(screen.getByRole("region").textContent).toContain(
-      "Your .env in backend changed. This chat still has the old one. An agent changed it here, and yours replaces that.",
+      "Your .env in backend changed. This chat still has the old one. An agent changed a/.env here, and yours replaces that.",
+    );
+    rerender(<EnvNews env={chatEnv({ outdated: [".env.local"] })} onUse={onUse} />);
+    expect(screen.getByRole("region").textContent).toContain(
+      "Your .env.local in backend is new. This chat doesn’t have it.",
     );
     await userEvent.click(screen.getByRole("button", { name: "Use the new one" }));
     expect(onUse).toHaveBeenCalledWith("backend", "mine");
@@ -181,7 +210,7 @@ describe("the env file of a chat", () => {
     const { result } = renderHook(() => useChatEnv("my-app", "lead-1a2b", "waiting"));
     await act(() => vi.advanceTimersByTimeAsync(20_000));
     expect(reads()).toBe(4);
-    await act(() => result.current.use("backend", "mine"));
+    await act(() => result.current.give("backend", "mine"));
     expect(posted()).toEqual([[CHAT, { repo: "backend", mode: "mine" }]]);
     expect(reads()).toBe(6);
   });

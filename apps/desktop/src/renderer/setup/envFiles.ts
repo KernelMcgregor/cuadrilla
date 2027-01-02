@@ -55,21 +55,24 @@ export function useProjectEnv(project: string, starts: number) {
   const [error, setError] = useState<string | null>(null);
   /** The last call: an answer to one before it is out of date. */
   const latest = useRef(0);
+  /** Changes go one after the other, and nothing is read until the last is kept. */
+  const keeping = useRef(0);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
 
-  const take = useCallback(async (call: Promise<unknown>, said: boolean) => {
+  const take = useCallback(async (call: Promise<unknown>) => {
     const ticket = ++latest.current;
     try {
       const next = reposOf<RepoEnv>(await call);
-      if (ticket !== latest.current) return;
-      setRepos(next);
-      setError(null);
-    } catch (failure) {
-      if (said && ticket === latest.current) setError(problem(failure));
+      if (ticket === latest.current) setRepos(next);
+    } catch {
+      // An older service has none; else the last ones stay.
     }
   }, []);
 
   useEffect(() => {
-    const read = () => void take(window.openfleet.agentd.call("GET", path), false);
+    const read = () => {
+      if (keeping.current === 0) void take(window.openfleet.agentd.call("GET", path));
+    };
     read();
     window.addEventListener("focus", read); // the files may have changed
     return () => {
@@ -78,8 +81,41 @@ export function useProjectEnv(project: string, starts: number) {
     };
   }, [path, starts, take]);
 
-  const change = (repo: string, what: Partial<{ mode: EnvMode; files: string[]; start: string }>) =>
-    take(window.openfleet.agentd.call("POST", path, { repo, ...what }), true);
+  /** Shown at once, so that a second click builds on the first; taken back when it is refused. */
+  const change = async (repo: string, what: Partial<{ mode: EnvMode; files: string[]; start: string }>) => {
+    const { files, ...rest } = what;
+    const before = repos;
+    setRepos(
+      (now) =>
+        now?.map((each) =>
+          each.repo !== repo
+            ? each
+            : {
+                ...each,
+                ...rest,
+                files: files
+                  ? each.files.map((file) => ({ ...file, chosen: files.includes(file.path) }))
+                  : each.files,
+              },
+        ) ?? null,
+    );
+    const ticket = ++latest.current;
+    keeping.current += 1;
+    const call = queue.current.then(() => window.openfleet.agentd.call("POST", path, { repo, ...what }));
+    queue.current = call.catch(() => {});
+    try {
+      const next = reposOf<RepoEnv>(await call);
+      if (ticket !== latest.current) return;
+      setRepos(next);
+      setError(null);
+    } catch (failure) {
+      if (ticket !== latest.current) return;
+      setRepos(before);
+      setError(problem(failure));
+    } finally {
+      keeping.current -= 1;
+    }
+  };
   return { repos, error, change };
 }
 
@@ -90,14 +126,17 @@ const WATCH_MS = 5000;
 export function useChatEnv(project: string, chat: string, turn: unknown, watch = false) {
   const path = `${chatPath(project, chat)}/env-files`;
   const [read, setRead] = useState<{ path: string; repos: ChatEnv[] } | null>(null);
-  const load = useCallback(
-    () =>
-      window.openfleet.agentd.call("GET", path).then(
-        (raw) => setRead({ path, repos: reposOf<ChatEnv>(raw) ?? [] }),
-        () => {}, // an older service has none; else the last ones stay
-      ),
-    [path],
-  );
+  /** The last read: one before it may say what was there before a switch. */
+  const latest = useRef(0);
+  const load = useCallback(() => {
+    const ticket = ++latest.current;
+    return window.openfleet.agentd.call("GET", path).then(
+      (raw) => {
+        if (ticket === latest.current) setRead({ path, repos: reposOf<ChatEnv>(raw) ?? [] });
+      },
+      () => {}, // an older service has none; else the last ones stay
+    );
+  }, [path]);
   useEffect(() => {
     const again = () => void load();
     again();
@@ -111,24 +150,24 @@ export function useChatEnv(project: string, chat: string, turn: unknown, watch =
     };
   }, [load, turn, watch]);
 
-  const use = async (repo: string, mode: "mine" | "own") => {
+  const give = async (repo: string, mode: "mine" | "own") => {
     await window.openfleet.agentd.call("POST", path, { repo, mode });
     window.dispatchEvent(new Event(CHANGED));
   };
-  return { repos: read?.path === path ? read.repos : [], use };
+  return { repos: read?.path === path ? read.repos : [], give };
 }
 
 /** In the chat's menu: the other env file, for each repository that has one to give. */
 export function envItems(
   repos: readonly ChatEnv[],
-  use: (repo: string, mode: "mine" | "own") => void,
+  give: (repo: string, mode: "mine" | "own") => void,
 ): MenuItem[] {
   return repos
     .filter((each) => each.mode === "own" || each.own)
     .map((each) => {
       const where = repos.length > 1 ? ` in ${each.name}` : "";
       return each.mode === "own"
-        ? [`Use my env file${where}`, () => use(each.repo, "mine")]
-        : [`Give it its own env file${where}`, () => use(each.repo, "own")];
+        ? [`Use my env file${where}`, () => give(each.repo, "mine")]
+        : [`Give it its own env file${where}`, () => give(each.repo, "own")];
     });
 }

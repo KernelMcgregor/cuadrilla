@@ -13,7 +13,12 @@ type Use = (repo: string, mode: "mine" | "own") => Promise<void>;
 /** Why Git keeps a file out of a copy, as agentd says it (env_files._way_in). */
 const NOT_IGNORED = "Git doesn't ignore it there";
 
-export const isPicked = (env: ChatEnv): boolean => env.by !== null;
+/** Yours, when you chose it, is what a chat has anyway: nothing to say. */
+export const isPicked = (env: ChatEnv): boolean =>
+  env.by === "lead" || (env.by === "owner" && env.mode === "own");
+/** Nothing it was to get could be placed. */
+export const gotNone = (env: ChatEnv): boolean =>
+  env.files.length === 0 && Object.keys(env.left).length > 0;
 export const hasNews = (env: ChatEnv): boolean => env.outdated.length > 0 || refused(env).length > 0;
 
 const refused = (env: ChatEnv): string[] =>
@@ -21,6 +26,7 @@ const refused = (env: ChatEnv): string[] =>
 
 export function PickedEnv({ env, onUse }: { env: ChatEnv; onUse: Use }) {
   const own = env.mode === "own";
+  const none = gotNone(env);
   return (
     <Line
       label={`Env file of ${env.name}`}
@@ -28,7 +34,7 @@ export function PickedEnv({ env, onUse }: { env: ChatEnv; onUse: Use }) {
       act={() => onUse(env.repo, own ? "mine" : "own")}
     >
       <strong>
-        {env.name} has {own ? "its own" : "your"} env file.
+        {env.name} has {none ? "no" : own ? "its own" : "your"} env file.
       </strong>{" "}
       {env.by === "owner" ? "You chose this." : env.why}
     </Line>
@@ -37,7 +43,9 @@ export function PickedEnv({ env, onUse }: { env: ChatEnv; onUse: Use }) {
 
 export function EnvNews({ env, onUse }: { env: ChatEnv; onUse: Use }) {
   const kept = refused(env);
-  const touched = env.outdated.some((path) => env.edited.includes(path));
+  const isNew = (path: string) => !env.files.includes(path);
+  const fresh = env.outdated.filter(isNew);
+  const changed = env.outdated.filter((path) => !isNew(path));
   return (
     <>
       {env.outdated.length > 0 && (
@@ -46,11 +54,24 @@ export function EnvNews({ env, onUse }: { env: ChatEnv; onUse: Use }) {
           button={env.outdated.length > 1 ? "Use the new ones" : "Use the new one"}
           act={() => onUse(env.repo, "mine")}
         >
-          <strong>
-            Your {env.outdated.join(" and ")} in {env.name} changed.
-          </strong>{" "}
-          This chat still has the old one{env.outdated.length > 1 ? "s" : ""}.
-          {touched && " An agent changed it here, and yours replaces that."}
+          {changed.length > 0 && (
+            <>
+              <strong>
+                Your {changed.join(" and ")} in {env.name} changed.
+              </strong>{" "}
+              This chat still has the old one{changed.length > 1 ? "s" : ""}.{" "}
+            </>
+          )}
+          {fresh.length > 0 && (
+            <>
+              <strong>
+                Your {fresh.join(" and ")} in {env.name} {fresh.length > 1 ? "are" : "is"} new.
+              </strong>{" "}
+              This chat doesn’t have {fresh.length > 1 ? "them" : "it"}.{" "}
+            </>
+          )}
+          {/* All of them are copied again, not only the one that changed. */}
+          {env.edited.length > 0 && `An agent changed ${env.edited.join(" and ")} here, and yours replaces that.`}
         </Line>
       )}
       {kept.length > 0 && (

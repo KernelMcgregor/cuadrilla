@@ -49,13 +49,13 @@ export function ChatHeader({
   const move = useMove(project);
   const env = useChatEnv(project, chat.id, chat.state);
   const [envFailed, setEnvFailed] = useState<string | null>(null);
-  const useEnv = (repo: string, mode: "mine" | "own") => {
+  const giveEnv = (repo: string, mode: "mine" | "own") => {
     setEnvFailed(null);
-    env.use(repo, mode).catch((failure: unknown) => setEnvFailed(problem(failure)));
+    env.give(repo, mode).catch((failure: unknown) => setEnvFailed(problem(failure)));
   };
   const items = [
     ...useChatMoves(chat, project, state, move.ask),
-    ...(chat.archived ? [] : envItems(env.repos, useEnv)),
+    ...(chat.archived ? [] : envItems(env.repos, giveEnv)),
     ...chatItems(chat, (action, body) => void act(chat, action, body), () => rename(chat)),
   ];
   const stop = useStop(chat.id, team);

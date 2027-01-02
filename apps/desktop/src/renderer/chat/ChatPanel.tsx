@@ -80,7 +80,7 @@ import { asOutcome, useRead } from "./outcome";
 import { OutcomeCard } from "./OutcomeCard";
 import { RunStrip, stepAtWork } from "./RunStrip";
 import { Showing } from "./Showing";
-import { EnvNews, hasNews, isPicked, PickedEnv } from "../setup/EnvBar";
+import { EnvNews, gotNone, hasNews, isPicked, PickedEnv } from "../setup/EnvBar";
 import { useChatEnv } from "../setup/envFiles";
 import { SetupCard } from "../setup/SetupCard";
 import { asksInPlace, SetupQuestion } from "../setup/SetupQuestion";
@@ -395,7 +395,7 @@ function Conversation({
   });
   const lastTurn = new Map(groups.map((turn) => [turn.agentId, turn.key]));
   const { setups, run: setUpFor, again: readSetup } = useChatSetup(`${base}/setup`, state, starts);
-  const { repos: envs, use: applyEnv } = useChatEnv(project, chat.id, chat.state, chat.state === "working");
+  const { repos: envs, give: applyEnv } = useChatEnv(project, chat.id, chat.state, chat.state === "working");
   const notSetUp = setups?.some((each) => each.state === "failed") ?? false;
   // What the lead asks about a copy that isn't set up is in its turn, under the card.
   const aboutSetup = notSetUp
@@ -614,7 +614,7 @@ function Conversation({
       <SetupCard
         key={setUpFor}
         setups={setups}
-        ownEnv={new Set(envs.filter((each) => each.mode === "own").map((each) => each.repo))}
+        ownEnv={new Set(envs.filter((each) => each.mode === "own" && !gotNone(each)).map((each) => each.repo))}
         path={`${base}/setup`}
         started={workersOnly.some((id) => ["running", "done"].includes(byId.get(id)?.status ?? ""))}
         onAnswer={readSetup}
@@ -623,6 +623,7 @@ function Conversation({
   );
   const pickedEnvs =
     showing === null &&
+    !chat.archived &&
     envs.filter(isPicked).map((env) => (
       <li key={`env:${env.repo}`} className="setup">
         <PickedEnv env={env} onUse={applyEnv} />
@@ -856,6 +857,7 @@ function Conversation({
               {afterPick === undefined && pickedEnvs}
               {afterSetup === undefined && setupCard}
               {showing === null &&
+                !chat.archived &&
                 envs.filter(hasNews).map((env) => (
                   <li key={`env-news:${env.repo}`} className="setup">
                     <EnvNews env={env} onUse={applyEnv} />
