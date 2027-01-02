@@ -239,6 +239,7 @@ services/agentd/src/agentd/
     open_pr.py       a chat's pull requests, opened by the owner: the draft, opening one
     pull_watch.py    the watch of the chats' pull requests: how their checks stand, a failed one's log
     new_pull.py      a pull request between any two branches, with no chat: what it would bring
+    issue_actions.py  the issues a lead files and changes: the card, the answer (the app does it)
     quick_actions.py  a lead's Git and pull request work on your checkouts: the card, the answer
     quick_plans.py   what each quick action would do in a repository, and what does it
     repo_reads.py    the status, log and diff that a lead reads there

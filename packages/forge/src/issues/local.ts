@@ -6,6 +6,7 @@
 //   status: In progress
 //   labels: [bug]
 //   parent: T-3
+//   blocked_by: [T-9]
 //   created: 2026-11-02T09:15:00.000Z
 //   updated: 2026-11-03T10:00:00.000Z
 //   ---
@@ -27,10 +28,13 @@ import { type Document, parseDocument } from "yaml";
 
 import type { Comment } from "../types.js";
 import {
+  changedLabels,
   DEFAULT_COLUMNS,
+  type IssueChange,
   type IssueTracker,
   matchStatus,
   type NewTrackedIssue,
+  type SourceAbout,
   type TrackedIssue,
   TrackerError,
   type TrackerList,
@@ -130,10 +134,60 @@ export class LocalIssueTracker implements IssueTracker {
     return null;
   }
 
+  about(): Promise<SourceAbout> {
+    return Promise.resolve({ public: null, enabled: true, labels: null });
+  }
+
+  update(key: string, change: IssueChange): Promise<TrackedIssue> {
+    return this.change(async () => {
+      const file = await this.read(await this.nameOf(key));
+      const { front } = file;
+      const now = this.map(key, file);
+      if (change.title !== undefined) front.set("title", titleOf(change.title));
+      if (change.body !== undefined) {
+        const comments = file.rest.search(COMMENT);
+        const body = escapeMarkers(change.body).trim();
+        file.rest = `${body && `\n${body}\n`}${comments === -1 ? "" : `\n${file.rest.slice(comments)}`}`;
+      }
+      if (change.addLabels?.length || change.removeLabels?.length) {
+        front.set("labels", front.createNode(changedLabels(now.labels, change), { flow: true }));
+      }
+      // The column it is in says more than open or closed: kept when that is right already.
+      if (change.state !== undefined && change.state !== now.state) {
+        front.set("status", change.state === "closed" ? this.columns.at(-1)! : this.columns[0]);
+      }
+      front.set("updated", this.stamp());
+      await this.write(file);
+      return this.get(key);
+    });
+  }
+
+  addSubIssue(parent: string, child: string): Promise<boolean> {
+    return this.link(parent, child, (front) => front.set("parent", parent));
+  }
+
+  addBlocker(key: string, blocker: string): Promise<boolean> {
+    return this.link(blocker, key, (front) => {
+      const now = texts((front.toJS() as Record<string, unknown> | null)?.blocked_by);
+      front.set("blocked_by", front.createNode([...new Set([...now, blocker])], { flow: true }));
+    });
+  }
+
+  /** Writes in the file of `key` what it has to do with `other`, which must be there. */
+  private link(other: string, key: string, set: (front: Document) => void): Promise<boolean> {
+    return this.change(async () => {
+      await this.nameOf(other);
+      const file = await this.read(await this.nameOf(key));
+      set(file.front);
+      file.front.set("updated", this.stamp());
+      await this.write(file);
+      return true;
+    });
+  }
+
   create(issue: NewTrackedIssue): Promise<TrackedIssue> {
     return this.change(async () => {
-      const title = issue.title.replace(/\s+/g, " ").trim();
-      if (title === "") throw new TrackerError("An issue needs a title.");
+      const title = titleOf(issue.title);
       const numbers = (await this.files()).map(({ number }) => number);
       const key = `T-${Math.max(0, ...numbers) + 1}`;
       const slug = slugOf(title);
@@ -331,6 +385,12 @@ export class LocalIssueTracker implements IssueTracker {
       url: null,
     };
   }
+}
+
+function titleOf(given: string): string {
+  const title = given.replace(/\s+/g, " ").trim();
+  if (title === "") throw new TrackerError("An issue needs a title.");
+  return title;
 }
 
 function text(value: unknown): string | null {

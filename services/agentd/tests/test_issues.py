@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from agentd import issues, mcp_server, preview, runner
+from agentd import issues, mcp_server, owner, preview, runner
 from agentd.errors import OrchestratorError
 from agentd.models import Agent
 from agentd.service import Orchestrator
@@ -20,6 +20,8 @@ SECRET = "test-secret"
 AGENT = "fix-login-3f2a"
 # The same vector is in apps/desktop/tests/trackers.test.ts: the two must agree.
 VECTOR = "2b7661e19330fed6d23f3b304f1b96d18882acd523f49f3ef89893482ac075c0"
+# The same vector is in apps/desktop/tests/issue-actions.test.ts.
+CONFIRMED = "56f7cfe88e23242c0253b499003a813fa57b465b46d740f2d06c96f761f8f9ff"
 
 
 def agent(provider: str = "claude") -> Agent:
@@ -121,6 +123,40 @@ def test_an_app_that_is_gone_or_answers_nonsense_is_said_so(
     monkeypatch.setenv(issues.URL_ENV, "http://127.0.0.1:1/mcp")
     with pytest.raises(OrchestratorError, match="can't be reached"):
         issues.set_status(None, "Done")
+
+
+def test_what_the_owner_confirmed_is_signed_by_the_service_alone(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app.answer = (200, b'{"done": []}')
+    asked = {"do": "act", "action": "close"}
+    with pytest.raises(OrchestratorError, match="through the desktop app"):
+        issues.action(AGENT, asked, confirmed=True)
+    issues.action(AGENT, asked)
+    monkeypatch.setenv(preview.URL_ENV, app.url)
+    monkeypatch.setenv(preview.SECRET_ENV, SECRET)
+    assert not issues.confirms()
+    with pytest.raises(OrchestratorError, match="through the desktop app"):
+        issues.action(AGENT, asked, confirmed=True)  # all that a Claude lead's server has
+    monkeypatch.setenv(owner.ENV, "owner-secret")
+    assert issues.confirms()
+    assert issues.action(AGENT, asked, confirmed=True) == {"done": []}
+    assert [path for path, _, _ in app.asked] == ["/issues/action"] * 2
+    bearers = [headers["authorization"] for _, _, headers in app.asked]
+    assert bearers == [f"Bearer {VECTOR}", f"Bearer {CONFIRMED}"]
+
+
+def test_an_action_says_whether_it_can_have_been_done(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app.answer = (200, b"<html>")  # it stopped halfway through its answer
+    with pytest.raises(OrchestratorError, match="not known whether this was done"):
+        issues.action(AGENT, {"do": "act"})
+    with pytest.raises(OrchestratorError, match="nothing was done"):
+        issues.action(AGENT, {"do": "look"})
+    monkeypatch.setenv(issues.URL_ENV, "http://127.0.0.1:1/mcp")
+    with pytest.raises(OrchestratorError, match="nothing was done"):
+        issues.action(AGENT, {"do": "act"})
 
 
 def test_a_trial_leaves_every_issue_alone(
