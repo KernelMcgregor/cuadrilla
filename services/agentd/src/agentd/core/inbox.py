@@ -7,13 +7,15 @@
   changed.
 - A step of a workflow (core/steps.py): the workflow waits, at a gate with a timeout until then.
 - The checks of a chat's work (core/done_means.py): the chat, or its workflow, waits.
+- A sign-in to a service that ran out (core/connections.py): the agent goes on with
+  what doesn't need it; the chat's next step and its checks wait.
 - A question: the agent waits for it, unless its task's workflow says `gates.questions:
   assume` (task_workflow.py), when it goes on with its own assumption.
 """
 
 from __future__ import annotations
 
-from .. import approvals, decisions, plans, step_runs, task_workflow, workflows
+from .. import approvals, connections, decisions, plans, step_runs, task_workflow, workflows
 from ..decisions import Decision
 from ..store import Store
 from . import chats, done_means, memories
@@ -31,6 +33,11 @@ def without_answer(store: Store, decision: Decision, name: str) -> str:
         return "Nothing is remembered until you answer."
     if decision.kind == approvals.KIND:
         return f"{name} has stopped, and does nothing until you answer."
+    if decision.kind == connections.KIND:
+        return (
+            f"{name} goes on with what doesn't need it. Until you answer, the chat's next step and"
+            " its checks wait."
+        )
     if decision.kind in decisions.ACTIONS:
         return "Nothing is changed until you answer."
     if decision.kind == done_means.KIND:

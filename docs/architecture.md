@@ -173,6 +173,7 @@ services/agentd/src/agentd/
   web/             dashboard: one page and a JSON API
     app.py           the page and the JSON API, with the guards against other origins
     automation_api.py  the JSON API of the automation profiles
+    connections_api.py  the JSON API of a project's connections, the owner's alone
     run_api.py       the JSON API of the run commands, and of what sets up a worktree
     keys_api.py      the JSON API that sets and removes the keys of MCP servers
     board_api.py     the JSON API of the board view across projects
@@ -229,6 +230,8 @@ services/agentd/src/agentd/
     memories.py      memory as the owner sees it: entries with their flags, edit, delete
     corrections.py   a memory card for a correction the owner gave twice
     skill_list.py    a project's skill registry with each skill's usage, for the IDE
+    connections.py   connecting a service for a project, its status, signing in, and a sign-in that
+                     runs out in a turn
     inventory.py     what shapes a project's agents: the files each harness reads, the roles and
                      the MCP servers added in cuadrilla
     chats.py         a project's chats (its tasks) for the IDE: listing, searching, starting, renaming, archiving,
@@ -271,7 +274,8 @@ services/agentd/src/agentd/
   providers/       __init__.py (the registry, `BUILTIN`), base.py (protocol), claude.py,
                    codex.py, opencode.py, cursor.py, gemini.py, agy.py, grok.py, droid.py, locate.py (finding a CLI, the `--version`
                    and login checks),
-                   kit.py (building blocks the providers share)
+                   kit.py (building blocks the providers share), claude_mcp.py (Claude Code's own
+                   commands for MCP servers: sign-in and status)
   applied.py       which of the folder's files a chat's apply wrote, until they change again
   repo_trees.py    the worktrees of a folder's repositories in a chat's workspace (ADR 0024)
   copies.py        copies of folders without Git and their snapshots, in a private repository
@@ -298,6 +302,8 @@ services/agentd/src/agentd/
   chat_ports.py    each chat's port range, its variables, and the record of its running servers
   listeners.py     which processes listen on a port, and where they come from (`lsof`, `/proc`)
   settings.py      tiers and settings, global and per project
+  connections.py   the services connected through an MCP server, for test or production; services.json:
+                   those ready to pick
   board.py         task board: one item's rules
   decisions.py     decisions
   plan_first.py    the profile's Plan first, read as a chat's work starts

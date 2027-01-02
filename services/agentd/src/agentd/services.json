@@ -1,0 +1,47 @@
+[
+  {
+    "id": "workos",
+    "title": "WorkOS",
+    "line": "Sign-in, passwords and teams",
+    "url": "https://mcp.workos.com/mcp",
+    "signs_in": "browser"
+  },
+  {
+    "id": "azure",
+    "title": "Azure",
+    "line": "Hosting, storage and queues",
+    "command": "npx",
+    "args": ["-y", "@azure/mcp@4.0.0-beta.14", "server", "start", "--mode", "all", "--disable-proxy-tools"],
+    "signs_in": "program",
+    "sign_in_command": "az login"
+  },
+  {
+    "id": "microsoft-foundry",
+    "title": "Microsoft Foundry",
+    "line": "AI agents and their instructions",
+    "url": "https://mcp.ai.azure.com",
+    "signs_in": "unavailable",
+    "unavailable": "Microsoft Foundry doesn't accept the sign-in that Claude Code offers, so it can't be connected yet."
+  },
+  {
+    "id": "vercel",
+    "title": "Vercel",
+    "line": "Deploys and domains",
+    "url": "https://mcp.vercel.com",
+    "signs_in": "browser"
+  },
+  {
+    "id": "supabase",
+    "title": "Supabase",
+    "line": "Database and storage",
+    "url": "https://mcp.supabase.com/mcp",
+    "signs_in": "browser"
+  },
+  {
+    "id": "sentry",
+    "title": "Sentry",
+    "line": "Errors and performance",
+    "url": "https://mcp.sentry.dev/mcp",
+    "signs_in": "browser"
+  }
+]

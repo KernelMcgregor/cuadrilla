@@ -22,11 +22,12 @@ import json
 from collections.abc import Callable
 from typing import Any, Protocol
 
-from .. import capabilities, config, keychain, mcp_keys, owner, settings
+from .. import capabilities, config, connections, keychain, mcp_keys, owner, settings
 from .. import mcp as mcp_servers
 from ..errors import OrchestratorError
 from ..models import Agent, Project
 from ..store import Store
+from . import connections as connection_ops
 
 
 class Facade(Protocol):
@@ -100,6 +101,7 @@ def add(
     if orch.store.get_mcp_server(server.name) is not None:
         raise OrchestratorError(_taken(server.name))
     _clear_levels(orch.store, server.capability)
+    connections.forget(orch.store, server.name)
     mcp_keys.clear(orch.store, server.name)
     try:
         mcp_servers.add(orch.store, server)
@@ -109,11 +111,13 @@ def add(
 
 
 def remove(orch: Facade, name: str, granter: Agent | None = None) -> dict[str, Any]:
-    """Remove a server and every level that names it. `granter`: the agent that asks (None:
+    """Remove a server, every level that names it, and its sign-in where cuadrilla added it to the
+    owner's Claude Code configuration (core/connections.leave). `granter`: the agent that asks (None:
     the owner); any agent is refused. Returns the server as show() gave it before, with
     `cleared`: where a level was removed ("global", "project my-app", "role reviewer",
-    "role reviewer of project my-app", "agent fix-login-3f2a"). Its keys leave the keychain
-    first: when one can't, the server and its levels stay."""
+    "role reviewer of project my-app", "agent fix-login-3f2a"), and `note`: what is left for the
+    owner to do, or null. Its keys leave the keychain first: when one can't, the server and its
+    levels stay."""
     _owner_only(granter, "remove")
     wanted = mcp_servers.server_name(name) if isinstance(name, str) else name
     row = orch.store.get_mcp_server(wanted) if isinstance(wanted, str) else None
@@ -127,8 +131,11 @@ def remove(orch: Facade, name: str, granter: Agent | None = None) -> dict[str, A
     for variable in mcp_keys.stored(orch.store, wanted).get(wanted, {}):
         _keychain(wanted, variable, mcp_keys.remove, orch.store, wanted, variable)
     cleared = _clear_levels(orch.store, mcp_servers.capability_name(wanted))
+    # First the server: a sign-in just starting then sees that it is gone, and undoes its part.
     orch.store.remove_mcp_server(wanted)
-    return {**before, "cleared": cleared}
+    note = connection_ops.leave(orch.store, wanted)
+    connections.forget(orch.store, wanted)
+    return {**before, "cleared": cleared, "note": note}
 
 
 def set_key(

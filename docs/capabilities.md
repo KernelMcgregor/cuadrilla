@@ -485,7 +485,8 @@ environment lacks a referenced variable leaves the server out, and the backgroun
 passes such variables on to no turn
 ([mcp.md](mcp.md#the-variables)). On a Claude turn, the
 servers that are on go into one private MCP configuration with the turn's tool search, and
-`get_agent` shows each one's status at the agent's last turn. All of it, with the safety
+`get_agent` shows each one's status at the agent's last turn. A server connected as a
+[connection](mcp.md#connections) is on for its project's leads only. All of it, with the safety
 notes and the limits of what is built: [mcp.md](mcp.md#what-works-today).
 
 ## Adding a capability

@@ -15,7 +15,7 @@ from __future__ import annotations
 import sys
 from typing import Any, Protocol
 
-from .. import approvals, decisions, overnight, plans, step_runs
+from .. import approvals, connections, decisions, overnight, plans, step_runs
 from ..errors import OrchestratorError
 from ..store import Store
 from . import done_means, memories, steps
@@ -59,9 +59,10 @@ def answer(orch: Facade, decision: decisions.Decision) -> bool:
     """Answer one open decision as overnight mode, when it is one it answers: a plan review
     (approved), a request for approval (refused) or a question (overnight.guess). False when it
     leaves it to the owner."""
-    if decision.kind in (memories.KIND, step_runs.KIND, *decisions.ACTIONS):
-        # A memory card; a gate passes in core/steps.py, other waits stay; only the owner confirms
-        # what changes their own checkouts, pull requests and issues (ADR 0035, ADR 0043).
+    left = (memories.KIND, step_runs.KIND, connections.KIND, *decisions.ACTIONS)
+    if decision.kind in left:
+        # A memory card; a gate passes in core/steps.py, other waits stay; only the owner signs in,
+        # or confirms what changes their own checkouts, pull requests and issues (ADR 0035, ADR 0043).
         return False
     if decision.kind == plans.KIND:
         given: Any = plans.APPROVE
