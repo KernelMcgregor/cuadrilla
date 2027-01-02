@@ -49,6 +49,7 @@ can act on every project.
 | `archive_agent(agent_id, confirm, restore)` | archive (unmerged work only with `confirm`), or restore |
 | `set_task_estimate(usd)` | record the estimated cost of your task in USD; the token ledger flags it once spent past that |
 | `quick_action(action, branch, base, repos, title, body, commits, files, number, draft, method)` | Git and pull requests on your checkouts, run by cuadrilla after a card or as your profile allows (a project's leads only); see [Quick actions](#quick-actions) |
+| `describe_change(connection, tool, setting, before, argument, unit, affects)` | what the card says of the change the agent makes next (agents with an MCP server on only); see [Changes outside the code](#changes-outside-the-code) |
 | `read_git(what, repos, ref, base, path, since, limit)` | the status, log or diff of your checkouts; never asks (a project's leads only) |
 | `draw_diagram(file)` | draws the diagram that a JSON file describes, or says what is wrong with it (a project's leads with [Diagrams](capabilities.md#diagrams-diagrams) on only) |
 | `draw_map(file)` | draws a view of [the project map](capabilities.md#the-project-map) from a JSON file that names the file behind each part, and saves it in `.knowledge/map/`, or says what is wrong with it (the same leads) |
@@ -537,6 +538,7 @@ happens until you answer it, in `without_answer`:
 
 - A plan review: the agent stays in plan mode and changes nothing.
 - A memory card: nothing is remembered.
+- A quick action, or a [change outside the code](#changes-outside-the-code): nothing is changed.
 - A question: the agent waits for your answer. If its task's workflow has `gates.questions:
   assume`, it goes on with its own assumption instead, and your answer reaches it as a message.
 
@@ -625,6 +627,22 @@ the project's `.agents/config.yaml`, those the host protects, and the release br
 
 A conflict refuses a merge, a rebase or a cherry-pick before a branch moves. New files named as
 if they hold a secret, such as `.env`, are yours to commit; the content of others is not searched.
+
+## Changes outside the code
+
+An agent with a [connection](mcp.md#what-agents-may-do-with-a-server) makes its calls as any other. cuadrilla holds each one,
+and a call that changes something waits for you:
+
+1. The agent looks up the value there is, and says what it will change with
+   `describe_change(connection, tool, setting, before, argument, unit, affects)`. `argument` names the argument of the
+   call that has the new value, such as `policy.min_length`.
+2. It makes the call. Nothing runs: a card asks you, and the agent is told to go on with the rest and end its
+   turn. Several changes can wait at once, each on its card.
+3. You press **Change it**, and the agent makes the same call again. It runs once; with other arguments,
+   it asks anew. **Cancel** refuses it, and so does any other text, which reaches the agent.
+
+A card runs out after 72 hours, and so does a call you confirmed and the agent never made. Without
+`describe_change` the card still comes, and says that the agent didn't say what changes.
 
 ## Archiving
 

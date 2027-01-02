@@ -278,6 +278,10 @@ bar about the env file and *its own env file*. *What agents changed*
 that mends it. In 71, the notice that another chat changes the same files comes with #879 and the messages
 with #884; the number of messages is an example.
 
+64 came with #874. What it doesn't draw: **The exact call**, which opens what runs once you confirm
+([ADR 0043](../adr/0043-beyond-the-code.md#who-allows-it)). *You can put it back later.* comes with #882. The
+heading has the connection's own name, which has no spaces.
+
 Where 59 and 73 differ, 73 wins: **Services** is under **Repos**, and a picked service says which code uses it,
 what agents may do in it and what they last changed.
 

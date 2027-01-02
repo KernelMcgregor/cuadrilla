@@ -197,8 +197,9 @@ For a Claude agent whose next turn has at least one server on:
 - **Tool search.** With the loadout's default [`tool_search = auto`](configuration.md#tool-search),
   the turn gets Claude Code's tool search: the server's tool schemas are loaded on demand,
   and the `orch` tools of a lead stay loaded upfront (`"alwaysLoad": true` on that server).
-- **No pre-approved tool.** Nothing is added to `--allowedTools` for a server, and nothing to
-  `--disallowedTools`: the agent's permission mode decides each call, as for `chrome`.
+- **Each call is held.** Nothing is added to `--allowedTools` for a server. cuadrilla has Claude Code
+  ask before every call to it, in every permission mode, and answers by what you let agents do:
+  [What agents may do with a server](#what-agents-may-do-with-a-server).
 - **A failing server** does not fail the turn: Claude Code waits for it up to `MCP_TIMEOUT`
   (30 seconds by default) and goes on without its tools. **[documented]**
 - **Its status.** The turn records, for its own servers, the status Claude Code reports when
@@ -212,6 +213,41 @@ agent with `opencode does not support it`; the setting stays. An OpenCode lead s
 `orch` MCP server ([OpenCode](#opencode)).
 The agent's log line `capabilities for this turn: …` and `cuadrilla capabilities show AGENT`
 name the servers like any other capability.
+
+### What agents may do with a server
+
+A server you added is a **connection**: a service the project uses
+([ADR 0043](adr/0043-beyond-the-code.md)). For each project you say what its agents may do with it, and
+what the service is for, *test* or *production*. It starts as production, on *Ask before changes*.
+
+| Access | Looking something up | Changing something |
+| --- | --- | --- |
+| `off` | refused: the turn goes without the server | refused |
+| `read` | runs | refused |
+| `ask`, the default | runs | waits for your card |
+| `allow`, for test only | runs | runs |
+
+- **The access decides, not the permission mode.** A read runs on Hands-on, and a change waits on
+  Autopilot. While an agent plans, in a step that only reads and in a workflow's trial, every change is refused.
+- **A tool is a change until you say otherwise.** It counts as a read when you marked it so, or when its
+  server says so (`readOnlyHint`) and you accepted that. A tool that is new, or whose hints changed, is a change
+  again until you look at it. So until you have looked at a server's tools, each of its calls asks.
+- **What cuadrilla can't see:** Claude Code reports a tool's name and hints, and not its description or its
+  arguments. One whose description alone changed stays as you marked it.
+- **The card** is in the chat and the Inbox: the service, test or production, the value now and
+  after, and the exact call. The connection, the tool and its arguments, and so the new value, come from the
+  call. The setting's name, the value now and what it affects are the agent's words (`describe_change`,
+  [agents.md](agents.md#changes-outside-the-code)).
+- **Yours alone.** You answer the card in the desktop app, and the access can't be changed by an agent, a skill, a role or
+  any file of a repository. A skill that would have it used without asking has a warning in Skills and tools,
+  and no effect.
+- **Only these calls.** A command in an agent's shell, such as `az` or `curl`, reaches the same service with no card, by the
+  profile's permissions.
+
+The settings screen for this comes with #876. Until then the service has it, and takes changes with the desktop app's
+secret only: `GET /api/projects/<project>/connections`, `POST …/connections/<server>` with `access` and
+`environment`, and `POST …/connections/<server>/tools` with `tools`, a list of `{name, said, mark}`: `said`
+as it was listed, and `mark` is `read`, `change`, or null to take the server's word.
 
 ### The variables
 
@@ -252,8 +288,8 @@ What works today:
 - **Prompt injection.** Tool results are text the model reads: a ticket, a page or a database
   row can carry instructions aimed at the agent. Turn a server on only where its results can
   be trusted, and prefer read-only servers and accounts.
-- **The permission mode decides.** No MCP tool is pre-approved. Do not combine MCP servers
-  with `bypassPermissions`.
+- **A change waits for you,** in every permission mode:
+  [What agents may do with a server](#what-agents-may-do-with-a-server).
 - **No escalation.** Adding and removing are yours alone, in your own shell: refused in
   agents' turns and in a `cuadrilla chat` session; turning on follows the capability rules
   ([capabilities.md](capabilities.md#giving-capabilities-from-agents)).
@@ -920,9 +956,8 @@ apply to every `mcp:` name. Adding, removing, allowlists and sign-in are the own
 not even the orchestrator agent may do them, since they change what code runs and with whose
 credentials.
 
-**Who allows a call.** Until M14, the agent's permission mode: no MCP tool is pre-approved. From #874 on,
-the connection's access: reads run, and a change waits for your card, in every mode
-([ADR 0043](adr/0043-beyond-the-code.md#who-allows-it)). Do not combine MCP servers with `bypassPermissions`.
+**Who allows a call.** The connection's access: reads run, and a change waits for your card, in every mode
+([What agents may do with a server](#what-agents-may-do-with-a-server)).
 
 **A guard rail, not a sandbox.** An agent with a shell can still edit `~/.claude.json` or
 cuadrilla's home, as it can every other setting.

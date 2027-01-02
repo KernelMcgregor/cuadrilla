@@ -199,4 +199,7 @@ docs say so wherever they explain connections (#889).
   `mcp = inherit` ([mcp.md](../mcp.md)): they are no connections.
 - Holding a call in every mode needs a way in each program. If the spike (#868) finds that Claude Code can't be held,
   its agents may look things up at most, until changes go through cuadrilla's own server (#886).
+- Claude Code can be held (#874). It reports a tool's name and hints to its host, and not its description or
+  arguments, so a change of those alone isn't seen in a turn: until that is solved (#904), only a new tool
+  or another hint is a change again.
 - Two people on one project each choose their own access. Nothing is shared.

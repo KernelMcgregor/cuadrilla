@@ -41,7 +41,9 @@ answers to the same question later ([agents.md](agents.md)).
 
 What agents may do without asking stays as the project's [automation profile](automation.md) says
 ([providers.md](providers.md#permissions)). A [quick action](agents.md#quick-actions)'s card waits for you. When an agent asks for your approval, overnight mode
-answers *Don't allow it*, and the agent goes on without it. It never switches a program into a
+answers *Don't allow it*, and the agent goes on without it. So too with a
+[change outside the code](agents.md#changes-outside-the-code) that asks, one that waits already included; the morning
+summary lists it. On a test connection where you allow changes, they run as by day. It never switches a program into a
 mode that allows more.
 
 ## What still holds

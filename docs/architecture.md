@@ -88,6 +88,12 @@ a decision of kind `permission`. Claude Code asks on its stream and waits on std
 runner keeps open until the result; OpenCode and Gemini CLI refuse by themselves, and the runner ends
 the turn. The table by program: [providers.md](providers.md#permissions).
 
+The calls to an MCP server added in cuadrilla go another way (`outside_changes.py`; the access and the tools
+are in `connections.py`). The program asks for each one in every mode (`RunContext.held`), the runner asks it which
+tools the server has now, and answers: run it, or refuse it with the reason, and the turn goes on. A change that
+waits is a decision of kind `outside_change`, which keeps a digest of the call; the same call runs once after you confirmed it
+(table `confirmed_calls`).
+
 Providers implement a small protocol (`providers/base.py`); further providers can be
 registered with `ORCH_PROVIDERS="name=package.module:Class"`. Details:
 [configuration.md](configuration.md#providers-and-permissions).
