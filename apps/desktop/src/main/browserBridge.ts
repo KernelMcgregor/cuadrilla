@@ -1,7 +1,7 @@
 // The browser tools' MCP server (packages/browser-tools), served by the app on the loopback
 // with a secret made at start (ADR 0005). The app hands the URL and the secret to the service it
 // starts, which signs each Claude turn's entry for its agent; agents never get the secret. The
-// same server takes the issue statuses that leads set (issueBridge.ts).
+// same server takes the issue statuses that leads set and the issues they file (issueBridge.ts).
 
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
@@ -9,7 +9,14 @@ import type { AddressInfo } from "node:net";
 
 import { createHandler, type PageHost } from "@openfleet/browser-tools";
 
-import { type AgentStatusChange, createIssueHandler, ISSUE_STATUS_PATH } from "./issueBridge";
+import {
+  type AgentIssueAction,
+  type AgentStatusChange,
+  createActionHandler,
+  createIssueHandler,
+  ISSUE_ACTION_PATH,
+  ISSUE_STATUS_PATH,
+} from "./issueBridge";
 
 /** The variables the service gets: where the server is, and the secret it signs with. */
 export const BROWSER_URL_ENV = "OPENFLEET_BROWSER_URL";
@@ -25,13 +32,17 @@ export interface BrowserBridge {
 export async function startBridge(
   host: PageHost,
   setIssueStatus: AgentStatusChange,
+  issueAction: AgentIssueAction,
 ): Promise<BrowserBridge> {
   const secret = randomBytes(32).toString("hex");
   const browser = createHandler(host, secret);
   const issues = createIssueHandler(setIssueStatus, secret);
-  const server = createServer((request, response) =>
-    (request.url === ISSUE_STATUS_PATH ? issues : browser)(request, response),
-  );
+  const actions = createActionHandler(issueAction, secret);
+  const server = createServer((request, response) => {
+    const handler =
+      request.url === ISSUE_STATUS_PATH ? issues : request.url === ISSUE_ACTION_PATH ? actions : browser;
+    handler(request, response);
+  });
   await new Promise<void>((done, fail) => {
     server.once("error", fail);
     server.listen(0, "127.0.0.1", done);

@@ -193,7 +193,19 @@ export class IssueSync {
   }
 
   async create(issue: NewTrackedIssue): Promise<TrackedIssue> {
-    return this.inTurn(async () => this.put(await this.tracker.create(issue)));
+    return this.write((tracker) => tracker.create(issue));
+  }
+
+  /** Changes an issue in the tracker, in turn with the reads; it shows here at once. */
+  write(work: (tracker: IssueTracker) => Promise<TrackedIssue>): Promise<TrackedIssue> {
+    return this.inTurn(async () => this.put(await work(this.tracker)));
+  }
+
+  /** The issues, read now unless they were within the last read's time; throws when they can't be. */
+  async current(): Promise<SyncedIssue[]> {
+    if (this.syncedAt === null || this.deps.now() - this.syncedAt > POLL_MS) await this.refresh();
+    if (this.failed) throw new TrackerError(this.error ?? "The issues couldn't be read.");
+    return this.list();
   }
 
   // -- one at a time ----------------------------------------------------------------------------

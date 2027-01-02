@@ -3,15 +3,20 @@ export { type Forge, ForgeMergeError, ForgeUnsupportedError } from "./forge.js";
 export { GitHubForge, type GitHubForgeOptions } from "./github/forge.js";
 export { ResponseCache } from "./github/responses.js";
 export { GitHubIssueTracker, type GitHubTrackerOptions } from "./issues/github.js";
+export { GitLabIssues, type GitLabIssuesOptions } from "./issues/gitlab.js";
 export { LinearIssueTracker, type LinearState, type LinearTrackerOptions } from "./issues/linear.js";
 export { LocalIssueTracker, type LocalTrackerOptions } from "./issues/local.js";
 export {
   DEFAULT_COLUMNS,
+  type IssueChange,
   type IssueTracker,
+  type IssueWriter,
+  matchLabels,
   matchStatus,
   type NewTrackedIssue,
   type ProjectField,
   type Quota,
+  type SourceAbout,
   type TrackedIssue,
   type TrackerKind,
   TrackerError,

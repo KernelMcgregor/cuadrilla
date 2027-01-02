@@ -198,6 +198,17 @@ export class AgentdClient {
     return reply.page;
   }
 
+  /** Why the owner is asked before the agent's action on an issue; null: their settings let it go
+   *  without a card. Throws when it may not be at all. The main process only (issueActions.ts). */
+  async issueAsks(agentId: string, action: string, source: string): Promise<string | null> {
+    const query = new URLSearchParams({ action, source });
+    const reply = (await this.request("GET", `${agentPath(agentId, "issue-asks")}?${query}`)) as {
+      asks?: unknown;
+    } | null;
+    if (reply?.asks === null) return null;
+    return typeof reply?.asks === "string" ? reply.asks : "The service didn't say.";
+  }
+
   /** Pause the agent's turns for a take-over; the command to run, and where. The main process
    *  only, never a renderer's call: a take-over must end with a hand-back, which the terminal
    *  that runs it makes (terminals.ts). */

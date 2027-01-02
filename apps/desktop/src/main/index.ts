@@ -64,6 +64,7 @@ import { type FileDiff, readFileDiff } from "./fileDiff";
 import { findProject, type GitHead, readGraph, readHead } from "./git";
 import type { Hunk } from "./hunks";
 import { startBridge } from "./browserBridge";
+import { cliGitLab, IssueActions } from "./issueActions";
 import {
   DictationError,
   DictationManager,
@@ -103,6 +104,7 @@ import { localPage, type PreviewManager, type Rect, type Size } from "./previews
 import {
   recordedForge,
   recordedGitHub,
+  recordedGitLab,
   recordedLinearTracker,
 } from "./recordedForge";
 import { checksAtLaunch, describeRelease, isReleasePage, ReleaseChecker } from "./release";
@@ -376,6 +378,13 @@ async function main(): Promise<void> {
     await exportDiagram(`${addressOf(ref)}?theme=${theme}`, as, filePath, diagramDeps);
     return true;
   });
+  const issueActions = new IssueActions({
+    run: runGit,
+    places: (path) => trackers.places(path),
+    issueOf: (path, chat) => trackers.issueOf(path, chat),
+    gitlab: recordedGitLab(process.env) ?? cliGitLab,
+    asks: (agent, action, source) => agentd.issueAsks(agent, action, source),
+  });
   // A new agent may open a tab before the live state names it: it goes to the folder used last.
   const bridge = await startBridge(
     previews.agentHost(({ agent }) => {
@@ -387,6 +396,11 @@ async function main(): Promise<void> {
       const folder = folderOfAgent(liveState, agent);
       if (folder === null) throw new Error("cuadrilla doesn't know this agent's project yet");
       return trackers.setByAgent(folder, chatOf(liveState, agent), issue, status);
+    },
+    async (agent, asked, confirmed) => {
+      const folder = folderOfAgent(liveState, agent);
+      if (folder === null) throw new Error("cuadrilla doesn't know this agent's project yet");
+      return issueActions.run(folder, chatOf(liveState, agent), asked, confirmed);
     },
   );
   // The owner's secret: the service takes answers to approvals only with it (agentd.ts).

@@ -38,6 +38,7 @@ import {
   type SyncDeps,
   type SyncedIssue,
 } from "./issueSync";
+import type { Place } from "./issueActions";
 import { LayoutStore } from "./layouts";
 import { findRepos } from "./repos";
 import type { TaskAgent } from "./task";
@@ -601,6 +602,42 @@ export class Trackers {
     const linked = this.linking.then(change);
     this.linking = linked.catch(() => {});
     return linked;
+  }
+
+  /** Where a lead can file issues (issueActions.ts): every source that can be used now, and why
+   *  another that is on can't be. */
+  async places(path: string): Promise<{ places: Place[]; problems: string[] }> {
+    const project = await this.project(path);
+    const { settings, syncs, found } = project;
+    const places = [...syncs.values()].map((sync): Place => {
+      const { kind } = sync.tracker;
+      const own = found.repos.find((each) => each.name === sync.repo);
+      const name =
+        kind === "github"
+          ? (sync.repo ?? own?.repo.name ?? "github")
+          : kind === "linear"
+            ? (settings.linear.team ?? "linear")
+            : "local";
+      const others = own && kind === "github" ? [...own.names, own.repo.name, fullName(own)] : [];
+      return {
+        source: kind,
+        name,
+        ...(sync.repo !== undefined && { repo: sync.repo }),
+        names: [...new Set([name, kind, ...others])],
+        agentsSetStatus: settings[kind].agentsWrite,
+        writer: sync.tracker,
+        list: () => sync.current(),
+        write: (work) => sync.write(work),
+        changed: () => void sync.refresh(),
+      };
+    });
+    const problems = [gitHubProblem(project), project.problems.get("linear") ?? null];
+    return { places, problems: problems.filter((each) => each !== null) };
+  }
+
+  /** The issue the chat works on. `chat`: the agent and those above it. */
+  async issueOf(path: string, chat: string[]): Promise<IssueId> {
+    return this.linked(path, chat);
   }
 
   /** A lead sets the status of the issue it names, or of the one its chat works on. `chat`: the
