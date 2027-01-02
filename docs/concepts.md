@@ -77,6 +77,7 @@ below are kept with it, out of sight.
   folder's `.gitignore` files ignore, `node_modules`, virtual environments and caches (a
   `.gitignore` can bring one back with `!node_modules/`), files over 100 MB, the largest files of
   a folder over 2 GB, links that lead out of the folder, and the `.git` of repositories inside it. The chat says what was left out;
+  `.env` files come [as they do in a worktree](configuration.md#env-files-in-worktrees), apart from the copy;
   agents can read it in the folder. A folder with more than 100,000 files is refused.
 - **Snapshots.** One is taken as a turn begins, after each edit or command, and as the turn ends,
   whenever something changed. The chat's changes are counted from the folder as it was copied, and

@@ -1,5 +1,6 @@
 """The JSON API of what a project keeps beside its profile: its run commands (core/run_commands.py),
-read and confirmed, and what a chat runs; what sets up each new worktree (core/worktree_setup.py);
+read and confirmed, and what a chat runs; what sets up each new worktree (core/worktree_setup.py)
+and which env files it gets (core/env_files.py);
 its branch flow (core/branch_flow.py), and Release. `routes` is mounted by app.py, which also refuses another site's page (own_site)."""
 
 from __future__ import annotations
@@ -52,6 +53,19 @@ def confirm_setup(orch: Orchestrator, request: Request, body: dict[str, Any]) ->
     return orch.confirm_project_setup(name, body["repo"], body["command"], proof)
 
 
+def env_files(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """Which env files each new worktree of the project gets (project_env_files)."""
+    return orch.project_env_files(request.path_params["name"])
+
+
+def choose_env_files(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """`repo`, and what changes of `mode`, `files` (null: those found) and `start`. The owner's."""
+    if not isinstance(body, dict) or "repo" not in body:
+        raise OrchestratorError("give 'repo' and what to change")
+    proof = request.headers.get(owner.HEADER)
+    return orch.set_project_env_files(request.path_params["name"], body, proof)
+
+
 def flow(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
     """The project's branch flow (project_branch_flow)."""
     return orch.project_branch_flow(request.path_params["name"])
@@ -81,6 +95,8 @@ def routes(guard: Callable[[Any], Any]) -> list[Route]:
         Route("/api/agents/{agent_id}/run-commands", guard(api(to_run)), methods=["POST"]),
         Route("/api/projects/{name}/setup", guard(api(setup))),
         Route("/api/projects/{name}/setup", guard(api(confirm_setup)), methods=["POST"]),
+        Route("/api/projects/{name}/env-files", guard(api(env_files))),
+        Route("/api/projects/{name}/env-files", guard(api(choose_env_files)), methods=["POST"]),
         Route("/api/projects/{name}/branch-flow", guard(api(flow))),
         Route("/api/projects/{name}/branch-flow", guard(api(change_flow)), methods=["POST"]),
         Route("/api/projects/{name}/release", guard(api(release)), methods=["POST"]),

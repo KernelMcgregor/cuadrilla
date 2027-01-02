@@ -668,6 +668,30 @@ CREATE TABLE IF NOT EXISTS worktree_setups (
     log TEXT NOT NULL,
     PRIMARY KEY (agent_id, repo)
 );
+-- The env files each new worktree of a repository gets (env_files.py): paths, never a value.
+-- mode: 'mine' | 'own' | 'lead'; files: JSON list of the owner's that are copied (NULL: those that
+-- are found); start: the file its own start from ('': the likeliest). No row: 'mine'. A table of its
+-- own, unknown to older code.
+CREATE TABLE IF NOT EXISTS env_files (
+    project TEXT NOT NULL,
+    repo TEXT NOT NULL,
+    mode TEXT NOT NULL,
+    files TEXT,
+    start TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (project, repo)
+);
+-- What one chat has instead: mode 'mine' | 'own', picked_by 'lead' | 'owner', why: the lead's
+-- words. A table of its own, unknown to older code.
+CREATE TABLE IF NOT EXISTS chat_env_files (
+    chat_id TEXT NOT NULL,
+    repo TEXT NOT NULL,
+    mode TEXT NOT NULL,
+    picked_by TEXT NOT NULL,
+    why TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (chat_id, repo)
+);
 -- What the agents of a workflow's step may do without asking (approvals.py), as the profile said
 -- when the step's first turn began: a change applies from the next step. started_at: the step's,
 -- which a Retry sets anew. A table of its own, unknown to older code.
@@ -1446,7 +1470,7 @@ class Store:
 
     def delete_project(self, name: str) -> None:
         """The registration with its settings, its budget, its automation profile, its run
-        and setup commands and what is left of its chats' record."""
+        and setup commands, its env files' choice and what is left of its chats' record."""
         with self._conn() as conn:
             conn.execute("DELETE FROM chat_record WHERE project = ?", (name,))
             conn.execute("DELETE FROM corrections WHERE project = ?", (name,))
@@ -1456,6 +1480,7 @@ class Store:
             conn.execute("DELETE FROM skill_overrules WHERE project = ?", (name,))
             conn.execute("DELETE FROM run_commands WHERE project = ?", (name,))
             conn.execute("DELETE FROM setup_commands WHERE project = ?", (name,))
+            conn.execute("DELETE FROM env_files WHERE project = ?", (name,))
             conn.execute("DELETE FROM chat_merges WHERE project = ?", (name,))
             conn.execute("DELETE FROM applied_files WHERE project = ?", (name,))
             conn.execute("DELETE FROM project_map_asks WHERE project = ?", (name,))
@@ -1708,6 +1733,7 @@ class Store:
             conn.execute("DELETE FROM checklists WHERE agent_id = ?", (agent_id,))
             conn.execute("DELETE FROM agent_repos WHERE agent_id = ?", (agent_id,))
             conn.execute("DELETE FROM worktree_setups WHERE agent_id = ?", (agent_id,))
+            conn.execute("DELETE FROM chat_env_files WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM applied_files WHERE chat_id = ?", (agent_id,))
             conn.execute("UPDATE agents SET parent_id = NULL WHERE parent_id = ?", (agent_id,))
             conn.execute("DELETE FROM agents WHERE id = ?", (agent_id,))

@@ -50,6 +50,7 @@ can act on every project.
 | `set_task_estimate(usd)` | record the estimated cost of your task in USD; the token ledger flags it once spent past that |
 | `quick_action(action, branch, base, repos, title, body, commits, files, number, draft, method)` | Git and pull requests on your checkouts, run by cuadrilla after a card or as your profile allows (a project's leads only); see [Quick actions](#quick-actions) |
 | `read_git(what, repos, ref, base, path, since, limit)` | the status, log or diff of your checkouts; never asks (a project's leads only) |
+| `choose_env_file(use, why, repo)` | picks the [env file](configuration.md#env-files-in-worktrees) of the chat's worktrees, yours or its own, or lists what there is by the names of the variables (only a lead that you let pick) |
 | `issue_action(action, query, where, issue, title, body, labels, unlabel, issues)` | find, read, file and change the project's issues, after a card or as your settings allow (a project's leads, and only in the desktop app); see [Issues from a chat](#issues-from-a-chat) |
 | `draw_diagram(file)` | draws the diagram that a JSON file describes, or says what is wrong with it (a project's leads with [Diagrams](capabilities.md#diagrams-diagrams) on only) |
 | `draw_map(file)` | draws a view of [the project map](capabilities.md#the-project-map) from a JSON file that names the file behind each part, and saves it in `.knowledge/map/`, or says what is wrong with it (the same leads) |

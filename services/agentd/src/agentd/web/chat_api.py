@@ -151,6 +151,20 @@ def setup_output(orch: Orchestrator, request: Request, body: dict[str, Any]) -> 
     return orch.chat_setup_output(params["name"], params["chat_id"], repo)
 
 
+@route("/api/projects/{name}/chats/{chat_id}/env-files")
+def env_files(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """Which env files the chat's worktrees have (chat_env_files)."""
+    return orch.chat_env_files(request.path_params["name"], request.path_params["chat_id"])
+
+
+@route("/api/projects/{name}/chats/{chat_id}/env-files", post=True)
+def set_env_files(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """`repo` and `mode`: `mine` or `own`, now. The owner's (owner.py). Returns chat_env_files."""
+    params, proof = request.path_params, request.headers.get(owner.HEADER)
+    asked = (body.get("repo"), body.get("mode"))
+    return orch.set_chat_env_files(params["name"], params["chat_id"], *asked, proof)
+
+
 @route("/api/projects/{name}/chats/{chat_id}/steps/{step}/file")
 def gate_file(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
     """{name, text}: the file the gate `step` of that run shows for its approval."""

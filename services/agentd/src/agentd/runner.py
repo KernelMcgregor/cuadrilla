@@ -67,6 +67,7 @@ from .core import (
     bus,
     costs,
     done_means,
+    env_files,
     folders,
     git_steps,
     lifecycle,
@@ -249,10 +250,14 @@ def workflow_brief(store: Store, agent: Agent, role: roles.Role) -> str:
     return brief
 
 
-def ready_to_run(store: Store, project: Project) -> str:
-    """What the agents are told of the commands the owner confirmed: what sets up each worktree,
-    and what runs the project."""
-    told = (setup_commands.brief(store, project), run_commands.brief(store, project))
+def ready_to_run(store: Store, agent: Agent, project: Project, lead: bool) -> str:
+    """What the agent is told of the env files it works with and of the commands the owner
+    confirmed: what sets up each worktree, and what runs the project."""
+    told = (
+        env_files.brief(store, agent, project, lead),
+        setup_commands.brief(store, project),
+        run_commands.brief(store, project),
+    )
     return "\n\n".join(text for text in told if text)
 
 
@@ -557,7 +562,7 @@ def execute(
             team=bus.team_prompt(store, agent),
             memory=memory_section(store, run.id, agent, project),
             identity=identity,
-            runs=ready_to_run(store, project) if project else "",
+            runs=ready_to_run(store, agent, project, role.lead) if project else "",
             project_map=project_map.brief(store, project) if project and role.lead else "",
         )
         + preloaded,
