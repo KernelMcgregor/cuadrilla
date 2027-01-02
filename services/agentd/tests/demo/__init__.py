@@ -71,6 +71,7 @@ SCENES = (
     "release",
     "move",
     "quick-action",
+    "issue-draft",
     "diagram-plan",
     "diagram-changed",
     "diagram-map",
@@ -103,6 +104,8 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
         now = now.replace(hour=13, minute=28)
     if scene == "quick-action":  # just after you asked
         now = now.replace(hour=14, minute=2, second=30)
+    if scene == "issue-draft":
+        now = now.replace(hour=14, minute=10, second=30)
     user, home, bin_ = dir_ / "user", dir_ / "home", dir_ / "bin"
     src = user / "src"
     openticker = repo.openticker(
@@ -165,6 +168,11 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
         project = Project("Ethera", str(hands_on), "", "claude", ts_ago(now, 60 * 24 * 12))
         store.add_project(project)
         scenes.quick_action(Seed(store, project, now), hands_on)
+        folder = hands_on
+    elif scene == "issue-draft":
+        project = Project("Ethera", str(hands_on), "", "claude", ts_ago(now, 60 * 24 * 12))
+        store.add_project(project)
+        scenes.issue_draft(Seed(store, project, now))
         folder = hands_on
     elif scene == "setup":
         project = Project("Ethera", str(hands_on), "", "claude", ts_ago(now, 60 * 24 * 12))

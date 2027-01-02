@@ -73,6 +73,8 @@ describe("allowed", () => {
     expect(allowed("GET", "/api/agents/fix-login-3f2a/code/patch?path=src%2Flogin.ts")).toBe(true);
     expect(allowed("POST", "/api/decisions/12/answer")).toBe(true);
     expect(allowed("GET", "/api/decisions/12/plan")).toBe(true);
+    expect(allowed("POST", "/api/decisions/12/title")).toBe(true);
+    expect(allowed("POST", "/api/decisions/12/draft")).toBe(true);
     expect(allowed("POST", "/api/decisions/12/plan")).toBe(true);
     expect(allowed("GET", "/api/projects/my-app/chats")).toBe(true);
     expect(allowed("GET", "/api/projects/my%20app/chats/fix-login-3f2a/record")).toBe(true);

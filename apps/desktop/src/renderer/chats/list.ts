@@ -272,6 +272,7 @@ function steps(busy: readonly AgentView[], checklists: readonly Checklist[]): st
 function asked(decision: DecisionView | undefined): string {
   if (decision?.kind === "plan") return "Plan ready for review";
   if (decision?.kind === "quick_action") return "Waiting for your OK";
+  if (decision?.kind === "issue_action") return "An issue needs your OK";
   if (decision?.kind === "memory") return "A memory waits for your OK";
   return decision?.question ? "Question for you" : "Waits for your answer";
 }

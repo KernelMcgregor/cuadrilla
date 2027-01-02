@@ -9,7 +9,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 
-import { QuickActionCard, quickActionOf } from "../chat/QuickActionCard";
+import { actionCard } from "../chat/ActionCard";
 import { asOutcome, nextOf, useRead } from "../chat/outcome";
 import { agentsOf, chatOf } from "../chat/record";
 import { chatPath } from "../chats/api";
@@ -285,7 +285,7 @@ function Waiting({
   const [error, setError] = useState<string | null>(null);
   const openChat = useOpenChat();
   const kind = kindOf(decision);
-  const action = quickActionOf(decision);
+  const action = actionCard(decision, onRead);
 
   async function send(body: object) {
     setSending(true);
@@ -331,7 +331,7 @@ function Waiting({
       {kind === "action" &&
         (action ? (
           <>
-            <QuickActionCard decision={decision} card={action} onAnswer={onRead} />
+            {action}
             <div className="options">{see}</div>
           </>
         ) : (

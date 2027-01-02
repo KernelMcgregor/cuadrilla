@@ -703,7 +703,8 @@ def retitle_quick_action(orch: Orchestrator, request: Request, body: dict) -> di
 
 
 def redraft_issue(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
-    """Change the draft of an open issue's card: `title`, `body`, `labels`, and its `issues`."""
+    """Change the draft of an open issue's card: `title`, `body`, `labels`, and its `issues`;
+    `version`: of the card that was changed."""
     if not isinstance(body, dict):
         raise OrchestratorError("the draft is a JSON object")
     proof = request.headers.get(owner.HEADER)
