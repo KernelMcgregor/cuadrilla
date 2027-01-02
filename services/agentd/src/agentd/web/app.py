@@ -165,9 +165,17 @@ def manifest(request: Request) -> JSONResponse:
 
 def ping(request: Request) -> JSONResponse:
     """Who serves here, for `cuadrilla app` and `cuadrilla service status`: this tool, its version and
-    a digest of the home it serves (never the path itself). No store access."""
+    a digest of the home it serves (never the path itself); and for `cuadrilla decide`, whether it
+    holds the owner's secret (owner.py; never the secret itself). No store access."""
     home = hashlib.sha256(str(config.home().resolve()).encode()).hexdigest()[:16]
-    return JSONResponse({"tool": "orchestrator", "version": __version__, "home": home})
+    return JSONResponse(
+        {
+            "tool": "orchestrator",
+            "version": __version__,
+            "home": home,
+            "owner_secret": owner.held() is not None,
+        }
+    )
 
 
 def state(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:

@@ -861,7 +861,7 @@ Name the tables, and say who owns them."
 
 **Stop the workflow** ends the run. A gate is yours to answer, and the file cannot name anyone
 else: agents have no tool that answers it, cannot withdraw it, and `cuadrilla decide` refuses it
-in an agent's turn. That keeps an agent from answering by mistake; it is no sandbox, since agents
+in an agent's turn, and everywhere while the desktop app's service runs: answer in the app then. That keeps an agent from answering by mistake; it is no sandbox, since agents
 run as you on your machine.
 
 A `timeout` counts from when the gate opened, and is noticed the next time the chats are listed,
