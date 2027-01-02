@@ -34,6 +34,28 @@ their own, as Claude Code's shells have sessions of their own. A stop, or the en
 turn after its answer, therefore ends the CLI's descendants and the groups and sessions they
 created, not only the runner's group.
 
+While the dashboard's server runs (the background service, or the one the desktop app starts), it
+also does what no turn does: it looks for the chats' servers, ticks overnight mode, and watches the
+chats' pull requests.
+
+**The checks of pull requests** (`core/pull_watch.py`). About once a minute the server asks GitHub
+or GitLab, through your `gh` or `glab`, how the checks of each chat's pull request stand, with the
+app open or not. It looks at the chats that are neither done nor archived and whose branch was
+pushed, and stops once the pull request is merged or closed. `/api/state` and `/api/live` carry the
+result as `pull_checks`, and each head commit keeps its own in the database.
+
+- **A check** is `queued`, `running`, `passed`, `failed` or `skipped`, with its link and whether the
+  host requires it. A job that may fail counts as skipped when it does.
+- **A commit** is `failed` once one check is, `passed` once all have ended, `running` in between.
+  `not_started` and `none` differ: a host lists a commit's checks only some time after the push, so
+  a commit without any is `not_started` for three minutes after it was first seen, and only then
+  `none`. Checks that come later still count.
+- **The rate limit:** below 20% left it asks every five minutes. Below 5%, or once the host refuses,
+  it waits until the limit starts again. `error` then says so, and the checks are the last ones
+  seen. So it does when they weren't read for 11 minutes, whatever the reason.
+- **The log of a failed check** is read only when it is asked for: its last 20,000 characters,
+  redacted, never stored, and marked as data for any agent that gets it.
+
 ### State
 
 State lives under `~/.orchestrator/` (or `$ORCH_HOME`):
@@ -214,6 +236,7 @@ services/agentd/src/agentd/
     chat_titles.py   the process that has a cheap model write a new chat's title
     ready.py         the chats whose change waits for the owner to try it (Ready to test)
     open_pr.py       a chat's pull requests, opened by the owner: the draft, opening one
+    pull_watch.py    the watch of the chats' pull requests: how their checks stand, a failed one's log
     new_pull.py      a pull request between any two branches, with no chat: what it would bring
     quick_actions.py  a lead's Git and pull request work on your checkouts: the card, the answer
     quick_plans.py   what each quick action would do in a repository, and what does it
@@ -265,6 +288,7 @@ services/agentd/src/agentd/
   launch.py        a worktree's `.claude/launch.json`: its dev servers
   devserver.py     dev server processes: a free port, a process group, `run/devservers.json`
   procstart.py     a process's start by the kernel (Linux), against a reused pid
+  pull_checks.py   each chat's pull request and how its checks stood at each head commit
   chat_ports.py    each chat's port range, its variables, and the record of its running servers
   listeners.py     which processes listen on a port, and where they come from (`lsof`, `/proc`)
   settings.py      tiers and settings, global and per project

@@ -1394,7 +1394,12 @@ minute (`src/main/pullSync.ts`), and the panel and the graph read again when one
 comment, a review, a commit, a check, or one opened or closed. With no folder open it asks
 nothing. A failed read leaves what is shown, and a reply you are writing stays.
 
-- **What it costs:** one request for the list and two for each pull request's checks. On GitHub
+- **A chat's own pull request:** agentd watches its checks, also with the app closed
+  ([the checks of pull requests](../../docs/architecture.md#processes)). The app takes them from the
+  live state (`src/main/serviceChecks.ts`) and doesn't ask the host for them again; a new commit's
+  checks show as running until they start. When agentd can't read them, the app asks itself. An
+  open Pull request tab still reads each check's details when one changed.
+- **What it costs:** one request for the list and two for the checks of each other pull request. On GitHub
   each carries the tag of the last answer, and an unchanged answer is free. The list says when a
   pull request was last updated, which every comment changes. A thread resolved on the host
   doesn't, so the threads themselves are read every ten minutes.

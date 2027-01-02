@@ -41,6 +41,7 @@ from .. import (
     hosts,
     landing,
     preview,
+    pull_checks,
     repo_trees,
     step_runs,
     task_workflow,
@@ -233,6 +234,7 @@ class _Chat:
             url = hosts.new_pull_request(
                 each.tree, each.branch, into, title, self._body(), draft=True
             )
+            pull_checks.opened(self.store, each.branch)
             self.say(
                 f"Opened the draft pull request {url} of `{each.branch}` into `{into}`{each.where}."
             )

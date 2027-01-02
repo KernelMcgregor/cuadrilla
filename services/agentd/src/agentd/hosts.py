@@ -1,11 +1,13 @@
 """The repository's host, for the ending of a workflow that opens a pull request
 (core/step_end.py), the Git steps of an automation profile (core/git_deliver.py), Open PR
-(core/open_pr.py) and New pull request (core/new_pull.py): push a branch to the remote, and find or
-open its pull request with the host's CLI, signed in as you: the GitHub CLI (`gh`), or the GitLab
+(core/open_pr.py), New pull request (core/new_pull.py) and the watch of the pull requests' checks
+(core/pull_watch.py): push a branch to the remote, find or open its pull request, and read its
+checks and the log of a failed one, with the host's CLI, signed in as you: the GitHub CLI (`gh`), or the GitLab
 CLI (`glab`) when the remote is on GitLab (a merge request there). Nothing here holds a token: git,
 `gh` and `glab` use your own sign-ins, as the desktop app's pull requests do.
 
-Every failure raises HostError with git's or the CLI's reason.
+Every failure raises HostError with git's or the CLI's reason, RateLimited when the host's rate
+limit is the reason.
 """
 
 from __future__ import annotations
@@ -16,10 +18,13 @@ import re
 import shutil
 import subprocess
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
-from urllib.parse import quote
+from typing import Any
+from urllib.parse import quote, urlsplit
 
 from . import git
+from .redact import redact
 
 PUSH_SECONDS = 300.0  # a push runs the repository's hooks and may send much
 GH_SECONDS = 120.0
@@ -33,8 +38,17 @@ _HOST = re.compile(r"^(?:[a-z][a-z0-9+.-]*://)?(?:[^@/\s]+@)?([^:/\s]+)", re.IGN
 _GITLAB_STATES = {"opened": "OPEN", "merged": "MERGED", "closed": "CLOSED", "locked": "CLOSED"}
 
 
+# How `gh` and `glab` say that the rate limit is reached. A branch's name has no space, so none
+# named in another failure reads as this.
+_RATE_LIMITED = re.compile(r"(API|secondary) rate limit|HTTP 429|429 Too Many", re.IGNORECASE)
+
+
 class HostError(RuntimeError):
     """The host could not be reached or refused; the message says why."""
+
+
+class RateLimited(HostError):
+    """The host refuses until its rate limit starts again."""
 
 
 def push(worktree: str | Path, remote_name: str, branch: str) -> None:
@@ -105,7 +119,8 @@ def _run(
             cwd=worktree,
             input=text,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
+            errors="replace",  # a log holds what a program printed
             timeout=GH_SECONDS,
             check=False,
         )
@@ -115,7 +130,9 @@ def _run(
         raise HostError(f"`{name}` could not run: {exc}") from None
     if done.returncode != 0:
         reason = (done.stderr or done.stdout).strip().splitlines()
-        raise HostError(f"{said} failed: {reason[-1] if reason else 'no reason'}")
+        limited = any(_RATE_LIMITED.search(line) for line in done.stderr.splitlines())
+        kind = RateLimited if limited else HostError
+        raise kind(f"{said} failed: {reason[-1] if reason else 'no reason'}")
     return done.stdout
 
 
@@ -309,3 +326,288 @@ def close_pull_request(worktree: str | Path, number: int) -> None:
         _glab(worktree, "mr", "close", str(number))
     else:
         _gh(worktree, "pr", "close", str(number))
+
+
+# -- checks -------------------------------------------------------------------------------------
+
+QUEUED, RUNNING, PASSED, FAILED, SKIPPED = "queued", "running", "passed", "failed", "skipped"
+CHECK_PAGES = 10  # of 100 checks each, at most
+LOG_CHARS = 20_000  # of the end of a log
+_LOG_READ = 2_000_000  # of its end, which is redacted before it is cut to LOG_CHARS
+
+# A GitHub check run's conclusion. One that isn't here failed: nobody can say that it passed.
+_CONCLUSIONS = {"SUCCESS": PASSED, "SKIPPED": SKIPPED, "NEUTRAL": SKIPPED}
+_STATUSES = {"SUCCESS": PASSED, "PENDING": RUNNING, "EXPECTED": QUEUED}  # a commit status's state
+_JOBS = {"running": RUNNING, "canceling": RUNNING, "success": PASSED, "skipped": SKIPPED}
+_JOBS |= {"failed": FAILED, "canceled": FAILED}  # a GitLab job's status; any other one waits
+_CHECKS_QUERY = """\
+query($owner: String!, $name: String!, $number: Int!, $after: String) {
+  rateLimit { limit remaining resetAt }
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+    state isDraft headRefOid
+    commits(last: 1) { nodes { commit { oid statusCheckRollup {
+      contexts(first: 100, after: $after) {
+        pageInfo { hasNextPage endCursor }
+        nodes {
+          __typename
+          ... on CheckRun {
+            databaseId name status conclusion detailsUrl startedAt
+            isRequired(pullRequestNumber: $number)
+            checkSuite { workflowRun { event workflow { name } } }
+          }
+          ... on StatusContext {
+            context state targetUrl isRequired(pullRequestNumber: $number)
+          }
+        }
+      }
+    } } } }
+  } }
+}"""
+_ANSI = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])")
+_SECTION = re.compile(r"section_(?:start|end):\d+:[^\r\n]*[\r\n]?")  # GitLab's folds
+_STAMP = re.compile(r"^\ufeff?\d{4}-\d\d-\d\dT[\d:.]+Z ?", re.MULTILINE)  # GitHub's, on every line
+
+
+@dataclass(frozen=True)
+class Check:
+    """One check of a commit: a GitHub check run or commit status, or a GitLab job. `state`:
+    QUEUED, RUNNING, PASSED, FAILED or SKIPPED (also one that says nothing either way, as a job
+    that may fail); `required`: whether the host merges only once it passed, None: not known."""
+
+    id: str  # `run:<id>`, `job:<id>`, `pipeline:<id>` or `status:<name>`
+    name: str
+    state: str
+    link: str | None
+    required: bool | None
+
+
+@dataclass(frozen=True)
+class Rate:
+    """What is left of the host's rate limit, as a part of it, and when it starts again."""
+
+    left: float
+    resets_at: float  # seconds since the epoch
+
+
+@dataclass(frozen=True)
+class PullChecks:
+    """A pull request as it is now, with the checks of its head commit; [] when that has none."""
+
+    state: str  # as PullRequest's
+    draft: bool
+    head: str
+    checks: list[Check]
+    rate: Rate | None  # None: the host doesn't say
+
+
+def host_of(worktree: str | Path) -> str:
+    """The host in the remote's address, to tell one host's rate limit from another's; "" when it
+    can't be read."""
+    try:
+        remote = git.remote_of(worktree)
+        url = git.git(worktree, "remote", "get-url", remote or "", timeout=git.CHECK_TIMEOUT)
+    except git.GitError:
+        return ""
+    found = _HOST.match(url.strip())
+    return found.group(1).lower() if found else ""
+
+
+def _github_pull(url: str) -> tuple[str, str, str, int]:
+    """(host, owner, repository, number) of a pull request's address. Raises HostError."""
+    parts = urlsplit(url)
+    path = parts.path.strip("/").split("/")
+    if not parts.netloc or len(path) != 4 or path[2] != "pull" or not path[3].isdecimal():
+        raise HostError(f"`{url}` is not the address of a pull request")
+    return parts.netloc, path[0], path[1], int(path[3])
+
+
+def _gitlab_number(url: str) -> int:
+    number = PullRequest(url, False, "OPEN").number
+    if number is None:
+        raise HostError(f"`{url}` is not the address of a merge request")
+    return number
+
+
+def pull_checks(worktree: str | Path, url: str) -> PullChecks:
+    """How the pull request at `url` and the checks of its head commit stand. Raises HostError."""
+    try:
+        if on_gitlab(worktree):
+            return _gitlab_checks(worktree, _gitlab_number(url))
+        return _github_checks(worktree, url)
+    except KeyError, TypeError, AttributeError, ValueError, IndexError:
+        raise HostError(f"the host's answer about the checks of {url} cannot be read") from None
+
+
+def _github_checks(worktree: str | Path, url: str) -> PullChecks:
+    host, owner, name, number = _github_pull(url)
+    ask = ("api", "graphql", "--hostname", host, "-f", f"query={_CHECKS_QUERY}")
+    ask += ("-f", f"owner={owner}", "-f", f"name={name}", "-F", f"number={number}")
+    found: list[dict[str, Any]] = []
+    after: tuple[str, ...] = ()
+    for _ in range(CHECK_PAGES):
+        data = json.loads(_gh(worktree, *ask, *after))["data"]
+        pull = data["repository"]["pullRequest"]
+        commits = [each["commit"] for each in pull["commits"]["nodes"]]
+        # Just after a push the host may still list the commit before: those checks aren't its.
+        rollup = next(
+            (c["statusCheckRollup"] for c in commits if c["oid"] == pull["headRefOid"]), None
+        )
+        if rollup is None:
+            break
+        found += rollup["contexts"]["nodes"]
+        page = rollup["contexts"]["pageInfo"]
+        if not page["hasNextPage"]:
+            break
+        after = ("-f", f"after={page['endCursor']}")
+    rate = data.get("rateLimit")
+    return PullChecks(
+        str(pull["state"]),
+        bool(pull["isDraft"]),
+        str(pull["headRefOid"]),
+        [_github_check(each) for each in _newest(found)],
+        Rate(
+            rate["remaining"] / max(rate["limit"], 1),
+            datetime.fromisoformat(rate["resetAt"]).timestamp(),
+        )
+        if rate
+        else None,
+    )
+
+
+def _newest(found: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Without the runs of a check that a later one of the same workflow and event took the place
+    of: GitHub lists both for one commit, and counts the later."""
+    last: dict[tuple[Any, ...], dict[str, Any]] = {}
+    for each in found:
+        if each["__typename"] != "CheckRun":
+            last["status", each["context"]] = each
+            continue
+        run = (each.get("checkSuite") or {}).get("workflowRun")
+        # Without a workflow it is an app's, which may have several of a name: all count.
+        key = (
+            (run["workflow"]["name"], run["event"], each["name"]) if run else (each["databaseId"],)
+        )
+        kept = last.get(key)
+        # One that hasn't started yet is the latest there is.
+        if kept is None or (each["startedAt"] or "~") >= (kept["startedAt"] or "~"):
+            last[key] = each
+    return list(last.values())
+
+
+def _github_check(raw: dict[str, Any]) -> Check:
+    if raw["__typename"] != "CheckRun":
+        state = _STATUSES.get(raw["state"], FAILED)
+        ident, name, link = f"status:{raw['context']}", raw["context"], raw.get("targetUrl")
+    else:
+        if raw["status"] == "COMPLETED":
+            state = _CONCLUSIONS.get(raw["conclusion"], FAILED)
+        else:
+            state = RUNNING if raw["status"] == "IN_PROGRESS" else QUEUED
+        ident, name, link = f"run:{raw['databaseId']}", raw["name"], raw.get("detailsUrl")
+    required = raw.get("isRequired")
+    return Check(redact(ident), redact(name), state, redact(link) if link else None, required)
+
+
+def _gitlab_checks(worktree: str | Path, number: int) -> PullChecks:
+    found: Any = _glab_json(worktree, "api", f"projects/:id/merge_requests/{number}")
+    head = str(found["sha"])
+    state = _GITLAB_STATES.get(str(found["state"]), "CLOSED")
+    checks: list[Check] = []
+    if pipeline := _pipeline(worktree, number, head):
+        project: Any = _glab_json(worktree, "api", "projects/:id")
+        needed = project.get("only_allow_merge_if_pipeline_succeeds")
+        jobs: list[dict[str, Any]] = []
+        for page in range(1, CHECK_PAGES + 1):
+            path = f"projects/:id/pipelines/{pipeline['id']}/jobs?per_page=100&page={page}"
+            more: Any = _glab_json(worktree, "api", path)
+            jobs += more
+            if len(more) < 100:
+                break
+        checks = [_gitlab_check(each, needed) for each in jobs]
+        checks += _rest_of(pipeline, checks, needed)
+    draft = bool(found.get("draft") or found.get("work_in_progress"))
+    return PullChecks(state, draft, head, checks, None)
+
+
+def _pipeline(worktree: str | Path, number: int, head: str) -> dict[str, Any] | None:
+    """The head commit's latest pipeline, or else the merge request's latest one when that ran on
+    the head merged into its base, a commit of GitLab's own."""
+    path = f"projects/:id/pipelines?sha={head}&order_by=id&sort=desc&per_page=1"
+    found: Any = _glab_json(worktree, "api", path)
+    if found:
+        return found[0]
+    path = f"projects/:id/merge_requests/{number}/pipelines?per_page=1"
+    last: Any = _glab_json(worktree, "api", path)
+    if not last:
+        return None
+    # Just after a push it is still the one of the commit before.
+    made: Any = _glab_json(worktree, "api", f"projects/:id/repository/commits/{last[0]['sha']}")
+    return last[0] if head in made["parent_ids"] else None
+
+
+def _gitlab_check(raw: dict[str, Any], needed: bool | None) -> Check:
+    may_fail = bool(raw.get("allow_failure"))
+    state = _JOBS.get(raw["status"], QUEUED)
+    # A job that may fail, or that nobody has to start, holds nothing up.
+    if may_fail and (state == FAILED or raw["status"] == "manual"):
+        state = SKIPPED
+    link = redact(raw.get("web_url"))
+    required = None if needed is None else needed and not may_fail
+    return Check(f"job:{raw['id']}", redact(raw["name"]), state, link, required)
+
+
+def _rest_of(pipeline: dict[str, Any], jobs: list[Check], needed: bool | None) -> list[Check]:
+    """The pipeline itself as a check, when it failed or runs and none of its jobs says so: a
+    pipeline that it started is not among them, nor is what is wrong with its file."""
+    state = _JOBS.get(pipeline["status"], QUEUED)
+    said = {each.state for each in jobs}
+    if (state == FAILED and FAILED not in said) or (
+        state in (QUEUED, RUNNING) and not said & {QUEUED, RUNNING}
+    ):
+        link = redact(pipeline.get("web_url"))
+        return [Check(f"pipeline:{pipeline['id']}", "Pipeline", state, link, needed)]
+    return []
+
+
+def rate_resets_at(worktree: str | Path, url: str) -> float | None:
+    """When GitHub's rate limit for the checks starts again, in seconds since the epoch, asked
+    once it refused (this question is free). None: not known, or it isn't used up, as when it
+    refuses calls that come too fast."""
+    try:
+        if on_gitlab(worktree):
+            return None
+        ask = ("api", "rate_limit", "--hostname", urlsplit(url).netloc)
+        found = json.loads(_gh(worktree, *ask))["resources"]["graphql"]
+        return float(found["reset"]) if found["remaining"] == 0 else None
+    except HostError, KeyError, TypeError, ValueError:
+        return None
+
+
+def check_log(worktree: str | Path, url: str, check_id: str) -> str:
+    """The end of a check's log, `check_id` as in Check, of the pull request at `url`: at most
+    LOG_CHARS and redacted. It is text of the host's: whoever gives it to an agent says so
+    (textfmt.as_untrusted). Raises HostError, also for a check that has none there."""
+    kind, _, ident = check_id.partition(":")
+    gitlab = on_gitlab(worktree)
+    if kind != ("job" if gitlab else "run") or not (ident.isascii() and ident.isdecimal()):
+        raise HostError("the host has no log of this check: open its link instead")
+    if gitlab:
+        return log_end(_glab(worktree, "api", f"projects/:id/jobs/{ident}/trace"))
+    host, owner, name, _ = _github_pull(url)
+    path = f"repos/{owner}/{name}/actions/jobs/{ident}/logs"
+    return log_end(_gh(worktree, "api", path, "--hostname", host))
+
+
+def log_end(log: str) -> str:
+    """The end of a log, redacted, without colours, GitLab's folds and GitHub's times: those could
+    part a token, or the lines of a key."""
+    if len(log) > _LOG_READ:  # from a whole line: half a token would not be known as one
+        log = log[-_LOG_READ:].partition("\n")[2]
+    text = _SECTION.sub("", _ANSI.sub("", log))
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    text = redact(_STAMP.sub("", text)).strip()
+    if len(text) <= LOG_CHARS:
+        return text
+    note = "[The start of the log is cut.]\n"
+    cut = text[-(LOG_CHARS - len(note)) :]
+    return note + cut[cut.find("\n") + 1 :]  # from a whole line

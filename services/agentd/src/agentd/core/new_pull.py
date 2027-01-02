@@ -23,10 +23,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .. import branch_flow, git, hosts, repo_trees
+from .. import branch_flow, git, hosts, pull_checks, repo_trees
 from ..errors import OrchestratorError
 from ..models import Project
 from ..redact import redact
+from ..store import Store
 from ..textfmt import fit_line
 from . import folders, open_pr, quick_ask
 from .chats import Facade
@@ -149,11 +150,18 @@ def open_new_pull(
     check_branch(base)
     if head == base:
         raise OrchestratorError(f"`{base}` cannot be merged into itself: pick another branch")
-    return open_in(one_of(repos_of(orch, project_name), repo), head, base, title, body, draft)
+    each = one_of(repos_of(orch, project_name), repo)
+    return open_in(orch.store, each, head, base, title, body, draft)
 
 
 def open_in(
-    each: Repo, head: str, base: str, title: str, body: str, draft: bool = False
+    store: Store,
+    each: Repo,
+    head: str,
+    base: str,
+    title: str,
+    body: str,
+    draft: bool = False,
 ) -> dict[str, Any]:
     """`open_new_pull`, in the repository, once who asks may (core/quick_actions.py)."""
     remote = each.remote
@@ -177,6 +185,7 @@ def open_in(
         elif (found := hosts.last_pull_request(each.path, head, base)) and found.state == "OPEN":
             return {**open_pr.view(found), "opened": False}
         url = hosts.new_pull_request(each.path, head, base, title, body, draft)
+        pull_checks.opened(store, head)
     except (hosts.HostError, git.GitError, OSError) as exc:
         raise OrchestratorError(str(exc)) from None
     return {**open_pr.view(hosts.PullRequest(url, draft, "OPEN", base)), "opened": True}
