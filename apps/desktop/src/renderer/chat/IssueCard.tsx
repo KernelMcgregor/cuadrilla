@@ -105,14 +105,14 @@ export function IssueCard({
   const bodyless = card.body !== null && (shown.body ?? "").trim() === "";
 
   return (
-    <section className="quick-action issue-card" aria-label={card.heading}>
+    <section className="quick-action issue-draft" aria-label={card.heading}>
       <header>
         <Icon name="issues" size="sm" />
         <strong>{card.heading}</strong>
         <Badge tone="waiting">needs your OK</Badge>
       </header>
       <div className="quick-action-body">
-        <div className="issue-card-row">
+        <div className="issue-draft-row">
           <span>Goes to</span>
           <span title={local ? undefined : where.at}>
             <Icon name={local || where.source === "linear" ? "issues" : "folder"} size="sm" />
@@ -127,7 +127,7 @@ export function IssueCard({
           </span>
         </div>
         {issue && (
-          <div className="issue-card-row">
+          <div className="issue-draft-row">
             <span>Issue</span>
             <span>
               {issue.label} {issue.title}
@@ -136,9 +136,9 @@ export function IssueCard({
         )}
         <Draft draft={shown} has={card} known={known} off={off} labelled={labelled(card)} onChange={change} />
         {card.unlabel.length > 0 && (
-          <div className="issue-card-row">
+          <div className="issue-draft-row">
             <span>Taken off</span>
-            <span className="issue-card-labels">
+            <span className="issue-draft-labels">
               {card.unlabel.map((name) => (
                 <Badge key={name}>{name}</Badge>
               ))}
@@ -251,7 +251,7 @@ function Draft({
     <>
       {has.title !== null && (
         <textarea
-          className="issue-card-title"
+          className="issue-draft-title"
           aria-label={`Title${of}`}
           rows={1}
           value={draft.title ?? ""}
@@ -262,7 +262,7 @@ function Draft({
       )}
       {has.body !== null &&
         (writing ? (
-          <div className="issue-card-text">
+          <div className="issue-draft-text">
             <textarea
               autoFocus
               aria-label={`Text${of}`}
@@ -274,7 +274,7 @@ function Draft({
           </div>
         ) : (
           <div
-            className="issue-card-text"
+            className="issue-draft-text"
             onClick={(event) => {
               const on = event.target as HTMLElement;
               if (!off && !on.closest("a, button") && !window.getSelection()?.toString()) setWriting(true);
@@ -310,7 +310,7 @@ function Labels({
   const [typed, setTyped] = useState<string | null>(null);
   const label = `Change the labels${of}`;
   return (
-    <div className="issue-card-row">
+    <div className="issue-draft-row">
       <span>Labels</span>
       {typed !== null ? (
         <input
@@ -326,7 +326,7 @@ function Labels({
           onKeyDown={(event) => event.key === "Enter" && setTyped(null)}
         />
       ) : (
-        <span className="issue-card-labels">
+        <span className="issue-draft-labels">
           {names.map((name) => (
             <Badge key={name}>{name}</Badge>
           ))}

@@ -1126,7 +1126,7 @@ SCREENS.push(
       const card = page.getByRole("region", { name: "New issue" });
       await expect(card.getByText("Done when")).toBeVisible();
       await expect(card.getByRole("button", { name: "File it", exact: true })).toBeEnabled();
-      await fitsEveryWidth(page, app, ".issue-card");
+      await fitsEveryWidth(page, app, ".issue-draft");
       await page.mouse.move(0, 0);
     },
   },

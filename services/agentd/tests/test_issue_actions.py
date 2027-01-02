@@ -201,6 +201,18 @@ def test_a_repository_made_public_meanwhile_shows_anew(
     assert desktop.acted() == []
 
 
+def test_a_draft_of_a_card_that_changed_since_is_refused(
+    orch: Orchestrator, lead: Agent, desktop: Desktop
+) -> None:
+    asked = orch.issue_action(lead.id, "create", **DRAFT)
+    number, version = asked["decision_id"], card(orch, asked)["version"]
+    kept = orch.redraft_issue(number, {"title": "Shorter", "version": version})
+    assert kept["title"] == "Shorter" and kept["version"] != version
+    with pytest.raises(OrchestratorError, match="look again"):
+        orch.redraft_issue(number, {"title": "Another", "version": version})
+    assert card(orch, asked)["title"] == "Shorter"
+
+
 def test_another_repository_of_the_same_name_shows_anew(
     orch: Orchestrator, lead: Agent, desktop: Desktop
 ) -> None:
