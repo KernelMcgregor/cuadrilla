@@ -32,6 +32,12 @@ function remarkInline(this: { data(): object }) {
   (data.micromarkExtensions ??= []).push({ disable: { null: BLOCKS } });
 }
 
+/** Nothing that draws nothing: a link's or a footnote's definition stands as it is written. */
+function remarkWhole(this: { data(): object }) {
+  const data = this.data() as { micromarkExtensions?: object[] };
+  (data.micromarkExtensions ??= []).push({ disable: { null: ["definition", "gfmFootnoteDefinition"] } });
+}
+
 interface Node {
   type: string;
   depth?: number;
@@ -130,6 +136,7 @@ export const Markdown = memo(function Markdown({
   inline = false,
   links = true,
   file = false,
+  whole = false,
   shorten,
 }: {
   text: string;
@@ -139,6 +146,8 @@ export const Markdown = memo(function Markdown({
   links?: boolean;
   /** It is a file's text, where a line's end is a space. */
   file?: boolean;
+  /** You confirm this text: what Markdown leaves out of sight shows as it is written. */
+  whole?: boolean;
   /** How the paths in it are written (chat/paths.ts). */
   shorten?: (text: string) => string;
 }) {
@@ -152,7 +161,7 @@ export const Markdown = memo(function Markdown({
   }
   return (
     <div className="ui-markdown">
-      <ReactMarkdown remarkPlugins={plugins(file ? FILE : TEXT)} components={BLOCK} urlTransform={address}>
+      <ReactMarkdown remarkPlugins={plugins([...(file ? FILE : TEXT), ...(whole ? [remarkWhole] : [])])} components={BLOCK} urlTransform={address}>
         {text}
       </ReactMarkdown>
     </div>

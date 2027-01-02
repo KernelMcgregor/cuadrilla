@@ -276,6 +276,7 @@ function asked([decision, ...more]: readonly DecisionView[]): string {
     return changes === 1 ? "1 change needs your OK" : `${changes} changes need your OK`;
   }
   if (decision?.kind === "quick_action") return "Waiting for your OK";
+  if (decision?.kind === "issue_action") return "An issue needs your OK";
   if (decision?.kind === "memory") return "A memory waits for your OK";
   return decision?.question ? "Question for you" : "Waits for your answer";
 }

@@ -3,6 +3,7 @@
 // linked to it.
 
 import type { ListedIssue } from "../../main/trackers";
+import { workflowFor } from "../issues/issues";
 import { withIssue } from "../issues/task";
 import { asWorkflowList } from "../workflows/workflows";
 import { chatsChanged, chatsPath } from "./api";
@@ -55,4 +56,11 @@ export async function startChat(
   }
   chatsChanged();
   return id;
+}
+
+/** Starts a chat on the issue as its detail would: on Debug for a bug, where the folder has it; its id. */
+export async function startOnIssue(project: string, issue: ListedIssue): Promise<string> {
+  const asked = workflowFor(issue);
+  const has = asked !== null && (await readWorkflows(project)).some(({ name }) => name === asked);
+  return startChat(project, "", { issue, ...(has && { workflow: asked }) });
 }

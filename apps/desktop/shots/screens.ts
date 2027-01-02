@@ -20,7 +20,7 @@ import { wider } from "./sideways";
  *  and push (`commit-to`), `easy` while main is merged into the chat's branch
  *  (`conflicts`), Ethera with a third repo and a develop ahead of main (`release`), the same where a
  *  chat asks to open its pull requests (`quick-action`), a chat of Ethera that asks for two changes
- *  outside the code (`outside-change`), `easy` with a develop, a release branch and
+ *  outside the code (`outside-change`), Ethera where a chat drafts an issue (`issue-draft`), `easy` with a develop, a release branch and
  *  work to move between them (`move`), Ethera's chat with its plan drawn and waiting (`diagram-plan`) or with
  *  what it changed drawn (`diagram-changed`), Ethera with its map (`diagram-map`), Ethera with a chat whose
  *  copy of frontend could not be set up (`setup`), or no folder at all (`welcome`). */
@@ -40,6 +40,7 @@ export type Scene =
   | "move"
   | "quick-action"
   | "outside-change"
+  | "issue-draft"
   | "diagram-plan"
   | "diagram-changed"
   | "diagram-map"
@@ -1131,7 +1132,19 @@ SCREENS.push(
   },
   nearest("65-code-and-service", "41-chat-what-happened", ["chat", "chats"], 881),
   nearest("66-changes-outside", "22-app-settings", ["settings"], 882),
-  nearest("67-issue-draft", "56-quick-action", ["chat", "chats"], 875),
+  {
+    name: "67-issue-draft",
+    scene: "issue-draft",
+    uses: ["chat", "chats"],
+    show: async (page, { app }) => {
+      await chat(page, "Exports fail for big teams");
+      const card = page.getByRole("region", { name: "New issue" });
+      await expect(card.getByText("Done when")).toBeVisible();
+      await expect(card.getByRole("button", { name: "File it", exact: true })).toBeEnabled();
+      await fitsEveryWidth(page, app, ".issue-draft");
+      await page.mouse.move(0, 0);
+    },
+  },
   {
     // Without the env files (#871).
     name: "68-worktrees",

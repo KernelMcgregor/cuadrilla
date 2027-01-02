@@ -9,8 +9,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 
-import { OutsideChangeCard, outsideChangeOf } from "../chat/OutsideChangeCard";
-import { QuickActionCard, quickActionOf } from "../chat/QuickActionCard";
+import { actionCard } from "../chat/ActionCard";
 import { asOutcome, nextOf, useRead } from "../chat/outcome";
 import { agentsOf, chatOf } from "../chat/record";
 import { chatPath } from "../chats/api";
@@ -286,8 +285,7 @@ function Waiting({
   const [error, setError] = useState<string | null>(null);
   const openChat = useOpenChat();
   const kind = kindOf(decision);
-  const action = quickActionOf(decision);
-  const change = outsideChangeOf(decision);
+  const action = actionCard(decision, onRead);
 
   async function send(body: object) {
     setSending(true);
@@ -331,10 +329,9 @@ function Waiting({
       {kind === "memory" && <Memory {...answering} />}
       {kind === "plan" && <Plan {...answering} />}
       {kind === "action" &&
-        (action || change ? (
+        (action ? (
           <>
-            {action && <QuickActionCard decision={decision} card={action} onAnswer={onRead} />}
-            {change && <OutsideChangeCard decision={decision} card={change} onAnswer={onRead} />}
+            {action}
             <div className="options">{see}</div>
           </>
         ) : (

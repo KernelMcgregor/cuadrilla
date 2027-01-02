@@ -118,6 +118,48 @@ export interface QuickAction {
   version: string;
 }
 
+/** An issue's card (`card_of` in services/agentd/src/agentd/core/issue_actions.py). */
+export interface IssueAction {
+  action: string;
+  heading: string;
+  /** Its button, and the answer that does it. */
+  confirm: string;
+  /** Why it asks: "Your profile asks before something is posted as you." */
+  asks: string;
+  where: {
+    source: string;
+    name: string;
+    /** "GitHub", or what the project's own issues are called. */
+    host: string;
+    /** What it is for everyone: `github.com/my-org/web`. */
+    at: string;
+    /** Whether anyone can read it there; null: not known. */
+    public: boolean | null;
+    /** The labels there are; null: any can be given. */
+    labels: string[] | null;
+  };
+  /** The issue it changes, as it is now; null for a new one. */
+  issue: { label: string; title: string; body: string; labels: string[]; state: string; url: string | null } | null;
+  /** The draft; null: it has none, or that stays as it is. */
+  title: string | null;
+  body: string | null;
+  labels: string[];
+  /** The labels taken off. */
+  unlabel: string[];
+  /** An epic's. */
+  issues: IssueDraft[];
+  /** Goes with the answer, which is for the card as you saw it. */
+  version: string;
+}
+
+export interface IssueDraft {
+  title: string;
+  body: string;
+  labels: string[];
+  /** Others of them, by number from 1. */
+  blocked_by: number[];
+}
+
 export interface QuickActionRepo {
   /** Null: the project's only one. */
   name: string | null;
@@ -174,14 +216,16 @@ export interface DecisionView {
   recommendation?: string | null;
   created_at?: string;
   /** `plan`: a plan review; `memory`: a memory card; `quick_action`: what a lead asks to do on your
-   *  checkouts (chat/QuickActionCard.tsx); null: a question or a question card. */
+   *  checkouts (chat/QuickActionCard.tsx); `issue_action`: an issue to file or change
+   *  (chat/IssueCard.tsx); `outside_change`: a change in a service (chat/OutsideChangeCard.tsx);
+   *  null: a question or a question card. */
   kind?: string | null;
   /** A plan review: the plan file it is about. */
   plan_path?: string | null;
   /** Every question, the first one included; several for a question card. */
   questions?: { question: string; options: string[]; recommendation: string | null }[];
-  /** A memory card: the entry proposed; a quick action: its card. */
-  candidate?: MemoryEntry | QuickAction | OutsideChange | null;
+  /** A memory card: the entry proposed; a quick action, an issue or a change outside the code: its card. */
+  candidate?: MemoryEntry | QuickAction | IssueAction | OutsideChange | null;
   agent_name?: string;
   /** `archived` (an answer restores it), `gone`, or null. */
   agent_state?: string | null;

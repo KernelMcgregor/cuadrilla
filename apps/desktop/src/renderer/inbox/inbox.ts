@@ -38,7 +38,7 @@ export function questionsOf(decision: DecisionView): DecisionQuestion[] {
 }
 
 export function kindOf(decision: DecisionView): "plan" | "memory" | "action" | "question" {
-  if (decision.kind === "quick_action" || decision.kind === "outside_change") return "action";
+  if (["quick_action", "issue_action", "outside_change"].includes(decision.kind ?? "")) return "action";
   return decision.kind === "plan" || decision.kind === "memory" ? decision.kind : "question";
 }
 
