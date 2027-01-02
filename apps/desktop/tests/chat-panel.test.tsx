@@ -977,6 +977,87 @@ describe("ChatPanel", () => {
     });
   });
 
+  describe("a copy that could not be set up", () => {
+    const after = (a: Element, b: Element) =>
+      (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    const asked = async (decision: object, run = 1, others: object[] = []) => {
+      const plain = call.getMockImplementation() as (method: string, path: string) => unknown;
+      const failed = { command: "npm ci", state: "failed", seconds: 4, why: "exit 1", tail: "no such package" };
+      call.mockImplementation(async (method: string, path: string) => {
+        if (path === `${CHAT}/setup`) return { run, repos: [{ repo: "", name: "my-app", ...failed }] };
+        const reply = (await plain(method, path)) as { chats?: { state: string }[] };
+        if (path === "/api/projects/my-app/chats") reply.chats![0].state = "waiting";
+        return reply;
+      });
+      record.entries = [
+        entry(1, "message", { text: "fix the login" }),
+        entry(2, "reply", { text: "The lockfile is old." }),
+        ...(run > 1 ? [entry(3, "reply", { run_id: run, text: "It failed again." })] : []),
+      ];
+      const log = await open("lead-1a2b", run > 1 ? "It failed again." : "The lockfile is old.");
+      act(() => pushState({ ...STATE, decisions: [{ id: 8, agent_id: "lead-1a2b", ...decision }, ...others] }));
+      return { log, card: await within(log).findByRole("region", { name: "Setting up this chat’s copy" }) };
+    };
+
+    it("shows over the turn that waited for it, whose question is answered in place", async () => {
+      const { log, card } = await asked({ question: "Update it?", options: ["Yes", "No"] });
+      expect(after(within(log).getByText("fix the login"), card)).toBe(true);
+      expect(after(card, within(log).getByText("The lockfile is old."))).toBe(true);
+      const question = await within(log).findByRole("region", { name: "The lead asks" });
+      expect(question.textContent).toContain("Update it?");
+      expect(screen.queryByRole("region", { name: "Waiting on you" })).toBeNull();
+      await userEvent.click(within(question).getByRole("button", { name: "Yes" }));
+      expect(call).toHaveBeenCalledWith("POST", "/api/decisions/8/answer", { answer: "Yes" });
+    });
+
+    it("stands over the later turn that waited, and at the end for one that isn't read", async () => {
+      const { log, card } = await asked({ question: "Again?", options: ["Yes"] }, 4);
+      const turns = within(log).getAllByRole("listitem", { name: "Lead's turn" });
+      expect(after(turns[0], card) && after(card, turns[1])).toBe(true);
+      cleanup();
+      record.more = true;
+      record.entries = [entry(9, "reply", { run_id: 9, text: "Much later." })];
+      const later = await open("lead-1a2b", "Much later.");
+      const shown = await within(later).findByRole("region", { name: "Setting up this chat’s copy" });
+      expect(after(within(later).getByText("Much later."), shown)).toBe(true);
+    });
+
+    it("says the question once, and lets the next one be answered", async () => {
+      const next = { id: 9, agent_id: "lead-1a2b", question: "And the types?", options: ["Keep"] };
+      const { log } = await asked({ question: "The lockfile is old.", options: ["Yes"] }, 1, [next]);
+      const question = await within(log).findByRole("region", { name: "The lead asks" });
+      expect(question.textContent).toBe("Yes");
+      await userEvent.click(within(question).getByRole("button", { name: "Yes" }));
+      act(() => pushState({ ...STATE, decisions: [next] }));
+      const keep = await within(log).findByRole<HTMLButtonElement>("button", { name: "Keep" });
+      expect(keep.disabled).toBe(false);
+    });
+
+    it("has no card in a worker's conversation, nor from an older service", async () => {
+      await asked({ question: "Update it?", options: ["Yes"] });
+      act(() => selectAgent("core-3f2a"));
+      await waitFor(() =>
+        expect(screen.queryByRole("region", { name: "Setting up this chat’s copy" })).toBeNull(),
+      );
+      cleanup();
+      const older = call.getMockImplementation() as (method: string, path: string) => unknown;
+      call.mockImplementation(async (method: string, path: string) => {
+        if (path === `${CHAT}/setup`) throw new Error("not found");
+        return older(method, path);
+      });
+      await open("lead-1a2b", "The lockfile is old.");
+      act(() => pushState({ ...STATE, decisions: [{ id: 8, agent_id: "lead-1a2b", question: "Update it?", options: ["Yes"] }] }));
+      expect(await screen.findByRole("region", { name: "Waiting on you" })).toBeTruthy();
+      expect(screen.queryByRole("region", { name: "Setting up this chat’s copy" })).toBeNull();
+    });
+
+    it("leaves a question without options to the Inbox", async () => {
+      await asked({ question: "What now?", options: [] });
+      expect(await screen.findByRole("region", { name: "Waiting on you" })).toBeTruthy();
+      expect(screen.queryByRole("region", { name: "The lead asks" })).toBeNull();
+    });
+  });
+
   describe("a quick action that waits for your OK", () => {
     const repo = { commits: 2, files: 3, names: [], notes: [], checkout: null, skipped: null };
     const card = {

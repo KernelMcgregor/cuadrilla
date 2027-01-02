@@ -80,6 +80,9 @@ import { asOutcome, useRead } from "./outcome";
 import { OutcomeCard } from "./OutcomeCard";
 import { RunStrip, stepAtWork } from "./RunStrip";
 import { Showing } from "./Showing";
+import { SetupCard } from "../setup/SetupCard";
+import { asksInPlace, SetupQuestion } from "../setup/SetupQuestion";
+import { useChatSetup } from "../setup/setup";
 import { TeamAside } from "./TeamAside";
 import { LEADS, TurnItem } from "./TurnItem";
 import { turns, type Turn } from "./turns";
@@ -389,9 +392,23 @@ function Conversation({
     return card ? [{ decision, card }] : [];
   });
   const lastTurn = new Map(groups.map((turn) => [turn.agentId, turn.key]));
+  const { setups, run: setUpFor, again: readSetup } = useChatSetup(`${base}/setup`, state, starts);
+  const notSetUp = setups?.some((each) => each.state === "failed") ?? false;
+  // What the lead asks about a copy that isn't set up is in its turn, under the card.
+  const aboutSetup = notSetUp
+    ? waiting.find((each) => each.agent_id === chat.id && lastTurn.has(chat.id) && asksInPlace(each))
+    : undefined;
   const asking = (turn: Turn) =>
     lastTurn.get(turn.agentId) === turn.key &&
-    actions.some(({ decision }) => decision.agent_id === turn.agentId);
+    (actions.some(({ decision }) => decision.agent_id === turn.agentId) ||
+      aboutSetup?.agent_id === turn.agentId);
+  // The card stands over the turn that waited for it. Of one further back than what is read, only a
+  // failure shows, at the end.
+  const unread =
+    (record?.more ?? false) && (entries.find((each) => each.run_id !== null)?.run_id ?? 0) > (setUpFor ?? Infinity);
+  const afterSetup = unread
+    ? undefined
+    : rows.find((row) => row.type === "turn" && (row.runId ?? -1) >= (setUpFor ?? Infinity));
   const isOpen = (turn: Turn) => folds.get(turn.key) ?? (turn.running || asking(turn));
   const inPlace = new Set(shown.flatMap((line) => (line.type === "live" ? [line.agentId] : [])));
 
@@ -423,7 +440,9 @@ function Conversation({
       : null;
   const reviewing = chat.state === "in_review" && !chat.archived;
   const ready = chat.archived ? null : readyOf(state, chat.id);
-  const asked = waiting.find((each) => !actions.some(({ decision }) => decision === each));
+  const asked = waiting.find(
+    (each) => each !== aboutSetup && !actions.some(({ decision }) => decision === each),
+  );
   const cardsOf = (these: typeof actions) =>
     these.map(({ decision, card }) => (
       <QuickActionCard key={decision.id} decision={decision} card={card} />
@@ -584,6 +603,19 @@ function Conversation({
   const hasGit = folder !== undefined && (folder.git !== false || childRepos(folder).length > 0);
 
   const folded = !groups.some(isOpen);
+
+  const setupCard = setups !== null && showing === null && (!unread || notSetUp) && (
+    <li key="setup" className="setup">
+      <SetupCard
+        key={setUpFor}
+        setups={setups}
+        path={`${base}/setup`}
+        started={workersOnly.some((id) => ["running", "done"].includes(byId.get(id)?.status ?? ""))}
+        onAnswer={readSetup}
+      />
+    </li>
+  );
+  const lastSaid = entries.findLast((each) => each.kind === "reply" && each.agent_id === chat.id);
 
   /** What stands under a reply: the plan it brought, a file it handed over. */
   const under = (line: Line) => (
@@ -777,27 +809,37 @@ function Conversation({
               {shown.length === 0 && seen.length === 0 && (
                 <li className="placeholder">Nothing yet.</li>
               )}
-              {rows.map((row) =>
-                row.type === "turn" ? (
-                  <TurnItem
-                    key={row.key}
-                    turn={row}
-                    who={who}
-                    job={who.job(row.agentId) ?? ((several || asking(row)) && row.agentId === chat.id ? LEADS : null)}
-                    open={isOpen(row)}
-                    kept={row.lines.map(under)}
-                    asks={
-                      asking(row) &&
-                      cardsOf(actions.filter(({ decision }) => decision.agent_id === row.agentId))
-                    }
-                    onFold={(open) => setFolds((was) => new Map(was).set(row.key, open))}
-                  >
-                    {(line, open) => draw(line, true, open)}
-                  </TurnItem>
-                ) : (
-                  draw(row)
-                ),
-              )}
+              {rows.map((row) => (
+                <Fragment key={row.key}>
+                  {row === afterSetup && setupCard}
+                  {row.type === "turn" ? (
+                    <TurnItem
+                      key={row.key}
+                      turn={row}
+                      who={who}
+                      job={who.job(row.agentId) ?? ((several || asking(row)) && row.agentId === chat.id ? LEADS : null)}
+                      open={isOpen(row)}
+                      kept={row.lines.map(under)}
+                      asks={
+                        asking(row) && (
+                          <>
+                            {cardsOf(actions.filter(({ decision }) => decision.agent_id === row.agentId))}
+                            {aboutSetup?.agent_id === row.agentId && (
+                              <SetupQuestion key={aboutSetup.id} decision={aboutSetup} said={lastSaid?.text ?? ""} />
+                            )}
+                          </>
+                        )
+                      }
+                      onFold={(open) => setFolds((was) => new Map(was).set(row.key, open))}
+                    >
+                      {(line, open) => draw(line, true, open)}
+                    </TurnItem>
+                  ) : (
+                    draw(row)
+                  )}
+                </Fragment>
+              ))}
+              {afterSetup === undefined && setupCard}
               {seen
                 .filter(({ agentId }) => !grouped && !inPlace.has(agentId))
                 .map((each) => (

@@ -69,10 +69,11 @@ const ROUTES: [Method, RegExp][] = [
   ["POST", new RegExp(`^/api/projects/${PROJECT}/chats$`)],
   ["POST", new RegExp(`^/api/projects/${PROJECT}/(provider|init-git)$`)],
   ["POST", /^\/api\/settings(\/switch)?$/],
-  ["GET", new RegExp(`^/api/projects/${PROJECT}/(run-commands|branch-flow|branches)$`)],
-  ["POST", new RegExp(`^/api/projects/${PROJECT}/(run-commands|branch-flow|release|move|move/plan)$`)],
+  ["GET", new RegExp(`^/api/projects/${PROJECT}/(run-commands|setup|branch-flow|branches)$`)],
+  ["POST", new RegExp(`^/api/projects/${PROJECT}/(run-commands|setup|branch-flow|release|move|move/plan)$`)],
   ["GET", new RegExp(`^/api/projects/${PROJECT}/chats/${AGENT}/record(\\?before=\\d+)?$`)],
-  ["GET", new RegExp(`^/api/projects/${PROJECT}/chats/${AGENT}/(checklists|steps|outcome|team|pull-request|land|conflicts)$`)],
+  ["GET", new RegExp(`^/api/projects/${PROJECT}/chats/${AGENT}/(checklists|steps|outcome|team|setup|pull-request|land|conflicts)$`)],
+  ["GET", new RegExp(`^/api/projects/${PROJECT}/chats/${AGENT}/setup/output\\?repo=[A-Za-z0-9%._~!*'()-]*$`)],
   ["GET", new RegExp(`^/api/projects/${PROJECT}/applied$`)],
   ["GET", new RegExp(`^/api/projects/${PROJECT}/new-pull-request${QUERY}$`)],
   ["POST", new RegExp(`^/api/projects/${PROJECT}/new-pull-request(/draft)?$`)],
@@ -81,7 +82,7 @@ const ROUTES: [Method, RegExp][] = [
   [
     "POST",
     new RegExp(
-      `^/api/projects/${PROJECT}/chats/${AGENT}/(rename|done|looks-good|working|snooze|archive|delete|undo|apply|pull-request|pull-request-ready|land|land-base|merge|conflicts|merge-over)$`,
+      `^/api/projects/${PROJECT}/chats/${AGENT}/(rename|done|looks-good|setup|working|snooze|archive|delete|undo|apply|pull-request|pull-request-ready|land|land-base|merge|conflicts|merge-over)$`,
     ),
   ],
 ];

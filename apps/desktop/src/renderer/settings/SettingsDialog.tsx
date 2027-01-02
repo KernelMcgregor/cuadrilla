@@ -1,6 +1,6 @@
 // Settings, as a window over the app (ADR 0015, docs/design/22 and 31): its sections on the
 // left, the open project's before those of every project, and the open one beside them. Everything but the
-// run commands is saved as you go. ⌘, opens it, from the page or the app menu.
+// run commands and what sets up a worktree is saved as you go. ⌘, opens it, from the page or the app menu.
 
 import { useState, type ReactNode } from "react";
 
@@ -12,6 +12,7 @@ import { List, ListRow } from "../design/List";
 import { BranchFlowSettings } from "../flow/BranchFlowSettings";
 import { useLiveState } from "../tasks/useLiveState";
 import { RunCommandSettings } from "../runs/RunCommandSettings";
+import { WorktreeSettings } from "../setup/WorktreeSettings";
 import { CapabilitySettings } from "./CapabilitySettings";
 import { AdvancedSettings, ChatsSettings } from "./ChatsSettings";
 import { DictationSettings } from "./DictationSettings";
@@ -22,7 +23,7 @@ import { KeyboardSettings } from "./KeyboardSettings";
 import { LimitSettings } from "./LimitSettings";
 
 /** The sections about the window's project, under its name. */
-const PROJECT_SECTIONS = ["Automation", "Branch flow", "Run commands"] as const;
+const PROJECT_SECTIONS = ["Automation", "Branch flow", "Worktrees", "Run commands"] as const;
 
 const EVERY_PROJECT = [
   "General",
@@ -52,6 +53,7 @@ export const FIRST_SECTION: SectionTitle = "Appearance";
 const FROM_SERVICE: readonly SectionTitle[] = [
   "Automation",
   "Branch flow",
+  "Worktrees",
   "Run commands",
   "General",
   "Capabilities",
@@ -92,6 +94,8 @@ const SECTIONS: Record<SectionTitle, (props: SectionProps) => ReactNode> = {
     project === undefined ? null : <AutomationSettings key={project} project={project} />,
   "Branch flow": ({ project }) =>
     project === undefined ? null : <BranchFlowSettings key={project} project={project} />,
+  Worktrees: ({ project }) =>
+    project === undefined ? null : <WorktreeSettings key={project} project={project} />,
   "Run commands": ({ project }) =>
     project === undefined ? null : <RunCommandSettings key={project} project={project} />,
   "Automation defaults": () => <AutomationSettings />,

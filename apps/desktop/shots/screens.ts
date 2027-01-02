@@ -21,7 +21,8 @@ import { wider } from "./sideways";
  *  (`conflicts`), Ethera with a third repo and a develop ahead of main (`release`), the same where a
  *  chat asks to open its pull requests (`quick-action`), `easy` with a develop, a release branch and
  *  work to move between them (`move`), Ethera's chat with its plan drawn and waiting (`diagram-plan`) or with
- *  what it changed drawn (`diagram-changed`), Ethera with its map (`diagram-map`), or no folder at all (`welcome`). */
+ *  what it changed drawn (`diagram-changed`), Ethera with its map (`diagram-map`), Ethera with a chat whose
+ *  copy of frontend could not be set up (`setup`), or no folder at all (`welcome`). */
 export type Scene =
   | "main"
   | "later"
@@ -40,6 +41,7 @@ export type Scene =
   | "diagram-plan"
   | "diagram-changed"
   | "diagram-map"
+  | "setup"
   | "welcome";
 
 export interface Screen {
@@ -1115,8 +1117,35 @@ SCREENS.push(
   nearest("65-code-and-service", "41-chat-what-happened", ["chat", "chats"], 881),
   nearest("66-changes-outside", "22-app-settings", ["settings"], 882),
   nearest("67-issue-draft", "56-quick-action", ["chat", "chats"], 875),
-  nearest("68-worktrees", "22-app-settings", ["settings"], 869),
-  nearest("69-worktree-setup", "41-chat-what-happened", ["chat", "chats"], 869),
+  {
+    // Without the env files (#871).
+    name: "68-worktrees",
+    scene: "setup",
+    uses: ["settings", "setup"],
+    show: async (page, { app }) => {
+      await views(page).getByRole("button", { name: "Settings" }).click();
+      const dialog = page.getByRole("dialog", { name: "Settings" });
+      await dialog.getByRole("button", { name: "Worktrees" }).click();
+      await expect(dialog.getByText("You chose this")).toBeVisible();
+      await expect(dialog.getByText("Found in uv.lock.")).toBeVisible();
+      await fitsEveryWidth(page, app, ".worktree-settings");
+      await page.mouse.move(0, 0);
+    },
+  },
+  {
+    // Without the env files (#871).
+    name: "69-worktree-setup",
+    scene: "setup",
+    uses: ["chat", "chats", "setup"],
+    show: async (page, { app }) => {
+      await chat(page, "Paid-on date for invoices");
+      const card = page.getByRole("region", { name: "Setting up this chat’s copy" });
+      await expect(card).toContainText("1 of 2 ready");
+      await expect(page.getByRole("button", { name: "Yes, update it" })).toBeEnabled();
+      await fitsEveryWidth(page, app, ".setup-card");
+      await page.mouse.move(0, 0);
+    },
+  },
   nearest("70-checks-back", "41-chat-what-happened", ["chat", "chats"], 877),
   nearest("71-chats-talk", "42-chat-working-groups", ["chat", "chats"], 884),
   nearest("72-tried-in-app", "41-chat-what-happened", ["chat", "chats"], 885),

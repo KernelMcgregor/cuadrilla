@@ -30,7 +30,8 @@ branch stopped (screen 47); `release`, Ethera with a third repo and a develop th
 (screen 53); `quick-action`, that folder where you asked a chat for its pull requests (screen 56);
 `move`, `easy` with a develop that chats start from and a release/2.5, so that there are branches to
 move work between (screen 54); `diagram-plan` and `diagram-changed`, the chat of `easy` while its plan
-waits for you and once it is done, with their diagrams (screens 57 and 58, diagram.py); `diagram-map`, the map of Ethera (screen 59); `welcome`, no folder open (screen 21).
+waits for you and once it is done, with their diagrams (screens 57 and 58, diagram.py); `diagram-map`, the map of Ethera (screen 59);
+`setup`, that folder where the copy of a new chat could not be set up (screens 68 and 69); `welcome`, no folder open (screen 21).
 """
 
 from __future__ import annotations
@@ -73,6 +74,7 @@ SCENES = (
     "diagram-plan",
     "diagram-changed",
     "diagram-map",
+    "setup",
     "welcome",
 )
 
@@ -163,6 +165,11 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
         project = Project("Ethera", str(hands_on), "", "claude", ts_ago(now, 60 * 24 * 12))
         store.add_project(project)
         scenes.quick_action(Seed(store, project, now), hands_on)
+        folder = hands_on
+    elif scene == "setup":
+        project = Project("Ethera", str(hands_on), "", "claude", ts_ago(now, 60 * 24 * 12))
+        store.add_project(project)
+        scenes.setup(Seed(store, project, now), hands_on)
         folder = hands_on
     elif is_easy:
         project = Project("Ethera", str(hands_on), "", "claude", ts_ago(now, 60 * 24 * 12))

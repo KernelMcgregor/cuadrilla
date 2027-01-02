@@ -397,6 +397,7 @@ describe("commands", () => {
       "Show Pull request",
       "Settings: automation",
       "Settings: branch flow",
+      "Settings: worktrees",
       "Settings: run commands",
       "Settings: general",
       "Settings: appearanceCtrl+,",
