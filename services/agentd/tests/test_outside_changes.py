@@ -1,4 +1,4 @@
-"""Changes outside the code (outside_changes.py, connections.py, ADR 0043): a turn's calls to an MCP
+"""Changes outside the code (outside_changes.py, connection_access.py, ADR 0043): a turn's calls to an MCP
 server are held and decided by what the owner lets agents do, in every permission mode. The fake
 Claude Code asks as the real one does, and fakecli/service.py is the service behind the server."""
 
@@ -16,7 +16,7 @@ from fakeprovider import FakeClaude
 from starlette.testclient import TestClient
 
 from agentd import (
-    connections,
+    connection_access,
     decisions,
     mcp,
     mcp_server,
@@ -77,7 +77,9 @@ def service(
     orch.mcp_add("sign-in", command=sys.executable, args=[str(SERVICE), str(found.path)])
     orch.set_capability("mcp:sign-in", True, project=project)
     said = {"get_policy": {"readOnly": True}, "set_policy": {}}
-    connections.saw(orch.store, "sign-in", {k: connections.said_of(v) for k, v in said.items()})
+    connection_access.saw(
+        orch.store, "sign-in", {k: connection_access.said_of(v) for k, v in said.items()}
+    )
     look(orch, project)
     return found
 
@@ -200,7 +202,7 @@ def test_allow_written_for_production_still_asks(
     """By older or other code: what is stored is not what counts."""
     orch.set_connection(project, "sign-in", access="allow", environment="test")
     with orch.store.connection() as conn:
-        conn.execute("DELETE FROM connections")
+        conn.execute("UPDATE connections SET environment = NULL")
     assert orch.project_connection(project, "sign-in")["access"] == "ask"
 
 
@@ -265,7 +267,7 @@ def test_planning_a_read_only_step_and_a_trial_change_nothing(
 
 def test_a_trials_agents_change_nothing(orch: Orchestrator, project: str, service: Service) -> None:
     from agentd import capabilities
-    from agentd.core import connections as ops
+    from agentd.core import connection_access as ops
 
     chat = orch.start_chat(project, "Try it", workflow="solo", trial=True)["chat"]["id"]
     agent = orch.agent(chat)
@@ -419,11 +421,11 @@ def test_an_agent_can_neither_confirm_nor_change_the_access(
     client = TestClient(app, base_url="http://localhost")
     origin = {"origin": "http://localhost"}
     at = f"/api/projects/{project}/connections/sign-in"
-    tools = orch.project_connection(project, "sign-in")["tools"]
+    tools = orch.project_connection(project, "sign-in", "s3cret")["tools"]
     marked = {"tools": [{"name": "set_policy", "said": tools[1]["said"], "mark": "read"}]}
     posts = [
         (f"/api/decisions/{card['id']}/answer", {"answer": CONFIRM}),
-        (at, {"access": "allow", "environment": "test"}),
+        (f"{at}/access", {"access": "allow", "environment": "test"}),
         (f"{at}/tools", marked),
     ]
     for path, body in posts:
@@ -431,13 +433,15 @@ def test_an_agent_can_neither_confirm_nor_change_the_access(
             reply = client.post(path, json=body, headers=headers)
             assert reply.status_code == 400 and "only the owner" in reply.json()["error"]
     assert decisions.get(orch.store, card["id"]).state == decisions.OPEN
-    assert orch.project_connection(project, "sign-in")["access"] == "ask"
+    assert orch.project_connection(project, "sign-in", "s3cret")["access"] == "ask"
 
     proven = {**origin, owner.HEADER: "s3cret"}
     for path, body in posts:
         reply = client.post(path, json=body, headers=proven)
         assert reply.status_code == 200, reply.text
-    (shown,) = client.get(f"/api/projects/{project}/connections").json()["connections"]
+    (shown,) = client.get(f"/api/projects/{project}/connections", headers=proven).json()[
+        "connections"
+    ]
     assert (shown["access"], shown["environment"]) == ("allow", "test")
     assert [t["reads"] for t in shown["tools"]] == [True, True]
     turn(orch, agent.id)
@@ -583,6 +587,24 @@ def test_a_removed_connection_leaves_nothing_to_a_later_one(
     mcp.add(orch.store, mcp.server("sign-in", command="other"))
     shown = orch.project_connection(project, "sign-in")
     assert (shown["access"], shown["environment"], shown["tools"]) == ("ask", "production", [])
+
+
+def test_what_a_service_was_connected_for_is_what_counts(orch: Orchestrator, project: str) -> None:
+    tried = orch.connect(project, {"service": "workos", "environment": "test"})
+    live = orch.connect(project, {"service": "workos", "environment": "production"})
+    assert [(c["access"], c["always_asks"]) for c in (tried, live)] == [
+        ("ask", False),
+        ("ask", True),
+    ]
+    with pytest.raises(OrchestratorError, match="production always asks"):
+        orch.set_connection(project, live["name"], access="allow")
+    assert orch.set_connection(project, tried["name"], access="allow")["access"] == "allow"
+    now = orch.set_connection(project, tried["name"], environment="production")
+    assert now == {**tried, "environment": "production", "always_asks": True}  # the rest is kept
+    found = connection_access.find(orch.store, live["name"], project)
+    assert found is not None
+    card = outside_changes.card_of(found, "set_policy", {}, None, "")
+    assert (card["heading"], card["connection"]) == ("Change WorkOS", live["name"])
 
 
 # -- a repository can't loosen it -------------------------------------------------------------------

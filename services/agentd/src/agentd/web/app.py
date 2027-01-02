@@ -54,6 +54,7 @@ from . import (
     board_api,
     chat_api,
     code_api,
+    connections_api,
     keys_api,
     live,
     memory_api,
@@ -701,26 +702,6 @@ def retitle_quick_action(orch: Orchestrator, request: Request, body: dict) -> di
     return orch.retitle_quick_action(request.path_params["decision_id"], title, proof)
 
 
-def project_connections(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
-    """The connections (MCP servers) as the project's agents have them."""
-    return {"connections": orch.project_connections(request.path_params["name"])}
-
-
-def set_connection(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
-    """Set the `access` of the project's agents to a connection, and what it is for
-    (`environment`): the owner's alone."""
-    name, server = request.path_params["name"], request.path_params["server"]
-    proof = request.headers.get(owner.HEADER)
-    return orch.set_connection(name, server, body.get("access"), body.get("environment"), proof)
-
-
-def look_at_tools(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
-    """Say which `tools` of a connection only look things up: the owner's alone."""
-    name, server = request.path_params["name"], request.path_params["server"]
-    proof = request.headers.get(owner.HEADER)
-    return orch.look_at_tools(name, server, body.get("tools"), proof)
-
-
 def redraft_issue(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
     """Change the draft of an open issue's card: `title`, `body`, `labels`, and its `issues`."""
     if not isinstance(body, dict):
@@ -978,13 +959,14 @@ async def watch_servers() -> None:
 
 async def overnight_ticks() -> None:
     """Overnight mode's tick while the dashboard's server runs, so that it answers and turns
-    itself off with no page open."""
+    itself off with no page open; and the agents that wait for a sign-in go on (signed_in_tick)."""
     while True:
         await anyio.sleep(OVERNIGHT_EVERY)
         try:
-            tick = Orchestrator().overnight_tick
-            await anyio.to_thread.run_sync(tick, abandon_on_cancel=True)
-        except Exception as exc:  # the tick never raises; opening the store may
+            orch = Orchestrator()
+            await anyio.to_thread.run_sync(orch.overnight_tick, abandon_on_cancel=True)
+            await anyio.to_thread.run_sync(orch.signed_in_tick, abandon_on_cancel=True)
+        except Exception as exc:  # the ticks never raise; opening the store may
             print(f"overnight mode's tick failed: {exc!r}", file=sys.stderr)
 
 
@@ -1076,11 +1058,6 @@ app = Starlette(
         Route("/api/decisions/{decision_id:int}/draft", api(redraft_issue), methods=["POST"]),
         Route("/api/agents/{agent_id}/issue-asks", api(issue_asks)),
         Route("/api/decisions/{decision_id:int}/plan", api(decision_plan)),
-        Route("/api/projects/{name}/connections", api(project_connections)),
-        Route("/api/projects/{name}/connections/{server}", api(set_connection), methods=["POST"]),
-        Route(
-            "/api/projects/{name}/connections/{server}/tools", api(look_at_tools), methods=["POST"]
-        ),
         Route("/api/decisions/{decision_id:int}/plan", api(save_decision_plan), methods=["POST"]),
         Route("/api/notices/poll", api(poll_notices), methods=["POST"]),
         Route("/api/notices/{notice_id:int}/claim", api(claim_notice), methods=["POST"]),
@@ -1108,6 +1085,7 @@ app = Starlette(
         *board_api.ROUTES,
         *chat_api.ROUTES,
         *code_api.ROUTES,
+        *connections_api.routes(own_site),
         *keys_api.routes(own_site),
         *memory_api.ROUTES,
         *run_api.routes(own_site),

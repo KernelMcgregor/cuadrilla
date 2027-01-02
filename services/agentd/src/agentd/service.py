@@ -14,6 +14,7 @@ from . import (
     app_open,
     approvals,
     board,
+    connections,
     decisions,
     desktop,
     devserver,
@@ -39,6 +40,7 @@ from .core import (
     chats,
     compaction,
     conflicts,
+    connection_access,
     costs,
     delivery,
     diagram_views,
@@ -428,9 +430,10 @@ class Orchestrator:
         plans.prepare, a memory card's by memories.prepare (which writes the entry). A
         question's answers are then proposed for memory (memories.propose_answers), unless
         `by` says who answered instead of the owner (overnight.BY). `proof`: what the caller
-        gave of the owner's secret, which an answer for a workflow's step or to a request for
-        approval needs from a service that holds one (owner.py). `version`: of the card that was
-        answered, a quick action's or a change's outside the code (outside_changes.py)."""
+        gave of the owner's secret, which an answer for a workflow's step, to a request for
+        approval or to one to sign in needs from a service that holds one (owner.py). `version`: of
+        the card that was answered, a quick action's or a change's outside the code
+        (outside_changes.py)."""
         asked = decisions.get(self.store, decision_id)
         owners = by == overnight.BY or owner.confirmed(proof)
         prepare = None
@@ -511,6 +514,16 @@ class Orchestrator:
             def prepare(decision: decisions.Decision, agent: Agent, given: Any) -> Any:
                 return confirm(self, decision, agent, given, version)
 
+        elif asked is not None and asked.kind == connections.KIND:
+            if isinstance(answer, list):  # the command line gives a list of answers
+                if len(answer) != 1:
+                    raise OrchestratorError("a request to sign in takes one answer")
+                answer = answer[0]
+            if connection_ops.starts_sign_in(self, asked, answer, proof):
+                # It stays open until the service is there again.
+                return {"decision": asked.to_dict(), "agent_id": asked.agent_id, "run_id": None}
+            prepare = connection_ops.prepare
+
         elif asked is not None and asked.kind == plans.KIND:
             if isinstance(answer, list):  # the command line gives a list of answers
                 if len(answer) != 1:
@@ -576,7 +589,7 @@ class Orchestrator:
         """Overnight mode's tick (core/overnight.py): the window it ended, if any. Cards that
         waited too long run out with it, whether or not it is on."""
         try:
-            connection_ops.run_out(self)
+            connection_access.run_out(self)
         except Exception as exc:  # a locked database, say: the next tick tries again
             print(f"running out changes failed: {exc!r}", file=sys.stderr)
         return overnight_ops.tick(self, self._launch)
@@ -887,15 +900,26 @@ class Orchestrator:
     mcp_show = mcp_entries.show
     mcp_add = mcp_entries.add
     mcp_remove = mcp_entries.remove
-    # What agents may do with each, and the changes they ask for (core/connections.py)
-    project_connection = connection_ops.project_connection
-    project_connections = connection_ops.project_connections
-    set_connection = connection_ops.set_connection
-    look_at_tools = connection_ops.look_at_tools
-    has_connections = connection_ops.has_connections
-    describe_change = connection_ops.describe_change
     mcp_set_key = mcp_entries.set_key
     mcp_remove_key = mcp_entries.remove_key
+    mcp_login = connection_ops.mcp_login
+    mcp_check = connection_ops.mcp_check
+
+    # -- connections: the services a project uses (core/connections.py) --
+
+    project_connections = connection_ops.project_connections
+    project_connection = connection_ops.connection
+    connect = connection_ops.connect
+    check_connections = connection_ops.check_connections
+    sign_in = connection_ops.sign_in
+    cancel_sign_in = connection_ops.cancel_sign_in
+    disconnect = connection_ops.disconnect
+    signed_in_tick = connection_ops.signed_in_tick
+    # What agents may do with each, and the changes they ask for (core/connection_access.py)
+    set_connection = connection_access.set_connection
+    look_at_tools = connection_access.look_at_tools
+    has_connections = connection_access.has_connections
+    describe_change = connection_access.describe_change
 
     # -- observation (core/views.py) --------------------------------------
 

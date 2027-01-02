@@ -55,7 +55,8 @@ LAYERS = {
     "chat_ports": "domain",  # self-contained feature owning its tables: ports and servers
     "messages": "domain",  # self-contained feature owning its table
     "capabilities": "domain",  # the registry of agent capabilities and their resolution
-    "connections": "domain",  # owns its tables: what agents may do with each MCP server
+    "connections": "domain",  # owns its table: the services a project uses, and their status
+    "connection_access": "domain",  # owns its tables: what agents may do with each MCP server
     "outside_changes": "domain",  # owns its tables: the changes outside the code, asked first
     "mcp": "domain",  # MCP servers added in cuadrilla: entries, checks, what is shown
     "mcp_keys": "domain",  # owns its table: which of their variables have a key

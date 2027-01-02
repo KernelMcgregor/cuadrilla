@@ -41,7 +41,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from . import config, connections, diagrams, preview, providers
+from . import config, connection_access, diagrams, preview, providers
 from . import mcp as mcp_servers
 from .models import Agent
 from .providers.base import Support, Wiring
@@ -251,8 +251,10 @@ def mcp_capability(server: mcp_servers.Server, store: Store | None = None) -> Ca
     on = Support(on=Wiring(mcp_servers={server.name: server.entry()}, mcp_tools=True))
 
     def for_agent(agent: Agent) -> Wiring | str:
-        found = connections.find(store, server.name, agent.project) if store else None
-        return connections.OFF_NOTE if found and found.access == connections.OFF else on.on
+        found = connection_access.find(store, server.name, agent.project) if store else None
+        return (
+            connection_access.OFF_NOTE if found and found.access == connection_access.OFF else on.on
+        )
 
     return Capability(
         name=server.capability,

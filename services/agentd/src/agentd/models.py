@@ -303,6 +303,8 @@ class ToolCall:
 # Event kind of a request for the owner's approval (`ask`): the program would ask, and nobody is
 # there. The runner answers it from what the owner allowed (approvals.py) or stops the turn.
 ASK = "ask"
+# Event kind of a call refused because the owner must sign in to its MCP server (`text`) again.
+SIGN_IN = "sign_in"
 
 # Event kind of the program's answer to what tools its MCP servers offer now (`offered`), which the
 # runner asks for before it decides a held call (outside_changes.py).

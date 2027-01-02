@@ -33,6 +33,7 @@ from . import (
     chat_ports,
     checklists,
     config,
+    connections,
     copies,
     decisions,
     edits,
@@ -65,7 +66,7 @@ from . import worktree_setup as setup_commands
 from .core import (
     auto_pick,
     bus,
-    connections,
+    connection_access,
     costs,
     done_means,
     env_files,
@@ -79,6 +80,7 @@ from .core import (
     worktree_setup,
     worktrees,
 )
+from .core import connections as connection_ops
 from .models import (
     CHECKLIST,
     COMPACT,
@@ -88,6 +90,7 @@ from .models import (
     MCP_TOOLS,
     MESSAGE,
     NOTIFICATION,
+    SIGN_IN,
     TOOL_DONE,
     Agent,
     Event,
@@ -528,7 +531,7 @@ def execute(
     # Every kind of turn, compactions too: one is a turn of the same session, and the same
     # tools keep its prompt cache (an "off" wiring must reach it as well).
     granted = capabilities.resolve(store, agent)
-    held = connections.held(granted)
+    held = connection_access.held(granted)
     preloaded, hidden = routed_skills(store, run.id, agent, lead=role.lead, on=granted.on)
     if not compact:
         done_means.turn_starts(store, agent)
@@ -606,15 +609,17 @@ def execute(
     env = _child_env(invocation, agent, token, ports)
     granted, unset = without_unset_servers(granted, env, keys)
     if unset or keys.values:
-        held = connections.held(granted)
+        held = connection_access.held(granted)
         ctx = dataclasses.replace(ctx, wirings=granted.wirings, held=held)
         invocation = provider.invocation(ctx)
     if held and not invocation.asks:  # a provider that says it holds them, and does not
         raise TurnRefused(CALLS_UNHELD.format(provider=agent.provider))
-    outside = connections.calls(
+    outside = connection_access.calls(
         store, agent, run.id, granted, planning=bool(agent.plan_state) and not compact
     )
     noted_capabilities = note_capabilities(store, run.id, agent.id, granted, timeline, unset)
+    left_out = {name: f"{connections.SKIPPED}: {why}" for name, why in unset.items()}
+    connection_ops.turn_began(store, run, agent, left_out)
     given = set(wired_servers(granted.wirings))  # the servers the turn has from capabilities
     plain_ctx = dataclasses.replace(ctx, loadout=dataclasses.replace(ctx.loadout, memory=False))
     # Owned paths and plan review have no fallback: their canary is tried on every turn.
@@ -711,6 +716,12 @@ def execute(
                 noted_capabilities = note_server_statuses(
                     store, run.id, noted_capabilities, given, event.mcp
                 )
+                seen = {name: status for name, status in event.mcp.items() if name in given}
+                connection_ops.turn_began(store, run, agent, seen)
+            return
+        if event.kind == SIGN_IN:
+            if event.text in given:
+                connection_ops.ran_out(store, run, agent, event.text)
             return
         if event.kind == MCP_TOOLS:
             decide(event.offered)

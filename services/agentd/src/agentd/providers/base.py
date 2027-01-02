@@ -186,7 +186,7 @@ class RunContext:
     # The shell commands the owner allowed in the chat, for a program that cannot ask in mid-turn
     # (it refuses, and the runner asks): allowed beside the level.
     allowed_commands: tuple[str, ...] = ()
-    # The connections of the turn (connections.py): the MCP servers each of whose calls the program
+    # The connections of the turn (connection_access.py): the MCP servers each of whose calls the program
     # asks for first, whatever its mode and its own rules allow. A provider that takes MCP servers
     # from capabilities holds them (Invocation.asks), or the turn is refused.
     held: tuple[str, ...] = ()

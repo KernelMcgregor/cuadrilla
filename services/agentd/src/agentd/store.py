@@ -409,15 +409,10 @@ CREATE TABLE IF NOT EXISTS mcp_servers (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
--- Connections (connections.py): MCP servers that reach a service the project uses. What each is for
--- ('test' | 'production'; no row: production), and what agents may do with it in a project ('off' |
--- 'read' | 'ask' | 'allow'; no row: ask; project '': agents of none). On this machine only, never
--- read from a repository. Tables of their own, unknown to older code (which holds no call).
-CREATE TABLE IF NOT EXISTS connections (
-    server TEXT PRIMARY KEY,
-    environment TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-);
+-- What agents may do with a connection (connection_access.py; the table connections, below) in a
+-- project: 'off' | 'read' | 'ask' | 'allow' (no row: ask; project '': agents of none). On this
+-- machine only, never read from a repository. A table of its own, unknown to older code (which
+-- holds no call).
 CREATE TABLE IF NOT EXISTS connection_access (
     server TEXT NOT NULL,
     project TEXT NOT NULL,
@@ -878,6 +873,25 @@ CREATE TABLE IF NOT EXISTS pull_commits (
     checks TEXT NOT NULL,
     PRIMARY KEY (chat_id, repo, head)
 );
+-- Connections (connections.py, core/connections.py): what an MCP server of mcp_servers is beyond
+-- its definition, and how it was last seen. service: an id of services.json (NULL: another);
+-- environment: 'test' | 'production' (NULL: nobody said, which counts as production); project: whose
+-- it is (NULL: every project's); in_claude: 1 when cuadrilla added it to the owner's Claude Code
+-- configuration; status, why: in Claude Code's words, at checked_at; worked_at: when it was last seen
+-- connected. Never a token. A table of its
+-- own, unknown to older code.
+CREATE TABLE IF NOT EXISTS connections (
+    name TEXT PRIMARY KEY,
+    service TEXT,
+    title TEXT,
+    environment TEXT,
+    project TEXT,
+    in_claude INTEGER NOT NULL DEFAULT 0,
+    status TEXT,
+    why TEXT,
+    checked_at TEXT,
+    worked_at TEXT
+);
 """
 
 ANYONE = object()  # withdraw_queued/replace_queued: whoever queued the run
@@ -1247,7 +1261,7 @@ def subtree_sql(column: str = "?") -> str:
 
 def _forget_connection(conn: sqlite3.Connection, server: str) -> None:
     """Forget what the owner allowed of the MCP server: a later one of its name starts anew."""
-    for table in ("connections", "connection_access", "connection_tools", "change_words"):
+    for table in ("connection_access", "connection_tools", "change_words"):
         conn.execute(f"DELETE FROM {table} WHERE server = ?", (server,))
 
 
@@ -1528,6 +1542,8 @@ class Store:
             conn.execute("DELETE FROM automation_profiles WHERE project = ?", (name,))
             conn.execute("DELETE FROM skill_overrules WHERE project = ?", (name,))
             conn.execute("DELETE FROM run_commands WHERE project = ?", (name,))
+            # Its servers stay, as what `mcp add` added does: any project may see and remove them.
+            conn.execute("UPDATE connections SET project = NULL WHERE project = ?", (name,))
             conn.execute("DELETE FROM setup_commands WHERE project = ?", (name,))
             conn.execute("DELETE FROM connection_access WHERE project = ?", (name,))
             conn.execute("DELETE FROM env_files WHERE project = ?", (name,))

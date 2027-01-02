@@ -43,7 +43,9 @@ What agents may do without asking stays as the project's [automation profile](au
 ([providers.md](providers.md#permissions)). A [quick action](agents.md#quick-actions)'s card waits for you. When an agent asks for your approval, overnight mode
 answers *Don't allow it*, and the agent goes on without it. So too with a
 [change outside the code](agents.md#changes-outside-the-code) that asks, one that waits already included; the morning
-summary lists it. On a test connection where you allow changes, they run as by day. It never switches a program into a
+summary lists it. On a test connection where you allow changes, they run as by day. A service that
+[needs you to sign in again](mcp.md#a-sign-in-that-runs-out) waits for you, and so does the
+next step of that chat. Overnight mode never switches a program into a
 mode that allows more.
 
 ## What still holds

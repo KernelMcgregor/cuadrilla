@@ -8,7 +8,15 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Protocol
 
-from .. import automation, capabilities, connections, diagrams, skill_lines, skill_routing, skills
+from .. import (
+    automation,
+    capabilities,
+    connection_access,
+    diagrams,
+    skill_lines,
+    skill_routing,
+    skills,
+)
 from .. import inventory as files
 from ..errors import OrchestratorError
 from ..models import Project
@@ -55,7 +63,7 @@ def inventory(orch: Facade, project: str) -> dict[str, Any]:
         if not each.profile_wins
     ]
     # Where a skill would have a connection used without asking, which has no effect.
-    names = connections.added(orch.store)
+    names = connection_access.added(orch.store)
     for said in skill_lines.loosening(found, names) if names else ():
         if not _holds(orch.store, found.name, said):
             continue
@@ -79,10 +87,10 @@ def _holds(store: Store, project: str, said: skill_lines.Loosens) -> bool:
     """Whether what the owner set holds back what the skill would have."""
     if said.connection is None:
         return True
-    if said.tool and connections.reads(store, said.connection, said.tool):
+    if said.tool and connection_access.reads(store, said.connection, said.tool):
         return False
-    found = connections.find(store, said.connection, project)
-    return found is not None and found.access != connections.ALLOW
+    found = connection_access.find(store, said.connection, project)
+    return found is not None and found.access != connection_access.ALLOW
 
 
 def instruction_text(orch: Facade, project: str, path: str) -> dict[str, str]:

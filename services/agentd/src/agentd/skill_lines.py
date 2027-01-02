@@ -178,7 +178,7 @@ Said = tuple[str, Any, frozenset[Any], str]  # dial, value, fits, line
 
 @dataclass(frozen=True)
 class Loosens:
-    """A line with which a skill would have a connection (connections.py) used without asking. It
+    """A line with which a skill would have a connection (connection_access.py) used without asking. It
     has no effect: only the owner says what agents may do with one. `connection`: its name (None:
     whatever is for production); `tool`: the one it names (None: all)."""
 

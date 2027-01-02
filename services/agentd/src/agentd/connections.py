@@ -1,213 +1,174 @@
-"""Connections (ADR 0043): the MCP servers added in cuadrilla (mcp.py) as services the project uses.
-Each is for test or for production, and the owner says, per project, what agents may do with it
-(ACCESS) and which of its tools only look things up. outside_changes.py holds the calls to it.
+"""Connections (ADR 0043): services a project uses, each reached through an MCP server added in
+cuadrilla (mcp.py). This module has what a connection adds to its server: the service it is, test
+or production, the project it was connected for and its last known status, in the table
+`connections`; and the services ready to pick, in services.json.
 
-Nothing here is read from a repository, so that no skill, role, workflow or file of one can loosen
-it. A connection that the owner said nothing of counts as production and asks before changes.
-
-A tool is a read only when the owner marked it so, or its server says so and the owner accepted
-that (`look`). One that is new, or of which the server says something else since, is a change until
-the owner looks at it again. What the server says is what the agent's program reports: for Claude
-Code the tool's hints, and not its description or arguments.
+Never a token: the program that signs in keeps it (providers/claude_mcp.py). The operations are in
+core/connections.py.
 """
 
 from __future__ import annotations
 
-import hashlib
+import functools
 import json
 import re
-from collections.abc import Mapping
-from dataclasses import dataclass
+import sqlite3
+from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
-from . import mcp
 from .store import Store, now
 
+KIND = "connection"  # the kind of a decision that asks the owner to sign in again
 TEST, PRODUCTION = "test", "production"
-OFF, READ, ASK, ALLOW = "off", "read", "ask", "allow"
-ACCESS = {  # what agents may do with a connection
-    OFF: "nothing",
-    READ: "look things up",
-    ASK: "ask before changes",
-    ALLOW: "change things without asking",
-}
-READS, CHANGES = "read", "change"  # the owner's mark of a tool
-NO_PROJECT = ""  # the agents of no project
-OFF_NOTE = "you let agents do nothing with it here"
+ENVIRONMENTS = (TEST, PRODUCTION)
+TITLE_CHARS = 60
+
+# How a service signs in (services.json): `claude mcp login` opens the browser; a program of its
+# own did it (`sign_in_command`); or there is no way yet (`unavailable` says why).
+BROWSER, PROGRAM, UNAVAILABLE = "browser", "program", "unavailable"
+KEY = "key"  # a server with a key (mcp_keys.py) in place of a sign-in
+
+# A server's status, in Claude Code's own words; SKIPPED is a turn's or a check's that left it out.
+CONNECTED, NEEDS_AUTH, FAILED, SKIPPED = "connected", "needs-auth", "failed", "skipped"
+PENDING = "pending"  # not known yet
+# A connection's state, as the app shows it.
+STATE_CONNECTED, NEEDS_SIGN_IN, STATE_FAILED = "connected", "needs_sign_in", "failed"
+OFF, UNCHECKED, SIGNING_IN = "off", "unchecked", "signing_in"
+
+
+@dataclass(frozen=True)
+class Service:
+    """A service ready to pick: reached by `url`, or by `command` with `args`."""
+
+    id: str
+    title: str
+    line: str  # what it reaches, in a few words
+    signs_in: str
+    url: str | None = None
+    command: str | None = None
+    args: list[str] = field(default_factory=list)
+    sign_in_command: str | None = None
+    unavailable: str | None = None
+
+
+@functools.cache
+def services() -> dict[str, Service]:
+    """The services ready to pick, by id, in the file's order."""
+    text = Path(__file__).with_name("services.json").read_text(encoding="utf-8")
+    return {entry["id"]: Service(**entry) for entry in json.loads(text)}
 
 
 @dataclass(frozen=True)
 class Connection:
-    """A connection as the agents of one project have it. `seal`: of its definition and what it is
-    for, which a confirmed call must still find as they were."""
+    """What is kept of a server beyond its definition. `service`: of services(), None for another;
+    `environment`: None where nobody said, which counts as production; `project`: None for every
+    project; `in_claude`: cuadrilla added it to the owner's Claude Code configuration."""
 
     name: str
-    environment: str
-    access: str
-    seal: str
+    service: str | None = None
+    title: str | None = None
+    environment: str | None = None
+    project: str | None = None
+    in_claude: bool = False
+    status: str | None = None
+    why: str | None = None
+    checked_at: str | None = None
+    worked_at: str | None = None  # when it was last seen connected
+
+    @classmethod
+    def from_row(cls, row: sqlite3.Row) -> Connection:
+        data = {key: row[key] for key in row.keys() if key in cls.__dataclass_fields__}  # noqa: SIM118
+        return cls(**{**data, "in_claude": bool(data["in_claude"])})
 
     @property
-    def production(self) -> bool:
-        return self.environment == PRODUCTION
+    def label(self) -> str:
+        """`WorkOS (production)`; a server that nobody connected in the app, its name."""
+        return f"{self.title or self.name}" + (f" ({self.environment})" if self.environment else "")
+
+    @property
+    def last_status(self) -> str | None:
+        """The status with its reason, in one line."""
+        return f"{self.status}: {self.why}" if self.status and self.why else self.status
 
 
-def find(store: Store, name: str, project: str | None) -> Connection | None:
-    """The connection for the agents of `project`; None: there is no such server."""
-    row = store.get_mcp_server(name)
-    if row is None:
-        return None
+def of(store: Store, name: str) -> Connection:
+    """The connection of the server `name`; one without a row is as good as new."""
+    return every(store).get(name) or Connection(name)
+
+
+def every(store: Store) -> dict[str, Connection]:
+    """Every row, by the server's name."""
     with store.connection() as conn:
-        kind = conn.execute(
-            "SELECT environment FROM connections WHERE server = ?", (name,)
-        ).fetchone()
-        given = conn.execute(
-            "SELECT access FROM connection_access WHERE server = ? AND project = ?",
-            (name, project or NO_PROJECT),
-        ).fetchone()
-    environment = TEST if kind and kind["environment"] == TEST else PRODUCTION
-    access = given["access"] if given else ASK
-    if access not in ACCESS:  # a newer version's
-        access = READ
-    if access == ALLOW and environment == PRODUCTION:
-        access = ASK
-    parts = [name, row["transport"], row["definition"], row["created_at"], environment]
-    seal = hashlib.sha256(json.dumps(parts).encode()).hexdigest()
-    return Connection(name, environment, access, seal)
+        rows = conn.execute("SELECT * FROM connections ORDER BY name").fetchall()
+    return {row["name"]: Connection.from_row(row) for row in rows}
 
 
-def change(
-    store: Store,
-    name: str,
-    project: str | None,
-    access: str | None = None,
-    environment: str | None = None,
-) -> Connection:
-    """Set what the connection is for, and what the agents of `project` may do with it. One that
-    becomes production asks again wherever changes were allowed. Raises ValueError."""
-    found = find(store, name, project)
-    if found is None:
-        raise ValueError(f"there is no connection {name!r}")
-    if environment not in (None, TEST, PRODUCTION):
-        raise ValueError(f"environment must be one of: {TEST}, {PRODUCTION}")
-    if access is not None and access not in ACCESS:
-        raise ValueError(f"access must be one of: {', '.join(ACCESS)}")
-    if access == ALLOW and (environment or found.environment) == PRODUCTION:
-        raise ValueError("production always asks before a change: allow changes for test only")
-    with store.transaction() as conn:
-        if environment is not None:
-            conn.execute(
-                "INSERT OR REPLACE INTO connections (server, environment, updated_at)"
-                " VALUES (?, ?, ?)",
-                (name, environment, now()),
-            )
-        if environment == PRODUCTION:
-            conn.execute(
-                "UPDATE connection_access SET access = ?, updated_at = ?"
-                " WHERE server = ? AND access = ?",
-                (ASK, now(), name, ALLOW),
-            )
-        if access is not None:
-            conn.execute(
-                "INSERT OR REPLACE INTO connection_access (server, project, access, updated_at)"
-                " VALUES (?, ?, ?, ?)",
-                (name, project or NO_PROJECT, access, now()),
-            )
-    changed = find(store, name, project)
-    assert changed is not None
-    return changed
-
-
-# -- its tools ------------------------------------------------------------------------------------
-
-
-def tool_key(name: str) -> str:
-    """A tool's name as the agent's program writes it in `mcp__<server>__<tool>`."""
-    return re.sub(r"[^A-Za-z0-9_-]", "_", name)
-
-
-def said_of(annotations: Any) -> str:
-    """What a server says of a tool, as it is stored and compared."""
-    return json.dumps(annotations if isinstance(annotations, dict) else {}, sort_keys=True)
-
-
-def _says_read(said: str) -> bool:
-    hints = json.loads(said)
-    return hints.get("readOnly") is True and not hints.get("destructive")
-
-
-def _reads(row: Mapping[str, Any]) -> bool:
-    if row["looked"] != row["said"]:
-        return False
-    return row["mark"] == READS or (row["mark"] is None and _says_read(row["said"]))
-
-
-def saw(store: Store, name: str, tools: Mapping[str, str]) -> None:
-    """Keep what the server says of its tools now: {tool_key: said_of}."""
+def add(store: Store, found: Connection) -> None:
     with store.connection() as conn:
-        rows = conn.execute("SELECT tool, said FROM connection_tools WHERE server = ?", (name,))
-        known = {row["tool"]: row["said"] for row in rows}
-        if changed := [each for each in tools.items() if known.get(each[0]) != each[1]]:
-            conn.executemany(
-                "INSERT INTO connection_tools (server, tool, said, updated_at) VALUES (?, ?, ?, ?)"
-                " ON CONFLICT (server, tool) DO UPDATE"
-                " SET said = excluded.said, updated_at = excluded.updated_at",
-                [(name, tool, said, now()) for tool, said in changed],
-            )
+        conn.execute(
+            "INSERT OR REPLACE INTO connections (name, service, title, environment, project,"
+            " in_claude) VALUES (?, ?, ?, ?, ?, 0)",
+            (found.name, found.service, found.title, found.environment, found.project),
+        )
 
 
-def reads(store: Store, name: str, tool: str) -> bool:
-    """Whether the tool only looks things up, by the owner's word or the server's accepted one."""
+def note(store: Store, name: str, status: str, why: str | None = None) -> None:
+    """Keep the status just seen of the server `name`."""
+    moment = now()
     with store.connection() as conn:
-        row = conn.execute(
-            "SELECT said, looked, mark FROM connection_tools WHERE server = ? AND tool = ?",
-            (name, tool),
-        ).fetchone()
-    return row is not None and _reads(row)
+        conn.execute(
+            "INSERT INTO connections (name, status, why, checked_at, worked_at)"
+            " VALUES (?, ?, ?, ?, ?) ON CONFLICT (name) DO UPDATE SET status = excluded.status,"
+            " why = excluded.why, checked_at = excluded.checked_at,"
+            " worked_at = coalesce(excluded.worked_at, worked_at)",
+            (name, status, why, moment, moment if status == CONNECTED else None),
+        )
 
 
-def tools(store: Store, name: str) -> list[dict[str, Any]]:
-    """Its tools by name, as far as a turn has seen them: {name, says: READS or CHANGES (the
-    server's word), mark, reads, look: whether the owner has yet to look at it, said}."""
+def added_to_claude(store: Store, name: str) -> None:
     with store.connection() as conn:
-        rows = conn.execute(
-            "SELECT tool, said, looked, mark FROM connection_tools WHERE server = ? ORDER BY tool",
+        conn.execute(
+            "INSERT INTO connections (name, in_claude) VALUES (?, 1)"
+            " ON CONFLICT (name) DO UPDATE SET in_claude = 1",
             (name,),
-        ).fetchall()
-    return [
-        {
-            "name": row["tool"],
-            "says": READS if _says_read(row["said"]) else CHANGES,
-            "mark": row["mark"],
-            "reads": _reads(row),
-            "look": row["looked"] != row["said"],
-            "said": row["said"],
-        }
-        for row in rows
-    ]
+        )
 
 
-def look(store: Store, name: str, looked: Any) -> None:
-    """The owner looked at these tools: [{name, said: as they were shown, mark: READS, CHANGES or
-    null (the server's word holds)}]. All or none. Raises ValueError, also for one of which the
-    server says something else by now."""
-    if not isinstance(looked, list) or not all(isinstance(each, dict) for each in looked):
-        raise ValueError("tools must be a list of {name, said, mark}")
-    with store.transaction() as conn:
-        for each in looked:
-            tool, said, mark = each.get("name"), each.get("said"), each.get("mark")
-            if not isinstance(tool, str) or not isinstance(said, str):
-                raise ValueError("each tool has its name, and what its server said of it")
-            if mark not in (None, READS, CHANGES):
-                raise ValueError(f"mark must be {READS}, {CHANGES} or null")
-            done = conn.execute(
-                "UPDATE connection_tools SET looked = said, mark = ?, updated_at = ?"
-                " WHERE server = ? AND tool = ? AND said = ?",
-                (mark, now(), name, tool, said),
-            )
-            if done.rowcount == 0:
-                raise ValueError(f"{tool} is not as it was shown: look at it again")
+def forget(store: Store, name: str) -> None:
+    with store.connection() as conn:
+        conn.execute("DELETE FROM connections WHERE name = ?", (name,))
 
 
-def added(store: Store) -> list[str]:
-    """The names of the connections."""
-    return [server.name for server in mcp.servers(store)]
+def state(last_status: str | None) -> tuple[str, str | None]:
+    """A server's last status as (the state the app shows, why)."""
+    status, _, why = (last_status or "").partition(": ")
+    if status in ("", PENDING):
+        return UNCHECKED, None
+    if status == CONNECTED:
+        return STATE_CONNECTED, None
+    if status == NEEDS_AUTH:
+        return NEEDS_SIGN_IN, why or None
+    return STATE_FAILED, why or None
+
+
+def title_of(value: Any, url: str | None, command: str | None) -> str:
+    """The title the owner gave, else the URL's host or the command's name. Raises ValueError."""
+    if value is None:
+        host = re.sub(r"^https?://([^/:?]*).*$", r"\1", url or "")
+        return (host or Path(command or "").name)[:TITLE_CHARS] or "Service"
+    if not isinstance(value, str) or not value.strip() or len(value.strip()) > TITLE_CHARS:
+        raise ValueError(f"the title must be a text of at most {TITLE_CHARS} characters")
+    if "\n" in value or "\r" in value:
+        raise ValueError("the title must be one line")
+    return value.strip()
+
+
+def server_name(title: str, environment: str, taken: set[str]) -> str:
+    """A name for the server, such as `workos-test`: the sign-in belongs to it, so each connection
+    has its own and keeps it."""
+    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:40].strip("-") or "service"
+    name, number = f"{slug}-{environment}", 2
+    while name in taken:
+        name, number = f"{slug}-{environment}-{number}", number + 1
+    return name

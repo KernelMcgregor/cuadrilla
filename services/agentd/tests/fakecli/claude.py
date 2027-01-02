@@ -16,7 +16,8 @@
 - `CALL <tool> <json>` calls the tool on the `orch` server of its MCP configuration
   (`mcp__<server>__<tool>`: on that server) over stdio (mcpclient.py, one server process
   for the turn); the outcome is the reply's text on one line (JSON compacted), or
-  `error: <text>`.
+  `error: <text>`. FAKE_SIGNED_OUT=<server>: the sign-in to that server has run out, so a call
+  to it fails as with Claude Code 2.1.358, and is on the stream.
   A call to a server that an ask rule of `--settings` names (`mcp__<server>`) asks first, as
   Claude Code 2.1.358 does in every mode: `can_use_tool`, then it answers `mcp_status` requests
   with its servers' tools (FAKE_MCP_TOOLS=none: never) until it is allowed, or refused (the
@@ -129,6 +130,11 @@ class Dialect:
             server, tool = name.removeprefix("mcp__").split("__", 1)
         if server not in self.servers:
             return f"error: no MCP server {server}"
+        if server == os.environ.get("FAKE_SIGNED_OUT"):
+            text = f'MCP server "{server}" needs you to sign in again (run /mcp to re-authenticate)'
+            for line in sum(self.call("signed-out", name, arguments, text, None, True), []):
+                print(json.dumps(line), flush=True)
+            return f"error: {text}"
         if server not in self.started:
             self.started[server] = mcpclient.Server(self.servers[server])
         if refused := self.held(server, name, arguments):

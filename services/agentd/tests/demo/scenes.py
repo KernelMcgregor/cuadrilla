@@ -25,6 +25,7 @@ from typing import Any
 from agentd import (
     applied,
     automation,
+    connection_access,
     connections,
     copies,
     decisions,
@@ -1511,7 +1512,7 @@ def outside_change(seed: Seed, folder: Path) -> None:
             {"setting": "Instructions of **support-assistant**", "argument": "instructions", "affects": ""},
         ),
     ]:  # fmt: skip
-        found = connections.Connection(name, environment, connections.ASK, "")
+        found = connection_access.Allowed(name, name, environment, connection_access.ASK, "")
         card = outside_changes.card_of(found, tool, arguments, words, name)
         agent = seed.store.get_agent(chat)
         assert agent

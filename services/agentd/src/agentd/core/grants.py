@@ -23,7 +23,7 @@ from __future__ import annotations
 import json
 from typing import Any, Protocol
 
-from .. import capabilities, config, mcp_keys, settings
+from .. import capabilities, config, connections, mcp_keys, settings
 from .. import mcp as mcp_servers
 from ..errors import OrchestratorError
 from ..models import Agent, Project
@@ -73,13 +73,16 @@ def capability_list(
     server's, which also has `server`, `origin`, `transport`, `definition` (as shown:
     mcp.Server.shown), `own_reaches` (the owner's line, or null), `keys` (its variables and
     whether each has a key: mcp_keys.shown), `tools` (null: all) and
-    `last_status` (what the latest turn that had it reported, or null)."""
+    `last_status` (what the latest turn that had it, or a check since, found: Claude Code's word
+    and, after `: `, why; or null)."""
     name = orch.project(project).name if project else None
     globally = orch.store.get_settings(settings.GLOBAL)
     scoped = orch.store.get_settings(name) if name else {}
     found = availability.listing(models=False) if wait else availability.checked()
     servers = {server.capability: server for server in mcp_servers.servers(orch.store)}
-    statuses = _latest_statuses(orch.store) if servers else {}
+    statuses: dict[str, str | None] = dict(_latest_statuses(orch.store)) if servers else {}
+    for known, found_last in connections.every(orch.store).items():
+        statuses[known] = found_last.last_status
     keys = mcp_keys.stored(orch.store) if servers else {}
     entries = []
     for capability in capabilities.registry(orch.store).values():

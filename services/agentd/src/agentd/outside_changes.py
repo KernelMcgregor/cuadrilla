@@ -1,5 +1,5 @@
 """Changes outside the code (ADR 0043): cuadrilla holds each call of an agent's turn to a connection
-(connections.py) and decides it, in every permission mode. The agent's program asks before each one
+(connection_access.py) and decides it, in every permission mode. The agent's program asks before each one
 (RunContext.held), and the runner answers with what `Calls.decide` says:
 
 - A tool that only looks things up runs, unless agents may do nothing with the connection.
@@ -29,8 +29,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from . import connections, decisions
-from .connections import ALLOW, ASK, OFF, READ, Connection
+from . import connection_access, decisions
+from .connection_access import ALLOW, ASK, OFF, READ, Allowed
 from .models import Agent, Ask
 from .providers.kit import DESCRIBE_CHANGE
 from .redact import redact
@@ -94,15 +94,15 @@ class Calls:
         target = self.target(ask.tool)
         assert target is not None
         server, tool = target
-        found = connections.find(self.store, server, self.agent.project)
+        found = connection_access.find(self.store, server, self.agent.project)
         if found is None or found.access == OFF:
             return Answer(False, f"The owner lets agents do nothing with {server}. {GO_ON}")
         words = _take_words(
             self.store, self.agent.id, found.name, tool
         )  # of this call, however it ends
         now_said = _said((offered or {}).get(server, ()))
-        connections.saw(self.store, server, now_said)
-        if tool in now_said and connections.reads(self.store, server, tool):
+        connection_access.saw(self.store, server, now_said)
+        if tool in now_said and connection_access.reads(self.store, server, tool):
             return ALLOWED
         if found.access == READ:
             why = (
@@ -121,7 +121,7 @@ class Calls:
 
     def _ask(
         self,
-        found: Connection,
+        found: Allowed,
         tool: str,
         arguments: dict[str, Any],
         sealed: str,
@@ -162,9 +162,9 @@ WAITS = (
 def _said(offered: Sequence[Mapping[str, Any]]) -> dict[str, str]:
     """{tool_key: said_of} of a server's tools; not of two that the program calls by one name, of
     which a call doesn't say which it is."""
-    keys = [connections.tool_key(tool["name"]) for tool in offered]
+    keys = [connection_access.tool_key(tool["name"]) for tool in offered]
     return {
-        key: connections.said_of(tool.get("annotations"))
+        key: connection_access.said_of(tool.get("annotations"))
         for key, tool in zip(keys, offered, strict=True)
         if keys.count(key) == 1
     }
@@ -255,9 +255,9 @@ def describe(
 ) -> None:
     """Keep what the agent says of the call it makes next with this tool. Raises ValueError, also
     while what it said of an earlier one waits for that call."""
-    if connections.find(store, connection, agent.project) is None:
+    if connection_access.find(store, connection, agent.project) is None:
         raise ValueError(f"there is no connection {connection!r}")
-    tool = connections.tool_key(tool.removeprefix(f"{PREFIX}{connection}__"))
+    tool = connection_access.tool_key(tool.removeprefix(f"{PREFIX}{connection}__"))
     words = {
         "setting": _checked(setting, "setting", WORD_CHARS, required=True),
         "before": None if before is None else _checked(before, "before", TEXT_CHARS),
@@ -337,7 +337,7 @@ def _values(arguments: Any) -> int:
 
 
 def card_of(
-    found: Connection, tool: str, arguments: dict[str, Any], words: dict[str, Any] | None, call: str
+    found: Allowed, tool: str, arguments: dict[str, Any], words: dict[str, Any] | None, call: str
 ) -> dict[str, Any]:
     """What the app draws (`Decision.candidate`). `before`, `setting` and `affects`: the agent's
     words; None: it said none, or that the value couldn't be read. `after`: the argument it named,
@@ -350,7 +350,7 @@ def card_of(
         after = json.dumps(after, ensure_ascii=False)
     before = said.get("before")
     card = {
-        "heading": f"Change {found.name}",
+        "heading": f"Change {found.title}",
         "confirm": CONFIRM,
         "connection": found.name,
         "environment": found.environment,
@@ -451,7 +451,7 @@ def prepare(
         raise ValueError(f"decision #{decision.id} {RAN_OUT}")
     if version is not None and version != card["version"]:
         raise ValueError("this is another card than the one you saw: look again")
-    found = connections.find(store, card["connection"], agent.project)
+    found = connection_access.find(store, card["connection"], agent.project)
     if found is None or found.seal != card["seal"]:
         raise ValueError(f"{card['connection']} has changed since this was asked: cancel it")
     if found.access not in (ASK, ALLOW):

@@ -48,15 +48,27 @@ def hide(values: Iterable[str]) -> None:
     one turn), and no others: each as it is, as it stands in JSON (also JSON within JSON) and in
     a URL, and an `Authorization` value without its scheme as well."""
     global _hidden, _known
+    found = _forms(values)
+    _hidden = re.compile(found) if found else None
+    _known = re.compile(f"{found}|{_TOKENS}" if found else _TOKENS)
+
+
+def without(values: Iterable[str], value: Any) -> Any:
+    """`value` as `redact` gives it, and without `values` in the forms of `hide`, this once: for a
+    process that handles more than one turn's."""
+    found = _forms(values)
+    return _without(re.compile(f"{found}|{_TOKENS}" if found else _TOKENS), value)
+
+
+def _forms(values: Iterable[str]) -> str:
+    """The pattern of the values, in each form they may have; empty for none."""
     forms: set[str] = set()
     for value in filter(None, values):
         for text in {value, _SCHEME.sub("", value, count=1)}:
             once = json.dumps(text)[1:-1]
             forms |= {text, once, json.dumps(once)[1:-1], quote(text, safe="")}
     # The longest first: a form may begin with another.
-    found = "|".join(re.escape(form) for form in sorted(forms, key=lambda form: (-len(form), form)))
-    _hidden = re.compile(found) if found else None
-    _known = re.compile(f"{found}|{_TOKENS}" if found else _TOKENS)
+    return "|".join(re.escape(form) for form in sorted(forms, key=lambda form: (-len(form), form)))
 
 
 def conceal(value: Any) -> Any:
