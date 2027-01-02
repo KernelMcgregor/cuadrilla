@@ -9,10 +9,12 @@ import { LinearClient, LinearError } from "../linear/client.js";
 import { CLOSED_STATES, type RawStateType, type RawUser, user } from "../linear/map.js";
 import type { Comment } from "../types.js";
 import {
+  type IssueChange,
   type IssueTracker,
   matchStatus,
   type NewTrackedIssue,
   type Quota,
+  type SourceAbout,
   type TrackedIssue,
   TrackerError,
   type TrackerList,
@@ -193,14 +195,84 @@ export class LinearIssueTracker implements IssueTracker {
     });
   }
 
+  /** A workspace's issues are its members' alone. */
+  about(): Promise<SourceAbout> {
+    return this.guard("read the team's labels", async () => ({
+      public: false,
+      enabled: true,
+      labels: (await this.labels(await this.id())).map(({ name }) => name),
+    }));
+  }
+
+  update(key: string, change: IssueChange): Promise<TrackedIssue> {
+    return this.guard(`change ${key}`, async () => {
+      const id = this.own(key);
+      const { title, body, addLabels, removeLabels, state } = change;
+      const teamId = addLabels?.length || removeLabels?.length ? await this.id() : "";
+      const input = {
+        ...(title !== undefined && { title }),
+        ...(body !== undefined && { description: body }),
+        ...(addLabels?.length && { addedLabelIds: await this.labelIds(teamId, addLabels) }),
+        ...(removeLabels?.length && { removedLabelIds: await this.labelIds(teamId, removeLabels) }),
+        ...(state !== undefined && { stateId: await this.stateFor(state) }),
+      };
+      return this.write(id, input, `change ${key}`);
+    });
+  }
+
+  addSubIssue(parent: string, child: string): Promise<boolean> {
+    return this.guard(`put ${child} under ${parent}`, async () => {
+      await this.write(this.own(child), { parentId: await this.idOf(parent) }, `put ${child} under ${parent}`);
+      return true;
+    });
+  }
+
+  addBlocker(key: string, blocker: string): Promise<boolean> {
+    return this.guard(`say that ${blocker} blocks ${key}`, async () => {
+      const input = { type: "blocks", issueId: await this.idOf(blocker), relatedIssueId: await this.idOf(key) };
+      const { issueRelationCreate } = await this.api.query<{ issueRelationCreate: { success: boolean } }>(
+        "CreateRelation",
+        CREATE_RELATION,
+        { input },
+      );
+      if (!issueRelationCreate.success) throw new TrackerError(`Linear couldn't say that ${blocker} blocks ${key}.`);
+      return true;
+    });
+  }
+
+  private async write(id: string, input: Record<string, unknown>, what: string): Promise<TrackedIssue> {
+    const { issueUpdate } = await this.api.query<{ issueUpdate: { issue: RawIssue | null } }>(
+      "UpdateIssue",
+      UPDATE_ISSUE,
+      { id, input },
+    );
+    if (!issueUpdate.issue) throw new TrackerError(`Linear couldn't ${what}.`);
+    return this.map(issueUpdate.issue);
+  }
+
+  /** The state that closes an issue as done, or opens it again: the first of its kind. */
+  private async stateFor(state: "open" | "closed"): Promise<string> {
+    const { teams } = await this.api.query<TeamResponse>("TeamStates", TEAM_STATES, { key: this.team });
+    const states = this.found(teams.nodes[0]).states.nodes.toSorted((a, b) => a.position - b.position);
+    const kinds: RawStateType[] = state === "closed" ? ["completed"] : ["unstarted", "backlog", "triage", "started"];
+    const first = kinds.flatMap((kind) => states.filter(({ type }) => type === kind))[0];
+    if (!first) throw new TrackerError(`Team ${this.team} has no status for ${state} issues.`);
+    return first.id;
+  }
+
+  /** Linear's own ID of an issue, which some requests need in place of the identifier. */
+  private async idOf(key: string): Promise<string> {
+    const { issue } = await this.api.query<{ issue: { id: string } }>("IssueId", ISSUE_ID, { id: this.own(key) });
+    return issue.id;
+  }
+
   comment(key: string, body: string): Promise<Comment> {
     return this.guard(`comment on ${key}`, async () => {
-      // A comment names its issue by Linear's own ID, not the identifier.
-      const { issue } = await this.api.query<{ issue: { id: string } }>("IssueId", ISSUE_ID, { id: this.own(key) });
+      const issueId = await this.idOf(key);
       const { commentCreate } = await this.api.query<{ commentCreate: { comment: RawComment | null } }>(
         "CreateComment",
         CREATE_COMMENT,
-        { input: { issueId: issue.id, body } },
+        { input: { issueId, body } },
       );
       if (!commentCreate.comment) throw new TrackerError(`Linear couldn't comment on ${key}.`);
       return toComment(commentCreate.comment);
@@ -242,14 +314,18 @@ export class LinearIssueTracker implements IssueTracker {
     return team;
   }
 
-  /** The IDs of the labels named, the team's own or the workspace's. */
-  private async labelIds(teamId: string, names: string[]): Promise<string[]> {
+  private async labels(team: string): Promise<{ id: string; name: string }[]> {
     const { issueLabels } = await this.api.query<{ issueLabels: { nodes: { id: string; name: string }[] } }>(
       "TeamLabels",
       TEAM_LABELS,
-      { team: teamId },
+      { team },
     );
-    const byName = new Map(issueLabels.nodes.map((label) => [label.name.toLowerCase(), label.id]));
+    return issueLabels.nodes;
+  }
+
+  /** The IDs of the labels named, the team's own or the workspace's. */
+  private async labelIds(teamId: string, names: string[]): Promise<string[]> {
+    const byName = new Map((await this.labels(teamId)).map((label) => [label.name.toLowerCase(), label.id]));
     const missing = names.filter((name) => !byName.has(name.trim().toLowerCase()));
     if (missing.length > 0) {
       throw new TrackerError(`Team ${this.team} has no label ${missing.join(", ")}. Create it in Linear first.`);
@@ -457,4 +533,12 @@ const CREATE_COMMENT = `mutation CreateComment($input: CommentCreateInput!) {
 
 const SET_STATE = `mutation SetState($id: String!, $input: IssueUpdateInput!) {
   issueUpdate(id: $id, input: $input) { issue { ${ISSUE_FIELDS} } }
+}`;
+
+const UPDATE_ISSUE = `mutation UpdateIssue($id: String!, $input: IssueUpdateInput!) {
+  issueUpdate(id: $id, input: $input) { issue { ${ISSUE_FIELDS} } }
+}`;
+
+const CREATE_RELATION = `mutation CreateRelation($input: IssueRelationCreateInput!) {
+  issueRelationCreate(input: $input) { success }
 }`;

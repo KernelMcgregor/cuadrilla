@@ -163,6 +163,10 @@ const failed = (status: number) =>
 const CALL_TIMEOUT_MS = 30_000;
 /** A map is drawn when its page is first asked for (agentd's diagrams.DRAW_SECONDS). */
 const DRAW_TIMEOUT_MS = 70_000;
+/** An answer may do what it confirms before it returns: an epic's issues are a hundred requests. A
+ *  little more than the service waits for the app (issues.py, ACT_TIMEOUT). */
+const ANSWER_TIMEOUT_MS = 330_000;
+const ANSWER = /^\/api\/decisions\/\d+\/answer$/;
 const RETRY_MS = 2000;
 const MAX_RETRY_MS = 30_000;
 
@@ -187,7 +191,7 @@ export class AgentdClient {
     if (!allowed(method, path) || !allowedBody(method, path, body)) {
       throw new Error(`not allowed: ${method} ${path}`);
     }
-    return this.request(method, path, body);
+    return this.request(method, path, body, ANSWER.test(path) ? ANSWER_TIMEOUT_MS : CALL_TIMEOUT_MS);
   }
 
   /** The file of a diagram's page, drawn first when it has to be. The main process only: the
@@ -196,6 +200,17 @@ export class AgentdClient {
     const reply = (await this.request("GET", pageRoute(ref), undefined, DRAW_TIMEOUT_MS)) as { page?: unknown } | null;
     if (typeof reply?.page !== "string") throw new Error("The service gave no page");
     return reply.page;
+  }
+
+  /** Why the owner is asked before the agent's action on an issue; null: their settings let it go
+   *  without a card. Throws when it may not be at all. The main process only (issueActions.ts). */
+  async issueAsks(agentId: string, action: string, source: string): Promise<string | null> {
+    const query = new URLSearchParams({ action, source });
+    const reply = (await this.request("GET", `${agentPath(agentId, "issue-asks")}?${query}`)) as {
+      asks?: unknown;
+    } | null;
+    if (reply?.asks === null) return null;
+    return typeof reply?.asks === "string" ? reply.asks : "The service didn't say.";
   }
 
   /** Pause the agent's turns for a take-over; the command to run, and where. The main process

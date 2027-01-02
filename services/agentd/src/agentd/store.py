@@ -409,6 +409,15 @@ CREATE TABLE IF NOT EXISTS mcp_servers (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+-- Which variables of an MCP server have a key in the system's keychain (mcp_keys.py): never the
+-- key. set_at: when it was typed. A table of its own, unknown to older code (which takes those
+-- variables from the environment).
+CREATE TABLE IF NOT EXISTS mcp_keys (
+    server TEXT NOT NULL,
+    variable TEXT NOT NULL,
+    set_at TEXT NOT NULL,
+    PRIMARY KEY (server, variable)
+);
 -- Agents the user has taken over (core/takeover.py): while a row exists no turn of the agent
 -- starts (Store.may_start) and its messages queue; handing back deletes the row. by: who
 -- holds it ('cli', 'desktop'). A table of its own, unknown to older code (whose runners do

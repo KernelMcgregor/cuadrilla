@@ -45,6 +45,7 @@ from .core import (
     folders,
     grants,
     inbox,
+    issue_actions,
     launcher,
     lifecycle,
     memories,
@@ -478,15 +479,20 @@ class Orchestrator:
             def prepare(decision: decisions.Decision, _: Agent, given: Any) -> Any:
                 return approvals.prepare(decision, given, overnight=by == overnight.BY)
 
-        elif asked is not None and asked.kind == quick_actions.KIND:
+        elif asked is not None and asked.kind in decisions.ACTIONS:
             open_pr.owner_only(proof)
             if isinstance(answer, list):  # the command line gives a list of answers
                 if len(answer) != 1:
                     raise OrchestratorError("a quick action takes one answer")
                 answer = answer[0]
+            confirm = (
+                quick_actions.prepare
+                if asked.kind == decisions.QUICK_ACTION
+                else issue_actions.prepare
+            )
 
             def prepare(decision: decisions.Decision, agent: Agent, given: Any) -> Any:
-                return quick_actions.prepare(self, decision, agent, given, version)
+                return confirm(self, decision, agent, given, version)
 
         elif asked is not None and asked.kind == plans.KIND:
             if isinstance(answer, list):  # the command line gives a list of answers
@@ -859,6 +865,8 @@ class Orchestrator:
     mcp_show = mcp_entries.show
     mcp_add = mcp_entries.add
     mcp_remove = mcp_entries.remove
+    mcp_set_key = mcp_entries.set_key
+    mcp_remove_key = mcp_entries.remove_key
 
     # -- observation (core/views.py) --------------------------------------
 
@@ -1072,6 +1080,10 @@ class Orchestrator:
     # what a chat's lead does and reads in the owner's checkouts (core/quick_actions.py, repo_reads.py)
     quick_action = quick_actions.act
     retitle_quick_action = quick_actions.retitle
+    # the issues a lead finds, files and changes (core/issue_actions.py)
+    issue_action = issue_actions.act
+    issue_asks = issue_actions.asks_for
+    redraft_issue = issue_actions.redraft
     read_git = repo_reads.read_git
     # and where its work lands, by a merge or a push of the owner's (core/land.py)
     land_options = land_ops.land_options

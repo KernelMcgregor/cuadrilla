@@ -11,6 +11,9 @@ from pathlib import Path
 PROJECT_NAME = "cuadrilla"  # a working name
 # The name as an identifier: the command, launchd labels, bundle ids, the desktop entry.
 SLUG = re.sub(r"[^a-z0-9]+", "-", PROJECT_NAME.lower()).strip("-")
+# The name the connections' keys are kept under in the system's keychain (keychain.py). It stays
+# through a rename: under another, no key is found.
+KEYCHAIN_SERVICE = "cuadrilla"
 ORCHESTRATOR_NAME = "Maestro"  # the top-level orchestrator agent
 PROJECT_URL = "https://github.com/KernelMcgregor/cuadrilla"  # pyproject's [project.urls] Homepage
 # The project's GitHub App bot. A commit's Co-Authored-By trailer with this address lists the

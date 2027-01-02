@@ -48,9 +48,12 @@ app's main process.
     `x-ratelimit-requests-*` headers. An issue's `links` are the GitHub issues it is linked to.
   - `LocalIssueTracker`: cuadrilla's own issues, one Markdown file each in `.agents/issues/`.
     `T-12-fix-login.md` is issue T-12: `title`, `status`, `labels`, `assignees`, `milestone`,
-    `parent`, `created` and `updated` in YAML front matter, then the body, then the comments. The
+    `parent`, `blocked_by`, `created` and `updated` in YAML front matter, then the body, then the comments. The
     statuses are the board's columns, and an issue in the last one is closed. Fields cuadrilla
     doesn't know and the text around them are kept, and links are never followed.
+- **`IssueWriter`**: what a chat's lead needs to file and change issues (ADR 0043): `about()` (who can read
+  them, whether they are on, the labels), `update()`, `addSubIssue()` and `addBlocker()`. Every tracker is one,
+  and `GitLabIssues`, which is no tracker of the board.
 
 Adapter tests answer every request from recordings in
 `test/fixtures/` (`test/fake-fetch.ts`) and fail on any other request, so they never call a live
