@@ -402,8 +402,13 @@ function Conversation({
     lastTurn.get(turn.agentId) === turn.key &&
     (actions.some(({ decision }) => decision.agent_id === turn.agentId) ||
       aboutSetup?.agent_id === turn.agentId);
-  // The card stands over the turn that waited for it.
-  const afterSetup = rows.find((row) => row.type === "turn" && (row.runId ?? -1) >= (setUpFor ?? Infinity));
+  // The card stands over the turn that waited for it. Of one further back than what is read, only a
+  // failure shows, at the end.
+  const unread =
+    (record?.more ?? false) && (entries.find((each) => each.run_id !== null)?.run_id ?? 0) > (setUpFor ?? Infinity);
+  const afterSetup = unread
+    ? undefined
+    : rows.find((row) => row.type === "turn" && (row.runId ?? -1) >= (setUpFor ?? Infinity));
   const isOpen = (turn: Turn) => folds.get(turn.key) ?? (turn.running || asking(turn));
   const inPlace = new Set(shown.flatMap((line) => (line.type === "live" ? [line.agentId] : [])));
 
@@ -599,9 +604,10 @@ function Conversation({
 
   const folded = !groups.some(isOpen);
 
-  const setupCard = setups !== null && showing === null && (
+  const setupCard = setups !== null && showing === null && (!unread || notSetUp) && (
     <li key="setup" className="setup">
       <SetupCard
+        key={setUpFor}
         setups={setups}
         path={`${base}/setup`}
         started={workersOnly.some((id) => ["running", "done"].includes(byId.get(id)?.status ?? ""))}
@@ -819,7 +825,7 @@ function Conversation({
                           <>
                             {cardsOf(actions.filter(({ decision }) => decision.agent_id === row.agentId))}
                             {aboutSetup?.agent_id === row.agentId && (
-                              <SetupQuestion decision={aboutSetup} said={lastSaid?.text ?? ""} />
+                              <SetupQuestion key={aboutSetup.id} decision={aboutSetup} said={lastSaid?.text ?? ""} />
                             )}
                           </>
                         )

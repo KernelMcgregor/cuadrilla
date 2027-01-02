@@ -60,8 +60,8 @@ export function SetupCard({
       const read = await Promise.all(
         failed.map(async ({ repo }) => {
           const asked = `${path}/output?repo=${encodeURIComponent(repo)}`;
-          const { text } = (await window.openfleet.agentd.call("GET", asked)) as { text: string };
-          return [repo, text] as const;
+          const read = (await window.openfleet.agentd.call("GET", asked)) as { text: string; cut: boolean };
+          return [repo, read.cut ? `…\n${read.text}` : read.text] as const;
         }),
       );
       setOutput(new Map(read));

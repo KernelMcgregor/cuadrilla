@@ -55,6 +55,7 @@ export function useProjectSetup(project: string, starts: number) {
   const [error, setError] = useState<string | null>(null);
   /** The last call: an answer to one before it is out of date. */
   const latest = useRef(0);
+  const keeping = useRef(false);
 
   /** Whether it came through: false when it was refused. */
   const take = useCallback(async (call: Promise<unknown>): Promise<boolean> => {
@@ -73,7 +74,10 @@ export function useProjectSetup(project: string, starts: number) {
   }, []);
 
   useEffect(() => {
-    const read = () => void take(window.openfleet.agentd.call("GET", pathOf(project)));
+    const read = () => {
+      // What is being kept answers for itself.
+      if (!keeping.current) void take(window.openfleet.agentd.call("GET", pathOf(project)));
+    };
     read();
     // Another window may have changed it, or the files.
     window.addEventListener("focus", read);
@@ -83,8 +87,12 @@ export function useProjectSetup(project: string, starts: number) {
     };
   }, [project, starts, take]);
 
-  const keep = (repo: string, command: string | null) =>
-    take(window.openfleet.agentd.call("POST", pathOf(project), { repo, command }));
+  const keep = async (repo: string, command: string | null) => {
+    keeping.current = true;
+    const kept = await take(window.openfleet.agentd.call("POST", pathOf(project), { repo, command }));
+    keeping.current = false;
+    return kept;
+  };
   return { repos, error, keep };
 }
 

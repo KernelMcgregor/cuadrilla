@@ -2,12 +2,12 @@
 // What sets up a chat's copy of each repository: chosen in Settings > Worktrees (docs/design/68), and
 // how it went, on its card in the chat (docs/design/69).
 
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SettingsDialog } from "../src/renderer/settings/SettingsDialog";
-import { took, type RepoSetup, type Setup } from "../src/renderer/setup/setup";
+import { took, useChatSetup, type RepoSetup, type Setup } from "../src/renderer/setup/setup";
 import { SetupCard } from "../src/renderer/setup/SetupCard";
 import { WorktreeSettings } from "../src/renderer/setup/WorktreeSettings";
 import { agent, live } from "./fixtures/live";
@@ -43,6 +43,7 @@ beforeEach(() => {
   } as unknown as typeof window.openfleet;
 });
 afterEach(cleanup);
+afterEach(() => void vi.useRealTimers());
 
 describe("Settings > Worktrees", () => {
   const show = async () => {
@@ -142,6 +143,23 @@ describe("the card of a chat's setup", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("no setup of this chat failed");
     expect(onAnswer).not.toHaveBeenCalled();
     expect(button("Try again").disabled).toBe(false);
+  });
+
+  it("is read again while a setup runs, and no longer", async () => {
+    vi.useFakeTimers();
+    let state = "running";
+    call.mockImplementation(async () => ({ run: 3, repos: [one("backend", state)] }));
+    const { result } = renderHook(() => useChatSetup(CHAT, null, 0));
+    await act(async () => {}); // the first read
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(call).toHaveBeenCalledTimes(3);
+    state = "ready";
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(result.current.setups?.[0].state).toBe("ready");
+    const reads = call.mock.calls.length;
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(call).toHaveBeenCalledTimes(reads);
   });
 
   it("says how long it took", () => {
