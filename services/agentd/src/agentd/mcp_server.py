@@ -701,6 +701,34 @@ def quick_action(
 
 
 @server.tool(structured_output=False)
+def issue_action(
+    action: str,
+    query: str = "",
+    where: str = "",
+    issue: str = "",
+    title: str = "",
+    body: str = "",
+    labels: list[str] | None = None,
+    unlabel: list[str] | None = None,
+    issues: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """The project's issues (GitHub, GitLab, Linear, its own), with no worker; cuadrilla does it, after
+    a card where the user's settings ask. action: search query (also lists the sources and their
+    labels): always before create, to find a duplicate; read issue; create title, body, labels;
+    edit title, body; comment body; label labels, unlabel; close; reopen. `where`: a repository, a
+    Linear team or local, needed when there are several: ask the user when you can't tell. `issue`:
+    12, web#12, ENG-12 or T-12; default: this chat's. `issues`: makes the new one an epic of these:
+    {title, body, labels, blocked_by: [their numbers in this list, from 1]}."""
+    orch = _orch()
+    asked = {
+        **{"query": query, "where": where, "issue": issue, "title": title, "body": body},
+        **{"labels": labels, "unlabel": unlabel, "issues": issues},
+    }
+    done = orch.issue_action(Caller.from_env(orch).id, action, **asked)
+    return {**done, "next": CARD_NEXT} if "decision_id" in done else done
+
+
+@server.tool(structured_output=False)
 def read_git(
     what: str,
     repos: list[str] | None = None,
@@ -1110,7 +1138,11 @@ _lean("add_project", "default_provider")
 _lean("spawn_agent", "capabilities", "plan", "workflow", "purpose")
 _without_titles("make_agent")
 _lean("make_agent", "name", "model", "effort", "after", "owned_paths", "notify", "purpose")
-for _tool, _first in (("quick_action", "action"), ("read_git", "what")):
+for _tool, _first in (
+    ("quick_action", "action"),
+    ("issue_action", "action"),
+    ("read_git", "what"),
+):
     _properties = server._tool_manager.get_tool(_tool).parameters["properties"]
     _lean(_tool, *(name for name in _properties if name != _first))
     _without_titles(_tool)
@@ -1136,6 +1168,8 @@ ORCHESTRATOR_TOOLS = (
 
 # Only a lead of a project: they act in its repositories, for its chat.
 LEAD_TOOLS = ("quick_action", "read_git")
+# A lead's too, and only with the desktop app, which holds the trackers.
+ISSUE_TOOLS = ("set_issue_status", "issue_action")
 STEP_TOOL = "step_result"  # only a step's lead, while its step declares results
 MAKE_TOOL = "make_agent"  # only a step's lead, while its step lets it make agents
 PICK_TOOL = "pick_workflow"  # only the lead of a chat on Auto, until it has picked
@@ -1213,7 +1247,7 @@ def main() -> None:
     removed = removed_tools(caller)
     # A lead's, and only with the desktop app; the orchestrator is in no project of the app's.
     if caller == ORCHESTRATOR_ID or not issues.reachable():
-        removed = [*removed, *({"set_issue_status"} - set(removed))]
+        removed = [*removed, *(name for name in ISSUE_TOOLS if name not in removed)]
     for name in removed:
         server.remove_tool(name)
     if "spawn_agent" in removed:

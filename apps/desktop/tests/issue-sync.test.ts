@@ -55,6 +55,10 @@ function request(name: string): void {
 
 const tracker: IssueTracker = {
   kind: "github",
+  about: async () => ({ public: false, enabled: true, labels: null }),
+  update: () => Promise.reject(new Error("unused")),
+  addSubIssue: () => Promise.reject(new Error("unused")),
+  addBlocker: () => Promise.reject(new Error("unused")),
   async statuses() {
     if (failure) throw failure;
     return STATUSES;

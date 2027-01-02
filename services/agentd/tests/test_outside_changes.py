@@ -23,6 +23,7 @@ from agentd import (
     outside_changes,
     owner,
     providers,
+    redact,
     step_runs,
 )
 from agentd.core import overnight as overnight_ops
@@ -328,6 +329,21 @@ def test_secrets_are_hidden_and_what_does_not_show_is_written_out(
     with orch.store.connection() as conn:
         rows = [tuple(row) for row in conn.execute("SELECT * FROM decisions")]
     assert token not in str(rows)
+
+
+def test_a_servers_key_does_not_reach_the_card(
+    orch: Orchestrator, project: str, service: Service
+) -> None:
+    key = "placeholder-of-a-key"
+    redact.hide([key])
+    try:
+        calls = Calls(orch.store, worker(orch, project), 1, ("sign-in",))
+        for _ in range(2):
+            calls.decide(Ask.of("mcp__sign-in__set_policy", {"text": f"is {key}"}, "1"), {})
+    finally:
+        redact.hide([])
+    (card,) = cards(orch)
+    assert key not in json.dumps(card) and card["candidate"]["hidden"]
 
 
 def test_what_cannot_be_shown_is_refused(

@@ -19,6 +19,7 @@ one. Moving a home to another directory or machine is a procedure, described at 
 | the database: projects, agents, turns, events, usage, settings, board, decisions, notices | the worktrees, and the uncommitted files in them (committed work is on the agents' branches, in your project repositories) |
 | `roles/` and `loadout.toml` of the home, when they exist | the project repositories, and their own `.orch/` roles and loadout |
 | `logs/`, only with `--logs` | the provider CLIs' logins and sessions (`~/.claude`, `$CLAUDE_CONFIG_DIR`, `~/.codex`, `$CODEX_HOME`) |
+| | the [keys of MCP servers](mcp.md#keys), which are in the system's keychain: on another machine, set them again |
 | | `workspace/`, `run/`, `hooks-off/`, the background service's definition and the launcher |
 
 Nothing outside the home is read or written: symbolic links in the home are left out of a
@@ -30,7 +31,7 @@ record of every chat until the chat is deleted, and a backup keeps it after that
 and output and the diffs of edits, tokens of well-known formats (Anthropic, OpenAI, GitHub, AWS, Slack and Google keys,
 JWTs, private keys) are replaced by `[redacted]` before they are stored. Everything else is kept
 as it is: passwords, other tokens, the contents of a `.env` file a tool read or edited, and whatever a
-message, a reply or a failed turn's error says. The logs (`--logs`) hold the CLIs' raw output, with nothing redacted. If
+message, a reply or a failed turn's error says. The logs (`--logs`) hold the CLIs' raw output, with nothing redacted but the keys of the turn's MCP servers. If
 a secret got into a chat, replace the secret; deleting the chat does not reach the backups
 ([ADR 0014](adr/0014-any-agent-one-history.md)).
 
@@ -170,7 +171,8 @@ It does not promise anything for other paths. Then the history can still be read
 (`cuadrilla ps`, `cuadrilla status`, the dashboard), but existing agents cannot continue; to work
 on a project at its new path, register it under another name
 (`cuadrilla project add PATH --name NAME`) and start new agents there. Logins are never moved:
-log in to the CLIs you use (`claude`, `codex`, `opencode`) on the new machine.
+log in to the CLIs you use (`claude`, `codex`, `opencode`) on the new machine, and set the
+[keys of your MCP servers](mcp.md#keys) again. A home at another path needs them set again too.
 
 ### Steps
 

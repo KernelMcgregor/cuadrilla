@@ -1164,6 +1164,7 @@ looked at.
 | `ORCH_CAPABILITIES` | extra capabilities, `package.module:attribute`, comma-separated ([capabilities.md](capabilities.md#adding-a-capability)) |
 | `ORCH_NOTIFY_DELAY` | seconds a notification turn waits to collect results (default 5) |
 | `ORCH_DESKTOP_NOTIFICATIONS` | `off` (or `0`, `false`, `no`): no desktop notification by any path; notices are still recorded, with the reason, in `cuadrilla notices` ([desktop.md](desktop.md#notifications-with-click-through)). For CI and manual runs of a checkout |
+| `ORCH_KEYCHAIN` | `off`: no keychain, so MCP servers have no [keys](mcp.md#keys). A path: that program in place of the Mac's `security` (tests) |
 | `ORCH_AGENT_ID` | set by the runner for every command of an agent's turn: its own agent id. A `cuadrilla` command run there acts as that agent ([capabilities.md](capabilities.md#giving-capabilities-from-agents)) |
 | `ORCH_CHAT`, `ORCH_PORTS`, `PORT` | set for what a chat starts: the chat and its ports ([Ports per chat](#ports-per-chat)) |
 | `ORCH_TURN_HOME` | set by the runner for an agent's turn: the home of the instance it belongs to. A process with it that works on another home shows no desktop notification |

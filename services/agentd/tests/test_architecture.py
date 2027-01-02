@@ -58,6 +58,7 @@ LAYERS = {
     "connections": "domain",  # owns its tables: what agents may do with each MCP server
     "outside_changes": "domain",  # owns its tables: the changes outside the code, asked first
     "mcp": "domain",  # MCP servers added in cuadrilla: entries, checks, what is shown
+    "mcp_keys": "domain",  # owns its table: which of their variables have a key
     "skills": "domain",  # the skill registry: every skill an agent could be routed
     "harness_files": "domain",  # what each harness reads: folders, files, built-in tools
     "skill_lines": "domain",  # what skills say on an automation profile's dials
@@ -95,6 +96,7 @@ LAYERS = {
     "config": "infra",  # paths and environment
     "permissions": "infra",  # the levels of what agents may do, and the deny list
     "redact": "infra",  # tokens of well-known formats, and their removal
+    "keychain": "infra",  # the system's store of secrets: the Mac's Keychain, Secret Service
     "app_open": "infra",  # requests to the open window of `cuadrilla app`
     "autostart": "infra",  # launchd agent and systemd user unit for `cuadrilla web`
     "memory_guard": "infra",  # hook script used by the Claude provider

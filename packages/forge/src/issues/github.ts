@@ -10,11 +10,14 @@ import { createOctokit, type GitHubOptions } from "../github/client.js";
 import { comment as toComment, type issue as toIssue } from "../github/map.js";
 import type { Comment, RepoRef } from "../types.js";
 import {
+  changedLabels,
+  type IssueChange,
   type IssueTracker,
   matchStatus,
   type NewTrackedIssue,
   type ProjectField,
   type Quota,
+  type SourceAbout,
   type TrackedIssue,
   TrackerError,
   type TrackerList,
@@ -153,6 +156,19 @@ export class GitHubIssueTracker implements IssueTracker {
     });
   }
 
+  about(): Promise<SourceAbout> {
+    return this.guard("read the repository", async () => {
+      const { data, headers } = await this.octokit.rest.repos.get(this.repo);
+      this.note(headers);
+      const labels = await this.octokit.paginate(this.octokit.rest.issues.listLabelsForRepo, {
+        ...this.repo,
+        per_page: PAGE,
+      });
+      // An organization's internal repository is private too.
+      return { public: !data.private, enabled: data.has_issues, labels: labels.map(({ name }) => name) };
+    });
+  }
+
   /** The login of the token's user; asked once. */
   me(): Promise<string | null> {
     this.login ??= this.guard("read who is signed in", async () => {
@@ -219,6 +235,59 @@ export class GitHubIssueTracker implements IssueTracker {
       this.note(headers);
       return toComment(data);
     });
+  }
+
+  update(key: string, change: IssueChange): Promise<TrackedIssue> {
+    return this.guard(`change #${key}`, async () => {
+      const issue_number = numberOf(key);
+      const { title, body, state } = change;
+      let labels: string[] | undefined;
+      if (change.addLabels?.length || change.removeLabels?.length) {
+        const { data } = await this.octokit.rest.issues.get({ ...this.repo, issue_number });
+        labels = changedLabels(labelsOf(data), change);
+      }
+      const { data, headers } = await this.octokit.rest.issues.update({
+        ...this.repo,
+        issue_number,
+        ...(title !== undefined && { title }),
+        ...(body !== undefined && { body }),
+        ...(labels !== undefined && { labels }),
+        ...(state !== undefined && { state }),
+      });
+      this.note(headers);
+      // A Project's status is read from it: closing the issue may have moved it there.
+      // It is changed by then, so a failed read is no failure: the next read has its status.
+      if (this.options.status) return this.get(key).catch(() => this.map(data, null));
+      return this.map(data, openOrClosed(data));
+    });
+  }
+
+  addSubIssue(parent: string, child: string): Promise<boolean> {
+    return this.guard(`put #${child} under #${parent}`, async () => {
+      await this.octokit.request("POST /repos/{owner}/{repo}/issues/{issue_number}/sub_issues", {
+        ...this.repo,
+        issue_number: numberOf(parent),
+        sub_issue_id: await this.idOf(child),
+      });
+      return true;
+    });
+  }
+
+  addBlocker(key: string, blocker: string): Promise<boolean> {
+    return this.guard(`say that #${blocker} blocks #${key}`, async () => {
+      await this.octokit.request("POST /repos/{owner}/{repo}/issues/{issue_number}/dependencies/blocked_by", {
+        ...this.repo,
+        issue_number: numberOf(key),
+        issue_id: await this.idOf(blocker),
+      });
+      return true;
+    });
+  }
+
+  /** GitHub links issues by their ID, which isn't their number. */
+  private async idOf(key: string): Promise<number> {
+    const { data } = await this.octokit.rest.issues.get({ ...this.repo, issue_number: numberOf(key) });
+    return data.id;
   }
 
   setStatus(key: string, status: string): Promise<TrackedIssue> {
@@ -415,7 +484,7 @@ export class GitHubIssueTracker implements IssueTracker {
       body: raw.body ?? "",
       state: raw.state === "closed" ? "closed" : "open",
       status,
-      labels: raw.labels.map((label) => (typeof label === "string" ? label : (label.name ?? ""))),
+      labels: labelsOf(raw),
       assignees: (raw.assignees ?? []).map((user) => user.login),
       milestone: raw.milestone?.title ?? null,
       parent: this.isOwn(parent) ? (/\/issues\/(\d+)$/.exec(parent)?.[1] ?? null) : null,
@@ -450,6 +519,9 @@ class GraphQLFailure extends Error {
 function responseHeaders(error: unknown): Headers {
   return (error as { response?: { headers?: Headers } }).response?.headers ?? {};
 }
+
+const labelsOf = (issue: { labels: (string | { name?: string | null })[] }) =>
+  issue.labels.map((label) => (typeof label === "string" ? label : (label.name ?? "")));
 
 const openOrClosed = (issue: { state: string }) => (issue.state === "closed" ? CLOSED : OPEN);
 

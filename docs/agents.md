@@ -51,6 +51,7 @@ can act on every project.
 | `quick_action(action, branch, base, repos, title, body, commits, files, number, draft, method)` | Git and pull requests on your checkouts, run by cuadrilla after a card or as your profile allows (a project's leads only); see [Quick actions](#quick-actions) |
 | `describe_change(connection, tool, setting, before, argument, unit, affects)` | what the card says of the change the agent makes next (agents with an MCP server on only); see [Changes outside the code](#changes-outside-the-code) |
 | `read_git(what, repos, ref, base, path, since, limit)` | the status, log or diff of your checkouts; never asks (a project's leads only) |
+| `issue_action(action, query, where, issue, title, body, labels, unlabel, issues)` | find, read, file and change the project's issues, after a card or as your settings allow (a project's leads, and only in the desktop app); see [Issues from a chat](#issues-from-a-chat) |
 | `draw_diagram(file)` | draws the diagram that a JSON file describes, or says what is wrong with it (a project's leads with [Diagrams](capabilities.md#diagrams-diagrams) on only) |
 | `draw_map(file)` | draws a view of [the project map](capabilities.md#the-project-map) from a JSON file that names the file behind each part, and saves it in `.knowledge/map/`, or says what is wrong with it (the same leads) |
 | `step_result(result)` | give the result of the workflow step you lead, one of those the step declares; read as data, never from your text (only a step's lead or a parallel step's agent, while the step declares results); see [workflows.md](workflows.md#running) |
@@ -477,7 +478,8 @@ app started the service.
   Linear are not until you allow them, since others see the change. A refusal tells the lead why.
 - **What it may write:** one of the source's statuses. An unknown one is refused with the list.
 - **How it gets there:** the lead's `orch` server has the app's address and a token
-  (`ORCH_ISSUES_URL`, `ORCH_ISSUES_TOKEN`), an HMAC of the agent's id, good for this alone. The
+  (`ORCH_ISSUES_URL`, `ORCH_ISSUES_TOKEN`), an HMAC of the agent's id, good for this and for
+  [issues from a chat](#issues-from-a-chat) alone. The
   sign-ins to GitHub and Linear stay in the app.
 
 ## Decisions
@@ -644,6 +646,42 @@ and a call that changes something waits for you:
 A card runs out after 72 hours. A call you confirmed counts in the turn that brings your answer: one that the agent
 doesn't make there asks anew. Without
 `describe_change` the card still comes, and says that the agent didn't say what changes.
+
+## Issues from a chat
+
+Say "set up an issue for this", and the chat's lead files it with `issue_action`, with no worker and no
+worktree ([ADR 0043](adr/0043-beyond-the-code.md#issues)). The trackers and your sign-ins to them are in
+the desktop app, so the tool is there only when the app started the service. While the app is closed nothing
+is filed: the lead is told so, and a card that waits stays.
+
+| `action` | What it does |
+| --- | --- |
+| `search` | finds issues that share words with `query`, in every source or in `where`; also lists the sources, whether each is public, and its labels |
+| `read` | an issue's text and its last comments |
+| `create` | files one with `title`, `body` and `labels`; with `issues`, an epic with those under it and what blocks what |
+| `edit`, `comment`, `label` | changes its `title` or `body`, comments with `body`, adds `labels` and takes `unlabel` off |
+| `close`, `reopen` | as done on Linear; in the last or the first column for the project's own issues |
+
+**Where it goes.** GitHub, GitLab, a Linear team, or the project's own issues (`local`). With several, the lead
+names the repository or the team, and asks you when it can't tell. A repository on GitLab needs your
+`glab` sign-in only; its issues don't show on the board. GitLab has no sub-issues here, so an epic there lists its
+issues in its text, and so does what blocks an issue where your plan has no such link. A repository with its
+issues turned off is refused, and so is a label that isn't there.
+
+**The card** shows the draft, where it goes and whether anyone can read it there. It is checked again as you confirm: when the issue changed since, the card shows it as it is now and nothing
+happens. Only you confirm; [overnight mode](overnight.md) leaves it for you, and a workflow's trial files nothing.
+What looks like a secret is taken out of the lead's text before you see it.
+
+**Without a card,** by settings of yours that are there:
+
+- **Create, edit, comment, label:** where pull requests open ready by themselves.
+- **Close, reopen:** where you let agents change that source's statuses. GitLab has no such setting, so it asks.
+- **The project's own issues:** where agents may do everything but the deny list.
+
+Only what you chose counts here, for all projects, this one or this chat. A skill of the repository can't
+loosen it.
+
+An epic is many requests. When one fails, what was filed stays, and the chat says where it stopped.
 
 ## Archiving
 

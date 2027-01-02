@@ -60,9 +60,9 @@ def answer(orch: Facade, decision: decisions.Decision) -> bool:
     (approved), a request for approval or to change something outside the code (refused) or a
     question (overnight.guess). False when it
     leaves it to the owner."""
-    if decision.kind in (memories.KIND, step_runs.KIND, decisions.QUICK_ACTION):
+    if decision.kind in (memories.KIND, step_runs.KIND, *decisions.ACTIONS):
         # A memory card; a gate passes in core/steps.py, other waits stay; only the owner confirms
-        # what changes their own checkouts and pull requests (ADR 0035).
+        # what changes their own checkouts, pull requests and issues (ADR 0035, ADR 0043).
         return False
     if decision.kind == plans.KIND:
         given: Any = plans.APPROVE
