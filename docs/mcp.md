@@ -169,8 +169,8 @@ $ cuadrilla mcp remove docs-db
 removed docs-db; its settings were removed from: global, role reviewer, project my-app
 ```
 
-Removing a server removes its keys from the keychain first; when that fails (it is locked), nothing is
-removed. It removes its setting at every level too (global, each project, their roles,
+Removing a server removes its keys from the keychain first; when that fails (it is locked), the server and
+its settings stay. It removes its setting at every level too (global, each project, their roles,
 each agent's own), so a later server of the same name starts with none.
 
 ### What the agent's turn gets
@@ -231,8 +231,9 @@ cuadrilla mcp key docs-db --remove
 - **What a key can be.** One line of plain letters, digits and signs, from 8 to about 3,700 characters,
   without `${`. For a header such as `Authorization: Bearer …`, `Bearer` is part of it.
 - **Setting it again** replaces it, from the next turn on. Only you set and remove keys: it is refused in
-  agents' turns and in a `cuadrilla chat` session, and the API takes one from the desktop app only when the app
-  started the service. Nothing gives a key back.
+  agents' turns and in a `cuadrilla chat` session, and a service that the desktop app started takes one from the
+  app only. A service started without the app can't tell who calls its API, and an agent that hides
+  that it is one can run the command: a guard rail, as for `cuadrilla mcp add`. Nothing gives a key back.
 - **What a turn does with it.** As the turn starts, cuadrilla reads the keys of the servers it has, and
   writes each one in the turn's private file in place of its `${VAR}`. It isn't in the turn's environment, so a
   command the agent runs doesn't inherit it. A key wins over a variable of the same name.
@@ -242,6 +243,8 @@ cuadrilla mcp key docs-db --remove
 - **What is kept of the turn.** The key is replaced by `[redacted]` in the program's raw output, the agent's log, the
   chat's record and the answer, also when the server itself returns it. Not covered: a part of a key, such as the password of a
   database address, and a key that an agent writes in a message to another agent or in a file.
+  When a turn's process is killed outright, its private file stays until the next turn with servers, and its
+  `stderr.log` isn't cleaned.
 - **When it can't be read.** The server is left out of the turn, and its status says why:
   `skipped: no key DOCS_DB_URL for docs-db: the keychain is locked, or refused it`, or `… it is not in the
   keychain any more; set it again`.

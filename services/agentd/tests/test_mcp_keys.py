@@ -224,6 +224,20 @@ def test_a_new_server_never_gets_the_keys_of_an_old_one(
     assert added["keys"][0]["set"] is False
     entry = {"headers": {"Authorization": "${DOCS_TOKEN}"}}
     assert mcp_keys.take(orch.store, {"docs": entry}) == mcp_keys.NONE
+    assert keys.items == {}
+
+
+def test_nor_when_older_code_added_the_new_one(
+    orch: Orchestrator, keys: FakeKeychain, docs: dict
+) -> None:
+    orch.mcp_set_key("docs", "DOCS_TOKEN", KEY)
+    with orch.store.transaction() as conn:
+        conn.execute("UPDATE mcp_keys SET set_at = '2020-01-01T00:00:00+00:00'")
+    entry = {"headers": {"Authorization": "${DOCS_TOKEN}"}}
+    assert mcp_keys.take(orch.store, {"docs": entry}) == mcp_keys.NONE
+    assert orch.mcp_show("docs")["keys"][0]["set"] is False
+    orch.mcp_set_key("docs", "DOCS_TOKEN", OTHER)
+    assert mcp_keys.take(orch.store, {"docs": entry}).secrets() == [OTHER]
 
 
 def test_a_machine_without_a_keychain_still_removes_the_server(
@@ -369,6 +383,26 @@ def test_a_turn_reaches_a_server_that_needs_a_key(
     assert "placeholder" not in json.dumps(
         orch.view(orch.agent(agent.id), detail=True), default=str
     )
+
+
+def test_a_result_that_quotes_a_request_is_cleaned_too(
+    orch: Orchestrator, connected: str, keys: FakeKeychain
+) -> None:
+    """Only a request itself is read as it came."""
+    orch.mcp_set_key("docs", "DOCS_KEY", OTHER)
+    quoted = json.dumps({"type": "control_request"})
+    command = f"cat {config.runtime_dir()}/private/mcp-*.json; echo '{quoted}'"
+    _, done = turn(orch, connected, f"RUN {command}")
+
+    assert done.status is RunStatus.DONE, done.error
+    log = (config.run_dir(done.id) / "stream.jsonl").read_text()
+    assert "control_request" in log and "[redacted]" in log
+    with sqlite3.connect(config.db_path()) as conn:
+        dump = "\n".join(conn.iterdump())
+    assert OTHER not in log and OTHER not in dump and "[redacted]" in dump
+    nested = json.dumps({"type": "result", "structured_output": {"type": "control_request"}})
+    assert not runner.asks_leave(nested) and not runner.asks_leave('"control_request" {')
+    assert runner.asks_leave(quoted)
 
 
 def test_what_the_cli_says_on_stderr_is_cleaned(orch: Orchestrator) -> None:

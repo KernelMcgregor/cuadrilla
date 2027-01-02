@@ -100,7 +100,7 @@ def add(
     if orch.store.get_mcp_server(server.name) is not None:
         raise OrchestratorError(_taken(server.name))
     _clear_levels(orch.store, server.capability)
-    mcp_keys.forget(orch.store, server.name)
+    mcp_keys.clear(orch.store, server.name)
     try:
         mcp_servers.add(orch.store, server)
     except ValueError:
@@ -113,7 +113,7 @@ def remove(orch: Facade, name: str, granter: Agent | None = None) -> dict[str, A
     the owner); any agent is refused. Returns the server as show() gave it before, with
     `cleared`: where a level was removed ("global", "project my-app", "role reviewer",
     "role reviewer of project my-app", "agent fix-login-3f2a"). Its keys leave the keychain
-    first: when one can't, nothing is removed."""
+    first: when one can't, the server and its levels stay."""
     _owner_only(granter, "remove")
     wanted = mcp_servers.server_name(name) if isinstance(name, str) else name
     row = orch.store.get_mcp_server(wanted) if isinstance(wanted, str) else None

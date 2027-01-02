@@ -39,11 +39,14 @@ NONE = Taken()
 
 
 def stored(store: Store, server: str | None = None) -> dict[str, dict[str, str]]:
-    """{server: {variable: when its key was set}}; `server`: only that one's."""
+    """{server: {variable: when its key was set}}; `server`: only that one's. A key from before its
+    server was added is of an earlier one of that name, which older code removed without its keys:
+    it is no key of this server's, whose address may be another."""
     with store.connection() as conn:
         rows = conn.execute(
-            "SELECT server, variable, set_at FROM mcp_keys WHERE ? IS NULL OR server = ?"
-            " ORDER BY server, variable",
+            "SELECT k.server, k.variable, k.set_at FROM mcp_keys k JOIN mcp_servers s"
+            " ON s.name = k.server AND k.set_at >= s.created_at"
+            " WHERE ? IS NULL OR k.server = ? ORDER BY k.server, k.variable",
             (server, server),
         ).fetchall()
     found: dict[str, dict[str, str]] = {}
@@ -75,16 +78,19 @@ def remove(store: Store, server: str, variable: str) -> None:
     """Remove the key. Raises KeychainError, and then it is still set."""
     with contextlib.suppress(keychain.NoKeychain):  # a state brought from another machine
         keychain.remove(server, variable)
-    forget(store, server, variable)
-
-
-def forget(store: Store, server: str, variable: str | None = None) -> None:
-    """No turn asks for the server's key any more (None: for none of its keys)."""
     with store.transaction() as conn:
-        conn.execute(
-            "DELETE FROM mcp_keys WHERE server = ? AND (? IS NULL OR variable = ?)",
-            (server, variable, variable),
-        )
+        conn.execute("DELETE FROM mcp_keys WHERE server = ? AND variable = ?", (server, variable))
+
+
+def clear(store: Store, server: str) -> None:
+    """Remove what an earlier server of this name left. One that the keychain keeps is never
+    asked for again."""
+    with store.transaction() as conn:
+        rows = conn.execute("SELECT variable FROM mcp_keys WHERE server = ?", (server,)).fetchall()
+        conn.execute("DELETE FROM mcp_keys WHERE server = ?", (server,))
+    for row in rows:
+        with contextlib.suppress(keychain.KeychainError):
+            keychain.remove(server, row["variable"])
 
 
 def take(store: Store, servers: Mapping[str, Entry]) -> Taken:

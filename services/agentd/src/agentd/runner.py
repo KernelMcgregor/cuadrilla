@@ -768,7 +768,7 @@ def execute(
                     raw.write(said)
                     raw.flush()
                     # What it asks leave for is answered with its input as it was.
-                    for event in stream.feed(line if CONTROL_REQUEST in line else said):
+                    for event in stream.feed(line if asks_leave(line) else said):
                         handle(event)
                     if answered:  # it asks nothing any more: the CLI ends once stdin does
                         with contextlib.suppress(OSError):
@@ -888,7 +888,16 @@ SESSION_LOST = (
 )
 
 
-CONTROL_REQUEST = '"control_request"'  # in a line of the CLI that waits for an answer
+def asks_leave(line: str) -> bool:
+    """Whether the line of a CLI's stream is a request that waits for an answer; not one that only
+    quotes such a line, as a tool's result may."""
+    if '"control_request"' not in line:
+        return False
+    try:
+        data = json.loads(line)
+    except ValueError:
+        return False
+    return isinstance(data, dict) and data.get("type") == "control_request"
 
 
 @contextlib.contextmanager

@@ -174,6 +174,7 @@ services/agentd/src/agentd/
     app.py           the page and the JSON API, with the guards against other origins
     automation_api.py  the JSON API of the automation profiles
     run_api.py       the JSON API of the run commands, and of what sets up a worktree
+    keys_api.py      the JSON API that sets and removes the keys of MCP servers
     board_api.py     the JSON API of the board view across projects
     chat_api.py      the JSON API of a folder's chats: list, search, start, rename, mark done, snooze,
                      archive, delete, the record, the checklists, its pull requests
