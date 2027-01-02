@@ -19,7 +19,17 @@ import os
 from dataclasses import replace
 from typing import Any
 
-from .. import branch_flow, devserver, git, hosts, landing, owner, repo_trees, step_runs
+from .. import (
+    branch_flow,
+    devserver,
+    git,
+    hosts,
+    landing,
+    owner,
+    pull_checks,
+    repo_trees,
+    step_runs,
+)
 from ..errors import OrchestratorError
 from ..landing import Landing
 from ..models import Agent
@@ -187,6 +197,7 @@ def _open(
     if git.branch_exists(each.repo, base) and step_end.base_missing(each, remote, base):
         hosts.push(each.repo, remote, base)  # another chat's, which this work is stacked on
     url = hosts.new_pull_request(each.tree, each.branch, base, title, body, draft)
+    pull_checks.forget(store, lead.id, each.name or "")  # the watch may know a closed one
     kind = "draft pull request" if draft else "pull request"
     text = f"Opened the {kind} {url} of `{each.branch}` into `{base}`{each.where}."
     git_steps.tell(store, lead, text)

@@ -743,6 +743,35 @@ CREATE TABLE IF NOT EXISTS checks_settling (
     pid INTEGER NOT NULL,
     PRIMARY KEY (chat_id, pid)
 );
+-- The pull request of each chat in each repository, as the service last saw it (pull_checks.py).
+-- repo: '' for a project's only one; branch: the chat's; state: OPEN | CLOSED | MERGED; head: its
+-- commit on the host; tip: the remote's branch as known here then; error: why it could not be read
+-- last (the rest is from before). A table of its own, unknown to older code.
+CREATE TABLE IF NOT EXISTS chat_pulls (
+    chat_id TEXT NOT NULL,
+    repo TEXT NOT NULL,
+    branch TEXT NOT NULL,
+    url TEXT NOT NULL,
+    number INTEGER NOT NULL,
+    state TEXT NOT NULL,
+    draft INTEGER NOT NULL,
+    head TEXT,
+    tip TEXT,
+    error TEXT,
+    PRIMARY KEY (chat_id, repo)
+);
+-- How the checks stood at each head commit of those (pull_checks.py). since: when the service
+-- first saw the commit; state: not_started | none | running | passed | failed; checks: JSON, [{id,
+-- name, state, link, required}]. Never a log. A table of its own, unknown to older code.
+CREATE TABLE IF NOT EXISTS pull_commits (
+    chat_id TEXT NOT NULL,
+    repo TEXT NOT NULL,
+    head TEXT NOT NULL,
+    since TEXT NOT NULL,
+    state TEXT NOT NULL,
+    checks TEXT NOT NULL,
+    PRIMARY KEY (chat_id, repo, head)
+);
 """
 
 ANYONE = object()  # withdraw_queued/replace_queued: whoever queued the run
@@ -1596,6 +1625,8 @@ class Store:
             conn.execute("DELETE FROM chat_deliveries WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM chat_bases WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM chat_landings WHERE chat_id = ?", (agent_id,))
+            conn.execute("DELETE FROM chat_pulls WHERE chat_id = ?", (agent_id,))
+            conn.execute("DELETE FROM pull_commits WHERE chat_id = ?", (agent_id,))
             conn.execute(
                 "DELETE FROM chat_resolutions WHERE chat_id = ? OR agent_id = ?",
                 (agent_id, agent_id),

@@ -20,6 +20,7 @@ import {
 } from "@openfleet/forge";
 
 import type { GitRunner } from "./git";
+import type { KnownChecks } from "./serviceChecks";
 
 export interface Remote {
   kind: ForgeKind;
@@ -54,6 +55,8 @@ export interface PullDeps {
   /** A signed-in Forge for the host; throws `ForgeAuthError` when there is no sign-in. */
   forge(kind: ForgeKind, host: string): Promise<Forge>;
   now(): number;
+  /** The checks of a commit that agentd watches, which the host isn't asked for again. */
+  known?(head: string): KnownChecks | null;
 }
 
 /** How long a project's pull requests are kept before they are read again. */
@@ -247,9 +250,10 @@ export class PullReader {
         .catch(() => new Map<number, ReviewDecision>());
       const summaries = await inBatches(pulls, CONCURRENCY, async (pr): Promise<PullSummary> => {
         const [checks, unresolved] = await Promise.all([
-          forge
-            .listChecks(remote.repo, pr.headSha)
-            .then(summariseChecks, (): ChecksState => "unknown"),
+          this.deps.known?.(pr.headSha)?.state ??
+            forge
+              .listChecks(remote.repo, pr.headSha)
+              .then(summariseChecks, (): ChecksState => "unknown"),
           forge.listReviewThreads(remote.repo, pr.number).then(
             (threads) => threads.filter((thread) => !thread.resolved).length,
             () => null,

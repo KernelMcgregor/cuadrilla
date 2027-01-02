@@ -8,6 +8,9 @@
 // the threads themselves are read every ten minutes. Near the host's rate limit it slows down,
 // then waits for the limit to start again, and says that sync is delayed; what you or an agent
 // send to the host never waits for it.
+//
+// The checks of the chats' own pull requests are agentd's to read (serviceChecks.ts): they come
+// from the live state, as soon as they change there.
 
 import { type Check, type Forge, ForgeRateLimitError, type PullRequest } from "@openfleet/forge";
 
@@ -41,6 +44,7 @@ const PULL_LIMIT = 100;
 
 interface SeenPull {
   branch: string;
+  head: string;
   /** When it was last updated, and its head commit. */
   stamp: string;
   /** Null until they could be read. */
@@ -91,6 +95,8 @@ export class PullSync {
       repo = { nextAt: now, status: ON_TIME, pulls: null };
       this.repos.set(path, repo);
     }
+    const heard = this.hear(repo);
+    if (heard.length > 0) this.deps.changed(path, heard);
     if (now < repo.nextAt) return;
     repo.nextAt = now + POLL_MS;
 
@@ -117,6 +123,18 @@ export class PullSync {
       // that delays it any more. It asks again in a minute.
       this.tell(path, repo, ON_TIME);
     }
+  }
+
+  /** The branches whose checks agentd has seen change since the last look: the host isn't asked. */
+  private hear(repo: SeenRepo): string[] {
+    const changed = new Set<string>();
+    for (const pull of repo.pulls?.values() ?? []) {
+      const print = this.deps.known?.(pull.head)?.print;
+      if (print === undefined || print === pull.checks) continue;
+      pull.checks = print;
+      changed.add(pull.branch);
+    }
+    return [...changed];
   }
 
   /** The branches whose pull requests aren't as they were at the last answer. */
@@ -169,7 +187,8 @@ export class PullSync {
     };
     const due = last === undefined || now - last.threadsAt >= THREADS_MS;
     const [checks, threads] = await Promise.all([
-      forge.listChecks(ref, pr.headSha).then(checksPrint, orLast(last?.checks ?? null)),
+      this.deps.known?.(pr.headSha)?.print ??
+        forge.listChecks(ref, pr.headSha).then(checksPrint, orLast(last?.checks ?? null)),
       due
         ? forge
             .listReviewThreads(ref, pr.number)
@@ -181,6 +200,7 @@ export class PullSync {
     ]);
     return {
       branch: pr.sourceBranch,
+      head: pr.headSha,
       stamp: `${pr.updatedAt} ${pr.headSha}`,
       checks,
       threads,
@@ -247,6 +267,7 @@ export class FolderSync {
       run: deps.run,
       forge: deps.forge,
       now: deps.now,
+      known: deps.known,
       folders: () => this.look(),
       changed: (repo, branches) => deps.changed(this.foldersWith(repo), repo, branches),
       status: (repo) => {

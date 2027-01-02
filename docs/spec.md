@@ -94,7 +94,7 @@ and the build order is [build-plan.md](build-plan.md).
     back when allowed; the source wins a conflict.
 19. **Pull requests from the chat.** You open one yourself, whatever the profile says: this branch
     into the project's work branch (item 29), with a title and description drafted from the chat. Its
-    comments sync. Threads from people and bots show in the chat's Pull request
+    comments sync, and the service follows its checks, whether the app is open or not. Threads from people and bots show in the chat's Pull request
     tab; Send to agent fixes, replies and resolves. You merge the pull request there yourself,
     after a confirmation ([ADR 0020](adr/0020-merge-from-the-app.md)). **Land** has two more ways,
     with no pull request ([ADR 0032](adr/0032-land-without-a-pull-request.md)): merge the chat's

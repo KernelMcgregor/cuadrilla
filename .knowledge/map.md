@@ -42,6 +42,9 @@ links. Paths are under `services/agentd/src/agentd/`; search for the symbol.
   cherry-picks between any two branches, worked out on objects first (`git.replay`).
   `branch_flow.py` says where chats start and land and where releases go (`branch_flows`); `core/branch_flow.py`
   changes it and opens a release's pull requests.
+  `core/pull_watch.py` asks the host how the checks of each chat's pull request stand (`hosts.pull_checks`;
+  `pull_checks.py`: `chat_pulls`, `pull_commits`), and `/api/state` carries it; the app's
+  `main/serviceChecks.ts` reads it there.
   `core/outcome.py` sums a chat up: how it ended, its repositories, checks and next step.
 - `skill_overrules` (`automation.py`): where the profile wins over a skill (`skill_lines.py`)
 - `approvals.py`: what an agent may do without asking (`level`, pinned per step in

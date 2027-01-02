@@ -9,6 +9,7 @@ import {
 } from "@openfleet/forge";
 import { describe, expect, it, vi } from "vitest";
 
+import type { KnownChecks } from "../src/main/serviceChecks";
 import { FolderSync, joinStatus, ON_TIME, POLL_MS, PullSync, SLOW_POLL_MS, THREADS_MS } from "../src/main/pullSync";
 
 const REPO = "/work/my-app";
@@ -47,7 +48,7 @@ function setup(remote = "git@github.com:my-org/my-app.git") {
   };
   const calls = {
     listPullRequests: vi.fn(async () => host.pulls),
-    listChecks: vi.fn(async () => host.checks),
+    listChecks: vi.fn(async (_repo: unknown, _sha: string) => host.checks),
     listReviewThreads: vi.fn(async (_repo: unknown, _number: number) => host.threads),
   };
   const clock = { now: 1_000_000 };
@@ -57,7 +58,9 @@ function setup(remote = "git@github.com:my-org/my-app.git") {
   const forge = vi.fn(
     async () => ({ ...calls, rateLimit: () => host.rate }) as unknown as Forge,
   );
+  const known = vi.fn<(head: string) => KnownChecks | null>(() => null);
   const sync = new PullSync({
+    known,
     run: async () => {
       if (remote === "") throw new Error("no such remote");
       return remote;
@@ -72,7 +75,7 @@ function setup(remote = "git@github.com:my-org/my-app.git") {
     clock.now += ms;
     await sync.poll();
   };
-  return { host, calls, clock, folders, changed, status, forge, sync, after };
+  return { host, calls, clock, folders, changed, status, forge, sync, after, known };
 }
 
 describe("PullSync", () => {
@@ -132,6 +135,29 @@ describe("PullSync", () => {
     await after(POLL_MS);
     await after(POLL_MS);
     expect(changed).not.toHaveBeenCalled();
+  });
+
+  it("takes the checks agentd watches from there, as soon as they change, without asking", async () => {
+    const { calls, sync, after, changed, known } = setup();
+    const running: KnownChecks = { state: "pending", print: "running" };
+    known.mockImplementation((head) => (head === "sha7" ? running : null));
+    await sync.poll();
+    expect(calls.listChecks.mock.calls).toEqual([[expect.anything(), "sha8"]]);
+    await after(5000);
+    expect(changed).not.toHaveBeenCalled();
+    running.print = "failed";
+    await after(5000);
+    expect(changed.mock.calls).toEqual([[REPO, ["feat/a"]]]);
+    expect(calls.listPullRequests).toHaveBeenCalledTimes(1);
+    // The next look at the host finds nothing that was not told yet.
+    await after(POLL_MS);
+    expect(calls.listPullRequests).toHaveBeenCalledTimes(2);
+    expect(changed).toHaveBeenCalledTimes(1);
+    // agentd no longer reads it: the app asks the host itself again.
+    known.mockImplementation(() => null);
+    await after(POLL_MS);
+    expect(calls.listChecks).toHaveBeenLastCalledWith(expect.anything(), "sha8");
+    expect(calls.listChecks.mock.calls.slice(-2).map((call: unknown[]) => call[1])).toContain("sha7");
   });
 
   it("slows down near the rate limit, and says so once", async () => {
