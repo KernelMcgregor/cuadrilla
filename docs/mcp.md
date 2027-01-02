@@ -1173,7 +1173,8 @@ this list:
 5. Whether a resumed conversation (a new process with `--resume`) keeps the cache when a
    server is added or removed, with deferred tools. Real turns.
 6. Whether a disallowed MCP tool leaves the deferred list too. Probe with context usage.
-7. How the `auto` classifier treats writing or destructive MCP tools. Real turns.
+7. How the `auto` classifier treats writing or destructive MCP tools. Real turns. Seen once: it ran a
+   tool marked destructive without asking, and an `ask` rule held it ([the spike](research/connections.md)).
 8. *Settled:* `claude mcp login` needs a terminal, and a pseudo-terminal is enough
    ([the spike](research/connections.md)).
 9. Whether `claude mcp list` writes to `~/.claude.json`, and how long it takes with stdio
