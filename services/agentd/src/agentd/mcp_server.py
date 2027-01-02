@@ -701,6 +701,16 @@ def quick_action(
 
 
 @server.tool(structured_output=False)
+def choose_env_file(use: str = "", why: str = "", repo: str = "") -> dict[str, Any]:
+    """Pick the env file of your chat's worktrees, before anything runs there. `use`: `mine`, a copy
+    of the user's, or `own`, one apart from it, for a task that changes the database's schema, seeds
+    or other shared state; none: only list what there is, by the names of its variables. `why`: in a
+    sentence, which the user reads. `repo`: which one, when you pick for several."""
+    orch = _orch()
+    return orch.choose_env_file(Caller.from_env(orch).id, use, why, repo)
+
+
+@server.tool(structured_output=False)
 def issue_action(
     action: str,
     query: str = "",
@@ -1138,6 +1148,7 @@ _lean("add_project", "default_provider")
 _lean("spawn_agent", "capabilities", "plan", "workflow", "purpose")
 _without_titles("make_agent")
 _lean("make_agent", "name", "model", "effort", "after", "owned_paths", "notify", "purpose")
+_without_titles("choose_env_file")
 for _tool, _first in (
     ("quick_action", "action"),
     ("issue_action", "action"),
@@ -1175,6 +1186,7 @@ MAKE_TOOL = "make_agent"  # only a step's lead, while its step lets it make agen
 PICK_TOOL = "pick_workflow"  # only the lead of a chat on Auto, until it has picked
 DRAW_TOOL = "draw_diagram"  # only a lead of a project whose turns have Diagrams
 MAP_TOOL = "draw_map"  # the same
+ENV_TOOL = "choose_env_file"  # only a lead whose owner lets it pick, in a repository's settings
 # What the agent of a parallel step with `sub_agents` gets besides the messaging tools: what runs
 # its own agents. It asks its lead, as any other agent of a chat does, never the owner.
 STEP_TEAM_TOOLS = (
@@ -1202,13 +1214,14 @@ def removed_tools(caller: str | None) -> list[str]:
     orchestrator, step_result for any but the lead of a workflow step that declares results,
     make_agent for any but the lead of one whose sub-agents may be its own, pick_workflow for
     any but the lead of a chat on Auto that has yet to pick, draw_diagram and draw_map for any but a
-    lead with Diagrams on, LEAD_TOOLS for the orchestrator and the
-    interactive session, describe_change for any without a connection, and every tool but the messaging
+    lead with Diagrams on, choose_env_file for any but a lead that picks the env file, LEAD_TOOLS for
+    the orchestrator and the interactive session, describe_change for any without a connection, and
+    every tool but the messaging
     ones (and that one) for an agent that is not a lead (or that cannot be found: fail closed),
     but those that run agents (STEP_TEAM_TOOLS) for the agent of a parallel step that may start
     them."""
     if not caller or caller == ORCHESTRATOR_ID:
-        alone = [STEP_TOOL, MAKE_TOOL, PICK_TOOL, DRAW_TOOL, MAP_TOOL, *LEAD_TOOLS]
+        alone = [STEP_TOOL, MAKE_TOOL, PICK_TOOL, DRAW_TOOL, MAP_TOOL, ENV_TOOL, *LEAD_TOOLS]
         return [*alone, *([] if _has_connections(caller) else [DESCRIBE_CHANGE])]
     orch = _orch()
     try:
@@ -1222,6 +1235,7 @@ def removed_tools(caller: str | None) -> list[str]:
             *([] if orch.makes_agents(caller) else [MAKE_TOOL]),
             *([] if orch.picks_workflow(caller) else [PICK_TOOL]),
             *([] if orch.draws_diagrams(orch.agent(caller)) else [DRAW_TOOL, MAP_TOOL]),
+            *([] if orch.picks_env(caller) else [ENV_TOOL]),
             *([] if _has_connections(caller) else [DESCRIBE_CHANGE]),
         ]
     every = [tool.name for tool in server._tool_manager.list_tools()]

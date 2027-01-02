@@ -19,7 +19,7 @@ import sys
 
 from .. import done_rounds, task_workflow
 from ..store import Store
-from . import commands, done_check, done_means, git_steps, steps, unfinished
+from . import commands, done_check, done_means, env_files, git_steps, steps, unfinished
 
 
 def stop(store: Store, agent_id: str, run_id: int) -> str | None:
@@ -67,6 +67,7 @@ def stop(store: Store, agent_id: str, run_id: int) -> str | None:
         done_rounds.update(store, found.id, checks=checks)
         log = folder / f"check-{number}.log"
         why = commands.run_one(check["text"], check["cwd"], log)
+        env_files.clean(store, owner, log)
         state = done_rounds.FAILED if why else done_rounds.PASSED
         check.update(state=state, note=why, log=str(log))
     failed = [check["note"] for check in checks if check["state"] == done_rounds.FAILED]

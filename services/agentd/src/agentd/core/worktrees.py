@@ -18,7 +18,7 @@ from pathlib import Path
 from .. import config, copies, git, repo_trees, task_workflow
 from ..models import Agent, Project
 from ..store import Store
-from . import folders
+from . import env_files, folders
 from .bus import NOTES_DIR
 
 WORKING_DIRS = (config.IDENTITY_DIR, NOTES_DIR)  # the agent's own files, not the project's
@@ -155,6 +155,7 @@ def bring_back(store: Store, agent: Agent) -> list[str]:
                     notes.append(f"The workspace of `{owner.id}` could not be made again: {exc}")
                     continue
                 _restore(root, kept)
+                env_files.place(store, owner, project)
                 continue
             if root.exists() or not (kept.is_dir() or git.branch_exists(project.path, branch)):
                 continue
@@ -168,5 +169,6 @@ def bring_back(store: Store, agent: Agent) -> list[str]:
                 notes.append(f"The worktree of `{branch}` could not be checked out again: {exc}")
                 continue
             _restore(root, kept)
+            env_files.place(store, owner, project)
             notes.append(f"Checked `{branch}` out again: its worktree had been removed.")
     return notes

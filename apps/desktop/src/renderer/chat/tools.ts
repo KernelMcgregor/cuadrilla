@@ -8,6 +8,7 @@ const OWN: Record<string, [did: string, doing: string, what: string]> = {
   agent_log: ["read", "reading", "an agent's log"],
   archive_agent: ["archived", "archiving", "an agent"],
   ask_project_lead: ["asked", "asking", "a project's lead"],
+  choose_env_file: ["looked at", "looking at", "the chat's env file"],
   delete_board_item: ["removed", "removing", "a card from the board"],
   dispatch_board: ["started", "starting", "work from the board"],
   get_agent: ["checked on", "checking on", "an agent"],
