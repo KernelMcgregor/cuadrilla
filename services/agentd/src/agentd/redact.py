@@ -19,6 +19,8 @@ TOKENS = (
     _START + r"sk-[A-Za-z0-9_-]{20,}",  # Anthropic (sk-ant-…) and OpenAI keys
     _START + r"gh[pousr]_[A-Za-z0-9]{30,}",
     _START + r"github_pat_[A-Za-z0-9_]{20,}",
+    # GitLab's: personal, deploy, trigger, runner, job, feed, SCIM, agent, mail, OAuth and flags.
+    _START + r"gl(?:pat|dt|ptt|rtr?|cbt|ft|soat|agent|imt|oas|ffct)-[A-Za-z0-9_.=-]{20,}",
     _START + r"(?:AKIA|ASIA)[0-9A-Z]{16}\b",
     _START + r"xox[abprs]-[A-Za-z0-9-]{10,}",
     _START + r"AIza[0-9A-Za-z_-]{35}",

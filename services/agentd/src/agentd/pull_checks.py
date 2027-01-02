@@ -15,17 +15,22 @@ from typing import Any
 
 from . import chat_state, hosts
 from .hosts import Check, PullRequest
+from .redact import redact
 from .store import Store
 
 NOT_STARTED, NONE = "not_started", "none"
 STATES = (NOT_STARTED, NONE, hosts.RUNNING, hosts.PASSED, hosts.FAILED)
 NONE_AFTER = timedelta(minutes=3)
+# What wasn't read for this long is no longer said to be so: a worktree that is gone, or a service
+# that was off. Longer than the watch's slowest pace.
+STALE_AFTER = timedelta(minutes=11)
+STALE = "its checks have not been read for a while"
 
 
 @dataclass(frozen=True)
 class Pull:
     """A chat's pull request in a repository (`repo`: "" for a project's only one). `state`: as
-    hosts.PullRequest's; `tip`: the remote's branch as known here when it was last read."""
+    hosts.PullRequest's."""
 
     chat_id: str
     repo: str
@@ -35,7 +40,6 @@ class Pull:
     state: str
     draft: bool
     head: str | None
-    tip: str | None
     error: str | None = None  # why it could not be read last; the rest is from before
 
 
@@ -78,7 +82,7 @@ def state_of(checks: list[Check], since: str) -> str:
     return hosts.PASSED
 
 
-_PULL = "chat_id, repo, branch, url, number, state, draft, head, tip, error"
+_PULL = "chat_id, repo, branch, url, number, state, draft, head, error"
 
 
 def _pull(row: Any) -> Pull:
@@ -110,13 +114,14 @@ def _commit(row: Any) -> Commit:
     return Commit(row["head"], row["since"], row["state"], checks)
 
 
-def found(store: Store, chat_id: str, repo: str, branch: str, tip: str, there: PullRequest) -> None:
+def found(store: Store, chat_id: str, repo: str, branch: str, there: PullRequest) -> None:
     """Record the branch's pull request, in place of the one there was."""
     values = (chat_id, repo, branch, there.url, there.number, there.state, there.draft, there.head)
     with store.connection() as conn:
         conn.execute(
-            f"INSERT OR REPLACE INTO chat_pulls ({_PULL}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)",
-            (*values, tip),
+            f"INSERT OR REPLACE INTO chat_pulls ({_PULL}, read_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)",
+            (*values, chat_state.stamp(chat_state.clock())),
         )
 
 
@@ -125,7 +130,7 @@ def failed(store: Store, chat_id: str, repo: str, error: str) -> None:
     with store.connection() as conn:
         conn.execute(
             "UPDATE chat_pulls SET error = ? WHERE chat_id = ? AND repo = ?",
-            (error, chat_id, repo),
+            (redact(error), chat_id, repo),
         )
 
 
@@ -135,14 +140,21 @@ def forget(store: Store, chat_id: str, repo: str) -> None:
         conn.execute("DELETE FROM chat_pulls WHERE chat_id = ? AND repo = ?", (chat_id, repo))
 
 
-def saw(store: Store, kept: Pull, now: hosts.PullChecks, tip: str | None) -> Change | None:
+def opened(store: Store, branch: str) -> None:
+    """cuadrilla opened a pull request from the branch: one that ended before no longer counts."""
+    with store.connection() as conn:
+        conn.execute("DELETE FROM chat_pulls WHERE branch = ?", (branch,))
+
+
+def saw(store: Store, kept: Pull, now: hosts.PullChecks) -> Change | None:
     """Record the pull request and the checks of its head as they are `now`; what changed."""
+    moment = chat_state.stamp(chat_state.clock())
     with store.transaction() as conn:
         where = (kept.chat_id, kept.repo)
         changed = conn.execute(
-            "UPDATE chat_pulls SET state = ?, draft = ?, head = ?, tip = ?, error = NULL"
+            "UPDATE chat_pulls SET state = ?, draft = ?, head = ?, error = NULL, read_at = ?"
             " WHERE chat_id = ? AND repo = ? AND url = ?",
-            (now.state, now.draft, now.head, tip, *where, kept.url),
+            (now.state, now.draft, now.head, moment, *where, kept.url),
         )
         if not changed.rowcount:
             return None  # the chat was deleted, or has another one since
@@ -152,7 +164,7 @@ def saw(store: Store, kept: Pull, now: hosts.PullChecks, tip: str | None) -> Cha
             (*where, now.head),
         ).fetchone()
         last = _commit(row) if row else None
-        since = last.since if last else chat_state.stamp(chat_state.clock())
+        since = last.since if last else moment
         checks = sorted(now.checks, key=lambda check: (check.name, check.id))
         state = state_of(checks, since)
         if last and kept.head == now.head and (last.state, last.checks) == (state, checks):
@@ -169,10 +181,11 @@ def saw(store: Store, kept: Pull, now: hosts.PullChecks, tip: str | None) -> Cha
 def current(store: Store) -> list[dict[str, Any]]:
     """The open pull requests of the chats that aren't done or archived, each with the checks of
     its head commit: {chat, repo, number, url, draft, head, state, checks: [{id, name, state,
-    link, required}], error}. `repo`: null for a project's only one; `state`: one of STATES."""
+    link, required}], error}. `repo`: null for a project's only one; `state`: one of STATES; `error`: why what is here may be old, or null."""
+    fresh = chat_state.stamp(chat_state.clock() - STALE_AFTER)
     with store.connection() as conn:
         rows = conn.execute(
-            "SELECT p.chat_id, p.repo, p.number, p.url, p.draft, p.head, p.error, c.state,"
+            "SELECT p.chat_id, p.repo, p.number, p.url, p.draft, p.head, p.error, p.read_at, c.state,"
             " c.checks FROM chat_pulls p"
             " JOIN pull_commits c ON c.chat_id = p.chat_id AND c.repo = p.repo AND c.head = p.head"
             " LEFT JOIN chat_states s ON s.chat_id = p.chat_id"
@@ -191,7 +204,7 @@ def current(store: Store) -> list[dict[str, Any]]:
             "head": row["head"],
             "state": row["state"],
             "checks": json.loads(row["checks"]),
-            "error": row["error"],
+            "error": row["error"] or (STALE if row["read_at"] < fresh else None),
         }
         for row in rows
     ]

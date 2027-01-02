@@ -631,7 +631,8 @@ def _open_pull(context: _Context, repo: Repo) -> Part:
 
     def run() -> str:
         body = redact(request.body)
-        done = new_pull.open_in(repo, name, into, redact(request.title), body, request.draft)
+        title = redact(request.title)
+        done = new_pull.open_in(context.store, repo, name, into, title, body, request.draft)
         return f"{'opened' if done['opened'] else 'found open'} {_linked(done)}{repo.where}"
 
     head = _here(repo, name) if row["push"] else _there(repo, name)

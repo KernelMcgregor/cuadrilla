@@ -745,8 +745,9 @@ CREATE TABLE IF NOT EXISTS checks_settling (
 );
 -- The pull request of each chat in each repository, as the service last saw it (pull_checks.py).
 -- repo: '' for a project's only one; branch: the chat's; state: OPEN | CLOSED | MERGED; head: its
--- commit on the host; tip: the remote's branch as known here then; error: why it could not be read
--- last (the rest is from before). A table of its own, unknown to older code.
+-- commit on the host; error: why it could not be read
+-- last (the rest is from before); read_at: when it last was. A table of its own, unknown to older
+-- code.
 CREATE TABLE IF NOT EXISTS chat_pulls (
     chat_id TEXT NOT NULL,
     repo TEXT NOT NULL,
@@ -756,8 +757,8 @@ CREATE TABLE IF NOT EXISTS chat_pulls (
     state TEXT NOT NULL,
     draft INTEGER NOT NULL,
     head TEXT,
-    tip TEXT,
     error TEXT,
+    read_at TEXT NOT NULL,
     PRIMARY KEY (chat_id, repo)
 );
 -- How the checks stood at each head commit of those (pull_checks.py). since: when the service

@@ -4,7 +4,7 @@ host about once a minute how the checks of each one's head commit stand, records
 
 It looks at the chats that are neither done nor archived, and only at branches that were pushed. A
 pull request is found by its branch, whoever opened it. Once merged or closed it is not asked about
-again, until the branch gets other commits. Near the host's rate limit it asks every SLOW seconds,
+again, until the branch gets other commits or cuadrilla opens another from it. Near the host's rate limit it asks every SLOW seconds,
 then waits for the limit to start again: the rest is for what you and the agents do.
 
 A failed check's log is read only when it is asked for (`failed_log`), and never stored.
@@ -12,6 +12,7 @@ A failed check's log is read only when it is asked for (`failed_log`), and never
 
 from __future__ import annotations
 
+import sys
 import time
 from dataclasses import dataclass, field, replace
 from datetime import datetime
@@ -21,6 +22,7 @@ from .. import chat_state, git, hosts, pull_checks
 from ..errors import OrchestratorError
 from ..models import Agent, Project
 from ..pull_checks import Change
+from ..redact import redact
 from ..store import Store
 from ..textfmt import as_untrusted, fit_line
 from . import chats, git_steps, step_end
@@ -47,6 +49,8 @@ class Watch:
     """The pace of the watch, kept from one look to the next by who runs it (web/app.py)."""
 
     due: dict[str, float] = field(default_factory=dict)  # by chat: when it is looked at next
+    # By chat, repository and pull request ("": none yet): not before, where once a minute is much.
+    slow: dict[tuple[str, str, str], float] = field(default_factory=dict)
     paused: dict[str, float] = field(default_factory=dict)  # by host: until when it isn't asked
     changes: list[Change] = field(default_factory=list)  # what the last look found
 
@@ -63,15 +67,14 @@ def watch_pulls(orch: Facade, watch: Watch | None = None) -> Watch:
                 continue
             watch.due[lead.id] = time.time() + EVERY
             try:
-                work = _work(orch.store, lead, project)
-            except step_end.EndError, git.GitError, OSError:
-                continue  # its worktree can't be read now
-            for each in work:
-                try:
+                for each in _work(orch.store, lead, project):
                     _look(orch.store, watch, lead, each)
-                except git.GitError, OSError:
-                    continue
+            except step_end.EndError, git.GitError, OSError:
+                continue  # its worktree can't be read now: what is known gets old (STALE_AFTER)
+            except Exception as exc:  # a locked database, say
+                print(f"the checks of {lead.id} could not be looked at: {exc!r}", file=sys.stderr)
     watch.due = {chat: at for chat, at in watch.due.items() if chat in live}
+    watch.slow = {key: at for key, at in watch.slow.items() if at > time.time()}
     return watch
 
 
@@ -96,27 +99,34 @@ def _look(store: Store, watch: Watch, lead: Agent, each: Delivery) -> None:
         return
     kept = pull_checks.pull(store, lead.id, repo)
     if kept and kept.branch != each.branch:
+        pull_checks.forget(store, lead.id, repo)
         kept = None
     tip = git.resolve_commit(each.repo, f"refs/remotes/{remote}/{each.branch}", git.own_env())
     if tip is None and kept is None:
         return  # never pushed: it has no pull request
-    if kept and kept.state != "OPEN" and tip in (None, kept.tip):
+    ended = kept is not None and kept.state != "OPEN"
+    if kept and ended and (tip is None or _had(each.repo, kept.head, tip)):
         return  # merged or closed, with nothing pushed since
+    key = (lead.id, repo, kept.url if kept else "")
+    if watch.slow.get(key, 0.0) > time.time():
+        return
     host = hosts.host_of(each.repo)
     if (until := watch.paused.get(host, 0.0)) > time.time():
         if kept and kept.error is None:
             pull_checks.failed(store, lead.id, repo, _until(until))
         return
     try:
-        if kept is None or kept.state != "OPEN":
+        if kept is None or ended:
             there = hosts.last_pull_request(each.tree, each.branch)
             if there is None or there.number is None:
                 if kept:
                     pull_checks.forget(store, lead.id, repo)
                 return
-            pull_checks.found(store, lead.id, repo, each.branch, tip or "", there)
+            pull_checks.found(store, lead.id, repo, each.branch, there)
             kept = pull_checks.pull(store, lead.id, repo)
             if kept is None or kept.state != "OPEN":
+                # What was pushed since may get another one, whoever opens it.
+                watch.slow[lead.id, repo, there.url] = time.time() + SLOW
                 return
             # None of its commits was looked at yet: the first one found is news too.
             kept = replace(kept, head=None)
@@ -130,17 +140,26 @@ def _look(store: Store, watch: Watch, lead: Agent, each: Delivery) -> None:
         return
     except hosts.HostError as exc:
         if kept is None:  # no CLI, no sign-in, another host: it seldom gets better in a minute
-            watch.due[lead.id] = time.time() + SLOW
+            watch.slow[key] = time.time() + SLOW
         pull_checks.failed(store, lead.id, repo, fit_line(str(exc), 300))
         return
-    if change := pull_checks.saw(store, kept, now, tip):
+    if change := pull_checks.saw(store, kept, now):
         watch.changes.append(change)
     if now.rate is None or now.rate.resets_at <= time.time():
         return
     if now.rate.left < PAUSE_BELOW:
         watch.paused[host] = now.rate.resets_at
     elif now.rate.left < SLOW_BELOW:
-        watch.due[lead.id] = time.time() + SLOW
+        watch.slow[lead.id, repo, kept.url] = time.time() + SLOW
+
+
+def _had(repo: str, head: str | None, tip: str) -> bool:
+    """Whether a pull request that ended at `head` had the commit `tip` of its branch. False too
+    when `head` isn't known here: then it is asked."""
+    if head == tip:
+        return True
+    there = git.resolve_commit(repo, head or "", git.own_env())
+    return there is not None and git.is_ancestor(repo, tip, there)
 
 
 def _until(moment: float) -> str:
@@ -172,5 +191,5 @@ def failed_log(
             raise OrchestratorError("the chat's worktree is gone")
         log = hosts.check_log(tree, kept.url, check.id)
     except (step_end.EndError, hosts.HostError, git.GitError, OSError) as exc:
-        raise OrchestratorError(str(exc)) from None
+        raise OrchestratorError(redact(str(exc))) from None
     return as_untrusted(f"the log of the check {check.name}", log)

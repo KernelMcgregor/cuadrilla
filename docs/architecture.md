@@ -51,7 +51,8 @@ result as `pull_checks`, and each head commit keeps its own in the database.
   a commit without any is `not_started` for three minutes after it was first seen, and only then
   `none`. Checks that come later still count.
 - **The rate limit:** below 20% left it asks every five minutes. Below 5%, or once the host refuses,
-  it waits until the limit starts again. `error` then says so, and the checks are the last ones seen.
+  it waits until the limit starts again. `error` then says so, and the checks are the last ones
+  seen. So it does when they weren't read for 11 minutes, whatever the reason.
 - **The log of a failed check** is read only when it is asked for: its last 20,000 characters,
   redacted, never stored, and marked as data for any agent that gets it.
 

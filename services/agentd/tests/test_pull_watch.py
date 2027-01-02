@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 import time
 from datetime import timedelta
 from pathlib import Path
@@ -416,7 +417,8 @@ def test_it_stops_once_merged_or_closed_until_something_is_pushed(
 ) -> None:
     host.says(run("unit", "IN_PROGRESS"))
     host.look()
-    host.says(run("unit", "COMPLETED", "FAILURE"), state=state)
+    head = git(tree, "rev-parse", "HEAD")
+    host.says(run("unit", "COMPLETED", "FAILURE"), head=head, state=state)
     host.look()
     asked = host.asked()
     host.look()
@@ -428,10 +430,42 @@ def test_it_stops_once_merged_or_closed_until_something_is_pushed(
     assert host.one()["head"] == B
 
 
-def test_one_opened_again_from_the_app_is_found(
-    orch: Orchestrator, project: str, host: Host, chat: str
+def test_one_opened_later_for_what_was_pushed_after_a_merge_is_found(host: Host) -> None:
+    host.listed("MERGED")
+    host.look()
+    asked = host.asked()
+    host.look()
+    assert host.asked() == asked  # not every minute
+    host.listed()  # another one, opened on the host
+    host.says(run("unit", "IN_PROGRESS"))
+    assert host.look(after=pull_watch.SLOW) == [(None, "running")]
+
+
+def test_what_was_not_read_for_a_while_says_so(host: Host, tree: Path) -> None:
+    host.says(run("unit", "COMPLETED", "SUCCESS"))
+    host.look()
+    tree.rename(tree.with_name("gone"))
+    host.look()
+    assert host.one()["error"] is None
+    host.look(after=660)
+    assert host.one()["error"] == pull_checks.STALE
+
+
+def test_a_failure_in_one_chat_is_told_and_its_pace_kept(
+    host: Host, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    host.listed("CLOSED")
+    def broken(*_: Any) -> None:
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(pull_watch, "_look", broken)
+    assert host.look() == [] and len(host.watch.due) == 1
+    assert "database is locked" in capsys.readouterr().err
+
+
+def test_one_opened_again_from_the_app_is_found(
+    orch: Orchestrator, project: str, host: Host, chat: str, tree: Path
+) -> None:
+    host.listed("CLOSED", git(tree, "rev-parse", "HEAD"))
     host.look()
     host.cli["answer"]("gh", "pr create", GITHUB_PR)
     orch.open_pull_request(project, chat, "main", "Log in", "")
@@ -495,9 +529,10 @@ def test_a_refusal_waits_until_the_limit_starts_again(host: Host, tmp_path: Path
 def test_what_cannot_be_read_keeps_what_was_known(host: Host, tmp_path: Path) -> None:
     host.says(run("unit", "COMPLETED", "FAILURE"))
     host.look()
-    refusing(tmp_path, "gh", "error connecting to github.com")
+    refusing(tmp_path, "gh", f"error connecting to github.com with {TOKEN}")
     assert host.look() == []
     assert host.one()["state"] == "failed" and "error connecting" in host.one()["error"]
+    assert TOKEN not in host.one()["error"]
 
 
 def test_a_token_in_a_checks_name_or_link_is_not_stored(orch: Orchestrator, host: Host) -> None:

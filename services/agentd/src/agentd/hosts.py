@@ -551,7 +551,7 @@ def _gitlab_check(raw: dict[str, Any], needed: bool | None) -> Check:
     # A job that may fail, or that nobody has to start, holds nothing up.
     if may_fail and (state == FAILED or raw["status"] == "manual"):
         state = SKIPPED
-    link = raw.get("web_url")
+    link = redact(raw.get("web_url"))
     required = None if needed is None else needed and not may_fail
     return Check(f"job:{raw['id']}", redact(raw["name"]), state, link, required)
 
@@ -564,7 +564,7 @@ def _rest_of(pipeline: dict[str, Any], jobs: list[Check], needed: bool | None) -
     if (state == FAILED and FAILED not in said) or (
         state in (QUEUED, RUNNING) and not said & {QUEUED, RUNNING}
     ):
-        link = pipeline.get("web_url")
+        link = redact(pipeline.get("web_url"))
         return [Check(f"pipeline:{pipeline['id']}", "Pipeline", state, link, needed)]
     return []
 
