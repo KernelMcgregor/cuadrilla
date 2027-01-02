@@ -369,12 +369,15 @@ def redraft(
     orch: Facade, decision_id: int, draft: dict[str, Any], proof: str | None = None
 ) -> dict[str, Any]:
     """The owner changes the draft of an open card: `title`, `body` and `labels`, those the action
-    has, and of each of an epic's `issues`, in their order. The card as it is then."""
+    has, and of each of an epic's `issues`, in their order; `version`: of the card they saw. The
+    card as it is then."""
     open_pr.owner_only(proof)
     decision = decisions.get(orch.store, decision_id)
     card = decision.candidate if decision and decision.kind == KIND else None
     if card is None:
         raise OrchestratorError(f"decision #{decision_id} is no issue to change")
+    if draft.get("version", card["version"]) != card["version"]:  # it goes elsewhere by now
+        raise OrchestratorError(CHANGED)
     request = dict(card["request"])
     for key, value in _draft({**request, **draft}).items():
         if key in draft:

@@ -31,7 +31,7 @@ import { Icon } from "../design/Icon";
 import { useNewEdits } from "../design/motion";
 import { repoOfCommit } from "../graph/asked";
 import { openDecisions } from "../inbox/inbox";
-import { QuickActionCard, quickActionOf } from "./QuickActionCard";
+import { actionCard } from "./ActionCard";
 import type { TabId } from "../layout/model";
 import { useOpenCommit, useReveal, useTry } from "../layout/reveal";
 import { opensOver, useNarrow, useOver, useRoom } from "../layout/width";
@@ -381,14 +381,14 @@ function Conversation({
   const grouped = showing === null || showing === chat.id;
   const rows = grouped ? turns(shown, entries, seen, record?.more) : shown;
   const groups = rows.filter((row): row is Turn => row.type === "turn");
-  // A quick action's card is in the conversation, under the latest turn of who asks for it.
+  // The card of a quick action or an issue is in the conversation, under the latest turn of who asks for it.
   const family = new Set(teamOf(chat.id, agents).map((each) => each.id));
   const waiting =
     chat.state === "waiting" && !chat.archived
       ? openDecisions(state).filter((each) => family.has(each.agent_id))
       : [];
   const actions = waiting.flatMap((decision) => {
-    const card = quickActionOf(decision);
+    const card = actionCard(decision);
     return card ? [{ decision, card }] : [];
   });
   const lastTurn = new Map(groups.map((turn) => [turn.agentId, turn.key]));
@@ -444,9 +444,7 @@ function Conversation({
     (each) => each !== aboutSetup && !actions.some(({ decision }) => decision === each),
   );
   const cardsOf = (these: typeof actions) =>
-    these.map(({ decision, card }) => (
-      <QuickActionCard key={decision.id} decision={decision} card={card} />
-    ));
+    these.map(({ card }) => card);
   const loose = actions.filter(({ decision }) => !lastTurn.has(decision.agent_id));
   const inRepos = chat.repos ?? [];
   // A file may be in a repository the chat did not change when its list was read.
@@ -857,7 +855,10 @@ function Conversation({
               {loose.length > 0 && <li className="turn-asks">{cardsOf(loose)}</li>}
               {chat.needs_no_workflow && actions.length > 0 && showing === null && (
                 <li className="no-workers">
-                  No workers, no worktree: {who.name(chat.id)} did this on your checkouts.
+                  No workers, no worktree: {who.name(chat.id)}{" "}
+                  {actions.some(({ decision }) => decision.kind === "quick_action")
+                    ? "did this on your checkouts."
+                    : "does this itself."}
                 </li>
               )}
               {opened !== null && outside.length > 0 && showing === null && (
