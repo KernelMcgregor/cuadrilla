@@ -1,4 +1,5 @@
 """Tokens of well-known formats, and their removal from what a tool was given and returned.
+And the keys a turn's connections were given (`hide`), whatever their format.
 
 Only formats that name themselves are here (a prefix, a key's header). A guess such as
 `password = …` would garble ordinary code, so other secrets stay (ADR 0014). Redact before
@@ -7,8 +8,11 @@ cutting a text: half a token matches no format.
 
 from __future__ import annotations
 
+import json
 import re
+from collections.abc import Iterable
 from typing import Any
+from urllib.parse import quote
 
 REDACTED = "[redacted]"
 
@@ -31,17 +35,48 @@ _KEY = (
     KEY_HEADER + r"(?:(?s:.{0,10000}?)-----END [A-Z ]*PRIVATE KEY-----"
     r"|(?:(?:\s|\\[nr])+[A-Za-z0-9+/=]{40,})*)"
 )
-_KNOWN = re.compile("|".join((_KEY, *TOKENS)))
+_TOKENS = "|".join((_KEY, *TOKENS))
+# What `redact` removes: the tokens, and before them the values of `hide`, which `conceal` alone
+# removes too. None: nothing is hidden.
+_hidden: re.Pattern[str] | None = None
+_known = re.compile(_TOKENS)
+_SCHEME = re.compile(r"(?:Bearer|Basic|Token|ApiKey)\s+(?=\S{8})", re.IGNORECASE)
+
+
+def hide(values: Iterable[str]) -> None:
+    """From now on `redact` and `conceal` remove these values too, in this process (a runner has
+    one turn), and no others: each as it is, as it stands in JSON (also JSON within JSON) and in
+    a URL, and an `Authorization` value without its scheme as well."""
+    global _hidden, _known
+    forms: set[str] = set()
+    for value in filter(None, values):
+        for text in {value, _SCHEME.sub("", value, count=1)}:
+            once = json.dumps(text)[1:-1]
+            forms |= {text, once, json.dumps(once)[1:-1], quote(text, safe="")}
+    # The longest first: a form may begin with another.
+    found = "|".join(re.escape(form) for form in sorted(forms, key=lambda form: (-len(form), form)))
+    _hidden = re.compile(found) if found else None
+    _known = re.compile(f"{found}|{_TOKENS}" if found else _TOKENS)
+
+
+def conceal(value: Any) -> Any:
+    """`value` (as `redact` takes it) without the values of `hide`; tokens stay. For what is
+    otherwise kept as it was: a CLI's raw output, an agent's answer."""
+    return value if _hidden is None else _without(_hidden, value)
 
 
 def redact(value: Any) -> Any:
     """`value` (a text, or JSON data with texts in it) with REDACTED for each known token."""
+    return _without(_known, value)
+
+
+def _without(pattern: re.Pattern[str], value: Any) -> Any:
     if isinstance(value, str):
-        return _KNOWN.sub(REDACTED, value)
+        return pattern.sub(REDACTED, value)
     if isinstance(value, dict):
-        return {redact(key): redact(item) for key, item in value.items()}
+        return {_without(pattern, key): _without(pattern, item) for key, item in value.items()}
     if isinstance(value, list):
-        return [redact(item) for item in value]
+        return [_without(pattern, item) for item in value]
     return value
 
 
@@ -53,4 +88,4 @@ def redact_diff(diff: str) -> str:
         _, *more = match.group().split("\n")
         return "\n".join([REDACTED, *(line[:1] + REDACTED for line in more)])
 
-    return _KNOWN.sub(lines, diff)
+    return _known.sub(lines, diff)

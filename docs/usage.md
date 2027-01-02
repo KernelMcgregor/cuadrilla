@@ -21,7 +21,7 @@ lists as `#12`. *Project lead* or *lead* is the agent with role `lead` of a proj
 | `cuadrilla project provider <project> <provider>` | the provider of a project's new agents |
 | `cuadrilla providers` | which provider CLIs (Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Antigravity CLI, Grok Build, Factory Droid) this machine can run |
 | `cuadrilla capabilities` | capabilities such as Claude in Chrome: list, `on`/`off`/`inherit` per level, `show` an agent's |
-| `cuadrilla mcp` | MCP servers added in cuadrilla: list, `show`, `add`, `remove`, `on`/`off`/`inherit` per level |
+| `cuadrilla mcp` | MCP servers added in cuadrilla: list, `show`, `add`, `key`, `remove`, `on`/`off`/`inherit` per level |
 | `cuadrilla chat` | interactive orchestrator session (Claude Code) |
 | `cuadrilla web` | dashboard |
 | `cuadrilla app` | dashboard in its own window |
@@ -167,6 +167,7 @@ cuadrilla mcp [-p PROJECT] [--json]
 cuadrilla mcp show NAME [-p PROJECT] [--json]
 cuadrilla mcp add NAME --command CMD [--arg ARG]… [--env 'NAME=${VAR}']… [--reaches TEXT]
 cuadrilla mcp add NAME --url URL [--header 'Name: ${VAR}']… [--reaches TEXT]
+cuadrilla mcp key NAME [VARIABLE] [--remove]
 cuadrilla mcp remove NAME
 cuadrilla mcp on|off|inherit NAME [-p PROJECT] [--role|-r ROLE]
 cuadrilla mcp on|off|inherit NAME --agent|-a AGENT
@@ -178,7 +179,7 @@ cuadrilla mcp serve
   had the server reported (`-`: none), and below the table the roles' settings. Without
   servers it says how to add one. `--json` gives each server's capability entry with its
   definition as shown, what it reaches and `agents`, the agents whose own setting names it.
-- `show` prints one server: its definition (a URL as its origin only), what it reaches, its
+- `show` prints one server: its definition (a URL as its origin only), which of its variables have a key, what it reaches, its
   levels, its last status and the agents with their own setting for it. `NAME` may be written
   `docs-db` or `mcp:docs-db`, here and in `on`, `off`, `inherit` and `remove`. A name has
   letters, digits, `_` and `-` (at most 64), starts and ends with a letter or digit, and holds
@@ -188,14 +189,17 @@ cuadrilla mcp serve
   with `-` works: `--arg --read-only`) and `--env` (repeatable). `--url` is a remote server
   over HTTP, with `--header` (repeatable). Exactly one of `--command` and `--url`. Every
   `--env` value, `--header` value and query parameter value of the URL must be exactly one
-  `${VAR}` reference, read from the environment of the process that queued the turn: a
-  literal value is refused. The command, the arguments and the URL's path are stored as
+  `${VAR}` reference, whose value is a key (`key`) or comes from the environment of the process that
+  queued the turn: a literal value is refused. The command, the arguments and the URL's path are stored as
   given: keep secrets out of them, and a URL with a fragment (`#…`) is refused. A turn where
-  a referenced variable is not set leaves the server out, and the background service passes
+  a referenced variable has no key and is not set leaves the server out, and the background service passes
   no such variable on ([mcp.md](mcp.md#the-variables)). `--reaches` is your own line on what
   it reaches.
-- `remove` removes a server and its setting at every level, and says where there was one.
-- `add` and `remove` are the owner's alone: refused when run in any agent's turn and in a
+- `key` keeps the value of a `${VAR}` that the server names in the system's keychain, for every turn that has the
+  server: it asks for it without showing it, or reads a line from a pipe. `VARIABLE` is not
+  needed when the server names only one. `--remove` removes it ([mcp.md](mcp.md#keys)).
+- `remove` removes a server, its keys and its setting at every level, and says where there was one.
+- `add`, `key` and `remove` are the owner's alone: refused when run in any agent's turn and in a
   `cuadrilla chat` session (its model may run `cuadrilla` commands without asking); run them in
   your own shell.
 - `on`, `off` and `inherit` are `cuadrilla capabilities on|off|inherit mcp:NAME`, with the same
