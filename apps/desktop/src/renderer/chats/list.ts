@@ -36,6 +36,8 @@ export interface ListedChat extends ChatSummary {
   /** While its plan waits for you: the repositories its diagram changes something in; older agentd:
    *  none. */
   planned?: string[];
+  /** The repositories whose copy could not be set up, until you say how to go on; older agentd: none. */
+  setup_failed?: string[];
   last_activity?: string;
 }
 
@@ -133,9 +135,12 @@ export function whereOf(repos: readonly { name: string }[], total: number): stri
   if (repos.length > 1 && repos.length === total) {
     return total === 2 ? "both repos" : `all ${total} repos`;
   }
-  const names = repos.map((repo) => repo.name);
-  return names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  return listed(repos.map((repo) => repo.name));
 }
+
+/** "api, web and docs". */
+const listed = (names: readonly string[]): string =>
+  names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 
 /** What the tests of these repositories say, once each was tested since its last edit. */
 export function tested(repos: readonly ChatRepo[]): "tests pass" | "tests fail" | null {
@@ -203,6 +208,7 @@ export function summary(
         .join(" · ");
     }
     case "waiting":
+      if (chat.setup_failed?.length) return `Setup failed in ${listed(chat.setup_failed)}`;
       return asked(
         decisions.find((each) => isOpen(each) && team.some(({ id }) => id === each.agent_id)),
       );

@@ -22,7 +22,15 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
-from agentd import applied, automation, copies, decisions, run_commands, workflow_picks
+from agentd import (
+    applied,
+    automation,
+    copies,
+    decisions,
+    run_commands,
+    workflow_picks,
+    worktree_setup,
+)
 from agentd.core import quick_actions
 from agentd.core.new_pull import Repo
 from agentd.core.quick_plans import Part, Plan, Request
@@ -993,6 +1001,65 @@ def hands_on(seed: Seed, folder: Path) -> None:
         seed.record(lead, lead, run, minutes + 10, "message", "user", f"{name}.")
         if done:
             seed.done(lead, minutes)
+
+
+def setup(seed: Seed, folder: Path) -> None:
+    """What sets up the copies of Ethera's repos (screen 68): chosen for frontend, only found for
+    backend; and a chat whose copy of frontend could not be set up (screen 69), with the rest of its
+    list."""
+    day = 60 * 24
+    for name, lock in (("backend", "uv.lock"), ("frontend", "pnpm-lock.yaml")):
+        when = seed.now - timedelta(days=2)
+        repo.commit(folder / name, f"Lock what {name} needs", {lock: "# demo\n"}, when)
+    frozen = "pnpm install --frozen-lockfile"
+    worktree_setup.confirm(seed.store, seed.project, "frontend", frozen)
+    places = Path(seed.store.path).parent / "worktrees" / seed.project.name
+    for id_, title, minutes, state in [
+        ("billing-seats", "Team seats on the billing page", 0, "working"),
+        ("trial-banner", "Fix the trial banner on mobile", 180, "waiting"),
+        ("stripe-retries", "Stripe webhook retries", day, "review"),
+        ("rename-team", "Rename workspace to team", day * 3, "done"),
+        ("slow-signup", "Why is signup slow?", day * 4, "done"),
+    ]:
+        lead = seed.agent(
+            id_, "lead", "lead", "claude", SONNET, places / id_, minutes + 10, branch="",
+            title=title,
+        )  # fmt: skip
+        ended = None if state == "working" else minutes
+        run = seed.run(lead, title, minutes + 10, ended, cost=0.2, model=SONNET, tokens=6000)
+        seed.record(lead, lead, run, minutes + 10, "message", "user", f"{title}.")
+        if state == "waiting":
+            seed.asks(lead, run, minutes, TRIAL_PLAN, ["Go ahead", "Change it"])
+        if state == "done":
+            seed.done(lead, minutes)
+
+    asked = "Add a “paid on” date to invoices, in the table and on the page."
+    chat = seed.agent(
+        "paid-on", "lead", "lead", "claude", OPUS, places / "paid-on", 3.6, branch="",
+        title="Paid-on date for invoices",
+    )  # fmt: skip
+    run = seed.run(chat, asked, 3.5, 3.1, cost=0.03, model=OPUS, tokens=3000)
+    seed.record(chat, chat, run, 3.5, "message", "user", asked)
+    said = (
+        "**package.json** in frontend names a newer **date-fns** than its lockfile, already on"
+        " **develop**. I can update the lockfile in this chat and go on. Is that fine?"
+    )
+    seed.record(chat, chat, run, 3.1, "reply", chat, said)
+    seed.asks(chat, run, 3.1, "Is that fine?", ["Yes, update it", "No, I’ll fix develop"])
+    tail = (
+        'ERR_PNPM_OUTDATED_LOCKFILE Cannot install with "frozen-lockfile"\n'
+        "because pnpm-lock.yaml is not up to date with package.json"
+    )
+    for name, command, state, seconds, why, lines in (
+        ("backend", "uv sync", worktree_setup.READY, 11, None, ""),
+        ("frontend", frozen, worktree_setup.FAILED, 4, "exit 1", tail),
+    ):
+        worktree_setup.put(
+            seed.store,
+            worktree_setup.Setup(
+                chat, chat, name, run, "", command, state, seed.at(3.4), seconds, why, lines, ""
+            ),
+        )
 
 
 TRIAL_PLAN = "Show the trial banner above the page on a phone, and keep it to one line."

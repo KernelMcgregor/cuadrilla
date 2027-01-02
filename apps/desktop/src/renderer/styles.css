@@ -15041,3 +15041,221 @@ button.member-name:focus-visible {
   flex-basis: 100%;
   color: var(--failed);
 }
+
+/* Settings > Worktrees (docs/design/68). */
+
+.worktree-settings {
+  display: grid;
+  gap: 15px;
+  color: var(--text-muted);
+}
+
+.worktree-settings > p {
+  margin: 0;
+}
+
+.worktree-repo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px 10px;
+  padding: 15px 16px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+}
+
+.worktree-repo > h3 {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-box);
+  font-weight: var(--weight-strong);
+  line-height: 20px;
+}
+
+.worktree-repo > label {
+  display: flex;
+  align-items: center;
+}
+
+.worktree-repo > label > span {
+  flex: none;
+  width: 120px;
+}
+
+.worktree-repo input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  font-family: var(--font-code);
+  font-size: var(--text-sm);
+}
+
+.worktree-chosen {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--passed);
+}
+
+.worktree-found,
+.worktree-other {
+  grid-column: 1 / -1;
+  margin: 0 0 0 120px;
+}
+
+.worktree-found {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--line-waiting);
+  border-radius: var(--radius-md);
+  background: var(--surface-waiting);
+  color: var(--waiting);
+}
+
+.worktree-found > .ui-icon {
+  flex: none;
+}
+
+.worktree-found > span,
+.worktree-other {
+  overflow-wrap: anywhere;
+}
+
+/* Setting up a chat's copy (docs/design/69). */
+
+.setup-card {
+  box-sizing: border-box;
+  max-width: 722px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  overflow: clip;
+}
+
+.setup-card > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 39px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-bar);
+}
+
+.setup-card > header > .ui-badge {
+  margin-left: auto;
+}
+
+.setup-card > header > .ui-badge[data-tone="waiting"] {
+  padding: 1px 7px;
+  border: 0;
+  background: var(--surface-waiting-strong);
+}
+
+.setup-card > ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 14px;
+  list-style: none;
+}
+
+.setup-card > ul > li {
+  display: grid;
+  grid-template-columns: 14px 72px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 8px 10px;
+  color: var(--text-muted);
+}
+
+.setup-card li > :is(.ui-icon, i) {
+  align-self: center;
+}
+
+.setup-card li > i {
+  width: 8px;
+  height: 8px;
+  margin-left: 3px;
+  border-radius: 50%;
+  background: var(--dot-idle);
+}
+
+.setup-card li[data-state="running"] > i {
+  background: var(--dot-working);
+}
+
+.setup-card li[data-state="ready"] > .ui-icon {
+  color: var(--passed);
+}
+
+.setup-card li[data-state="failed"] > .ui-icon {
+  color: var(--failed);
+}
+
+.setup-card li > strong {
+  overflow: hidden;
+  color: var(--text);
+  font-weight: var(--weight-medium);
+  text-overflow: ellipsis;
+}
+
+.setup-card li > span {
+  overflow-wrap: anywhere;
+}
+
+.setup-card .took {
+  font-size: var(--text-sm);
+}
+
+.setup-card .output {
+  grid-column: 1 / -1;
+  max-height: 320px;
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-bar);
+  color: var(--text);
+  font-size: var(--text-sm);
+  line-height: 18px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+
+.setup-card > .error {
+  margin: 0;
+  padding: 0 14px 12px;
+}
+
+.setup-card > footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+}
+
+.setup-card > footer > span {
+  flex: 1;
+  min-width: 160px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.setup-question {
+  display: grid;
+  gap: 10px;
+}
+
+.setup-question > div:last-of-type {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
