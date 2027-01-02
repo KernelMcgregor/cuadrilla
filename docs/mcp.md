@@ -6,7 +6,9 @@
 > is **not built yet**: the commands, options, pages and endpoints it describes do not exist.
 > Facts are marked **[documented]** (in the public Claude Code or Codex docs; sources at the
 > end), **[observed]** (seen on one machine with Claude Code 2.1.322) or **[unverified]**.
-> The owner has decided the design's open questions; see [Decisions](#decisions).
+> The owner has decided the design's open questions; see [Decisions](#decisions). M14 builds part of
+> the design, as **connections** ([ADR 0043](adr/0043-beyond-the-code.md)); see
+> [What M14 builds](#what-m14-builds).
 
 An *MCP server* gives a coding agent a set of tools, such as a ticket tracker's or a
 database's. Every Claude agent runs with `--strict-mcp-config`. It gets cuadrilla's own `orch`
@@ -29,6 +31,7 @@ on and off at the same levels as `chrome`: globally, per project, per role and p
   - [Safety](#safety)
   - [Storage](#storage)
   - [Phases](#phases)
+  - [What M14 builds](#what-m14-builds)
   - [Decisions](#decisions)
   - [Not verified yet](#not-verified-yet)
   - [Sources](#sources)
@@ -601,7 +604,8 @@ allowlist. A tool the server adds after the last probe would get through. Two gu
   uses the hook mechanism the memory guard already has, with its canary. When hooks are off,
   the server is skipped, so the allowlist fails closed.
 
-**Permissions.** An allowlisted tool is *available*, not *approved*. As for `chrome`, nothing
+**Permissions.** (For a connection, its access decides instead:
+[ADR 0043](adr/0043-beyond-the-code.md#who-allows-it).) An allowlisted tool is *available*, not *approved*. As for `chrome`, nothing
 is added to `--allowedTools`. In `auto` mode (cuadrilla's default), an MCP call that no rule
 matches goes to the classifier. **[documented]** In a `-p` run without a mode it is denied.
 **[documented]** Tools a server marks as needing user interaction, and connector tools your
@@ -911,8 +915,9 @@ apply to every `mcp:` name. Adding, removing, allowlists and sign-in are the own
 not even the orchestrator agent may do them, since they change what code runs and with whose
 credentials.
 
-**The `auto` mode.** No MCP tool is pre-approved; the agent's permission mode decides each
-call. Do not combine MCP servers with `bypassPermissions`.
+**Who allows a call.** Until M14, the agent's permission mode: no MCP tool is pre-approved. From #874 on,
+the connection's access: reads run, and a change waits for your card, in every mode
+([ADR 0043](adr/0043-beyond-the-code.md#who-allows-it)). Do not combine MCP servers with `bypassPermissions`.
 
 **A guard rail, not a sandbox.** An agent with a shell can still edit `~/.claude.json` or
 cuadrilla's home, as it can every other setting.
@@ -1093,6 +1098,26 @@ The connector part is a proposal made after the checks, not decided yet
 - Risky: both connector behaviours are observed, not documented, and may change with a
   Claude Code version.
 
+## What M14 builds
+
+M14 ([build plan](build-plan.md#m14-beyond-the-code)) makes an added server a **connection**: a service
+of a project, for test or production, with an access level that says what agents may do in it
+([ADR 0043](adr/0043-beyond-the-code.md)). It takes this from the phases:
+
+| # | phase | in M14 | left for later |
+|---|---|---|---|
+| 2 | Discovering your servers and their status | the status of connections, when the page opens and on **Check now** (#872) | finding the servers of your own Claude Code configuration and of a repository's `.mcp.json`, and the pin |
+| 3 | The probe | each connection's list of tools, with what the server says of them (#874, #876) | token cost and `cuadrilla mcp measure` |
+| 4 | The dashboard's MCP page | the endpoints (#872), and the page as **Settings › Connections** in the desktop app (#876) | a page in the browser dashboard |
+| 5 | Allowlists | nothing as designed: the access level and a mark per tool, read or change, do that work (#874) | choosing single tools, and `cuadrilla mcp tools` |
+| 6 | Adding from the page | picking a service or pasting its address, and typing its key (#872, #873, #876) | a form for local commands with their arguments and variables; `cuadrilla mcp add` does that |
+| 7 | Signing in | all of it, as the spike finds it works (#868, #872) | |
+| 8 | Codex | with the same access and card, or read only (#886) | |
+| 9 | claude.ai connectors and plugin servers | nothing | all of it |
+
+In none of the phases: keys from the Mac's Keychain, which the background service can read
+(#873; decision 3 holds, as only the variable's name is stored), and the record of outside changes (#882).
+
 ## Decisions
 
 These were the design's open questions. The owner accepted the recommendations below as the
@@ -1129,7 +1154,10 @@ Any of them can still change during implementation, but only with the owner.
     tokens per request, and costs a search before the first use of each tool. Built as
     phase 0.
 11. **Pre-approving allowlisted tools.** *Decided:* no; the permission mode decides,
-    as for `chrome`.
+    as for `chrome`. *Since 2027-01-02:* for a connection's calls its access decides, not the
+    mode, as the approved screens show (62 to 64) and
+    [ADR 0043](adr/0043-beyond-the-code.md#who-allows-it) says. Being on an allowlist still
+    approves nothing.
 12. **The command.** *Decided:* `cuadrilla mcp`, mapping to `mcp:<name>`
     capabilities.
 13. **Codex.** It has no approval gate in `exec`. *Decided:* support a server for
