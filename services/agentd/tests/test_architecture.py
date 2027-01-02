@@ -81,6 +81,7 @@ LAYERS = {
     "landing": "domain",  # owns its tables: where a chat's work lands, and what landed
     "repo_trees": "domain",  # owns its table: the worktrees of a folder's repositories
     "run_commands": "domain",  # owns its table: what a project runs, found and confirmed
+    "worktree_setup": "domain",  # owns its tables: what sets up a new worktree, and how it went
     "launch": "domain",  # a worktree's .claude/launch.json: its dev servers
     "store": "infra",
     "git": "infra",

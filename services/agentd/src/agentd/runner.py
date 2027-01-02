@@ -59,6 +59,7 @@ from . import (
     workflows,
 )
 from . import skills as skill_registry
+from . import worktree_setup as setup_commands
 from .core import (
     auto_pick,
     bus,
@@ -71,6 +72,7 @@ from .core import (
     project_map,
     read_only,
     steps,
+    worktree_setup,
     worktrees,
 )
 from .models import (
@@ -243,6 +245,13 @@ def workflow_brief(store: Store, agent: Agent, role: roles.Role) -> str:
     if brief and role.lead:
         brief += decisions.earlier_answers(store, agent.project)
     return brief
+
+
+def ready_to_run(store: Store, project: Project) -> str:
+    """What the agents are told of the commands the owner confirmed: what sets up each worktree,
+    and what runs the project."""
+    told = (setup_commands.brief(store, project), run_commands.brief(store, project))
+    return "\n\n".join(text for text in told if text)
 
 
 IDENTITY_LINES = 15  # of the identity file given back to the agent
@@ -489,6 +498,10 @@ def execute(
         role = task_workflow.role_of(store, agent, project_path)
     scratch = config.run_dir(run.id)
     scratch.mkdir(exist_ok=True)
+    try:
+        set_up = worktree_setup.before_turn(store, run, agent, project, trees, compact=compact)
+    except worktree_setup.NotSetUp as exc:
+        raise TurnRefused(str(exc)) from None
     resolved = loadout.resolve(
         role,
         project.path if project else None,
@@ -523,6 +536,8 @@ def execute(
             )
     if lost or not (compact or getattr(provider, "resumes", True)):
         prompt = record.with_summary(record.summary(store, agent, run.id), prompt)
+    if set_up:
+        prompt = f"{prompt}\n\n{set_up}"
     identity = identity_section(agent)
     allowed = approvals.allowed(store, agent)
     attribution = settings.attribution(store)
@@ -540,7 +555,7 @@ def execute(
             team=bus.team_prompt(store, agent),
             memory=memory_section(store, run.id, agent, project),
             identity=identity,
-            runs=run_commands.brief(store, project) if project else "",
+            runs=ready_to_run(store, project) if project else "",
             project_map=project_map.brief(store, project) if project and role.lead else "",
         )
         + preloaded,

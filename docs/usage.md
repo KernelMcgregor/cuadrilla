@@ -851,7 +851,8 @@ convenient from scripts:
   `user`, or `null`: not known) and `since`.
   `state` is `waiting` (on you: a question or a plan review of any of its agents; memory cards
   do not count), else `working` (a turn is queued or running, what follows one is checked or not decided yet,
-  or you moved it back to working),
+  or you moved it back to working), else `waiting` too when its worktree could not be set up and you have
+  said nothing since (`setup_failed`: the repositories, [Setting up worktrees](configuration.md#setting-up-worktrees)),
   else `done` once it is marked done, else `in_review`: the agents have finished and you have
   not. `marked_done` is `null` or `{"at", "how"}` (`manual`: you, `auto`:
   [the idle rule](configuration.md#chats-done-by-themselves-done_after_days)), also while its

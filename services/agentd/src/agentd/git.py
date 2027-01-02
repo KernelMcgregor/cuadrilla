@@ -211,6 +211,12 @@ def common_dir(path: str | Path) -> Path:
     return Path(git(path, "rev-parse", "--path-format=absolute", "--git-common-dir"))
 
 
+def git_dir(path: str | Path) -> Path:
+    """The directory of git's own files for this checkout: a worktree has one in `common_dir`,
+    which goes when the worktree does. Raises GitError."""
+    return Path(git(path, "rev-parse", "--absolute-git-dir", timeout=CHECK_TIMEOUT))
+
+
 def branch_exists(repo: str | Path, branch: str, timeout: float | None = None) -> bool:
     args = ("rev-parse", "--verify", "--quiet", f"refs/heads/{branch}")
     return _run(repo, args, timeout)[0] == 0

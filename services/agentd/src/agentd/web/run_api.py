@@ -1,5 +1,6 @@
 """The JSON API of what a project keeps beside its profile: its run commands (core/run_commands.py),
-read and confirmed, and what a chat runs; its branch flow (core/branch_flow.py), and Release. `routes` is mounted by app.py, which also refuses another site's page (own_site)."""
+read and confirmed, and what a chat runs; what sets up each new worktree (core/worktree_setup.py);
+its branch flow (core/branch_flow.py), and Release. `routes` is mounted by app.py, which also refuses another site's page (own_site)."""
 
 from __future__ import annotations
 
@@ -37,6 +38,20 @@ def to_run(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[s
     return {"commands": orch.commands_to_run(request.path_params["agent_id"], name)}
 
 
+def setup(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """What sets up each new worktree of the project (project_setup)."""
+    return orch.project_setup(request.path_params["name"])
+
+
+def confirm_setup(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """`repo` and its `command`: "" for none, null to find it again. The owner's (owner.py)."""
+    if not isinstance(body, dict) or not {"repo", "command"} <= body.keys():
+        raise OrchestratorError("give 'repo' and 'command'")
+    proof = request.headers.get(owner.HEADER)
+    name = request.path_params["name"]
+    return orch.confirm_project_setup(name, body["repo"], body["command"], proof)
+
+
 def flow(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
     """The project's branch flow (project_branch_flow)."""
     return orch.project_branch_flow(request.path_params["name"])
@@ -64,6 +79,8 @@ def routes(guard: Callable[[Any], Any]) -> list[Route]:
         Route("/api/projects/{name}/run-commands", guard(api(read))),
         Route("/api/projects/{name}/run-commands", guard(api(confirm)), methods=["POST"]),
         Route("/api/agents/{agent_id}/run-commands", guard(api(to_run)), methods=["POST"]),
+        Route("/api/projects/{name}/setup", guard(api(setup))),
+        Route("/api/projects/{name}/setup", guard(api(confirm_setup)), methods=["POST"]),
         Route("/api/projects/{name}/branch-flow", guard(api(flow))),
         Route("/api/projects/{name}/branch-flow", guard(api(change_flow)), methods=["POST"]),
         Route("/api/projects/{name}/release", guard(api(release)), methods=["POST"]),

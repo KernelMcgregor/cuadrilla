@@ -1,5 +1,5 @@
-"""Running the commands that check a chat's work: a workflow's rules (core/step_check.py) and what
-*done* means (core/done_check.py). A command passes when it exits with 0 within COMMAND_SECONDS;
+"""Running the commands that check a chat's work: a workflow's rules (core/step_check.py), what *done*
+means (core/done_check.py), and the one that sets up a worktree (core/worktree_setup.py). A command passes when it exits with 0 within COMMAND_SECONDS;
 one that cannot run has failed."""
 
 from __future__ import annotations
@@ -17,14 +17,18 @@ from ..store import Store
 COMMAND_SECONDS = 1800.0
 
 
-def run_command(command: str, cwd: str, log: Path, seconds: float) -> int | None:
+def run_command(
+    command: str, cwd: str, log: Path, seconds: float, env: dict[str, str] | None = None
+) -> int | None:
     """Run `command` with the shell in `cwd`, its output in `log`: its exit code, None when it
-    took longer than `seconds` and was ended. What it leaves running is ended too."""
+    took longer than `seconds` and was ended. What it leaves running is ended too. `env`: its
+    environment, None for this process's."""
     log.parent.mkdir(parents=True, exist_ok=True)
     with open(log, "w", encoding="utf-8") as out:
         proc = subprocess.Popen(
             ["/bin/sh", "-c", command],
             cwd=cwd,
+            env=env,
             stdin=subprocess.DEVNULL,
             stdout=out,
             stderr=out,
