@@ -174,6 +174,7 @@ services/agentd/src/agentd/
     app.py           the page and the JSON API, with the guards against other origins
     automation_api.py  the JSON API of the automation profiles
     run_api.py       the JSON API of the run commands, and of what sets up a worktree
+    keys_api.py      the JSON API that sets and removes the keys of MCP servers
     board_api.py     the JSON API of the board view across projects
     chat_api.py      the JSON API of a folder's chats: list, search, start, rename, mark done, snooze,
                      archive, delete, the record, the checklists, its pull requests
@@ -238,6 +239,7 @@ services/agentd/src/agentd/
     open_pr.py       a chat's pull requests, opened by the owner: the draft, opening one
     pull_watch.py    the watch of the chats' pull requests: how their checks stand, a failed one's log
     new_pull.py      a pull request between any two branches, with no chat: what it would bring
+    issue_actions.py  the issues a lead files and changes: the card, the answer (the app does it)
     quick_actions.py  a lead's Git and pull request work on your checkouts: the card, the answer
     quick_plans.py   what each quick action would do in a repository, and what does it
     repo_reads.py    the status, log and diff that a lead reads there
@@ -318,7 +320,9 @@ services/agentd/src/agentd/
   inventory.py     what shapes a project's agents, read from those files on each call
   skill_lines.py   what a project's skills say on an automation profile's dials
   skill_routing.py the skills of a sub-agent's slice, preloaded; the rest hidden
-  redact.py        tokens of well-known formats, left out of tool input and output
+  redact.py        tokens of well-known formats, left out of tool input and output; a turn's keys
+  keychain.py      the system's store of secrets: the Mac's Keychain, the Secret Service
+  mcp_keys.py      which variables of an MCP server have a key there, and a turn's keys
   keep_awake.py    sleep inhibitor
   desktop.py       desktop notifications: the one route of a notice (cuadrilla's window, its
                    launcher's app, a page, notify-send, `osascript`), its helper and trace

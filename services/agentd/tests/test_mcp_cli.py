@@ -76,6 +76,8 @@ def test_adding_a_command_server_says_it_is_off_and_how_to_turn_it_on(orch: Orch
     assert entry["own_reaches"] == "the docs database, read-only"
     assert lines == [
         f"added docs-db (stdio): {entry['reaches']}",
+        f"it needs DOCS_DB_URL: `{config.CLI_NAME} mcp key docs-db DOCS_DB_URL` keeps its value in"
+        " the keychain",
         f"it is off until a level turns it on: `{config.CLI_NAME} mcp on docs-db` (globally;"
         " --project P, --role R or --agent A for less)",
     ]
@@ -139,6 +141,7 @@ def test_show_gives_the_definition_reach_levels_and_agents(
         "command      docs-db-mcp",
         "args         --read-only -v",
         f"env          DOCS_DB_URL={DB_URL}",
+        "keys         DOCS_DB_URL none",
         f"reaches      {entry['reaches']}",
         "global       off (default)",
         "project      on",
@@ -151,6 +154,7 @@ def test_show_gives_the_definition_reach_levels_and_agents(
         "transport    http",
         "url          https://mcp.example.com (origin only)",
         "headers      Authorization: ${DOCS_TOKEN}",
+        "keys         DOCS_TOKEN none",
         f"reaches      {orch.mcp_show('remote-docs')['reaches']}",
         "global       off (default)",
         "last status  -",

@@ -80,8 +80,18 @@ const reach = () => {
   if (down) throw new TrackerUnreachableError("GitHub can't be reached.");
 };
 
+const unused = () => Promise.reject(new Error("unused"));
+/** What only issue actions use (issue-actions.test.ts). */
+const writes = {
+  about: async () => ({ public: false, enabled: true, labels: null }),
+  update: unused,
+  addSubIssue: unused,
+  addBlocker: unused,
+};
+
 const source: GitHubSource = {
   kind: "github",
+  ...writes,
   statuses: async () => ["Open", "Closed"],
   async list() {
     reach();
@@ -118,6 +128,7 @@ const linearIssue = (): TrackedIssue => ({
 
 const linear: IssueTracker = {
   kind: "linear",
+  ...writes,
   statuses: async () => states,
   list: async () => ({ issues: [linearIssue()], warnings: [] }),
   get: async () => linearIssue(),

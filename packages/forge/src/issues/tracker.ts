@@ -52,7 +52,41 @@ export interface Quota {
   resetAt: number;
 }
 
-export interface IssueTracker {
+/** What of an issue to change; what is absent stays as it is. */
+export interface IssueChange {
+  title?: string;
+  body?: string;
+  addLabels?: string[];
+  removeLabels?: string[];
+  state?: IssueState;
+}
+
+/** Where a source's issues are read, and what can be written there. */
+export interface SourceAbout {
+  /** Whether anyone can read them; null for the project's own, which go where its files go. */
+  public: boolean | null;
+  /** False where the repository has its issues turned off. */
+  enabled: boolean;
+  /** The labels an issue can be given; null: any. */
+  labels: string[] | null;
+}
+
+/** What a lead's `issue_action` needs of a source (ADR 0043): more than the board does, and GitLab
+ *  has it too. */
+export interface IssueWriter {
+  about(): Promise<SourceAbout>;
+  get(key: string): Promise<TrackedIssue>;
+  comments(key: string): Promise<Comment[]>;
+  create(issue: NewTrackedIssue): Promise<TrackedIssue>;
+  comment(key: string, body: string): Promise<Comment>;
+  update(key: string, change: IssueChange): Promise<TrackedIssue>;
+  /** Puts `child` under `parent`; false where the source has no sub-issues. */
+  addSubIssue(parent: string, child: string): Promise<boolean>;
+  /** Says that `blocker` blocks `key`; false where the source can't say so. */
+  addBlocker(key: string, blocker: string): Promise<boolean>;
+}
+
+export interface IssueTracker extends IssueWriter {
   readonly kind: TrackerKind;
 
   /** The statuses an issue can be given, in the tracker's order. */
@@ -60,10 +94,6 @@ export interface IssueTracker {
   /** Every open issue, and the closed ones changed last. Asking again when nothing changed
    *  costs a host as little as it allows. */
   list(): Promise<TrackerList>;
-  get(key: string): Promise<TrackedIssue>;
-  create(issue: NewTrackedIssue): Promise<TrackedIssue>;
-  comments(key: string): Promise<Comment[]>;
-  comment(key: string, body: string): Promise<Comment>;
   /** Gives the issue one of `statuses()`, whatever the case it is written in; throws
    *  `UnknownStatusError` for any other. */
   setStatus(key: string, status: string): Promise<TrackedIssue>;
@@ -117,6 +147,26 @@ export class UnknownStatusError extends TrackerError {
   constructor(status: string, statuses: string[]) {
     super(`There is no status "${status}". The statuses are: ${statuses.join(", ")}.`);
   }
+}
+
+/** The labels as the source writes them; throws for one that it doesn't have. */
+export function matchLabels(names: string[], labels: string[]): string[] {
+  const byName = new Map(labels.map((label) => [label.trim().toLowerCase(), label]));
+  const missing = names.filter((name) => !byName.has(name.trim().toLowerCase()));
+  if (missing.length > 0) {
+    throw new TrackerError(
+      `There is no label ${missing.join(", ")} here. The labels are: ${labels.join(", ") || "none"}.`,
+    );
+  }
+  return [...new Set(names.map((name) => byName.get(name.trim().toLowerCase())!))];
+}
+
+/** An issue's labels after the change, each once. */
+export function changedLabels(labels: string[], { addLabels = [], removeLabels = [] }: IssueChange): string[] {
+  const gone = new Set(removeLabels.map((label) => label.trim().toLowerCase()));
+  const kept = labels.filter((label) => !gone.has(label.toLowerCase()));
+  const has = new Set(kept.map((label) => label.toLowerCase()));
+  return [...kept, ...addLabels.filter((label) => !has.has(label.toLowerCase()))];
 }
 
 /** The status as the tracker writes it. */

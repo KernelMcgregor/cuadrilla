@@ -66,6 +66,7 @@ LEAD_EXTRA_CHARS.update(MESSAGING_CHARS)
 # listing, not off what is new: the budget above still limits what every agent pays.
 LEAD_DROPPED_CHARS = 560 + 712
 ISSUE_STATUS_CHARS = 412
+ISSUE_ACTION_CHARS = 1700  # the whole tool, as listed: eight actions in one (#875)
 STEP_RESULT_CHARS = 359  # step_result, as listed: only to a step's lead, while its step
 # declares results (#412)
 MAKE_AGENT_CHARS = 892 + 31  # make_agent, as listed: only to a step's lead, while its step may
@@ -170,7 +171,7 @@ def test_the_tool_listing_costs_a_lead_only_its_budget(
         assert removed == [
             *mcp_server.ORCHESTRATOR_TOOLS, mcp_server.STEP_TOOL, mcp_server.MAKE_TOOL,
             mcp_server.PICK_TOOL, mcp_server.DRAW_TOOL, mcp_server.MAP_TOOL, mcp_server.ENV_TOOL,
-            "set_issue_status",
+            *mcp_server.ISSUE_TOOLS,
         ]  # fmt: skip
         # Listed only to a lead that picks its chat's env file.
         (env,) = [tool for tool in listing() if tool["name"] == mcp_server.ENV_TOOL]
@@ -183,6 +184,8 @@ def test_the_tool_listing_costs_a_lead_only_its_budget(
         # Listed only to a lead of the desktop app's service, on top of its budget.
         (status,) = [tool for tool in listing() if tool["name"] == "set_issue_status"]
         assert len(json.dumps(status)) <= ISSUE_STATUS_CHARS
+        (issue,) = [tool for tool in listing() if tool["name"] == "issue_action"]
+        assert len(json.dumps(issue)) <= ISSUE_ACTION_CHARS
         # Listed only to the lead of a workflow step that declares results.
         (result,) = [tool for tool in listing() if tool["name"] == mcp_server.STEP_TOOL]
         assert len(json.dumps(result)) <= STEP_RESULT_CHARS
@@ -195,7 +198,7 @@ def test_the_tool_listing_costs_a_lead_only_its_budget(
     else:
         assert removed == [
             mcp_server.STEP_TOOL, mcp_server.MAKE_TOOL, mcp_server.PICK_TOOL, mcp_server.DRAW_TOOL,
-            mcp_server.MAP_TOOL, mcp_server.ENV_TOOL, *mcp_server.LEAD_TOOLS, "set_issue_status",
+            mcp_server.MAP_TOOL, mcp_server.ENV_TOOL, *mcp_server.LEAD_TOOLS, *mcp_server.ISSUE_TOOLS,
         ]  # fmt: skip
         only = [tool for tool in seen if tool["name"] in mcp_server.ORCHESTRATOR_TOOLS]
         text = sum(len(t["description"]) + len(json.dumps(t["inputSchema"])) for t in only)
