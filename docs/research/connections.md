@@ -8,7 +8,7 @@ unverified, before the connections work (#872) is built.
 | Service | | Why |
 |---|---|---|
 | Azure | **go** | Uses the `az login` already there. It can't change a webhook: for that, the agent would run `az` (not tried). |
-| Microsoft Foundry | **go, with a token from `az`** | `agent_update` changes an agent's instructions. `claude mcp login` can't sign in to it. Depends on the owner letting cuadrilla handle that token ([point 7](#what-the-adr-must-take-in)); without it, the agent would run `az` (not tried). |
+| Microsoft Foundry | **go, with a token from `az`** | `agent_update` changes an agent's instructions. `claude mcp login` can't sign in to it. Depends on the owner letting cuadrilla handle that token ([point 7](#what-this-means-for-the-connections-work)); without it, the agent would run `az` (not tried). |
 | AWS (added at the owner's request) | **go** | Read and changed a password policy, in a simulated account. |
 | WorkOS | **no-go until tried** | The owner has no test environment and will try it. Until then: the signed-in dashboard in a shared Preview tab. |
 
@@ -138,8 +138,8 @@ One real headless turn had Foundry and Azure together, with `--strict-mcp-config
   put back, also from a real turn.
 - **It signs in with the AWS keys or profile already there.** Real ones were not tried.
 - **One tool, `call_aws`, both reads and changes.** It is marked as destructive, which is right for a change
-  and wrong for a read. The other, `suggest_aws_commands`, is marked as only reading. An `ask` rule for it held the reads too. To hold only
-  changes, cuadrilla has to look at the command, in a `PreToolUse` hook.
+  and wrong for a read. The other, `suggest_aws_commands`, is marked as only reading. An `ask` rule for it held the reads too.
+  By [ADR 0043](../adr/0043-beyond-the-code.md) a tool that can do both is a change, so each AWS call shows a card.
 
 ### WorkOS
 
@@ -154,18 +154,22 @@ Read from their public addresses, with no account and no sign-in tried:
 |---|---|
 | Vercel, Supabase, Sentry, Stripe, Cloudflare, Linear, Neon | GitHub (and Microsoft) |
 
-## What the ADR must take in
+## What this means for the connections work
+
+[ADR 0043](../adr/0043-beyond-the-code.md) was accepted while this ran. It left open whether Claude Code can be
+held. **It can, in every mode,** so changes can wait for a card on Autopilot too. For #872 and #874:
 
 1. Sign-in runs on a pseudo-terminal, with a time limit.
 2. The turn's copy of a definition is exact, and a connection can't be renamed without signing in again.
 3. "Needs sign-in" is read from the `init` line and from the tool error, never from the exit code.
-4. A call that changes something is held by an `ask` rule for its tool, or by a hook. Without one, nothing
-   holds it in `auto` or on Autopilot.
-5. Where one tool both reads and changes, a hook decides from the input.
-6. A tool without a hint counts as one that changes something, and the owner can correct a hint.
-7. There are three ways to sign in: `claude mcp login`, a program's own login already on the machine
-   (`az`, AWS), and a short-lived token fetched for each turn (Foundry). The last one means that cuadrilla handles a
-   token, which `mcp.md` rules out today. The owner has to decide that.
+4. A change is held by an `ask` rule for its tool, or by a hook. Without one, nothing holds it in `auto` or
+   on Autopilot.
+5. Many tools come without a hint, so the ADR's "anything else is a change" will show often: 28 of Foundry's 80, and
+   64 of Azure's 69 unless it runs with `--mode all`.
+6. A fallback through `az` in the shell shows no card and isn't recorded, as the ADR says of command-line tools.
+7. **For the owner to decide:** there are three ways to sign in: `claude mcp login`, a program's own login
+   already on the machine (`az`, AWS), and a short-lived token fetched for each turn (Foundry). The last one means
+   that cuadrilla handles a token, which `mcp.md` rules out today.
 
 ## Not tried
 

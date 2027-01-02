@@ -9,7 +9,7 @@ repository's issues ([CONTRIBUTING.md](CONTRIBUTING.md)).
 |---|---|---|---|
 | reach | [authentication](#dashboard-authentication-and-safe-exposure), [remote control](#remote-control) | [phone](#phone-friendly-dashboard-and-push-notifications) | |
 | isolation | | [devcontainers](#devcontainers), [permissions](#permission-profiles-and-approvals) | |
-| integrations | | [harnesses](#more-harness-integrations), [ACP](#acp-as-a-generic-provider), [GitHub](#github-automations), [trackers](#issue-tracker-links-for-the-board) | |
+| integrations | [connections](#connections-to-the-services-around-the-code) | [harnesses](#more-harness-integrations), [ACP](#acp-as-a-generic-provider), [GitHub](#github-automations), [trackers](#issue-tracker-links-for-the-board) | |
 | workflow | [code view](#worktree-code-view) | [merging](#merge-assistance), [playbooks](#reusable-playbooks), [schedules](#scheduled-and-event-triggered-turns) | |
 | operations | | [releases](#safe-upgrades-and-releases), [observability](#observability), [costs](#budgets-and-cost-reports), [backup](#state-backup-export-and-move), [refactoring](#the-rest-of-the-internal-refactoring) | |
 | platforms | [Linux](#linux-tested-end-to-end) | | [Windows](#windows-support) |
@@ -22,7 +22,14 @@ as diagrams, and does what you ask in a sentence, coding or not
 direction](docs/usage.md#moving-work-between-branches), and [diagrams with the project
 map](docs/capabilities.md#diagrams-diagrams).
 
-The near term makes the dashboard reachable safely, and makes the agents' work visible. The next
+It is going **beyond the code**: whatever would change how your project is built, run or used is
+something to ask for, whether that is a bug, an issue to file or a setting in a service
+([ADR 0043](docs/adr/0043-beyond-the-code.md)). That is being built now, for 0.5.0
+([build plan](docs/build-plan.md#m14-beyond-the-code)). Later comes work that starts without you asking,
+on a [schedule or an event](#scheduled-and-event-triggered-turns).
+
+The near term connects your project's services, makes the dashboard reachable safely, and makes the
+agents' work visible. The next
 phase isolates agents, connects them to more tools, and makes long-running use dependable. The
 later phase is for what needs shared state or a new platform layer.
 
@@ -82,6 +89,21 @@ ties this item to authentication.
 
 **Open questions.** Whether an agent that shares another agent's worktree, and a lead in the
 main checkout, should get the dashboard's code view too.
+
+### Integrations
+
+#### Connections to the services around the code
+
+**What it means.** You connect a service your project uses, such as its sign-in or its hosting, and ask for
+a change there as you do for one in the code. Each change shows what it is now and what it becomes, and
+production always asks you.
+
+**Today.** You can add an [MCP server](docs/mcp.md#what-works-today) on the command line, for Claude Code's
+agents only. Servers that need a sign-in don't work yet, and no change asks you with a card of its own. What is
+decided: [ADR 0043](docs/adr/0043-beyond-the-code.md).
+
+**Open questions.** Whether a headless turn finds a sign-in that was made outside it, and how a change is held in
+programs other than Claude Code.
 
 ### Platforms
 
@@ -199,7 +221,8 @@ itself: turn an event into an issue on the board or a message to a chat's lead.
 **Today.** While a folder is open, the desktop app
 [follows its pull requests](apps/desktop/README.md#keeping-up-with-the-host), their comments, reviews and
 checks. You send a comment to the agent that owns the file with a click. Nothing starts an agent on
-an event.
+an event. Being built for 0.5.0: a failed check goes back to the chat that owns the pull request, also with
+the app closed ([build plan](docs/build-plan.md#m14-beyond-the-code)).
 
 **Open questions.** Acting with no folder open needs a process that polls, or a reachable server for
 webhooks (see [schedules](#scheduled-and-event-triggered-turns) and
@@ -249,14 +272,15 @@ a canvas. They take no parameters, and there are no brief templates.
 
 #### Scheduled and event-triggered turns
 
-**What it means.** A brief could run at a set time or on an event, such as a failed CI run or
-a new pull request.
+**What it means.** A brief could run at a set time or on an event, such as a security review every few
+days, an error in production or a new pull request.
 
 **Today.** There is no daemon: a turn starts when someone sends a message, and its runner
 waits only for the turns it depends on. A schedule therefore needs something running at
 that time, such as the background service or the system's own timers (launchd, systemd).
 
-**Open questions.** Where schedules live, what happens to a run missed while the machine was
+**Open questions.** What a turn that nobody asked for may do in a [connected
+service](#connections-to-the-services-around-the-code). Where schedules live, what happens to a run missed while the machine was
 asleep, and how cost is kept in check.
 
 ### Operations
