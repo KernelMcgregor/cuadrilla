@@ -303,6 +303,8 @@ class ToolCall:
 # Event kind of a request for the owner's approval (`ask`): the program would ask, and nobody is
 # there. The runner answers it from what the owner allowed (approvals.py) or stops the turn.
 ASK = "ask"
+# Event kind of a call refused because the owner must sign in to its MCP server (`text`) again.
+SIGN_IN = "sign_in"
 
 
 @dataclass(frozen=True)

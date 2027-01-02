@@ -1,7 +1,6 @@
 """docs/mcp.md and the `cuadrilla mcp` reference in docs/usage.md: every `cuadrilla mcp` command
 line they show as working names a subcommand and options that exist; what later phases plan
-(`mcp tools`, `mcp measure`, `mcp login`, `--refresh`, `--also-claude-code`, the HTTP
-endpoints) exists nowhere in the command, stands only in mcp.md's design part, and is marked
+(`mcp tools`, `mcp measure`, the `/api/mcp` endpoints) exists nowhere in the command, stands only in mcp.md's design part, and is marked
 planned where its command lines are listed. No home, no subprocess."""
 
 from __future__ import annotations
@@ -24,9 +23,6 @@ GROUP = typer.main.get_command(cli.app).commands["mcp"]
 PLANNED = {
     "mcp tools": re.compile(r"\bmcp tools\b"),
     "mcp measure": re.compile(r"\bmcp measure\b"),
-    "mcp login": re.compile(r"(?<!claude )\bmcp login\b"),  # claude mcp login is Claude Code's
-    "--refresh": re.compile(r"--refresh\b"),
-    "--also-claude-code": re.compile(r"--also-claude-code\b"),
     "/api/mcp": re.compile(r"/api/mcp\b"),
 }
 
@@ -106,7 +102,7 @@ def test_every_command_line_shown_as_working_exists(where: str) -> None:
 
 def test_the_checker_sees_what_does_not_exist() -> None:
     assert check("cuadrilla mcp tools docs-db") == ["tools"]
-    assert check("cuadrilla mcp --refresh") == ["mcp: --refresh"]
+    assert check("cuadrilla mcp --measure") == ["mcp: --measure"]
     assert check("cuadrilla mcp add x --url U --also-claude-code") == ["add: --also-claude-code"]
     assert check("cuadrilla mcp add x --command c --arg --read-only --arg=-v") == []
 

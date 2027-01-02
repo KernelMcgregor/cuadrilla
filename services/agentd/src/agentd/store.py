@@ -802,6 +802,23 @@ CREATE TABLE IF NOT EXISTS pull_commits (
     checks TEXT NOT NULL,
     PRIMARY KEY (chat_id, repo, head)
 );
+-- Connections (connections.py, core/connections.py): what an MCP server of mcp_servers is beyond
+-- its definition, and how it was last seen. service: an id of services.json (NULL: another);
+-- environment: 'test' | 'production' (NULL: nobody said, which counts as production); project: whose
+-- it is (NULL: every project's); in_claude: 1 when cuadrilla added it to the owner's Claude Code
+-- configuration; status, why: in Claude Code's words, at checked_at. Never a token. A table of its
+-- own, unknown to older code.
+CREATE TABLE IF NOT EXISTS connections (
+    name TEXT PRIMARY KEY,
+    service TEXT,
+    title TEXT,
+    environment TEXT,
+    project TEXT,
+    in_claude INTEGER NOT NULL DEFAULT 0,
+    status TEXT,
+    why TEXT,
+    checked_at TEXT
+);
 """
 
 ANYONE = object()  # withdraw_queued/replace_queued: whoever queued the run
@@ -1446,6 +1463,8 @@ class Store:
             conn.execute("DELETE FROM automation_profiles WHERE project = ?", (name,))
             conn.execute("DELETE FROM skill_overrules WHERE project = ?", (name,))
             conn.execute("DELETE FROM run_commands WHERE project = ?", (name,))
+            # Its servers stay, as what `mcp add` added does: any project may see and remove them.
+            conn.execute("UPDATE connections SET project = NULL WHERE project = ?", (name,))
             conn.execute("DELETE FROM setup_commands WHERE project = ?", (name,))
             conn.execute("DELETE FROM chat_merges WHERE project = ?", (name,))
             conn.execute("DELETE FROM applied_files WHERE project = ?", (name,))

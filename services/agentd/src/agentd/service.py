@@ -13,6 +13,7 @@ from . import (
     app_open,
     approvals,
     board,
+    connections,
     decisions,
     desktop,
     devserver,
@@ -73,6 +74,7 @@ from .core import automation as automation_ops
 from .core import branch_flow as flow_ops
 from .core import code_view as code_views
 from .core import commit_files as commit_ops
+from .core import connections as connection_ops
 from .core import devservers as dev_server_ops
 from .core import diagrams as diagram_ops
 from .core import inventory as inventories
@@ -423,8 +425,8 @@ class Orchestrator:
         plans.prepare, a memory card's by memories.prepare (which writes the entry). A
         question's answers are then proposed for memory (memories.propose_answers), unless
         `by` says who answered instead of the owner (overnight.BY). `proof`: what the caller
-        gave of the owner's secret, which an answer for a workflow's step or to a request for
-        approval needs from a service that holds one (owner.py). `version`: of the quick action's
+        gave of the owner's secret, which an answer for a workflow's step, to a request for
+        approval or to one to sign in needs from a service that holds one (owner.py). `version`: of the quick action's
         card that was answered (core/quick_actions.py)."""
         asked = decisions.get(self.store, decision_id)
         owners = by == overnight.BY or owner.confirmed(proof)
@@ -486,6 +488,16 @@ class Orchestrator:
 
             def prepare(decision: decisions.Decision, agent: Agent, given: Any) -> Any:
                 return quick_actions.prepare(self, decision, agent, given, version)
+
+        elif asked is not None and asked.kind == connections.KIND:
+            if isinstance(answer, list):  # the command line gives a list of answers
+                if len(answer) != 1:
+                    raise OrchestratorError("a request to sign in takes one answer")
+                answer = answer[0]
+            if connection_ops.starts_sign_in(self, asked, answer, proof):
+                # It stays open until the service is there again.
+                return {"decision": asked.to_dict(), "agent_id": asked.agent_id, "run_id": None}
+            prepare = connection_ops.prepare
 
         elif asked is not None and asked.kind == plans.KIND:
             if isinstance(answer, list):  # the command line gives a list of answers
@@ -858,6 +870,17 @@ class Orchestrator:
     mcp_show = mcp_entries.show
     mcp_add = mcp_entries.add
     mcp_remove = mcp_entries.remove
+    mcp_login = connection_ops.mcp_login
+    mcp_check = connection_ops.mcp_check
+
+    # -- connections: the services a project uses (core/connections.py) --
+
+    project_connections = connection_ops.project_connections
+    connect = connection_ops.connect
+    check_connections = connection_ops.check_connections
+    sign_in = connection_ops.sign_in
+    cancel_sign_in = connection_ops.cancel_sign_in
+    disconnect = connection_ops.disconnect
 
     # -- observation (core/views.py) --------------------------------------
 

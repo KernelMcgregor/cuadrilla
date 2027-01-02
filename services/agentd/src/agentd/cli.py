@@ -22,6 +22,7 @@ from . import (
     autostart,
     capabilities,
     config,
+    connections,
     loadout,
     owner,
     providers,
@@ -30,6 +31,8 @@ from . import (
 )
 from . import mcp as mcp_servers
 from .core.access import Caller
+from .core.connections import SIGN_IN
+from .errors import NeedsClaudeCode
 from .models import Agent
 from .providers import McpServer, kit, locate
 from .providers.claude import loadout_flags, tool_search
@@ -1094,15 +1097,18 @@ def decide(
 ) -> None:
     """Answer a decision; the agent receives it as a message from you.
 
-    While the service that the desktop app started runs, answer a workflow's step or a request
-    for approval in the app."""
+    While the service that the desktop app started runs, answer a workflow's step, a request
+    for approval or one to sign in in the app."""
     o = orch()
     asked = next((each for each in o.list_decisions() if each["id"] == decision_id), None)
-    if asked is not None and asked["kind"] in (step_runs.KIND, approvals.KIND):
+    if asked is not None and asked["kind"] in (step_runs.KIND, approvals.KIND, connections.KIND):
         from .gui.locate import app_answers
 
         if app_answers():
             raise fail(f"only the owner answers this: {owner.IN_THE_APP}")
+    if asked is not None and asked["kind"] == connections.KIND and answer in (["1"], [SIGN_IN]):
+        mcp_login(asked["candidate"]["server"])  # which waits; the agent hears of it then
+        return
     try:
         result = o.answer_decision(decision_id, answer)
     except OrchestratorError as exc:
@@ -2507,16 +2513,25 @@ def mcp_list(
     as_json: Annotated[
         bool, typer.Option("--json", help="As JSON, with the definition, reach and agents.")
     ] = False,
+    refresh: Annotated[
+        bool,
+        typer.Option("--refresh", help="Check each server's status now: starts or connects to it."),
+    ] = False,
 ) -> None:
     """List the MCP servers added in {project}: transport, the command or URL origin, the
-    global setting (with `--project` that project's too) and the status the latest turn that
-    had it reported; below the table the roles' settings.
+    global setting (with `--project` that project's too) and the status as the latest turn that
+    had it, or a check since, found it; below the table the roles' settings.
 
     Add one with `{cli} mcp add`, turn it on with `{cli} mcp on NAME`."""
     if ctx.invoked_subcommand:
         return
+    if refresh:
+        not_in_chat("--refresh")
+    o = orch()
     try:
-        entries = orch().mcp_list(project)
+        if refresh:
+            o.mcp_check(calling_agent(o))
+        entries = o.mcp_list(project)
     except OrchestratorError as exc:
         raise fail(exc) from None
     if as_json:
@@ -2576,11 +2591,15 @@ def mcp_show(
 
 
 def not_in_chat(action: str) -> None:
-    """Adding and removing MCP servers change what code runs and with whose credentials: the
-    owner's alone, so not a command the `chat` session's model runs (CHAT_ENV)."""
+    """Adding, removing, checking and signing in to MCP servers change what code runs and with
+    whose credentials: the owner's alone, so not a command the `chat` session's model runs
+    (CHAT_ENV)."""
     if os.environ.get(CHAT_ENV):
+        what = {"login": "signing in to", "--refresh": "checking"}.get(
+            action, "adding and removing"
+        )
         raise fail(
-            f"`{CLI} mcp {action}` is refused in a `{CLI} chat` session: adding and removing"
+            f"`{CLI} mcp {action}` is refused in a `{CLI} chat` session: {what}"
             " MCP servers is the owner's alone; run the command in your own shell"
         )
 
@@ -2651,6 +2670,39 @@ def mcp_remove(name: str) -> None:
     cleared = ", ".join(entry["cleared"])
     where = f"its settings were removed from: {cleared}" if cleared else "it had no setting"
     typer.echo(f"removed {entry['server']}; {where}")
+    if entry["note"]:
+        typer.echo(entry["note"])
+
+
+@mcp_app.command("login")
+def mcp_login(
+    name: str,
+    also_claude_code: Annotated[
+        bool,
+        typer.Option(
+            "--also-claude-code",
+            help="Add the server to your own Claude Code configuration, which a sign-in needs:"
+            " your own Claude Code sessions will see it too.",
+        ),
+    ] = False,
+) -> None:
+    """Sign in to a remote MCP server: Claude Code opens your browser, and keeps the sign-in.
+    Waits up to five minutes for you. Only the owner signs in: refused in an agent's turn."""
+    not_in_chat("login")
+    o = orch()
+    try:
+        granter = calling_agent(o)
+        if granter is None:
+            typer.echo("signing in: your browser opens (Ctrl-C to stop)")
+        entry = o.mcp_login(name, also_claude_code, granter)
+    except NeedsClaudeCode as exc:
+        raise fail(f"{exc} Run it again with --also-claude-code") from None
+    except OrchestratorError as exc:
+        raise fail(exc) from None
+    said = f"{entry['server']}: {mcp_status(entry)}"
+    if entry["last_status"] != connections.CONNECTED:
+        raise fail(said)
+    typer.echo(said)
 
 
 @mcp_app.command("on")

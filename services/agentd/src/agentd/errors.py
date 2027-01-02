@@ -20,3 +20,8 @@ class ConfirmAgents(NeedsConfirmation):
     def __init__(self, message: str, agents: list[str]) -> None:
         super().__init__(message)
         self.agents = agents
+
+
+class NeedsClaudeCode(NeedsConfirmation):
+    """Signing in to a service would add it to the owner's own Claude Code configuration, where
+    their other sessions see it too: repeat the request saying so (docs/mcp.md, decision 4)."""
