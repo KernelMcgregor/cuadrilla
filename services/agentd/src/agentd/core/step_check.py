@@ -25,7 +25,7 @@ from .. import automation, devserver, preview, rules, step_runs
 from ..models import Agent
 from ..step_runs import StepRun, WorkflowRun
 from ..store import Store
-from . import commands, done_check, lifecycle, step_end, steps
+from . import commands, done_check, env_files, lifecycle, step_end, steps
 
 
 def failure(
@@ -35,19 +35,17 @@ def failure(
     `at`: the commit the base branch is at (steps.Changes)."""
     folder = steps.history(store, run, step)
     cwd = steps.checked_in(store, run, step)
+    tree = steps.worktree_of(store, run, step)
     changes = steps.Changes(store, run, step, at)
     logs = iter(folder / f"check-{n}.log" for n in range(1, 10_000))
     for condition in rules.all_of(steps.condition_of(run, step)):
         rule = rules.kind(condition)
         try:
             if rule == rules.COMMAND:
-                why = _run_all([(condition[rule], cwd)], logs)
+                why = _run_all(store, tree, [(condition[rule], cwd)], logs)
             elif rule == rules.CHECKS:
                 lead = store.get_agent(run.chat_id)
-                why = _run_all(
-                    commands.commands_of(store, lead, steps.worktree_of(store, run, step), cwd),
-                    logs,
-                )
+                why = _run_all(store, tree, commands.commands_of(store, lead, tree, cwd), logs)
             elif rule is not None:
                 why = changes.failure(condition)
             else:
@@ -99,11 +97,17 @@ def _unproven(store: Store, run: WorkflowRun) -> str | None:
     return done_check.unproven(store, *judged, lambda: False) if judged else None
 
 
-def _run_all(wanted: list[tuple[str, str]], logs: Iterator[Path]) -> str | None:
+def _run_all(
+    store: Store, tree: Agent | None, wanted: list[tuple[str, str]], logs: Iterator[Path]
+) -> str | None:
     """Run the commands, each in its directory, until one fails: which one and why; None: all
-    passed."""
+    passed. `tree`: the agent whose worktree they check."""
     for command, cwd in wanted:
-        if why := commands.run_one(command, cwd, next(logs)):
+        log = next(logs)
+        why = commands.run_one(command, cwd, log)
+        if tree:
+            env_files.clean(store, tree, log)
+        if why:
             return why
     return None
 

@@ -13,7 +13,7 @@ from .. import chat_ports, config, devserver, launch, procstart
 from ..errors import OrchestratorError
 from ..models import Agent
 from ..store import Store
-from . import ports
+from . import env_files, ports
 
 
 class Facade(Protocol):
@@ -56,7 +56,7 @@ def dev_server_start(orch: Facade, agent_id: str, name: str | None = None) -> di
             if (entry["agent"], entry["name"]) == (agent.id, chosen.name):
                 return dict(entry)
         taken = {entry["port"] for entry in entries}
-        log = config.logs_dir() / f"devserver-{agent.id}-{_slug(chosen.name)}.log"
+        log = _log(agent.id, chosen.name)
         note = None
         if chosen.port and (chosen.port in taken or not devserver.is_free(chosen.port)):
             note = f"port {chosen.port} is in use, held {ports.held_by(holder)}"
@@ -96,7 +96,14 @@ def dev_server_stop(orch: Facade, agent_id: str, name: str | None = None) -> lis
         for entry in stopped:
             devserver.stop(entry["pid"], entry["since"], entry.get("kernel_start"))
             entries.remove(entry)
+    if stopped and (agent := orch.store.get_agent(agent_id)):
+        for entry in stopped:
+            env_files.clean(orch.store, agent, _log(agent_id, entry["name"]))
     return stopped
+
+
+def _log(agent_id: str, name: str) -> Path:
+    return config.logs_dir() / f"devserver-{agent_id}-{_slug(name)}.log"
 
 
 def _slug(name: str) -> str:

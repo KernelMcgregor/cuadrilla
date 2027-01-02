@@ -18,7 +18,7 @@ import pytest
 from starlette.testclient import TestClient
 
 from agentd import config, env_files, git, mcp_server, owner
-from agentd.core import worktrees
+from agentd.core import step_check, worktrees
 from agentd.errors import OrchestratorError
 from agentd.models import Agent, Run
 from agentd.service import Orchestrator
@@ -237,8 +237,28 @@ def test_a_later_change_is_offered_and_not_forced(orch: Orchestrator, one: str, 
     assert of_chat(orch, one, lead)[""]["outdated"] == [".env", ".env.local"]
 
     (view,) = orch.set_chat_env_files(one, lead.id, "", "mine")["repos"]
-    assert view["outdated"] == [] and view["by"] is None
+    assert view["outdated"] == [] and view["by"] == "owner"
     assert variables(tree / ".env")["API_KEY"] == OTHER and (tree / ".env.local").exists()
+
+    # One that you no longer have makes way too, so nothing of it is left unaccounted for.
+    (repo / ".env.local").unlink()
+    (view,) = orch.set_chat_env_files(one, lead.id, "", "mine")["repos"]
+    assert view["files"] == [".env", "packages/mail/.env"]
+    assert not (tree / ".env.local").exists()
+
+
+def test_one_that_cannot_be_taken_away_stays_known(
+    orch: Orchestrator, one: str, repo: Path
+) -> None:
+    lead, agent, _ = worker(orch, one)
+    tree = Path(agent.cwd)
+    write(tree, {".gitignore": ".fake-*\n"})  # Git would commit them now
+    (view,) = orch.set_chat_env_files(one, lead.id, "", "own")["repos"]
+    assert view["files"] == [".env", "packages/mail/.env"] and (tree / ".env").exists()
+    log = tree / ".fake-log"
+    log.write_text(f"key {SECRET} {MAIL}")
+    step_check.env_files.clean(orch.store, agent, log)
+    assert log.read_text() == "key [redacted] [redacted]"
 
 
 def test_one_that_is_brought_back_gets_them_again(orch: Orchestrator, one: str) -> None:
@@ -351,6 +371,41 @@ def test_a_chats_ports_replace_the_fixed_ones_and_their_addresses(
     assert ports == {"api": str(first), "web": str(first + 1)}
 
 
+def test_a_run_command_keeps_a_port_that_no_env_file_has(
+    orch: Orchestrator, project: str, folder: str
+) -> None:
+    command = {"repo": "", "name": "web", "command": "vite", "port": 45173}
+    orch.confirm_project_commands(project, [command])
+    lead, _, _ = chat(orch, project)
+    (web,) = orch.commands_to_run(lead.id)
+    assert web["env"]["PORT"] == "45173"
+
+    # Nor does one in a repository whose files name others, until an address leads to it.
+    command = {"repo": "backend", "name": "docs", "command": "serve", "port": 45174}
+    orch.confirm_project_commands(folder, [command])
+    lead, root, _ = chat(orch, folder)
+    assert orch.commands_to_run(lead.id)[0]["env"]["PORT"] == "45174"
+    source = Path(orch.project(folder).path, "frontend/.env.local")
+    source.write_text("DOCS_URL=http://localhost:45174\n")
+    orch.set_chat_env_files(folder, lead.id, "frontend", "mine")
+    moved = variables(root / "frontend/.env.local")["DOCS_URL"].rpartition(":")[2]
+    assert moved != "45174" and orch.commands_to_run(lead.id)[0]["env"]["PORT"] == moved
+
+
+def test_a_switch_keeps_the_ports_of_the_other_repositories(
+    orch: Orchestrator, folder: str
+) -> None:
+    lead, root, _ = chat(orch, folder)
+    before = variables(root / "frontend/.env.local")
+    backend = Path(orch.project(folder).path, "backend/.env")
+    backend.write_text("API_PORT=9100\nPORT=9000\nDOCS_PORT=1\nWEB_URL=http://localhost:5173\n")
+    orch.set_chat_env_files(folder, lead.id, "backend", "mine")
+    after = variables(root / "backend/.env")
+    assert after["WEB_URL"].endswith(f":{before['PORT']}")
+    taken = {before["PORT"], before["VITE_API_URL"].split(":")[2].split("/")[0]}
+    assert not {after["PORT"], after["API_PORT"]} & taken
+
+
 def test_how_a_line_is_changed() -> None:
     before = (
         b"PORT=3000\r\nexport API_PORT = '8000' # ours\nREDIS_PORT=6379\nSMTP_PORT=3000\n"
@@ -424,6 +479,45 @@ def test_the_lead_picks_and_the_owner_can_switch(
     assert other.cwd != agent.cwd and variables(Path(other.cwd, ".env"))["API_KEY"] == SECRET
 
 
+def test_what_the_owner_confirms_is_theirs(
+    orch: Orchestrator, one: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings(orch, one, mode="lead")
+    lead, _, _ = worker(orch, one)
+    orch.set_chat_env_files(one, lead.id, "", "mine")  # what it has until the lead picks
+    with pytest.raises(OrchestratorError, match="the user picked"):
+        call(monkeypatch, lead, "own", "It migrates.")
+    other, _, _ = worker(orch, one)
+    call(monkeypatch, other, "own", "It migrates.")
+    orch.set_chat_env_files(one, other.id, "", "own")
+    with pytest.raises(OrchestratorError, match="the user picked"):
+        call(monkeypatch, other, "mine", "It needs the real one.")
+
+
+def test_a_pick_of_what_is_there_keeps_what_was_written_in_it(
+    orch: Orchestrator, one: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings(orch, one, mode="lead")
+    lead, agent, _ = worker(orch, one)
+    env = Path(agent.cwd, ".env")
+    env.write_text(env.read_text() + "ADDED=by-the-setup\n")
+    call(monkeypatch, lead, "mine", "Nothing shared changes.")
+    assert variables(env)["ADDED"] == "by-the-setup"
+    assert of_chat(orch, one, lead)[""]["by"] == "lead"
+
+
+def test_a_lead_under_the_chats_lead_does_not_pick(
+    orch: Orchestrator, one: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings(orch, one, mode="lead")
+    lead, _, _ = worker(orch, one)
+    under, run = orch.spawn(one, "hello", parent_id=lead.id, worktree=True, role="lead")
+    assert "choose_env_file" not in told(finish(orch, run))
+    assert orch.picks_env(lead.id) and not orch.picks_env(under.id)
+    with pytest.raises(OrchestratorError, match="only a chat's lead"):
+        call(monkeypatch, under, "own", "It migrates.")
+
+
 def test_without_a_file_to_start_from_there_is_no_own(
     orch: Orchestrator, one: str, repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -459,16 +553,19 @@ def test_a_pick_is_for_its_repository(
 def test_a_copy_of_a_folder_is_treated_alike(orch: Orchestrator, tmp_path: Path) -> None:
     notes = tmp_path / "notes"
     write(notes, {"a.txt": "a\n", ".env": MINE, ".env.example": "API_KEY=none\n"})
+    write(notes, {".env.dist": "A=1\n", ".env.local.example": "B=1\n"})
     orch.add_project(str(notes), "notes", "fake")
     orch.set_automation_profile(dials={"plan_first": "no"})
     lead, root, run = chat(orch, "notes")
     assert variables(root / ".env")["API_KEY"] == SECRET
     assert "copies of the user's" in told(run) and "to be read in the folder" not in told(run)
 
-    write(root, {".env": "API_KEY=an-agents\n", "a.txt": "b\n"})
+    # Those to start from are files as any other.
+    assert (root / ".env.dist").exists()
+    write(root, {".env": "API_KEY=an-agents\n", "a.txt": "b\n", ".env.local.example": "B=2\n"})
     finish(orch, orch.send(lead.id, "more"))
     applied = orch.apply_chat("notes", lead.id)["applied"]
-    assert "a.txt" in applied and ".env" not in applied
+    assert "a.txt" in applied and ".env.local.example" in applied and ".env" not in applied
     assert (notes / ".env").read_text() == MINE  # never the folder's own
 
     orch.set_chat_env_files("notes", lead.id, "", "own")
@@ -518,6 +615,28 @@ def test_no_value_reaches_a_prompt_a_log_the_state_or_the_database(
     tree = Path(agent.cwd).relative_to(config.home())
     assert sorted(found) == [f"{tree}/.env", f"{tree}/packages/mail/.env"]
     assert holders(repo / ".git", SECRET, MAIL) == []
+
+
+def test_what_checks_and_dev_servers_print_is_cleaned(orch: Orchestrator, one: str) -> None:
+    _, agent, _ = worker(orch, one)
+    log = config.logs_dir() / "check.log"
+    wanted = [("cat .env; exit 1", agent.cwd)]
+    assert step_check._run_all(orch.store, agent, wanted, iter([log]))
+    assert "API_KEY=[redacted]" in log.read_text() and SECRET not in log.read_text()
+
+    server = {"name": "web", "runtimeExecutable": "sh", "runtimeArgs": ["-c", "cat .env; sleep 60"]}
+    write(
+        Path(agent.cwd),
+        {".claude/launch.json": json.dumps({"version": "0.0.1", "configurations": [server]})},
+    )
+    orch.dev_server_start(agent.id)
+    log = config.logs_dir() / f"devserver-{agent.id}-web.log"
+    for _ in range(100):
+        if SECRET in log.read_text():
+            break
+        time.sleep(0.05)
+    orch.dev_server_stop(agent.id)
+    assert "API_KEY=[redacted]" in log.read_text() and SECRET not in log.read_text()
 
 
 def test_hiding_leaves_ordinary_words(tmp_path: Path) -> None:

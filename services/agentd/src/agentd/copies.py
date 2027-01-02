@@ -64,7 +64,10 @@ EXCLUDED = (
     ".tox/",
     ".DS_Store",
 )
-SECRETS = (".env", ".env.*", "!.env.example", "!.env.sample", "!.env.template")
+# What a file is called that an env file starts from (env_files.py): it holds no secrets, and is an
+# ordinary file. The likeliest first.
+STARTS = ("worktree", "example", "sample", "template", "dist")
+SECRETS = (".env", ".env.*", *(f"!.env{more}.{name}" for name in STARTS for more in ("", ".*")))
 # Why something is left out. A link out of the folder: writing through it would change what is
 # there, at once and without a snapshot.
 IGNORED, LARGE, HISTORY, UNREADABLE, LINK = "ignored", "large", "git", "unreadable", "link"
@@ -289,7 +292,9 @@ def make(copy: Copy, source: Path, repos: Collection[str] | None = ()) -> dict[s
         tree.left_out = [
             each
             for each in tree.left_out
-            if each.reason != IGNORED or not Path(each.path).name.startswith(".env")
+            if each.reason != IGNORED
+            or not Path(each.path).name.startswith(".env")
+            or each.path.endswith(tuple(f".{name}" for name in STARTS))
         ]
         for folder in tree.folders:
             (partial.root / folder).mkdir()

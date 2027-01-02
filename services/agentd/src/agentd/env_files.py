@@ -43,7 +43,7 @@ MARK, LOCK = "orch-env.json", "orch-env.lock"  # in the worktree's git directory
 
 # What a file to start from is called, the first that is there first: `.env.example` is for `.env`,
 # `.env.local.example` for `.env.local`.
-STARTS = ("worktree", "example", "sample", "template", "dist")
+STARTS = copies.STARTS
 _START = re.compile(rf"(\.env(?:\.[\w-]+)*?)\.(?:{'|'.join(STARTS)})")
 
 
@@ -135,7 +135,14 @@ def find(repo: Path, with_git: bool) -> Found:
     envs = sorted(path for path in ignored if _is_env(path))
     files = sorted({*envs, *(included or [])})
     start = envs if included is None else included
-    starts = sorted({path for path in [*ignored, *others] if _is_start(path)}, key=_likely)
+    starts = sorted(
+        {
+            path
+            for path in [*ignored, *others]
+            if _is_start(path) and not (repo / path).is_symlink()
+        },
+        key=_likely,
+    )
     fits = [path for path in files if _readable(repo / path)][:MOST]
     return Found(fits, [path for path in start if path in fits], starts)
 
@@ -331,7 +338,7 @@ class Placed:
 @dataclass
 class Mark:
     """What a worktree has: `mode`, the files by path, those left out with why, and `ports`: the
-    chat's own in place of each fixed one; `port`: what PORT is in the first file that has it."""
+    chat's own in place of each fixed one that these files had; `port`: what PORT is in the first file that has it."""
 
     mode: str
     files: dict[str, Placed] = field(default_factory=dict)
@@ -432,11 +439,7 @@ def fill(
     placed before make way. `ports`: of the chat, for each fixed one. The caller holds `alone`.
     Raises GitError, OSError."""
     before = mark_of(place) or Mark(mode)
-    mark = Mark(mode, ports=ports)
-    if anew:
-        for path in before.files.keys() - wanted.keys():
-            if _way_in(place, path) is None:
-                (place.root / path).unlink(missing_ok=True)
+    mark = Mark(mode)
     for path, (start, source) in sorted(wanted.items()):
         data = _own(source) if mode == OWN else _read(source)
         if data is None:
@@ -449,7 +452,7 @@ def fill(
         if os.path.lexists(target) and not anew:
             mark.left[path] = "there was one already"
             continue
-        written = moved(data, ports) if _is_env(path) else data
+        written = moved(data, ports, mark.ports) if _is_env(path) else data
         if target.is_dir() and not target.is_symlink():
             mark.left[path] = "a folder is in its place"
             continue
@@ -459,6 +462,16 @@ def fill(
             mark.port = next(
                 (ports.get(port) for name, port in _fixed(data) if name == "PORT"), None
             )
+    for path in sorted(before.files.keys() - mark.files.keys()) if anew else ():
+        target = place.root / path
+        if target.is_dir() and not target.is_symlink():
+            continue
+        if _way_in(place, path) is None:
+            target.unlink(missing_ok=True)
+        elif os.path.lexists(target):  # it can't be taken away: what it holds stays known
+            mark.files[path] = before.files[path]
+            mark.ports = before.ports | mark.ports
+            mark.port = mark.port or before.port
     part = place.folder / f"{MARK}.part"
     part.write_text(json.dumps(asdict(mark)), encoding="utf-8")
     os.replace(part, place.folder / MARK)
@@ -513,30 +526,40 @@ def _fixed(data: bytes) -> list[tuple[str, int]]:
 
 
 def own_ports(
-    files: Iterable[bytes], commands: list[run_commands.Command], own: chat_ports.Range | None
+    files: Iterable[bytes],
+    commands: list[run_commands.Command],
+    own: chat_ports.Range | None,
+    kept: dict[int, int] | None = None,
 ) -> dict[int, int]:
     """For each port that the chat's env files, or the project's run commands, fix: one of the
-    chat's, in their order, so that every address of it in the files moves along."""
+    chat's, in their order, so that every address of it in the files moves along. `kept`: what
+    files of the chat have already, which stays so. Those the chat has no port left for stay fixed."""
     if own is None:
         return {}
+    ports = {old: new for old, new in (kept or {}).items() if new in own}
+    free = [port for port in own.ports() if port not in ports.values()]
     asked = [
         port for data in files for _, port in sorted(_fixed(data), key=lambda e: e[0] != "PORT")
     ]
     asked += [each.port for each in commands if each.port]
-    return dict(zip(dict.fromkeys(asked), own.ports(), strict=False))
+    new = [port for port in dict.fromkeys(asked) if port not in ports]
+    return ports | dict(zip(new, free, strict=False))
 
 
-def moved(data: bytes, ports: dict[int, int]) -> bytes:
-    """An env file with the chat's ports in place of the fixed ones."""
+def moved(data: bytes, ports: dict[int, int], used: dict[int, int] | None = None) -> bytes:
+    """An env file with the chat's ports in place of the fixed ones; `used` gets those it had."""
+
+    def port(written: bytes) -> bytes:
+        old = int(written)
+        if old not in ports:
+            return written
+        if used is not None:
+            used[old] = ports[old]
+        return str(ports[old]).encode()
 
     def line(match: re.Match[bytes]) -> bytes:
-        ours = _is_ours(match[2].decode())
-        return match[1] + _port(match[3], ports if ours else {})
+        return match[1] + (port(match[3]) if _is_ours(match[2].decode()) else match[3])
 
-    data = _PORT_LINE.sub(line, data)
-    return _LOCAL.sub(lambda match: match[1] + _port(match[2], ports), data)
-
-
-def _port(written: bytes, ports: dict[int, int]) -> bytes:
-    new = ports.get(int(written))
-    return written if new is None else str(new).encode()
+    # The addresses first: what a line gets may be another one's fixed port.
+    data = _LOCAL.sub(lambda match: match[1] + port(match[2]), data)
+    return _PORT_LINE.sub(line, data)
