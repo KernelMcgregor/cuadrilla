@@ -88,6 +88,12 @@ a decision of kind `permission`. Claude Code asks on its stream and waits on std
 runner keeps open until the result; OpenCode and Gemini CLI refuse by themselves, and the runner ends
 the turn. The table by program: [providers.md](providers.md#permissions).
 
+The calls to an MCP server added in cuadrilla go another way (`outside_changes.py`; the access and the tools
+are in `connection_access.py`). The program asks for each one in every mode (`RunContext.held`), the runner asks it which
+tools the server has now, and answers: run it, or refuse it with the reason, and the turn goes on. A change that
+waits is a decision of kind `outside_change`, which keeps a digest of the call; the same call runs once after you confirmed it
+(table `confirmed_calls`).
+
 Providers implement a small protocol (`providers/base.py`); further providers can be
 registered with `ORCH_PROVIDERS="name=package.module:Class"`. Details:
 [configuration.md](configuration.md#providers-and-permissions).
@@ -232,6 +238,7 @@ services/agentd/src/agentd/
     skill_list.py    a project's skill registry with each skill's usage, for the IDE
     connections.py   connecting a service for a project, its status, signing in, and a sign-in that
                      runs out in a turn
+    connection_access.py  what agents may do with each connection, and the calls a turn makes to it
     inventory.py     what shapes a project's agents: the files each harness reads, the roles and
                      the MCP servers added in cuadrilla
     chats.py         a project's chats (its tasks) for the IDE: listing, searching, starting, renaming, archiving,
@@ -292,6 +299,7 @@ services/agentd/src/agentd/
   memory_guard.py  hook that confines the `memory` key's file writes to the memory directory
   ownership_guard.py  hook that confines a worker's file writes to its owned paths
   plan_guard.py    hook that holds ExitPlanMode and hands the plan over for review
+  providers/stream_hooks.py  these hooks, run by the runner, where nobody else's may run
   run_commands.py  what a project runs to be tried: found in its files, kept once confirmed
   worktree_setup.py  what sets up a new worktree: found in the lockfiles, kept once confirmed
   env_files.py     which env files a worktree gets: found, chosen, written with the chat's ports
@@ -304,6 +312,7 @@ services/agentd/src/agentd/
   settings.py      tiers and settings, global and per project
   connections.py   the services connected through an MCP server, for test or production; services.json:
                    those ready to pick
+  connection_access.py  what agents may do with each, per project, and which of its tools only read
   board.py         task board: one item's rules
   decisions.py     decisions
   plan_first.py    the profile's Plan first, read as a chat's work starts

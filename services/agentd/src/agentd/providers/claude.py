@@ -16,7 +16,18 @@ from typing import Any
 
 from .. import commit_guard, config, memory_guard, ownership_guard, permissions, plan_guard
 from ..loadout import Loadout
-from ..models import ASK, SIGN_IN, Agent, Ask, Event, Usage
+from ..models import (
+    ASK,
+    HOOK_CALL,
+    HOOKS_TAKEN,
+    MCP_TOOLS,
+    SIGN_IN,
+    Agent,
+    Ask,
+    Event,
+    HookCall,
+    Usage,
+)
 from . import kit
 from .base import (
     NOTIFICATION_RESULT,
@@ -33,6 +44,7 @@ from .base import (
     tool_output,
     wired,
 )
+from .stream_hooks import ENV, OPENING, POLICY, StreamHooks
 
 # Set by a parent Claude Code session; a child must not believe it is that session.
 PARENT_SESSION_ENV = [
@@ -125,6 +137,26 @@ def server_statuses(data: dict) -> dict[str, str] | None:
         if isinstance(entry, dict)
         and isinstance(entry.get("name"), str)
         and isinstance(entry.get("status"), str)
+    }
+
+
+def offered_tools(data: dict) -> dict[str, list[dict[str, Any]]] | None:
+    """What the MCP servers offer, of the answer to `tools_request`: {server: [{"name",
+    "annotations"}]}; None: this is another answer. Seen with Claude Code 2.1.358, which gives the
+    hints of a tool (`readOnly`) and not its description or arguments."""
+    response = data.get("response")
+    answer = response.get("response") if isinstance(response, dict) else None
+    servers = answer.get("mcpServers") if isinstance(answer, dict) else None
+    if not isinstance(servers, list):
+        return None
+    return {
+        server["name"]: [
+            {"name": tool["name"], "annotations": tool.get("annotations")}
+            for tool in server.get("tools") or ()
+            if isinstance(tool, dict) and isinstance(tool.get("name"), str)
+        ]
+        for server in servers
+        if isinstance(server, dict) and isinstance(server.get("name"), str)
     }
 
 
@@ -412,7 +444,12 @@ def stream_json_prompt(prompt: str) -> str:
     return json.dumps(line) + "\n"
 
 
-def loadout_flags(
+def loadout_flags(loadout: Loadout, *args: Any, **options: Any) -> list[str]:
+    """CLI flags for a loadout: those of `flags_and_hooks`, in a turn without connections."""
+    return flags_and_hooks(loadout, *args, **options)[0]
+
+
+def flags_and_hooks(
     loadout: Loadout,
     canary: Path | None = None,
     search: bool = False,
@@ -426,8 +463,10 @@ def loadout_flags(
     on_stop: Sequence[str] = (),
     warn_subjects: bool = False,
     attribution: bool = True,
-) -> list[str]:
-    """CLI flags for a loadout. Needed on every turn: `--resume` does not remember them.
+    held: Sequence[str] = (),
+) -> tuple[list[str], StreamHooks | None]:
+    """CLI flags for a loadout. Needed on every turn: `--resume` does not remember them. And with
+    `held`, the hooks that the runner gives on the stream instead (stream_hooks.py).
 
     `memory` takes effect only with a `canary` (see agent_settings) and a caller that
     waits for it before the prompt; `cuadrilla chat` passes none, so it gets no Write/Edit.
@@ -444,6 +483,10 @@ def loadout_flags(
     is checked after the turn alone.
     `warn_subjects`: warn an agent that has Bash and may commit of a long subject (subject_hook).
     `attribution`: False turns the CLI's own attribution off (no_attribution_settings).
+    `held`: the MCP servers each of whose calls it asks for (RunContext.held). Seen with Claude Code
+    2.1.358: an ask rule for a whole server asks for its reads too, in every permission mode, also
+    without permission checks, and wins over an allow rule. A hook can answer what it asks, so only
+    cuadrilla's run then, and `canary` names the file that exists if anybody else's do.
     """
     if owned is not None and canary is None:
         raise ValueError("owned paths are enforced by hooks: a canary must prove they run")
@@ -477,6 +520,19 @@ def loadout_flags(
     if denied:
         hidden = settings.get("permissions", {}).get("deny", [])
         settings["permissions"] = {"deny": [*denied, *hidden]}
+    if held:
+        asks = {"ask": [f"mcp__{name}" for name in held]}
+        settings["permissions"] = {**settings.get("permissions", {}), **asks}
+    own_hooks = None
+    if held:
+        if canary is None:
+            raise ValueError("calls are held only while no other hook can answer: name its file")
+        groups = dict(settings.get("hooks", {}))
+        groups.pop("SessionStart", None)  # the canary: these prove themselves in another way
+        own_hooks = StreamHooks(groups, canary)
+        settings["hooks"] = own_hooks.marker()
+        settings["env"] = dict(ENV)
+        flags += ["--managed-settings", json.dumps(POLICY)]
     if not memory_rules:
         settings |= memory_rules_settings()
     if not attribution:
@@ -495,7 +551,7 @@ def loadout_flags(
         flags += ["--setting-sources", ",".join(loadout.setting_sources)]
     if not loadout.slash_commands:
         flags.append("--disable-slash-commands")
-    return flags
+    return flags, own_hooks
 
 
 class ClaudeProvider:
@@ -548,7 +604,7 @@ class ClaudeProvider:
             argv += ["--permission-mode", permission or DEFAULT_PERMISSION]
         else:
             argv += MODES[ctx.may]
-        if ctx.planning or ctx.may:
+        if ctx.planning or ctx.may or ctx.held:
             argv += ["--permission-prompt-tool", PLAN_PROMPT_TOOL]
         # Named at random: nothing else in the session can know it in advance.
         owned = ownership(agent)
@@ -557,10 +613,11 @@ class ClaudeProvider:
             or owned is not None
             or bool(ctx.planning)
             or ctx.no_commit
+            or bool(ctx.held)
         )
         canary = ctx.scratch / f"hooks-ran-{uuid.uuid4().hex}" if guarded else None
         search, keep_own = tool_search(ctx.loadout, ctx.mcp is not None, ctx.wirings)
-        argv += loadout_flags(
+        flags, hooks = flags_and_hooks(
             ctx.loadout,
             canary,
             search,
@@ -574,7 +631,9 @@ class ClaudeProvider:
             on_stop=() if ctx.planning else ctx.stop_hook,
             warn_subjects=not ctx.planning,
             attribution=ctx.attribution,
+            held=ctx.held,
         )
+        argv += flags
         if ctx.model:
             argv += ["--model", ctx.model]
         if ctx.effort:
@@ -601,7 +660,8 @@ class ClaudeProvider:
         elif servers:
             argv += ["--mcp-config", json.dumps({"mcpServers": servers})]
         if ctx.mcp:  # an agent that is not a lead: the messaging tools only
-            own = (f"mcp__{OWN_SERVER}__{name}" for name in kit.MESSAGING_TOOLS)
+            names = (*kit.MESSAGING_TOOLS, *((kit.DESCRIBE_CHANGE,) if ctx.held else ()))
+            own = (f"mcp__{OWN_SERVER}__{name}" for name in names)
             argv += ["--allowedTools", f"mcp__{OWN_SERVER}" if ctx.lead else ",".join(own)]
         if ctx.output_schema:
             argv += ["--json-schema", json.dumps(ctx.output_schema)]
@@ -613,24 +673,33 @@ class ClaudeProvider:
         return Invocation(
             argv=argv,
             stdin=stdin,
-            canary=canary,
+            canary=None if hooks else canary,
             env={**extra_env, **own_env, **(NO_BACKGROUND_ENV if ctx.lead else {})},
             unset_env=PARENT_SESSION_ENV,
             private_files=private_files,
             # Plan mode itself refuses what changes something, and the planning goes on.
-            asks=ctx.may is not None and not ctx.planning,
+            asks=(ctx.may is not None and not ctx.planning) or bool(ctx.held),
+            hooks=hooks,
         )
 
     @staticmethod
-    def answer_ask(ask: Ask, allowed: bool) -> str:
+    def answer_ask(ask: Ask, allowed: bool, why: str = "") -> str:
         """The answer to a `can_use_tool` request (seen with Claude Code 2.1.330): allowed, the
         tool runs with its input as it was; refused with `interrupt`, the CLI ends the turn at
-        once with an error result, which has the turn's cost, and the session can be resumed."""
+        once with an error result, which has the turn's cost, and the session can be resumed.
+        With `why` the agent reads it as the call's result, and the turn goes on (2.1.358)."""
         reply: dict[str, Any] = {"behavior": "allow", "updatedInput": ask.input}
         if not allowed:
-            reply = {"behavior": "deny", "message": ASKED, "interrupt": True}
+            reply = {"behavior": "deny", "message": why or ASKED, "interrupt": not why}
         response = {"subtype": "success", "request_id": ask.id, "response": reply}
         return json.dumps({"type": "control_response", "response": response}) + "\n"
+
+    @staticmethod
+    def tools_request() -> str:
+        """Answered within milliseconds, also while the CLI waits for a permission (2.1.358)."""
+        request = {"subtype": "mcp_status"}
+        line = {"type": "control_request", "request_id": "orch-tools", "request": request}
+        return json.dumps(line) + "\n"
 
     def stream(self) -> Stream:
         return Stream()
@@ -693,8 +762,19 @@ class Stream(kit.JsonLines):
             # Any other request of the CLI's gets a refusal too: it would wait for its answer.
             asked = data.get("request")
             asked = asked if isinstance(asked, dict) else {}
+            if asked.get("subtype") == "hook_callback":
+                call = HookCall(
+                    str(data.get("request_id")), str(asked.get("callback_id")), asked.get("input")
+                )
+                return [Event(HOOK_CALL, hook=call)]
             tool = str(asked.get("tool_name") or asked.get("subtype"))
             return [Event(ASK, ask=Ask.of(tool, asked.get("input"), data.get("request_id")))]
+        if kind == "control_response":
+            reply = data.get("response")
+            if isinstance(reply, dict) and reply.get("request_id") == OPENING:
+                return [Event(HOOKS_TAKEN, is_error=reply.get("subtype") != "success")]
+            offered = offered_tools(data)
+            return [] if offered is None else [Event(MCP_TOOLS, offered=offered)]
         if kind == "assistant":
             return [*self._context(data), *self._content(data), *self._tasks(data)]
         if kind == "user":

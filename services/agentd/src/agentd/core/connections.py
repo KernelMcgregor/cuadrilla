@@ -34,6 +34,7 @@ from ..errors import NeedsClaudeCode, OrchestratorError
 from ..models import Agent, Project, Run
 from ..providers import claude_mcp
 from ..store import Store
+from . import connection_access
 from .dispatch import LEAD_ROLE
 
 SIGN_IN_SECONDS = 300.0
@@ -88,7 +89,8 @@ def project_connections(
 ) -> dict[str, Any]:
     """{project, connections, services}. `connections`: those of the project, and every server added
     on the command line: [{name, service, title, line, environment, project, transport, target,
-    reaches, state, why, checked_at, signs_in, keys, sign_in_command, in_claude_code}]. `state`: connected,
+    reaches, state, why, checked_at, signs_in, keys, sign_in_command, in_claude_code, access,
+    always_asks, tools}], the last three as connection_access.shown says. `state`: connected,
     needs_sign_in, failed (`why`), off (its leads don't have it), unchecked, or signing_in;
     `environment`: one that nobody set counts as production; `signs_in`: browser, key (one
     of `keys` is set) or program (`sign_in_command`, where known); `in_claude_code`: signing in adds it there first otherwise.
@@ -101,7 +103,8 @@ def project_connections(
             continue
         found = kept.get(entry["server"]) or Connection(entry["server"])
         if found.project in (None, project.name) or _on(entry):
-            shown.append(_view(found, entry))
+            access = connection_access.shown(orch.store, found.name, project.name)
+            shown.append({**_view(found, entry), **access})
     services = [
         {
             "id": each.id,

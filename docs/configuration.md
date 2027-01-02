@@ -637,7 +637,8 @@ turn:
   effect when `tools` already grants a writing tool (`default` does), in `cuadrilla chat`, or with
   Codex. It takes effect only when the session's hooks are proven to run: the prompt is sent
   after a marker file written by the hook appears. If hooks are disabled (`disableAllHooks`,
-  the policy `allowManagedHooksOnly`), the turn restarts without `Write`/`Edit`; this is
+  the policy `allowManagedHooksOnly`; not in a turn with a [connection](mcp.md#what-agents-may-do-with-a-server), whose
+  hooks are given in another way), the turn restarts without `Write`/`Edit`; this is
   remembered per agent in `~/.orchestrator/hooks-off/<agent>.json` and retried in a new
   session or after a day, with an `info` event on each change. If the CLI exits before the
   marker appears (for example an expired login), the turn fails with the CLI's error. If the
@@ -964,7 +965,7 @@ name, `user`, `plugin`, or `app` for an MCP server added in cuadrilla), its `fil
 | `mcp_servers` | its command or its URL's host, the names of its variables and headers, and whether it is `on`; `tools` when its configuration names them, else null |
 | `tools` | each harness's built-in tools. `all_tools` of a harness is false where its documentation gives no full list |
 | `roles` | [roles](#roles), as on the Roles page |
-| `warnings` | `same_name`: different skills with one name. `one_harness`: a skill only in one harness's folder, with the harnesses that don't read it (`missing`). `profile`: a skill that sets a dial of the [automation profile](adr/0026-automation-profiles.md#when-a-skill-says-otherwise-679) otherwise than you do, with both values |
+| `warnings` | `same_name`: different skills with one name. `one_harness`: a skill only in one harness's folder, with the harnesses that don't read it (`missing`). `profile`: a skill that sets a dial of the [automation profile](adr/0026-automation-profiles.md#when-a-skill-says-otherwise-679) otherwise than you do, with both values. `connection`: a skill that would have a [connection](mcp.md#what-agents-may-do-with-a-server) used without asking, which has no effect |
 | `problems` | files that could not be read, and why |
 
 `GET /api/inventory/skill?project=&path=` gives a listed skill's name, description and text, below

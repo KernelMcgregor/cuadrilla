@@ -25,6 +25,16 @@ class Server:
 
     def call_tool(self, name: str, arguments: dict) -> dict:
         """{"text": the reply's text}, with "error": True when the tool refused or failed."""
+        self.start()
+        result = self._request("tools/call", {"name": name, "arguments": arguments})
+        text = "".join(part.get("text", "") for part in result.get("content", []))
+        return {"text": text, "error": True} if result.get("isError") else {"text": text}
+
+    def tools(self) -> list[dict]:
+        self.start()
+        return self._request("tools/list", {})["tools"]
+
+    def start(self) -> None:
         if self.process is None:
             self.process = subprocess.Popen(
                 [self.entry["command"], *self.entry.get("args", [])],
@@ -40,9 +50,6 @@ class Server:
                 {"protocolVersion": PROTOCOL, "capabilities": {}, "clientInfo": client},
             )
             self._send({"jsonrpc": "2.0", "method": "notifications/initialized"})
-        result = self._request("tools/call", {"name": name, "arguments": arguments})
-        text = "".join(part.get("text", "") for part in result.get("content", []))
-        return {"text": text, "error": True} if result.get("isError") else {"text": text}
 
     def close(self) -> None:
         if self.process is None:

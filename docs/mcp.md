@@ -206,8 +206,9 @@ For a Claude agent whose next turn has at least one server on:
 - **Tool search.** With the loadout's default [`tool_search = auto`](configuration.md#tool-search),
   the turn gets Claude Code's tool search: the server's tool schemas are loaded on demand,
   and the `orch` tools of a lead stay loaded upfront (`"alwaysLoad": true` on that server).
-- **No pre-approved tool.** Nothing is added to `--allowedTools` for a server, and nothing to
-  `--disallowedTools`: the agent's permission mode decides each call, as for `chrome`.
+- **Each call is held.** Nothing is added to `--allowedTools` for a server. cuadrilla has Claude Code
+  ask before every call to it, in every permission mode, and answers by what you let agents do:
+  [What agents may do with a server](#what-agents-may-do-with-a-server).
 - **A failing server** does not fail the turn: Claude Code waits for it up to `MCP_TIMEOUT`
   (30 seconds by default) and goes on without its tools. **[documented]**
 - **Its status.** The turn records, for its own servers, the status Claude Code reports when
@@ -221,6 +222,45 @@ agent with `opencode does not support it`; the setting stays. An OpenCode lead s
 `orch` MCP server ([OpenCode](#opencode)).
 The agent's log line `capabilities for this turn: …` and `cuadrilla capabilities show AGENT`
 name the servers like any other capability.
+
+### What agents may do with a server
+
+Every server you added is a [connection](#connections), for *test* or for *production*. For each project you say
+what its agents may do with it. It starts on *Ask before changes*, and one that nobody called a test counts as
+production, which always asks.
+
+| Access | Looking something up | Changing something |
+| --- | --- | --- |
+| `off` | refused: the turn goes without the server | refused |
+| `read` | runs | refused |
+| `ask`, the default | runs | waits for your card |
+| `allow`, for test only | runs | runs |
+
+- **The access decides, not the permission mode.** A read runs on Hands-on, and a change waits on
+  Autopilot. While an agent plans, in a step that only reads and in a workflow's trial, every change is refused.
+- **A tool is a change until you say otherwise.** It counts as a read when you marked it so, or when its
+  server says so (`readOnlyHint`) and you accepted that. A tool that is new, or whose hints changed, is a change
+  again until you look at it. So until you have looked at a server's tools, each of its calls asks.
+- **What cuadrilla can't see:** Claude Code reports a tool's name and hints, and not its description or its
+  arguments. One whose description alone changed stays as you marked it.
+- **The card** is in the chat and the Inbox: the service, test or production, the value now and
+  after, and the exact call. The connection, the tool and its arguments, and so the new value, come from the
+  call, and the card says how many more values the call sets than the one it shows. The setting's name, the value now and what it affects are the agent's words (`describe_change`,
+  [agents.md](agents.md#changes-outside-the-code)).
+- **No other hook runs in such a turn.** A hook in a repository's `.claude/settings.json`, in a plugin or in your own
+  settings could answer Claude Code's question before you do. So a turn with a connection runs cuadrilla's own hooks and
+  nobody else's: a hook you rely on, such as one that refuses a command, is off in it. Where that can't be had, because an
+  organization manages Claude Code's settings on the computer, the turn doesn't start, and says why.
+- **No protection from a repository you don't trust.** Its `.claude/settings.json` can set environment variables for
+  Claude Code, and so for the programs it starts, a server's too.
+- **Yours alone.** You answer the card in the desktop app, and the access can't be changed by an agent, a skill, a role or
+  any file of a repository. A skill that would have it used without asking has a warning in Skills and tools,
+  and no effect.
+- **Only these calls.** A command in an agent's shell, such as `az` or `curl`, reaches the same service with no card, by the
+  profile's permissions.
+
+The settings screen for this comes with #876. Until then you set it through the
+[API](#the-api-of-connections), which takes it with the desktop app's secret only.
 
 ### Keys
 
@@ -349,11 +389,13 @@ Every one of these needs the owner's secret when the desktop app started the ser
 
 | endpoint | does |
 |---|---|
-| `GET /api/projects/<name>/connections` | `{project, connections, services}`. A connection: `name`, `service`, `title`, `line`, `environment`, `project`, `transport`, `target`, `reaches`, `state` (`connected`, `needs_sign_in`, `failed`, `off`, `unchecked`, `signing_in`), `why`, `checked_at`, `signs_in` (`browser`, `key` or `program`), `keys` (each `variable`, whether it is `set`, and `set_at`), `sign_in_command`, `in_claude_code`. A service: `id`, `title`, `line`, `target`, `signs_in`, `sign_in_command`, `unavailable` (why it can't be connected, or null) and `connected` (its environments). Checks nothing. |
+| `GET /api/projects/<name>/connections` | `{project, connections, services}`. A connection: `name`, `service`, `title`, `line`, `environment`, `project`, `transport`, `target`, `reaches`, `state` (`connected`, `needs_sign_in`, `failed`, `off`, `unchecked`, `signing_in`), `why`, `checked_at`, `signs_in` (`browser`, `key` or `program`), `keys` (each `variable`, whether it is `set`, and `set_at`), `sign_in_command`, `in_claude_code`, and [what agents may do](#what-agents-may-do-with-a-server): `access`, `always_asks` (it is for production) and `tools`, those a turn has seen, each `name`, `says`, `mark`, `reads`, `look` (you have yet to look at it) and `said`. A service: `id`, `title`, `line`, `target`, `signs_in`, `sign_in_command`, `unavailable` (why it can't be connected, or null) and `connected` (its environments). Checks nothing. |
 | `POST /api/projects/<name>/connections` | Connects `{"service": "workos", "environment": "test"}`, or `url` with `headers`, or `command` with `args` and `env`, with a `title`. `"every_project": true` for the leads of every folder. Returns the connection. |
 | `POST …/connections/check` | Reads the statuses that are older than ten minutes; with `"now": true` all, with `"connection": NAME` that one. Returns the list. |
 | `POST …/connections/<connection>/sign-in` | Starts the sign-in and returns at once, `signing_in`. Without `"claude_code": true` it is refused while the server isn't in your Claude Code configuration. |
 | `POST …/connections/<connection>/cancel` | Stops a sign-in under way. |
+| `POST …/connections/<connection>/access` | Sets `access` (`off`, `read`, `ask` or `allow`) for this project's agents, and `environment` for every project. Returns the connection. |
+| `POST …/connections/<connection>/tools` | Says which `tools` only look things up: a list of `{name, said, mark}`, `said` as it was listed, and `mark` `read`, `change`, or null to take the server's word. Returns the connection. |
 | `POST …/connections/<connection>/disconnect` | `{removed, note}`; `note`: what is left for you to do, or null. |
 
 ### Safety in phase 1
@@ -368,8 +410,8 @@ Every one of these needs the owner's secret when the desktop app started the ser
 - **Prompt injection.** Tool results are text the model reads: a ticket, a page or a database
   row can carry instructions aimed at the agent. Turn a server on only where its results can
   be trusted, and prefer read-only servers and accounts.
-- **The permission mode decides.** No MCP tool is pre-approved. Do not combine MCP servers
-  with `bypassPermissions`.
+- **A change waits for you,** in every permission mode:
+  [What agents may do with a server](#what-agents-may-do-with-a-server).
 - **No escalation.** Adding and removing are yours alone, in your own shell: refused in
   agents' turns and in a `cuadrilla chat` session; turning on follows the capability rules
   ([capabilities.md](capabilities.md#giving-capabilities-from-agents)).
@@ -1038,9 +1080,8 @@ apply to every `mcp:` name. Adding, removing, allowlists and sign-in are the own
 not even the orchestrator agent may do them, since they change what code runs and with whose
 credentials.
 
-**Who allows a call.** Until M14, the agent's permission mode: no MCP tool is pre-approved. From #874 on,
-the connection's access: reads run, and a change waits for your card, in every mode
-([ADR 0043](adr/0043-beyond-the-code.md#who-allows-it)). Do not combine MCP servers with `bypassPermissions`.
+**Who allows a call.** The connection's access: reads run, and a change waits for your card, in every mode
+([What agents may do with a server](#what-agents-may-do-with-a-server)).
 
 **A guard rail, not a sandbox.** An agent with a shell can still edit `~/.claude.json` or
 cuadrilla's home, as it can every other setting.

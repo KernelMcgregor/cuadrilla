@@ -38,7 +38,9 @@ for line in sys.stdin:
     key = os.environ.get("DOCS_KEY", "no key")
     opened = hashlib.sha256(key.encode()).hexdigest() == {hashlib.sha256(KEY.encode()).hexdigest()!r}
     content = [{{"type": "text", "text": json.dumps({{"key": key, "opened": opened}})}}]
-    answer = {{"jsonrpc": "2.0", "id": asked["id"], "result": {{"content": content}}}}
+    listed = asked["method"] == "tools/list"
+    result = {{"tools": [{{"name": "open"}}]}} if listed else {{"content": content}}
+    answer = {{"jsonrpc": "2.0", "id": asked["id"], "result": result}}
     print(json.dumps(answer), flush=True)
 """
 
@@ -333,7 +335,8 @@ def test_hidden_values_are_removed_in_every_form() -> None:
 def connected(
     orch: Orchestrator, project: str, keys: FakeKeychain, tmp_path_factory, monkeypatch
 ) -> str:
-    """FakeClaude as `claude`, and a server that needs DOCS_KEY, on for every agent."""
+    """FakeClaude as `claude`, and a server that needs DOCS_KEY, on for every agent, whose calls
+    don't ask."""
     monkeypatch.setenv(
         "ORCH_PROVIDERS", "fake=fakeprovider:FakeProvider,claude=fakeprovider:FakeClaude"
     )
@@ -346,6 +349,7 @@ def connected(
         "docs", command=sys.executable, args=[str(script)], env={"DOCS_KEY": "${DOCS_KEY}"}
     )
     orch.set_capability("mcp:docs", True)
+    orch.set_connection(project, "docs", access="allow", environment="test")
     return project
 
 

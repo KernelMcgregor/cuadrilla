@@ -124,6 +124,9 @@ describe("summary", () => {
     expect(says(WAITING, AGENTS, DECISIONS)).toBe("Plan ready for review");
     const question = [{ id: 8, agent_id: "lead-2b3c", question: "Which store?\nDetails", kind: "" }];
     expect(says(WAITING, AGENTS, question)).toBe("Question for you");
+    const change = { ...question[0], kind: "outside_change" };
+    expect(says(WAITING, AGENTS, [change])).toBe("1 change needs your OK");
+    expect(says(WAITING, AGENTS, [change, { ...change, id: 99 }])).toBe("2 changes need your OK");
     const issue = [{ id: 8, agent_id: "lead-2b3c", question: "New issue?", kind: "issue_action" }];
     expect(says(WAITING, AGENTS, issue)).toBe("An issue needs your OK");
     expect(says(WAITING)).toBe("Waits for your answer");

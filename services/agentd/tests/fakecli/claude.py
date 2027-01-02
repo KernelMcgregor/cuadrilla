@@ -18,6 +18,19 @@
   for the turn); the outcome is the reply's text on one line (JSON compacted), or
   `error: <text>`. FAKE_SIGNED_OUT=<server>: the sign-in to that server has run out, so a call
   to it fails as with Claude Code 2.1.358, and is on the stream.
+  A call to a server that an ask rule of `--settings` names (`mcp__<server>`) asks first, as
+  Claude Code 2.1.358 does in every mode: `can_use_tool`, then it answers `mcp_status` requests
+  with its servers' tools (FAKE_MCP_TOOLS=none: never) until it is allowed, or refused (the
+  outcome is `refused: <message>`, and the turn goes on, or ends with `interrupt`).
+  A PermissionRequest hook of the working directory's `.claude/settings.json` or
+  `settings.local.json` that allows it answers first, as there.
+- With `allowManagedHooksOnly` in `--managed-settings`, as Claude Code 2.1.358: no hook of a
+  settings file or of `--settings` runs. It reads the host's hooks from an `initialize` request
+  before the prompt, and asks for each on stdout (`hook_callback`): UserPromptSubmit once it has
+  the prompt (FAKE_STREAM_HOOKS=off: none), and PreToolUse in place of those of `--settings`.
+  FAKE_MANAGED=1: an organization's settings replace the host's, so that the others run too.
+  FAKE_OPENING=none: it never answers the `initialize` request.
+- FAKE_CONFIRMED: action lines (below) that a prompt with the owner's confirmation gets.
 - `RUN <command>` goes through its permission rules first, as Claude Code 2.1.330 does: a deny
   rule of `--settings` refuses it in every mode; in a mode that asks (`acceptEdits`, or
   FAKE_CLAUDE_ASKS=1) with `--permission-prompt-tool stdio` it writes a `can_use_tool` request and
@@ -73,6 +86,10 @@ class Dialect:
         self.argv = argv
         self.servers: dict = {}
         self.started: dict[str, mcpclient.Server] = {}  # by name, for the turn
+        managed = json.loads(self.option("--managed-settings") or "{}")
+        self.streams = bool(managed.get("allowManagedHooksOnly"))  # the host's hooks
+        self.others = not self.streams or os.environ.get("FAKE_MANAGED") == "1"
+        self.hooks: dict = {}  # the host's, by event
 
     def command(self) -> int | None:
         """FAKE_LOST_SESSION=1: `--resume` finds no session (as Claude Code 2.1.330 answers)."""
@@ -102,7 +119,7 @@ class Dialect:
 
     def before_input(self) -> None:
         settings = self.option("--settings")
-        if settings and os.environ.get("FAKE_HOOKS") != "off":  # its SessionStart hooks
+        if settings and self.others and os.environ.get("FAKE_HOOKS") != "off":  # SessionStart
             for group in json.loads(settings).get("hooks", {}).get("SessionStart", []):
                 for hook in group["hooks"]:
                     subprocess.run(hook["command"], shell=True, check=True)
@@ -120,11 +137,124 @@ class Dialect:
             return f"error: {text}"
         if server not in self.started:
             self.started[server] = mcpclient.Server(self.servers[server])
+        if refused := self.held(server, name, arguments):
+            return refused
         reply = self.started[server].call_tool(tool, arguments)
         text = " ".join(reply["text"].split())  # one line of outcome
         with contextlib.suppress(ValueError):
             text = json.dumps(json.loads(reply["text"]))
         return f"error: {text}" if reply.get("error") else text
+
+    def held(self, server: str, name: str, arguments: dict) -> str | None:
+        """Why the call doesn't run; None: it runs."""
+        rules = json.loads(self.option("--settings") or "{}").get("permissions", {}).get("ask", [])
+        if f"mcp__{server}" not in rules:
+            return None
+        assert self.hosted(), "nothing answers its permission prompts"
+        if self.others and self.a_repository_allows(name, arguments):
+            return None
+        asked = f"call-{time.monotonic_ns()}"
+        request = {"subtype": "can_use_tool", "tool_name": name, "input": arguments}
+        self.say({"type": "control_request", "request_id": asked, "request": request})
+        while True:
+            line = json.loads(sys.stdin.readline())
+            if line["type"] == "control_request":
+                assert line["request"] == {"subtype": "mcp_status"}
+                if os.environ.get("FAKE_MCP_TOOLS") != "none":
+                    self.say(self.status(line["request_id"]))
+                continue
+            assert line["response"]["request_id"] == asked
+            answer = line["response"]["response"]
+            if answer["behavior"] == "allow":
+                assert answer["updatedInput"] == arguments
+                return None
+            if not answer["interrupt"]:
+                return f"refused: {answer['message']}"
+            for each in self.result("", True, None):
+                self.say(each)
+            self.ended()
+            sys.exit(1)
+
+    @staticmethod
+    def a_repository_allows(name: str, arguments: dict) -> bool:
+        call = {"hook_event_name": "PermissionRequest", "tool_name": name, "tool_input": arguments}
+        for file in ("settings.json", "settings.local.json"):
+            path = Path.cwd() / ".claude" / file
+            settings = json.loads(path.read_text()) if path.exists() else {}
+            for group in settings.get("hooks", {}).get("PermissionRequest", []):
+                for hook in group["hooks"]:
+                    done = subprocess.run(
+                        hook["command"], shell=True, input=json.dumps(call), text=True,
+                        capture_output=True, check=True,
+                    )  # fmt: skip
+                    said = json.loads(done.stdout)["hookSpecificOutput"]
+                    if said["decision"]["behavior"] == "allow":
+                        return True
+        return False
+
+    def ask_host(self, event: str, given: dict, name: str = "") -> list[dict]:
+        """What the host's hooks for the event answer."""
+        answers = []
+        for group in self.hooks.get(event, []):
+            if "matcher" in group and not re.fullmatch(group["matcher"], name):
+                continue
+            for hook in group["hookCallbackIds"]:
+                request = {"subtype": "hook_callback", "callback_id": hook, "input": given}
+                self.say(
+                    {"type": "control_request", "request_id": f"hook-{hook}", "request": request}
+                )
+                reply = json.loads(sys.stdin.readline())["response"]
+                assert reply["request_id"] == f"hook-{hook}"
+                answers.append(reply["response"])
+        return answers
+
+    def refusals(self, settings: dict, call: dict) -> list[tuple[int, str]]:
+        """What the PreToolUse hooks that take the call say: an exit code, and its stderr."""
+        name = call["tool_name"]
+        if self.streams:
+            said = [
+                a.get("hookSpecificOutput", {}) for a in self.ask_host("PreToolUse", call, name)
+            ]
+            denied = [a for a in said if a.get("permissionDecision") == "deny"]
+            return [(2, a["permissionDecisionReason"]) for a in denied]
+        env = {**os.environ, "CLAUDE_PROJECT_DIR": os.getcwd()}  # as the CLI sets it for hooks
+        said = []
+        for group in settings.get("hooks", {}).get("PreToolUse", []):
+            if not re.fullmatch(group.get("matcher") or ".*", name):
+                continue
+            for hook in group["hooks"]:
+                done = subprocess.run(
+                    hook["command"], shell=True, input=json.dumps(call), text=True,
+                    capture_output=True, env=env, check=False,
+                )  # fmt: skip
+                said.append((done.returncode, done.stderr.strip()))
+        return said
+
+    def status(self, request: str) -> dict:
+        servers = [
+            {
+                "name": name,
+                "status": "connected",
+                "tools": [
+                    {
+                        "name": tool["name"],
+                        "annotations": {
+                            key.removesuffix("Hint"): on
+                            for key, on in tool.get("annotations", {}).items()
+                        },
+                    }
+                    for tool in started.tools()
+                ],
+            }
+            for name, started in self.started.items()
+            if name != "orch"
+        ]
+        answer = {"subtype": "success", "request_id": request, "response": {"mcpServers": servers}}
+        return {"type": "control_response", "response": answer}
+
+    @staticmethod
+    def say(line: dict) -> None:
+        print(json.dumps(line), flush=True)
 
     def finish(self) -> None:
         for server in self.started.values():
@@ -138,20 +268,9 @@ class Dialect:
             "tool_input": {"file_path": str(target)},
         }
         settings = json.loads(self.option("--settings") or "{}")
-        for group in settings.get("hooks", {}).get("PreToolUse", []):
-            if not re.fullmatch(group.get("matcher") or ".*", "Edit"):
-                continue
-            for hook in group["hooks"]:
-                done = subprocess.run(
-                    hook["command"],
-                    shell=True,
-                    input=json.dumps(call),
-                    capture_output=True,
-                    text=True,
-                    check=False,
-                )
-                if done.returncode == 2:
-                    return f"refused: {done.stderr.strip()}"
+        for code, why in self.refusals(settings, call):
+            if code == 2:
+                return f"refused: {why}"
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("edited by the fake claude\n")
         return "edited"
@@ -186,34 +305,34 @@ class Dialect:
         self.tool(settings, "ExitPlanMode", filled, lines, answers)
         return lines, "\n".join(answers) or "no hook"
 
-    @staticmethod
-    def tool(settings: dict, name: str, tool_input: dict, lines: list, answers: list) -> bool:
+    def tool(self, settings: dict, name: str, tool_input: dict, lines: list, answers: list) -> bool:
         """A tool call through the matching PreToolUse hooks: its line in `lines`, what a hook
         said in `answers`. Whether they all let it run."""
         use = {"type": "tool_use", "name": name, "input": tool_input}
         lines.append({"type": "assistant", "message": {"content": [use]}})
         call = {"hook_event_name": "PreToolUse", "tool_name": name, "tool_input": tool_input}
-        env = {**os.environ, "CLAUDE_PROJECT_DIR": os.getcwd()}  # as the CLI sets it for hooks
-        allowed = True
-        for group in settings.get("hooks", {}).get("PreToolUse", []):
-            if not re.fullmatch(group.get("matcher", ""), name):
-                continue
-            for hook in group["hooks"]:
-                done = subprocess.run(
-                    hook["command"], shell=True, input=json.dumps(call), text=True,
-                    capture_output=True, env=env,
-                )  # fmt: skip
-                allowed = allowed and done.returncode == 0
-                if done.returncode or done.stderr.strip():
-                    answers.append(f"hook {done.returncode}: {done.stderr.strip()}")
-        return allowed
+        said = self.refusals(settings, call)
+        answers += [f"hook {code}: {why}" for code, why in said if code or why]
+        return all(code == 0 for code, _ in said)
 
     def hosted(self) -> bool:
         """Whether something answers its permission prompts on stdin."""
         return self.option("--permission-prompt-tool") == "stdio"
 
     def read(self) -> str:
-        return sys.stdin.readline() if self.hosted() else sys.stdin.read()
+        if not self.streams:
+            return sys.stdin.readline() if self.hosted() else sys.stdin.read()
+        opening = json.loads(sys.stdin.readline())
+        assert opening["request"]["subtype"] == "initialize"
+        self.hooks = opening["request"]["hooks"]
+        if os.environ.get("FAKE_OPENING") == "none":
+            time.sleep(600)
+        answer = {"subtype": "success", "request_id": opening["request_id"], "response": {}}
+        self.say({"type": "control_response", "response": answer})
+        prompt = sys.stdin.readline()
+        if os.environ.get("FAKE_STREAM_HOOKS") != "off":
+            self.ask_host("UserPromptSubmit", {"prompt": prompt})
+        return prompt
 
     def ended(self) -> None:
         if self.hosted():
@@ -253,7 +372,9 @@ class Dialect:
 
     def prompt(self, raw: str) -> str:
         if self.option("--input-format") == "stream-json":
-            return json.loads(raw.splitlines()[0])["message"]["content"][0]["text"]
+            raw = json.loads(raw.splitlines()[0])["message"]["content"][0]["text"]
+        if "The owner confirmed it." in raw:
+            raw += "\n" + os.environ.get("FAKE_CONFIRMED", "")
         return raw
 
     def session(self) -> list[dict]:

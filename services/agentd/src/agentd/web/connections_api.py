@@ -1,5 +1,6 @@
 """The JSON API of a project's connections (core/connections.py): the services it uses, connected,
-checked, signed in to and disconnected. All of it is the owner's: where the service holds the
+checked, signed in to and disconnected, and what agents may do with each
+(core/connection_access.py). All of it is the owner's: where the service holds the
 owner's secret, each call carries it (owner.py), which an agent can't. `routes` is mounted by
 app.py, which also refuses another site's page (own_site)."""
 
@@ -73,6 +74,21 @@ def disconnect(orch: Orchestrator, request: Request, body: Any) -> dict[str, Any
     return orch.disconnect(*_which(request), request.headers.get(owner.HEADER))
 
 
+def access(orch: Orchestrator, request: Request, body: Any) -> dict[str, Any]:
+    """Set what the project's agents may do with it (`access`), and what it is for
+    (`environment`). Returns the connection."""
+    given, proof = _given(body), request.headers.get(owner.HEADER)
+    return orch.set_connection(
+        *_which(request), given.get("access"), given.get("environment"), proof
+    )
+
+
+def tools(orch: Orchestrator, request: Request, body: Any) -> dict[str, Any]:
+    """Say which of its `tools` only look things up. Returns the connection."""
+    proof = request.headers.get(owner.HEADER)
+    return orch.look_at_tools(*_which(request), _given(body).get("tools"), proof)
+
+
 def routes(guard: Callable[[Any], Any]) -> list[Route]:
     """The routes, each behind `guard`."""
     every = "/api/projects/{name}/connections"
@@ -84,4 +100,6 @@ def routes(guard: Callable[[Any], Any]) -> list[Route]:
         Route(one + "/sign-in", guard(api(sign_in)), methods=["POST"]),
         Route(one + "/cancel", guard(api(cancel)), methods=["POST"]),
         Route(one + "/disconnect", guard(api(disconnect)), methods=["POST"]),
+        Route(one + "/access", guard(api(access)), methods=["POST"]),
+        Route(one + "/tools", guard(api(tools)), methods=["POST"]),
     ]

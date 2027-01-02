@@ -82,6 +82,22 @@ describe("a skill's warnings", () => {
   });
 });
 
+it("says that a skill would have a connection used without asking, to no effect", () => {
+  const release = skill(".claude/skills/release/SKILL.md");
+  const warned = (connection: string | null) =>
+    warningsOf(
+      release,
+      inventory({
+        skills: [release],
+        warnings: [{ kind: "connection", name: "release", files: [release.file], connection, line: "…" }],
+      }),
+    );
+  expect(warned("sign-in")).toEqual([
+    "Wants changes to sign-in made without asking; what you set for it still holds",
+  ]);
+  expect(warned(null)[0]).toContain("changes to production made");
+});
+
 it("says what a skill does otherwise than your profile", () => {
   const release = skill(".claude/skills/release/SKILL.md");
   const warned = (dial: string, value: string, profile: string) =>

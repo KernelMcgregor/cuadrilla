@@ -676,7 +676,7 @@ def answer_decision(orch: Orchestrator, request: Request, body: dict) -> dict[st
     question card with `answers`, one per question."""
     given = body["answers"] if "answers" in body else body.get("answer")
     proof = request.headers.get(owner.HEADER)  # the desktop app's, for a step or an approval
-    version = body.get("version")  # of a quick action's card
+    version = body.get("version")  # of a quick action's card, or a change's
     if version is not None and not isinstance(version, str):
         raise OrchestratorError("'version' is a text")
     number = request.path_params["decision_id"]

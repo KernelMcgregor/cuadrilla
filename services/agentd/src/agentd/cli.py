@@ -24,6 +24,7 @@ from . import (
     config,
     connections,
     loadout,
+    outside_changes,
     owner,
     providers,
     roles,
@@ -1098,10 +1099,15 @@ def decide(
     """Answer a decision; the agent receives it as a message from you.
 
     While the service that the desktop app started runs, answer a workflow's step, a request
-    for approval or one to sign in in the app."""
+    for approval, a change outside the code or one to sign in in the app."""
     o = orch()
     asked = next((each for each in o.list_decisions() if each["id"] == decision_id), None)
-    if asked is not None and asked["kind"] in (step_runs.KIND, approvals.KIND, connections.KIND):
+    if asked is not None and asked["kind"] in (
+        step_runs.KIND,
+        approvals.KIND,
+        outside_changes.KIND,
+        connections.KIND,
+    ):
         from .gui.locate import app_answers
 
         if app_answers():

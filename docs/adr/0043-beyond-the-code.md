@@ -199,4 +199,16 @@ docs say so wherever they explain connections (#889).
   `mcp = inherit` ([mcp.md](../mcp.md)): they are no connections.
 - Holding a call in every mode needs a way in each program. If the spike (#868) finds that Claude Code can't be held,
   its agents may look things up at most, until changes go through cuadrilla's own server (#886).
+- Claude Code can be held (#874). It reports a tool's name and hints to its host, and not its description or
+  arguments, so a change of those alone isn't seen in a turn: until that is solved (#904), only a new tool
+  or another hint is a change again.
+- **Only cuadrilla's hooks run in a turn that has a connection** (#874). Claude Code lets any hook answer a permission
+  request, one in a repository's settings too, and the first answer counts. So the turn starts with the policy
+  `allowManagedHooksOnly`, and cuadrilla gives its own hooks on the stream. Your own hooks don't run in it either.
+  A proxy in front of each server would hold the calls without that, but couldn't use the sign-in that the program
+  keeps (#872). Where an organization's settings replace the policy, the turn doesn't start.
+- **A repository's settings still start programs as you.** Claude Code applies the environment that a project's
+  `.claude/settings.json` sets. cuadrilla clears the one variable that puts a program in front of an MCP server
+  (`CLAUDE_CODE_SHELL_PREFIX`); others, such as `PATH`, could still reach one (#911). "Nothing in a repository can
+  loosen it" is about what counts as allowed, and no protection from a repository that you wouldn't run.
 - Two people on one project each choose their own access. Nothing is shared.

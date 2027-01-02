@@ -38,6 +38,7 @@ OWN_SERVER = "orch"
 # Its only tools in the turn of an agent that is not a lead (the server keeps only these for
 # such a caller; the providers allow only these).
 MESSAGING_TOOLS = ("post_message", "read_inbox", "list_team", "memory_read")
+DESCRIBE_CHANGE = "describe_change"  # the tool of every agent with a connection (RunContext.held)
 
 
 # The permission mode of a small question of cuadrilla's own (base.QuickTurn), on a provider whose

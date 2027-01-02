@@ -3,7 +3,7 @@ its time is up.
 
 While it is on, `tick` approves the plan reviews that wait, answers the questions with the
 agent's own best guess (overnight.guess) and refuses what an agent asks approval for
-(approvals.py), and gives the OK that finished work waits for (core/done_means.py; no proof for a
+(approvals.py) and the changes it would make outside the code (outside_changes.py), and gives the OK that finished work waits for (core/done_means.py; no proof for a
 merge), each recorded as overnight mode's answer; gates pass in core/steps.py, which
 `tick` drives on through steps.resume. Memory cards, the waits of a step's cap, a failed
 step or a workflow's end, and work whose checks failed, stay for the owner. Once its time is up,
@@ -15,7 +15,7 @@ from __future__ import annotations
 import sys
 from typing import Any, Protocol
 
-from .. import approvals, connections, decisions, overnight, plans, step_runs
+from .. import approvals, connections, decisions, outside_changes, overnight, plans, step_runs
 from ..errors import OrchestratorError
 from ..store import Store
 from . import done_means, memories, steps
@@ -57,7 +57,8 @@ def tick(orch: Facade, launch: Launch) -> overnight.Window | None:
 
 def answer(orch: Facade, decision: decisions.Decision) -> bool:
     """Answer one open decision as overnight mode, when it is one it answers: a plan review
-    (approved), a request for approval (refused) or a question (overnight.guess). False when it
+    (approved), a request for approval or to change something outside the code (refused) or a
+    question (overnight.guess). False when it
     leaves it to the owner."""
     left = (memories.KIND, step_runs.KIND, connections.KIND, *decisions.ACTIONS)
     if decision.kind in left:
@@ -66,6 +67,8 @@ def answer(orch: Facade, decision: decisions.Decision) -> bool:
         return False
     if decision.kind == plans.KIND:
         given: Any = plans.APPROVE
+    elif decision.kind == outside_changes.KIND:
+        given = outside_changes.CANCEL  # nothing outside the code changes while nobody looks
     elif decision.kind == approvals.KIND:
         given = approvals.DENY  # what agents may do stays as the profile says
     elif decision.kind == done_means.KIND and done_means.asks_for_ok(orch.store, decision):

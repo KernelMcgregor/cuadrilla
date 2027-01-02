@@ -23,6 +23,7 @@ const OWN: Record<string, [did: string, doing: string, what: string]> = {
   pick_workflow: ["picked", "picking", "the workflow"],
   post_message: ["sent", "sending", "a message to its team"],
   propose_memory: ["proposed", "proposing", "something to remember"],
+  describe_change: ["described", "describing", "a change outside the code"],
   quick_action: ["asked", "asking", "for a Git action"],
   read_git: ["read", "reading", "the repositories' Git"],
   draw_diagram: ["drew", "drawing", "a diagram"],

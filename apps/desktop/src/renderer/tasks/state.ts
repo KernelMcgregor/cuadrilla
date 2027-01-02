@@ -176,6 +176,34 @@ export interface QuickActionRepo {
   skipped: string | null;
 }
 
+/** A change's outside the code (`card_of` in services/agentd/src/agentd/outside_changes.py). */
+export interface OutsideChange {
+  heading: string;
+  /** Its button, and the answer that does it. */
+  confirm: string;
+  /** Why it asks: "Production always asks." */
+  asks: string;
+  connection: string;
+  /** `test`, or `production`. */
+  environment: string;
+  tool: string;
+  /** The call's, as JSON, less what looks like a secret (`hidden`: something did). */
+  arguments: string;
+  hidden: boolean;
+  /** The agent's words; null: it gave none. */
+  setting: string | null;
+  /** Null: it couldn't be read. */
+  before: string | null;
+  /** From the call; null: the agent didn't say which argument it is. */
+  after: string | null;
+  /** Where the call has it, and how many values it sets besides; absent from an older service. */
+  argument?: string | null;
+  others?: number;
+  affects: string | null;
+  /** Goes with the answer, which is for the card as you saw it. */
+  version: string;
+}
+
 export interface DecisionView {
   id: number;
   agent_id: string;
@@ -189,14 +217,15 @@ export interface DecisionView {
   created_at?: string;
   /** `plan`: a plan review; `memory`: a memory card; `quick_action`: what a lead asks to do on your
    *  checkouts (chat/QuickActionCard.tsx); `issue_action`: an issue to file or change
-   *  (chat/IssueCard.tsx); null: a question or a question card. */
+   *  (chat/IssueCard.tsx); `outside_change`: a change in a service (chat/OutsideChangeCard.tsx);
+   *  null: a question or a question card. */
   kind?: string | null;
   /** A plan review: the plan file it is about. */
   plan_path?: string | null;
   /** Every question, the first one included; several for a question card. */
   questions?: { question: string; options: string[]; recommendation: string | null }[];
-  /** A memory card: the entry proposed; a quick action or an issue: its card. */
-  candidate?: MemoryEntry | QuickAction | IssueAction | null;
+  /** A memory card: the entry proposed; a quick action, an issue or a change outside the code: its card. */
+  candidate?: MemoryEntry | QuickAction | IssueAction | OutsideChange | null;
   agent_name?: string;
   /** `archived` (an answer restores it), `gone`, or null. */
   agent_state?: string | null;

@@ -19,7 +19,8 @@ import { wider } from "./sideways";
  *  committed in every place (`by-task`), `easy` with your checkout on other branches, to commit
  *  and push (`commit-to`), `easy` while main is merged into the chat's branch
  *  (`conflicts`), Ethera with a third repo and a develop ahead of main (`release`), the same where a
- *  chat asks to open its pull requests (`quick-action`), Ethera where a chat drafts an issue (`issue-draft`), `easy` with a develop, a release branch and
+ *  chat asks to open its pull requests (`quick-action`), a chat of Ethera that asks for two changes
+ *  outside the code (`outside-change`), Ethera where a chat drafts an issue (`issue-draft`), `easy` with a develop, a release branch and
  *  work to move between them (`move`), Ethera's chat with its plan drawn and waiting (`diagram-plan`) or with
  *  what it changed drawn (`diagram-changed`), Ethera with its map (`diagram-map`), Ethera with a chat whose
  *  copy of frontend could not be set up (`setup`), or no folder at all (`welcome`). */
@@ -38,6 +39,7 @@ export type Scene =
   | "release"
   | "move"
   | "quick-action"
+  | "outside-change"
   | "issue-draft"
   | "diagram-plan"
   | "diagram-changed"
@@ -1114,7 +1116,20 @@ SCREENS.push(
   nearest("61-connections-empty", "22-app-settings", ["settings"], 876),
   nearest("62-connections", "22-app-settings", ["settings"], 876),
   nearest("63-connection-detail", "22-app-settings", ["settings"], 876),
-  nearest("64-outside-change", "56-quick-action", ["chat", "chats"], 874),
+  {
+    // The exact call can be opened (ADR 0043), and nothing is said of putting it back (#882).
+    name: "64-outside-change",
+    scene: "outside-change",
+    uses: ["chat", "chats"],
+    show: async (page, { app }) => {
+      await chat(page, "Longer passwords and billing first");
+      const card = page.getByRole("region", { name: "Change WorkOS" });
+      await expect(card).toContainText("Now8 charactersAfter10 characters");
+      await expect(card.getByRole("button", { name: "Change it" })).toBeEnabled();
+      await fitsEveryWidth(page, app, ".outside-change");
+      await page.mouse.move(0, 0);
+    },
+  },
   nearest("65-code-and-service", "41-chat-what-happened", ["chat", "chats"], 881),
   nearest("66-changes-outside", "22-app-settings", ["settings"], 882),
   {

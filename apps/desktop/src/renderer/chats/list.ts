@@ -210,7 +210,7 @@ export function summary(
     case "waiting":
       if (chat.setup_failed?.length) return `Setup failed in ${listed(chat.setup_failed)}`;
       return asked(
-        decisions.find((each) => isOpen(each) && team.some(({ id }) => id === each.agent_id)),
+        decisions.filter((each) => isOpen(each) && team.some(({ id }) => id === each.agent_id)),
       );
     case "in_review":
       if (chat.lead?.status === "failed") return "The lead's last turn failed";
@@ -269,8 +269,12 @@ function steps(busy: readonly AgentView[], checklists: readonly Checklist[]): st
   return total > 0 ? `${done} of ${total} steps` : "";
 }
 
-function asked(decision: DecisionView | undefined): string {
+function asked([decision, ...more]: readonly DecisionView[]): string {
   if (decision?.kind === "plan") return "Plan ready for review";
+  if (decision?.kind === "outside_change") {
+    const changes = 1 + more.filter((each) => each.kind === "outside_change").length;
+    return changes === 1 ? "1 change needs your OK" : `${changes} changes need your OK`;
+  }
   if (decision?.kind === "quick_action") return "Waiting for your OK";
   if (decision?.kind === "issue_action") return "An issue needs your OK";
   if (decision?.kind === "memory") return "A memory waits for your OK";

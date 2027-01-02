@@ -383,7 +383,7 @@ function Conversation({
   const grouped = showing === null || showing === chat.id;
   const rows = grouped ? turns(shown, entries, seen, record?.more) : shown;
   const groups = rows.filter((row): row is Turn => row.type === "turn");
-  // The card of a quick action or an issue is in the conversation, under the latest turn of who asks for it.
+  // The card of a quick action, an issue or a change outside the code is in the conversation, under the latest turn of who asks for it.
   const family = new Set(teamOf(chat.id, agents).map((each) => each.id));
   const waiting =
     chat.state === "waiting" && !chat.archived
@@ -448,8 +448,7 @@ function Conversation({
   const asked = waiting.find(
     (each) => each !== aboutSetup && !actions.some(({ decision }) => decision === each),
   );
-  const cardsOf = (these: typeof actions) =>
-    these.map(({ card }) => card);
+  const cardsOf = (these: typeof actions) => these.map(({ card }) => card);
   const loose = actions.filter(({ decision }) => !lastTurn.has(decision.agent_id));
   const inRepos = chat.repos ?? [];
   // A file may be in a repository the chat did not change when its list was read.

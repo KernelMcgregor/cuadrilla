@@ -41,7 +41,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from . import config, diagrams, preview, providers
+from . import config, connection_access, diagrams, preview, providers
 from . import mcp as mcp_servers
 from .models import Agent
 from .providers.base import Support, Wiring
@@ -80,7 +80,7 @@ class Capability:
     origin: str | None = None  # an MCP server's: where its definition comes from
     # What an agent's turn gets when it is on, built for that agent, in place of its
     # provider's `on` wiring; a string is the reason it is skipped instead. None: `on` as is.
-    for_agent: Callable[[Agent], Wiring | str] | None = None
+    for_agent: Callable[[Agent], Wiring | str] | None = field(default=None, compare=False)
     # What it installs: `install` when it is turned on (core/grants.py; it raises
     # `install_error`, and nothing is turned on), `remove` once nothing has it on any more.
     install: Callable[[], None] | None = None
@@ -242,11 +242,20 @@ def check_name(name: Any) -> str:
     return name
 
 
-def mcp_capability(server: mcp_servers.Server) -> Capability:
-    """An MCP server as a capability: the providers with `carries_mcp_servers` carry it
-    (Claude; Codex not yet); on, the turn's MCP configuration gets the server; off, nothing."""
+def mcp_capability(server: mcp_servers.Server, store: Store | None = None) -> Capability:
+    """An MCP server as a capability: the providers with `carries_mcp_servers` that also answer
+    what their program asks carry it (Claude; Codex not yet), since each of its calls is held
+    (outside_changes.py); on, the turn's MCP configuration gets the server, unless the owner lets
+    the project's agents do nothing with it; off, nothing."""
     where = "a command" if server.transport == mcp_servers.STDIO else "a URL"
     on = Support(on=Wiring(mcp_servers={server.name: server.entry()}, mcp_tools=True))
+
+    def for_agent(agent: Agent) -> Wiring | str:
+        found = connection_access.find(store, server.name, agent.project) if store else None
+        return (
+            connection_access.OFF_NOTE if found and found.access == connection_access.OFF else on.on
+        )
+
     return Capability(
         name=server.capability,
         label=server.name,
@@ -256,11 +265,12 @@ def mcp_capability(server: mcp_servers.Server) -> Capability:
         providers={
             name: on
             for name, provider in providers.PROVIDERS.items()
-            if getattr(provider, "carries_mcp_servers", False)
+            if getattr(provider, "carries_mcp_servers", False) and hasattr(provider, "answer_ask")
         },
         docs="docs/mcp.md#what-works-today",
         kind=MCP_KIND,
         origin=server.origin,
+        for_agent=for_agent,
     )
 
 
@@ -270,7 +280,7 @@ def registry(store: Store | None) -> dict[str, Capability]:
     found = dict(REGISTRY)
     if store is not None:
         for server in mcp_servers.servers(store):
-            found.setdefault(server.capability, mcp_capability(server))
+            found.setdefault(server.capability, mcp_capability(server, store))
     return found
 
 
