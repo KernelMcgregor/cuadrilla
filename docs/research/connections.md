@@ -7,8 +7,8 @@ unverified, before the connections work (#872) is built.
 
 | Service | | Why |
 |---|---|---|
-| Azure | **go** | Uses the `az login` already there. It can't change a webhook: for that, the agent runs `az`. |
-| Microsoft Foundry | **go, with a token from `az`** | `agent_update` changes an agent's instructions. `claude mcp login` can't sign in to it. |
+| Azure | **go** | Uses the `az login` already there. It can't change a webhook: for that, the agent would run `az` (not tried). |
+| Microsoft Foundry | **go, with a token from `az`** | `agent_update` changes an agent's instructions. `claude mcp login` can't sign in to it. Depends on the owner letting cuadrilla handle that token ([point 7](#what-the-adr-must-take-in)); without it, the agent would run `az` (not tried). |
 | AWS (added at the owner's request) | **go** | Read and changed a password policy, in a simulated account. |
 | WorkOS | **no-go until tried** | The owner has no test environment and will try it. Until then: the signed-in dashboard in a shared Preview tab. |
 
@@ -23,7 +23,7 @@ Claude Code 2.1.358 and Codex 0.180.0 on a Mac, each with a temporary configurat
 
 Then the real Azure and Foundry servers, with the owner's own `az login`: only reading, apart from one
 agent made for the test and deleted after it. AWS ran against a simulated account on the same machine
-([moto](https://github.com/getmoto/moto)), with made-up keys. Each result is from one run unless it says otherwise.
+([moto](https://github.com/getmoto/moto) 5.2.7), with made-up keys. Each result is from one run unless it says otherwise.
 
 ## Answers about the programs
 
@@ -137,7 +137,8 @@ One real headless turn had Foundry and Azure together, with `--strict-mcp-config
 - **It can do what the WorkOS example asks.** The minimum password length was read (8), set to 10, read and
   put back, also from a real turn.
 - **It signs in with the AWS keys or profile already there.** Real ones were not tried.
-- **One tool, `call_aws`, both reads and changes.** An `ask` rule for it held the reads too. To hold only
+- **One tool, `call_aws`, both reads and changes.** It is marked as destructive, which is right for a change
+  and wrong for a read. The other, `suggest_aws_commands`, is marked as only reading. An `ask` rule for it held the reads too. To hold only
   changes, cuadrilla has to look at the command, in a `PreToolUse` hook.
 
 ### WorkOS
@@ -158,8 +159,8 @@ Read from their public addresses, with no account and no sign-in tried:
 1. Sign-in runs on a pseudo-terminal, with a time limit.
 2. The turn's copy of a definition is exact, and a connection can't be renamed without signing in again.
 3. "Needs sign-in" is read from the `init` line and from the tool error, never from the exit code.
-4. A call that changes something is held by an `ask` rule for its tool. Nothing holds it otherwise in
-   `auto` or on Autopilot.
+4. A call that changes something is held by an `ask` rule for its tool, or by a hook. Without one, nothing
+   holds it in `auto` or on Autopilot.
 5. Where one tool both reads and changes, a hook decides from the input.
 6. A tool without a hint counts as one that changes something, and the owner can correct a hint.
 7. There are three ways to sign in: `claude mcp login`, a program's own login already on the machine
@@ -171,3 +172,5 @@ Read from their public addresses, with no account and no sign-in tried:
 - WorkOS behind its sign-in, and Foundry with an app registration.
 - A real sign-in page in a real browser: the redirect was followed by a stand-in.
 - How long a held call can wait.
+- An `az login`, an AWS key or a Foundry token that runs out in the middle of a turn. Only the made-up server's
+  sign-in was ended: ending the owner's would have signed them out, and the token lasts over an hour.

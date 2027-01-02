@@ -141,7 +141,8 @@ Owners working alone may still run `pnpm lint` and `pnpm test` from the root.
 - `docs/overnight.md`: overnight mode: what it skips, what still holds, the morning summary.
 - `docs/workflows.md`: workflows: writing one, the presets, steps, roles, lookup, validation.
 - `docs/state.md`: backup and restore of the state, moving a home.
-- `docs/research/`: what spikes found, such as `archify.md` (diagrams) and `connections.md` (signing in to services).
+- `docs/research/`: what spikes found, such as `archify.md` (diagrams) and
+  `connections.md` (signing in to services).
 - `docs/releasing.md`: the version, PyPI and the release workflow.
 - `CHANGELOG.md`: what each release changed.
 - `ROADMAP.md`: where the project is heading.
