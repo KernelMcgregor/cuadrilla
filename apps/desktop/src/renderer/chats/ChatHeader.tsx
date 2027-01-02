@@ -81,7 +81,7 @@ export function ChatHeader({
   const waitsFor = (kind: string) =>
     chat.state === "waiting" &&
     openDecisions(state).some((each) => each.kind === kind && family.has(each.agent_id));
-  const toConfirm = waitsFor("quick_action");
+  const toConfirm = waitsFor("quick_action") || waitsFor("issue_action");
   const toApprove = waitsFor("plan");
   // The open chat's, which a header with its title is of.
   const { unfinished } = useConflicts();

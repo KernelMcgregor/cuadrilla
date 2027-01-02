@@ -1149,6 +1149,25 @@ describe("ChatPanel", () => {
     });
   });
 
+  it("draws an issue's card in the turn that asks, with no bar over the chat", async () => {
+    const plain = call.getMockImplementation() as (method: string, path: string) => unknown;
+    call.mockImplementation(async (method: string, path: string) => {
+      const reply = (await plain(method, path)) as { chats?: { state: string }[] };
+      if (path === "/api/projects/my-app/chats") reply.chats![0].state = "waiting";
+      return reply;
+    });
+    await open();
+    const where = { source: "github", name: "web", host: "GitHub", at: "github.com/my-org/web", public: false, labels: [] };
+    const card = {
+      action: "close", heading: "Close #12", confirm: "Close it", asks: "", where, version: "a1b2",
+      issue: { label: "#12", title: "Login fails" }, title: null, body: null, labels: [], unlabel: [], issues: [],
+    };
+    const decision = { id: 8, agent_id: "lead-1a2b", kind: "issue_action", question: "?", candidate: card };
+    act(() => pushState({ ...STATE, decisions: [decision] }));
+    expect((await screen.findByRole("region", { name: "Close #12" })).closest("li")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Waiting on you" })).toBeNull();
+  });
+
   it("says that the change is ready to test while the chat waits for your answer", async () => {
     const plain = call.getMockImplementation() as (method: string, path: string) => unknown;
     call.mockImplementation(async (method: string, path: string) => {

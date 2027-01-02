@@ -20,6 +20,8 @@ export interface NewChatShown {
   text?: string;
   /** Whether it opens at its list of workflows. */
   picksWorkflow?: boolean;
+  /** Why the chat that was asked for elsewhere didn't start: it is here to try again. */
+  error?: string;
 }
 
 let shown: NewChatShown | null = null;
@@ -40,6 +42,10 @@ export const openNewChat = (
 /** New chat, about something: its message begins with `text`. */
 export const openNewChatAbout = (text: string): void =>
   tell({ issue: null, workflow: null, branch: null, repo: null, text });
+
+/** New chat on an issue, after starting one on it elsewhere failed. */
+export const openNewChatAgain = (issue: ListedIssue, workflow: string | null, error: string): void =>
+  tell({ issue, workflow, branch: null, repo: null, error });
 
 /** New chat, at its list of workflows. */
 export const openWorkflowPick = (): void =>

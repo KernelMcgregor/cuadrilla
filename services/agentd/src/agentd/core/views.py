@@ -50,6 +50,8 @@ class Facade(Protocol):
 
     def overnight_tick(self) -> Any: ...
 
+    def signed_in_tick(self) -> None: ...
+
     def board_sync(self) -> dict[str, Any]: ...
 
 
@@ -262,6 +264,7 @@ def overview(
         orch.settle_chats()
         orch.tidy_worktrees()
         orch.overnight_tick()  # never raises
+        orch.signed_in_tick()  # nor does this
         orch.board_sync()  # throttled, never raises
     marks = orch.store.archived(project)
     views = []

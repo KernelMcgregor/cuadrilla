@@ -25,7 +25,8 @@ asks where a memory candidate goes (Decision.candidate; core/memories.py), and i
 writes it. One of kind 'permission' asks for what the chat's profile does not allow
 (approvals.py), and one of kind 'quick_action' before cuadrilla changes branches or pull requests
 for a lead (core/quick_actions.py), or of kind 'issue_action' before it files or changes an issue
-(core/issue_actions.py).
+(core/issue_actions.py). One of kind 'connection' asks to sign in to a service again
+(core/connections.py).
 """
 
 from __future__ import annotations
@@ -72,7 +73,7 @@ class Decision:
     run_id: int | None = None
     note: str | None = None
     # 'plan': a plan review (plans.py); 'memory'; 'step'; 'permission' (approvals.py);
-    # 'quick_action'; 'issue_action'; None: a question.
+    # 'quick_action'; 'issue_action'; 'connection'; None: a question.
     kind: str | None = None
     plan_path: str | None = None
     # Every question (a card of one for a single question), each {question, options,
@@ -81,7 +82,8 @@ class Decision:
     answers: list[str] = field(default_factory=list)
     for_message: int | None = None  # the team message a lead forwarded (its sender is told)
     # kind 'memory': the entry proposed (memories); kind 'permission': the request (approvals);
-    # kinds 'quick_action' and 'issue_action': the card (core/quick_actions.py, issue_actions.py).
+    # kinds 'quick_action' and 'issue_action': the card (core/quick_actions.py, issue_actions.py);
+    # kind 'connection': {"server"}.
     candidate: dict[str, Any] | None = None
     answered_by: str | None = None  # 'overnight': overnight mode answered (overnight.py)
 

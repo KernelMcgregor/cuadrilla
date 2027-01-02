@@ -16,7 +16,7 @@ from typing import Any
 
 from .. import commit_guard, config, memory_guard, ownership_guard, permissions, plan_guard
 from ..loadout import Loadout
-from ..models import ASK, Agent, Ask, Event, Usage
+from ..models import ASK, SIGN_IN, Agent, Ask, Event, Usage
 from . import kit
 from .base import (
     NOTIFICATION_RESULT,
@@ -666,6 +666,9 @@ EDIT_TOOLS = {  # tool -> the name of its path in the input
     "Write": "file_path",
     "NotebookEdit": "notebook_path",
 }
+# How the result of an MCP server's tool begins when its sign-in ran out and can't be renewed (seen
+# with Claude Code 2.1.358). The turn itself ends as a success.
+SIGN_IN_AGAIN = re.compile(r'(?:Error: )?MCP server "([^"]+)" needs you to sign in')
 EXIT_CODE = re.compile(r"(?:Error: )?Exit code (\d+)")  # how a failed command's result begins
 
 
@@ -676,6 +679,7 @@ class Stream(kit.JsonLines):
         self.created: dict[str, str] = {}  # TaskCreate calls without a result: id -> the subject
         self.shell_calls: set[Any] = set()  # their ids
         self.edit_calls: dict[Any, str] = {}  # id -> the file's path
+        self.server_calls: dict[Any, str] = {}  # calls to an MCP server's tools: id -> the server
 
     def on_json(self, data: dict) -> list[Event]:
         kind = data.get("type")
@@ -812,6 +816,8 @@ class Stream(kit.JsonLines):
                 path = EDIT_TOOLS.get(call.name) if isinstance(given, dict) else None
                 if call.name == SHELL_TOOL:
                     self.shell_calls.add(call.id)
+                elif call.name.startswith("mcp__"):
+                    self.server_calls[call.id] = call.name.split("__")[1]
                 elif path and isinstance(given.get(path), str):
                     self.edit_calls[call.id] = given[path]
                 events.append(
@@ -875,6 +881,10 @@ class Stream(kit.JsonLines):
                 call.edits = [file_edit(self.edit_calls[call.id], found)]
             if failed:
                 events.append(Event("tool_result", "error: " + brief(content), call=call))
+                # Only of itself: what a service answers says nothing about another one.
+                asks = SIGN_IN_AGAIN.match((call.output or "").strip())
+                if asks and asks.group(1) == self.server_calls.get(call.id):
+                    events.append(Event(SIGN_IN, asks.group(1)))
             elif call.id:
                 events.append(Event(TOOL_DONE, call=call))
         return events

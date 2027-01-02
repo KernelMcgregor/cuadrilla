@@ -86,6 +86,9 @@ export function NewChat({
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (shown?.error !== undefined) setError(shown.error);
+  }, [shown]);
   // While a dictation writes into the box, it is read-only and can't be sent.
   const dictated = useDictated();
   const { dictating } = dictated;

@@ -33,6 +33,7 @@ from . import (
     chat_ports,
     checklists,
     config,
+    connections,
     copies,
     decisions,
     edits,
@@ -78,12 +79,14 @@ from .core import (
     worktree_setup,
     worktrees,
 )
+from .core import connections as connection_ops
 from .models import (
     CHECKLIST,
     COMPACT,
     CONTEXT_FIELDS,
     MESSAGE,
     NOTIFICATION,
+    SIGN_IN,
     TOOL_DONE,
     Agent,
     Event,
@@ -601,6 +604,8 @@ def execute(
         ctx = dataclasses.replace(ctx, wirings=granted.wirings)
         invocation = provider.invocation(ctx)
     noted_capabilities = note_capabilities(store, run.id, agent.id, granted, timeline, unset)
+    left_out = {name: f"{connections.SKIPPED}: {why}" for name, why in unset.items()}
+    connection_ops.turn_began(store, run, agent, left_out)
     given = set(wired_servers(granted.wirings))  # the servers the turn has from capabilities
     plain_ctx = dataclasses.replace(ctx, loadout=dataclasses.replace(ctx.loadout, memory=False))
     # Owned paths and plan review have no fallback: their canary is tried on every turn.
@@ -645,6 +650,12 @@ def execute(
                 noted_capabilities = note_server_statuses(
                     store, run.id, noted_capabilities, given, event.mcp
                 )
+                seen = {name: status for name, status in event.mcp.items() if name in given}
+                connection_ops.turn_began(store, run, agent, seen)
+            return
+        if event.kind == SIGN_IN:
+            if event.text in given:
+                connection_ops.ran_out(store, run, agent, event.text)
             return
         if event.kind == ASK and event.ask:
             # Once the turn stops, nothing more of it runs.

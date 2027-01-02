@@ -184,6 +184,18 @@ describe("planFacts", () => {
 });
 
 describe("InboxPanel", () => {
+  it("draws an issue's card, which answers it", async () => {
+    const where = { source: "github", name: "web", host: "GitHub", at: "github.com/my-org/web", public: true, labels: [] };
+    const candidate = {
+      action: "create", heading: "New issue", confirm: "File it", asks: "", where, issue: null,
+      title: "Login fails", body: "It does", labels: [], unlabel: [], issues: [], version: "a1b2",
+    };
+    decisions = [decision(8, { kind: "issue_action", candidate })];
+    render(<InboxPanel chats={[]} />);
+    await userEvent.click(within(await card(8)).getByRole("button", { name: "File it" }));
+    expect(call).toHaveBeenCalledWith("POST", "/api/decisions/8/answer", { answer: "File it", version: "a1b2" });
+  });
+
   it("says what waits and of which chat, and what happens without an answer in the form", async () => {
     render(<InboxPanel chats={[{ ...FINISHED, id: "lead-1a2b", title: "Pick a store" }]} />);
 

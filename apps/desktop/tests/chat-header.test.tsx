@@ -173,6 +173,13 @@ describe("ChatHeader", () => {
     expect(screen.getByText("Plan waiting for you")).toBeTruthy();
   });
 
+  it("says that an issue waits for your OK", () => {
+    const asked = { id: 8, agent_id: CHAT.id, question: "New issue?", kind: "issue_action" };
+    const state = live([{ ...LEAD, status: "done" }], { decisions: [asked] });
+    render(<ChatHeader chat={{ ...CHAT, state: "waiting" }} project="my-app" state={state} />);
+    expect(screen.getByText("Waiting for your OK")).toBeTruthy();
+  });
+
   it("says that a chat is ready to test", () => {
     const ready = { chat: CHAT.id, project: "my-app", round: 1, since: null, preview: true, commits: "you" };
     const state = live([{ ...LEAD, status: "done" }, CORE], { ready: [ready] });

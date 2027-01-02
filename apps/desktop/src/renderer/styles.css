@@ -8133,6 +8133,153 @@ div.chat-settings-row {
   font-size: var(--text-sm);
 }
 
+/* An issue to file or to change (docs/design/67). */
+.issue-draft .quick-action-body {
+  gap: 8px;
+}
+
+.issue-draft-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}
+
+.issue-draft-row > :first-child {
+  flex: none;
+  width: 92px;
+  color: var(--text-muted);
+}
+
+.issue-draft-row > :last-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.issue-draft-row > :last-child > .ui-icon {
+  margin-right: 4px;
+  vertical-align: -2px;
+}
+
+.issue-draft-row .ui-badge {
+  padding: 1px 7px;
+  border: 0;
+  background: var(--surface-selected);
+}
+
+.issue-draft-row .ui-badge[data-tone="waiting"] {
+  background: var(--surface-waiting-strong);
+}
+
+.issue-draft-labels {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.issue-draft-labels > .ui-badge {
+  white-space: normal;
+}
+
+.issue-draft-labels .ui-icon-button {
+  width: 22px;
+  height: 22px;
+  margin-left: -6px;
+}
+
+.issue-draft-labels .ui-icon-button .ui-icon {
+  width: 11px;
+  height: 11px;
+}
+
+.issue-draft-labels .ui-menu-items {
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.issue-draft-title,
+.issue-draft-text {
+  box-sizing: border-box;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-row);
+  background: var(--surface);
+}
+
+.issue-draft-title {
+  min-height: 37px;
+  padding: 8px 11px;
+  font-weight: var(--weight-strong);
+  resize: none;
+  field-sizing: content;
+}
+
+.issue-draft-text {
+  position: relative;
+  padding: 10px 12px;
+  cursor: text;
+}
+
+.issue-draft-text > textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 120px;
+  margin-bottom: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  resize: none;
+  field-sizing: content;
+}
+
+.issue-draft-text > textarea:focus-visible {
+  outline: none;
+}
+
+.issue-draft-text:has(> textarea:focus-visible) {
+  border-color: var(--accent);
+}
+
+.issue-draft-text > .ui-markdown {
+  gap: 3px;
+}
+
+.issue-draft-text > .ui-markdown > .md-title:not(:first-child) {
+  margin-top: 5px;
+}
+
+/* There once you point at the text, or reach it with the keyboard: a click on the text does the same. */
+.issue-draft-text > .ui-icon-button {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  opacity: 0;
+}
+
+.issue-draft-text:hover > .ui-icon-button,
+.issue-draft-text > .ui-icon-button:focus-visible {
+  opacity: 1;
+}
+
+.issue-draft ol {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.issue-draft details[open] {
+  display: grid;
+  gap: 8px;
+}
+
+.issue-draft details > summary {
+  color: var(--text);
+}
+
 .chat .turn-asks {
   display: grid;
   gap: 8px;

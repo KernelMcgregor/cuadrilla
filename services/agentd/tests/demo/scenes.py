@@ -32,7 +32,7 @@ from agentd import (
     workflow_picks,
     worktree_setup,
 )
-from agentd.core import quick_actions
+from agentd.core import issue_actions, quick_actions
 from agentd.core.new_pull import Repo
 from agentd.core.quick_plans import Part, Plan, Request
 
@@ -1004,29 +1004,9 @@ def hands_on(seed: Seed, folder: Path) -> None:
             seed.done(lead, minutes)
 
 
-def setup(seed: Seed, folder: Path) -> None:
-    """What sets up the copies of Ethera's repos (screen 68): chosen for frontend, only found for
-    backend; and a chat whose copy of frontend could not be set up (screen 69), with the rest of its
-    list."""
+def few(seed: Seed) -> Path:
+    """The other chats of a short list of Ethera's (screens 67 and 69); where its worktrees are."""
     day = 60 * 24
-    for name, lock in (("backend", "uv.lock"), ("frontend", "pnpm-lock.yaml")):
-        when = seed.now - timedelta(days=2)
-        repo.commit(folder / name, f"Lock what {name} needs", {lock: "# demo\n"}, when)
-    # What the env files hold is made up. In backend its own start from a file for worktrees.
-    values = [f"SETTING_{number}=demo\n" for number in range(12)]
-    for name, path, text in (
-        ("backend", ".env", "".join(values)),
-        ("backend", ".env.worktree", "".join(values)),
-        ("frontend", ".env.local", "".join(values)),
-        ("frontend", "packages/mail/.env", "".join(values[:3])),
-    ):
-        (folder / name / path).parent.mkdir(parents=True, exist_ok=True)
-        (folder / name / path).write_text(text)
-        with open(folder / name / ".git/info/exclude", "a") as rules:
-            rules.write(f"/{path}\n")
-    env_files.choose(seed.store, seed.project, "backend", env_files.LEAD)
-    frozen = "pnpm install --frozen-lockfile"
-    worktree_setup.confirm(seed.store, seed.project, "frontend", frozen)
     places = Path(seed.store.path).parent / "worktrees" / seed.project.name
     for id_, title, minutes, state in [
         ("billing-seats", "Team seats on the billing page", 0, "working"),
@@ -1046,6 +1026,87 @@ def setup(seed: Seed, folder: Path) -> None:
             seed.asks(lead, run, minutes, TRIAL_PLAN, ["Go ahead", "Change it"])
         if state == "done":
             seed.done(lead, minutes)
+    return places
+
+
+def issue_draft(seed: Seed) -> None:
+    """A chat asked to set up an issue (screen 67): its lead's draft waits for your OK."""
+    places = few(seed)
+    asked = "exports die for big teams. set up an issue for this"
+    chat = seed.agent(
+        "big-exports", "lead", "lead", "claude", OPUS, places / "big-exports", 0.4, branch="",
+        title="Exports fail for big teams",
+    )  # fmt: skip
+    workflow_picks.open_pick(seed.store, chat)
+    workflow_picks.choose(seed.store, chat, workflow_picks.NONE, "")
+    run = seed.run(chat, asked, 0.4, 0.25, cost=0.03, model=OPUS, tokens=3000)
+    seed.record(chat, chat, run, 0.4, "message", "user", asked)
+    said = (
+        "I looked for an open issue and found none about this. #188 is about the file’s name, not the"
+        " timeout. Here’s the draft. You can edit it before it goes."
+    )
+    seed.record(chat, chat, run, 0.25, "reply", chat, said)
+    request = {
+        "action": issue_actions.CREATE,
+        "where": "backend",
+        "at": "github.com/ethera/backend",
+        "issue": "",
+        "title": "CSV export times out above 10,000 invoices",
+        "body": (
+            "### What’s wrong\nExporting a large team’s invoices fails after 30 seconds, and the"
+            " button gives no message.\n\n### Where\n`backend/app/csv.py:41` reads every invoice"
+            " before it writes the first line.\n\n### Done when\n50,000 invoices export without a"
+            " timeout, and the button shows progress."
+        ),
+        "labels": ["bug", "area: export"],
+        "unlabel": [],
+        "issues": [],
+    }
+    labels = ["bug", "enhancement", "documentation", "area: export", "area: billing"]
+    where = {
+        "source": "github", "name": "backend", "host": "GitHub", "at": request["at"],
+        "public": True, "labels": labels,
+    }  # fmt: skip
+    card = issue_actions.card_of(
+        request,
+        {"where": where, "issue": None},
+        "Your profile asks before something is posted as you.",
+    )
+    card["asked"] = request
+    agent = seed.store.get_agent(chat)
+    assert agent
+    question = decisions.item(issue_actions.question_of(card), [card["confirm"], "Cancel"], None)
+    with seed.store.connection() as conn:
+        asked_as = decisions.insert(conn, agent, [question], issue_actions.KIND, candidate=card)
+        conn.execute(
+            "UPDATE decisions SET created_at = ?, run_id = ? WHERE id = ?",
+            (seed.at(0.25), run, asked_as),
+        )
+
+
+def setup(seed: Seed, folder: Path) -> None:
+    """What sets up the copies of Ethera's repos (screen 68): chosen for frontend, only found for
+    backend; and a chat whose copy of frontend could not be set up (screen 69), with the rest of its
+    list."""
+    for name, lock in (("backend", "uv.lock"), ("frontend", "pnpm-lock.yaml")):
+        when = seed.now - timedelta(days=2)
+        repo.commit(folder / name, f"Lock what {name} needs", {lock: "# demo\n"}, when)
+    # What the env files hold is made up. In backend its own start from a file for worktrees.
+    values = [f"SETTING_{number}=demo\n" for number in range(12)]
+    for name, path, text in (
+        ("backend", ".env", "".join(values)),
+        ("backend", ".env.worktree", "".join(values)),
+        ("frontend", ".env.local", "".join(values)),
+        ("frontend", "packages/mail/.env", "".join(values[:3])),
+    ):
+        (folder / name / path).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name / path).write_text(text)
+        with open(folder / name / ".git/info/exclude", "a") as rules:
+            rules.write(f"/{path}\n")
+    env_files.choose(seed.store, seed.project, "backend", env_files.LEAD)
+    frozen = "pnpm install --frozen-lockfile"
+    worktree_setup.confirm(seed.store, seed.project, "frontend", frozen)
+    places = few(seed)
 
     asked = "Add a “paid on” date to invoices, in the table and on the page."
     chat = seed.agent(

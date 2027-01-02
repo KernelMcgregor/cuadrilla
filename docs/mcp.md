@@ -1,9 +1,9 @@
 # MCP servers
 
-> **Phase 1 is built; the rest is a design.** [What works today](#what-works-today) describes
-> what you can use now: MCP servers that you add in cuadrilla, given to Claude agents as
-> capabilities. Everything from [Design of the later phases](#design-of-the-later-phases) on
-> is **not built yet**: the commands, options, pages and endpoints it describes do not exist.
+> **Phase 1 and connections are built; the rest is a design.** [What works today](#what-works-today)
+> describes what you can use now: MCP servers that you add in cuadrilla, given to Claude agents as
+> capabilities, their status and signing in to them. Unless it is marked built, everything from [Design of the later phases](#design-of-the-later-phases) on
+> is **not built yet**: those commands, options, pages and endpoints do not exist.
 > Facts are marked **[documented]** (in the public Claude Code or Codex docs; sources at the
 > end), **[observed]** (seen on one machine, with Claude Code 2.1.322 unless
 > another version is named) or **[unverified]**.
@@ -40,7 +40,8 @@ on and off at the same levels as `chrome`: globally, per project, per role and p
 ## What works today
 
 Phase 1 of the [phases](#phases): servers added in cuadrilla, a local command (stdio) or a
-remote URL (HTTP), turned on and off as capabilities, and passed to Claude agents' turns.
+remote URL (HTTP), turned on and off as capabilities, and passed to Claude agents' turns; and from
+M14, [connections](#connections): a service with its status and your sign-in.
 
 > **A server that needs a key:** type it once with `cuadrilla mcp key NAME`. It goes to your Mac's
 > Keychain, and every turn that has the server gets it, also one that the background service
@@ -111,9 +112,14 @@ role tester (my-app): mcp:docs-db on
 `TARGET` is the command, or the URL's origin only (scheme, host and port: no path and no
 query). `GLOBAL` and `PROJECT` are the levels as in `cuadrilla capabilities`, and the lines
 below the table are the roles' settings. `LAST STATUS` is the server's status at the latest
-turn that recorded one for it ([Its status](#what-the-agents-turn-gets)), such as
-`connected`, `needs-auth` or `skipped: DOCS_DB_URL is not set`; `-`: none yet. Without
-servers, the command says how to add one.
+turn that recorded one for it ([Its status](#what-the-agents-turn-gets)) or at a check since, such as
+`connected`, `needs-auth` or `skipped: DOCS_DB_URL is not set`; `-`: none yet.
+`cuadrilla mcp --refresh` checks every server now: it starts the local ones and connects to the
+others. Without servers, the command says how to add one.
+
+`cuadrilla mcp login remote-docs` signs in to a remote server and waits for you
+([Connections](#connections)). The first time it needs `--also-claude-code`, your word that the
+server may also go into your own Claude Code configuration. Both are yours alone, as `add` is.
 
 ```
 $ cuadrilla mcp show docs-db --project my-app
@@ -285,6 +291,71 @@ What works today:
   in a shell that has them set, or from such a shell with `cuadrilla spawn`, `send` or `ask`
   (and in what those agents start in turn)
 
+### Connections
+
+A **connection** is an MCP server that you connect for a project: a service such as WorkOS, for test or
+for production ([ADR 0043](adr/0043-beyond-the-code.md)). The page for it in the desktop app is not built
+yet (#876); what it uses is the [API](#the-api-of-connections).
+
+- **Services ready to pick:** WorkOS, Azure, Microsoft Foundry, Vercel, Supabase and Sentry, listed in
+  [`services.json`](../services/agentd/src/agentd/services.json) with their address, what they reach and
+  how they sign in. Any other server is connected by its address or its command, under the same rules as
+  [`cuadrilla mcp add`](#adding-a-server). Microsoft Foundry is listed but can't be connected yet: it
+  refuses the sign-in Claude Code offers ([the spike](research/connections.md)). Azure is a program on your
+  machine that uses your `az login`.
+- **Test or production** is always asked. One service can be connected twice, once for each, and each has
+  a sign-in of its own. A server added with `cuadrilla mcp add` counts as production.
+- **Who has it:** the leads of that project, from their next turn; not their workers, and not your other
+  folders unless you say so. `cuadrilla mcp on` is unchanged: it reaches every agent of its level.
+- **Only with the strict loadout:** signing in puts the server in your own Claude Code configuration, so an
+  agent whose loadout has `mcp = inherit` gets it from there, as all your servers.
+- **Status:** connected, needs sign-in, failed with the reason, off, or not checked yet. cuadrilla asks
+  Claude Code, which starts or connects to that one server, without a model. It happens when the page
+  opens, for what wasn't checked in the last ten minutes, and on **Check now**; never in the background.
+  A turn that starts with the server updates it too. `cuadrilla mcp` shows the same status.
+- **Signing in** is for servers at an address. cuadrilla runs `claude mcp login` on a pseudo-terminal: your
+  browser opens, and you have five minutes. Claude Code keeps the sign-in; cuadrilla throws away what
+  the command prints, and never reads, stores or passes on a token. Claude Code signs in only to
+  servers of its own configuration, so cuadrilla first adds the server there, and asks you before it
+  does: **your own Claude Code sessions will see it too**. Use the status to see how it went.
+- **A program** (stdio) has a sign-in of its own, such as `az login`: run it in a terminal, then check again.
+- **A server with a [key](#keys)** has no sign-in: a check uses the key as a turn does, and a wrong one is
+  replaced, not signed in to.
+- **Disconnecting** removes the server, its keys and every level that names it, and what waits for it in the Inbox.
+  If cuadrilla added it to your Claude Code configuration, it signs out and removes it there; one you
+  had there before stays as it was. When Claude Code can't, the answer says what to run.
+
+### A sign-in that runs out
+
+When a call fails because the service wants you to sign in again, or a turn starts without a connection
+that has worked before:
+
+1. The turn says `WorkOS (test) needs you to sign in again.` and goes on with what doesn't need it.
+2. The Inbox gets one item for each agent, with **Sign in** and **Go on without it**.
+3. **Sign in** opens your browser. Once the service answers again, the item closes and the agent gets a
+   message to go on with what needed it. A sign-in that doesn't work leaves the item there. Signing in
+   any other way does the same, once a check or another turn finds the service connected.
+4. Until you answer, the chat waits for you, as with any question: its workflow's next step and its
+   [done means](automation.md) checks don't start, overnight too. After **Go on without it** the agent
+   isn't asked again until the service has worked since.
+
+Only you answer it: [overnight mode](overnight.md) leaves it for you. Only Claude Code's own error for a call
+to that server counts, not a text that a tool returns.
+
+### The API of connections
+
+Every one of these needs the owner's secret when the desktop app started the service
+([ADR 0028](adr/0028-permissions-per-harness.md)), reading included, and is refused in an agent's turn.
+
+| endpoint | does |
+|---|---|
+| `GET /api/projects/<name>/connections` | `{project, connections, services}`. A connection: `name`, `service`, `title`, `line`, `environment`, `project`, `transport`, `target`, `reaches`, `state` (`connected`, `needs_sign_in`, `failed`, `off`, `unchecked`, `signing_in`), `why`, `checked_at`, `signs_in` (`browser`, `key` or `program`), `keys` (each `variable`, whether it is `set`, and `set_at`), `sign_in_command`, `in_claude_code`. A service: `id`, `title`, `line`, `target`, `signs_in`, `sign_in_command`, `unavailable` (why it can't be connected, or null) and `connected` (its environments). Checks nothing. |
+| `POST /api/projects/<name>/connections` | Connects `{"service": "workos", "environment": "test"}`, or `url` with `headers`, or `command` with `args` and `env`, with a `title`. `"every_project": true` for the leads of every folder. Returns the connection. |
+| `POST …/connections/check` | Reads the statuses that are older than ten minutes; with `"now": true` all, with `"connection": NAME` that one. Returns the list. |
+| `POST …/connections/<connection>/sign-in` | Starts the sign-in and returns at once, `signing_in`. Without `"claude_code": true` it is refused while the server isn't in your Claude Code configuration. |
+| `POST …/connections/<connection>/cancel` | Stops a sign-in under way. |
+| `POST …/connections/<connection>/disconnect` | `{removed, note}`; `note`: what is left for you to do, or null. |
+
 ### Safety in phase 1
 
 - **What it reaches.** cuadrilla writes each server's `reaches` line, shown in the lists and in
@@ -309,12 +380,11 @@ What works today:
 
 - Only servers added in cuadrilla. Your own Claude Code servers, plugin servers and claude.ai
   connectors are not listed and cannot be given to agents (phases 2 and 9).
-- No status check of its own: `LAST STATUS` comes from agents' turns only (phase 2).
 - No tool list or token cost per server (phase 3), and no per-server tool allowlist: an agent
   that has a server gets all its tools (phase 5).
-- No OAuth sign-in: a server that needs one reports `needs-auth` and gives no tools (phase 7).
-- No dashboard page for MCP servers, and no HTTP endpoints to add or remove them (phases 4
-  and 6), only for their [keys](#keys).
+- A server at an address signs in only as Claude Code can: the service must let it register itself.
+  Microsoft Foundry doesn't.
+- No page for MCP servers yet (#876).
 - Codex agents skip every server (phase 8), and so do OpenCode agents
   ([OpenCode](#opencode)).
 - The background service passes no variable other than its few on to turns: a server that
@@ -407,6 +477,10 @@ definitions redacted, the way `claude mcp get` shows plugin servers: `env` as
 `NAME=[REDACTED]`, header values hidden, URLs as origin only.
 
 ### Status: `claude mcp list`
+
+**Built for the servers added in cuadrilla (#872), in another way:** Claude Code is started with that one
+server and asked with the status control request, which gives the reason of a failure and needs no reading
+of printed lines ([Connections](#connections)). What follows is the design for finding your own servers.
 
 What the CLI offers:
 
@@ -787,8 +861,8 @@ badges show them.
 
 **Decided** ([question 12](#decisions)): a group `cuadrilla mcp`, whose `on`, `off` and
 `inherit` are the capability commands for `mcp:<name>`. Phase 1 built the list, `show`,
-`on`, `off`, `inherit`, `add` and `remove` ([What works today](#what-works-today)); the
-lines marked *planned* do not exist yet.
+`on`, `off`, `inherit`, `add` and `remove`, and M14 `login` and the status check
+([What works today](#what-works-today)); the lines marked *planned* do not exist yet.
 
     cuadrilla mcp [--project P] [--json]                # built: the list with levels, status
     cuadrilla mcp show NAME [--project P] [--json]     # built: definition (as shown), levels
@@ -796,11 +870,10 @@ lines marked *planned* do not exist yet.
     cuadrilla mcp add NAME --command CMD [--arg A]… [--env NAME='${VAR}']… [--reaches TEXT]   # built
     cuadrilla mcp add NAME --url URL [--header 'Name: ${VAR}']… [--reaches TEXT]             # built
     cuadrilla mcp remove NAME                          # built: cuadrilla's own servers only
-    cuadrilla mcp --refresh                            # planned (phase 2): check the status now
+    cuadrilla mcp --refresh                            # built (M14): check the status now
     cuadrilla mcp tools NAME [--only a,b | --all]      # planned (phase 5): the allowlist
     cuadrilla mcp measure NAME [--project P]           # planned (phase 3): the probe
-    cuadrilla mcp add NAME --url URL --also-claude-code   # planned (phase 6)
-    cuadrilla mcp login NAME [--project P]             # planned (phase 7): claude mcp login
+    cuadrilla mcp login NAME [--also-claude-code]      # built (M14): claude mcp login
 
 `cuadrilla mcp on jira --role tester` is the same as
 `cuadrilla capabilities on mcp:jira --role tester`. `cuadrilla capabilities` lists MCP servers
@@ -817,7 +890,8 @@ The list as planned once phases 2 to 5 add origins, statuses, tools and cost:
 
 ### The JSON API (planned)
 
-None of these endpoints exists yet (phase 4). Those for [keys](#keys) do.
+None of these endpoints exists yet (phase 4). M14 built [those of connections](#the-api-of-connections), which
+add, remove, check and sign in, and those for [keys](#keys).
 
 | endpoint | does |
 |---|---|
@@ -892,18 +966,18 @@ Rules for added servers:
   configuration.
 
 **OAuth servers.** A remote server that signs in with OAuth must be in Claude Code's own
-configuration. The add form's **Also add to Claude Code (user scope)** checkbox, and
-the planned option `--also-claude-code` of `cuadrilla mcp add` (phase 6), say exactly that:
+configuration. Built (M14) where you sign in, not where you add: the API's `claude_code` and the option
+`--also-claude-code` of `cuadrilla mcp login` say exactly that:
 
 > Your own Claude Code sessions will see this server too.
 
 Only with it does cuadrilla run
-`claude mcp add-json NAME '<definition>' --scope user`, and Claude Code writes its file.
-The server is then a `claude-user` server, signed in with `claude mcp login`.
+`claude mcp add-json --scope user NAME -`, with the definition on its input, and Claude Code writes its
+file. The server stays one of cuadrilla's, which takes it out there when you remove it.
 
 ### Signing in
 
-Claude Code runs OAuth itself:
+Built (M14, [Connections](#connections)), but for the page. Claude Code runs OAuth itself:
 
 - `/mcp` in an interactive session, or `claude mcp login NAME` in a shell. **[documented]**
 - `claude mcp login` works for HTTP, SSE and claude.ai connector servers. **[documented]**
@@ -995,17 +1069,20 @@ All of it is additive.
   - `created_at`, `updated_at`
 
   Rows for discovered servers carry only the allowlist and pin.
-- **New table `mcp_checks`.**
-  - `name`, `project` (`''` for none), `status`, `detail` (one line)
+- **New table `connections`** (built in M14): `name` (the server's), `service`, `title`, `environment`,
+  `project`, `in_claude` (whether cuadrilla added it to your Claude Code configuration), `status`, `why`
+  (one line), `checked_at`, `worked_at` (when it was last seen connected). It took the place of the status in `mcp_checks`.
+- **New table `mcp_checks`** (phase 3).
+  - `name`
   - `tools` (JSON: name, hints, tokens listed and deferred)
-  - `definition_hash`, `cli_version`, `checked_at`
+  - `definition_hash`, `cli_version`
 
   It is a cache that can be deleted.
-- Both tables are created with `CREATE TABLE IF NOT EXISTS`. Existing databases open
+- The tables are created with `CREATE TABLE IF NOT EXISTS`. Existing databases open
   without a manual step. `tests/test_store.py` covers an old database and the new code, and
   an old code path against a new database.
 - **Outside cuadrilla.** `~/.claude.json` is changed only by Claude Code, and only through
-  the planned `--also-claude-code`.
+  `--also-claude-code` or the API's `claude_code`, and when what they added is removed.
 
 ## Phases
 

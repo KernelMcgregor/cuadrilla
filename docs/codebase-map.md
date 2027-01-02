@@ -76,6 +76,7 @@ lists ([`store.py:346`](../services/agentd/src/agentd/store.py#L346) `RUN_META_A
 | `notices`, `notice_steps` | desktop notifications and their trace | [`store.py:201`](../services/agentd/src/agentd/store.py#L201) |
 | `budgets` | spend limits | [`store.py:312`](../services/agentd/src/agentd/store.py#L312) |
 | `mcp_servers` | MCP servers added as capabilities | [`store.py:330`](../services/agentd/src/agentd/store.py#L330) |
+| `connections` | which service a server is, for test or production, and its status | [`store.py:811`](../services/agentd/src/agentd/store.py#L811) |
 
 An agent's subtree is one recursive query:
 [`store.py:578`](../services/agentd/src/agentd/store.py#L578) `subtree_sql`. The rules

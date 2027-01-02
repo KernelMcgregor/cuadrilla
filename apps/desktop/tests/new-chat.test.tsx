@@ -18,7 +18,7 @@ import type { GitGraph } from "../src/main/git";
 import type { ServiceStatus } from "../src/main/service";
 import type { ListedIssue, TrackersState } from "../src/main/trackers";
 import { NewChat } from "../src/renderer/chats/NewChat";
-import { closeNewChat, newChatShown, openNewChat, openNewChatAbout } from "../src/renderer/chats/newChatStore";
+import { closeNewChat, newChatShown, openNewChat, openNewChatAgain, openNewChatAbout } from "../src/renderer/chats/newChatStore";
 import { RevealContext } from "../src/renderer/layout/reveal";
 import { selectedAgent } from "../src/renderer/session/selection";
 import type { LiveState } from "../src/renderer/tasks/state";
@@ -355,6 +355,12 @@ describe("NewChat", () => {
         ["POST", CHATS, { message: "Review the release", branch: "release" }],
       ]),
     );
+  });
+
+  it("says why a chat asked for elsewhere didn't start, with its issue", async () => {
+    openNewChatAgain(issue("12"), null, "#12 is filed, but its chat didn’t start: No program can run.");
+    setup();
+    expect((await screen.findByRole("alert")).textContent).toContain("its chat didn’t start");
   });
 
   it("has no branch to pick in a folder without Git", async () => {
