@@ -9,3 +9,5 @@
 
 - Every call to an MCP server you added asks first until you have looked at the server's tools. Before,
   the agent's permission mode decided.
+- Claude Code's turns with an MCP server you added run no hooks but cuadrilla's, your own included: a hook could
+  confirm a change in your place.

@@ -33,6 +33,7 @@ from ..models import (  # noqa: F401 (for the providers)
     Usage,
 )
 from ..redact import redact
+from .stream_hooks import StreamHooks
 
 # Event kind of a result the CLI produced on its own rather than in answer to the prompt:
 # a background command it had started ended (or, on resume, was found stopped) and it took
@@ -230,6 +231,9 @@ class Invocation:
     # The CLI asks for approval on its stream and waits for the answer on stdin (Provider.
     # answer_ask): the runner keeps stdin open until the turn's result.
     asks: bool = False
+    # cuadrilla's hooks, which the runner gives and runs on the stream, in a turn where nobody
+    # else's may run (RunContext.held); then there is no `canary`.
+    hooks: StreamHooks | None = None
 
 
 class TurnStream(Protocol):

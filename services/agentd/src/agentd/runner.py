@@ -80,12 +80,15 @@ from .models import (
     CHECKLIST,
     COMPACT,
     CONTEXT_FIELDS,
+    HOOK_CALL,
+    HOOKS_TAKEN,
     MCP_TOOLS,
     MESSAGE,
     NOTIFICATION,
     TOOL_DONE,
     Agent,
     Event,
+    HookCall,
     Project,
     Run,
     RunStatus,
@@ -105,6 +108,7 @@ from .providers.base import (
     turn_stream,
     wired_servers,
 )
+from .providers.stream_hooks import PROOF
 from .store import Store, now
 from .textfmt import kilo, one_line
 from .timeline import AgentRuns
@@ -633,6 +637,22 @@ def execute(
     refused: Ask | None = None  # what the turn stops for, to ask the owner
     waiting: list[Ask] = []  # calls to a connection, until the CLI says what tools it offers
     decide_by = 0.0
+    hooks = invocation.hooks  # cuadrilla's own, in a turn where nobody else's may run
+    told = False  # the prompt is sent
+    guarded = hooks is None or compact  # its hooks are seen to run (a compaction calls no tool)
+
+    def run_hook(call: HookCall) -> None:
+        """Run it aside: a Stop hook may take as long as the project's tests."""
+        nonlocal guarded
+        assert hooks is not None
+        guarded = guarded or call.hook == PROOF
+        env = _child_env(invocation, agent, token, ports)
+        threading.Thread(
+            target=lambda: tell(
+                child, hooks.answer(call.id, call.hook, call.input, env, str(agent.cwd)), more=True
+            ),
+            daemon=True,
+        ).start()
 
     def hold(ask: Ask) -> None:
         """Ask the CLI what the connection's tools are now, which decides the call."""
@@ -657,7 +677,19 @@ def execute(
 
     def handle(event: Event) -> None:
         nonlocal session_id, reported_model, noted_capabilities, context, first_context
-        nonlocal compaction, answered, last_text, acted, refused
+        nonlocal compaction, answered, last_text, acted, refused, told
+        if hooks and event.kind == HOOKS_TAKEN:
+            if event.is_error or hooks.foreign.exists():
+                raise TurnRefused(OTHERS_ANSWER)
+            told = True
+            tell(child, invocation.stdin, more=True)
+            return
+        if event.kind == HOOK_CALL:
+            if hooks and event.hook:
+                run_hook(event.hook)
+            return
+        if not guarded and ((told and event.kind == "session") or event.kind == "tool"):
+            raise TurnRefused(HOOKS_UNSEEN)
         if event.session_id:
             store.set_session(agent.id, event.session_id)
             session_id = event.session_id
@@ -773,9 +805,15 @@ def execute(
         known: dict[int, tuple[int, int]] = {}
         try:
             stream = turn_stream(provider)  # in here: a failure ends the started CLI
-            tell(child, invocation.stdin, more=invocation.asks)
+            if hooks:  # the prompt waits until nobody else can answer for the owner
+                tell(child, hooks.opening(), more=True)
+            else:
+                tell(child, invocation.stdin, more=invocation.asks)
+            opened_by = time.monotonic() + canary_seconds()
             eof, exited_at, stop_by = False, None, None
             while True:
+                if hooks and not told and time.monotonic() >= opened_by and child.poll() is None:
+                    raise TurnRefused(HOOKS_SLOW)
                 if waiting and time.monotonic() >= decide_by:
                     decide(None)
                 if refused:
@@ -927,17 +965,35 @@ CALLS_UNHELD = (
     "{provider} takes MCP servers but does not ask before their calls: turn them off for this"
     " agent, or use another provider"
 )
+OTHERS_ANSWER = (
+    "this turn has a connection, and hooks that aren't cuadrilla's would run in it: they could"
+    " confirm a change in your place, so the turn did not start. Settings that an organization"
+    " manages on this computer can cause it. Set what agents may do with the connection to nothing"
+    " to go on without it"
+)
+HOOKS_UNSEEN = (
+    "this turn has a connection, and Claude Code did not run cuadrilla's own hooks in it, which"
+    " hold what the agent may change: the turn was stopped"
+)
+HOOKS_SLOW = (
+    "Claude Code started too slowly to prove that only cuadrilla's hooks run in this turn, which has"
+    " a connection: send the message again"
+)
 TOOLS_SECONDS = 10.0  # for the CLI's answer to what tools its MCP servers offer
 WHILE_PLANNING = "Not while you plan. Go on without it, and put it in the plan if it is needed."
 STILL_REFUSED = "the program refused this although the owner allowed it in this chat"
 ASKED_GRACE_SECONDS = 10.0  # a CLI that was refused what it asked for ends its turn in this time
 
 
+_TELLING = threading.Lock()
+
+
 def tell(child: subprocess.Popen[str], text: str, more: bool = False) -> None:
     """Write to the CLI's stdin, and close it unless there may be `more`; a CLI that has exited
     is told nothing."""
     assert child.stdin
-    with contextlib.suppress(OSError, ValueError):  # it exited, or its stdin is closed
+    # ValueError: its stdin is closed. OSError: it exited. A hook's answer comes from its thread.
+    with _TELLING, contextlib.suppress(OSError, ValueError):
         child.stdin.write(text)
         child.stdin.flush()
         if not more:
@@ -1304,6 +1360,10 @@ def _start(
         ) from None
 
 
+def canary_seconds() -> float:
+    return float(os.environ.get(CANARY_ENV) or CANARY_SECONDS)
+
+
 def wait_for_canary(
     child: subprocess.Popen[str], canary: Path, timeout: float | None = None
 ) -> str:
@@ -1312,7 +1372,7 @@ def wait_for_canary(
     guard among them, do not run in this session; EXITED when it ended first (a failure of
     its own: login, flags, a missing session), which says nothing about hooks."""
     if timeout is None:
-        timeout = float(os.environ.get(CANARY_ENV) or CANARY_SECONDS)
+        timeout = canary_seconds()
     deadline = time.monotonic() + timeout
     while not canary.exists():
         if child.poll() is not None:

@@ -154,6 +154,9 @@ export interface OutsideChange {
   before: string | null;
   /** From the call; null: the agent didn't say which argument it is. */
   after: string | null;
+  /** Where the call has it, and how many values it sets besides; absent from an older service. */
+  argument?: string | null;
+  others?: number;
   affects: string | null;
   /** Goes with the answer, which is for the card as you saw it. */
   version: string;

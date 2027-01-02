@@ -637,7 +637,8 @@ turn:
   effect when `tools` already grants a writing tool (`default` does), in `cuadrilla chat`, or with
   Codex. It takes effect only when the session's hooks are proven to run: the prompt is sent
   after a marker file written by the hook appears. If hooks are disabled (`disableAllHooks`,
-  the policy `allowManagedHooksOnly`), the turn restarts without `Write`/`Edit`; this is
+  the policy `allowManagedHooksOnly`; not in a turn with a [connection](mcp.md#what-agents-may-do-with-a-server), whose
+  hooks are given in another way), the turn restarts without `Write`/`Edit`; this is
   remembered per agent in `~/.orchestrator/hooks-off/<agent>.json` and retried in a new
   session or after a day, with an `info` event on each change. If the CLI exits before the
   marker appears (for example an expired login), the turn fails with the CLI's error. If the

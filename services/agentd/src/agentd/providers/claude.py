@@ -16,7 +16,7 @@ from typing import Any
 
 from .. import commit_guard, config, memory_guard, ownership_guard, permissions, plan_guard
 from ..loadout import Loadout
-from ..models import ASK, MCP_TOOLS, Agent, Ask, Event, Usage
+from ..models import ASK, HOOK_CALL, HOOKS_TAKEN, MCP_TOOLS, Agent, Ask, Event, HookCall, Usage
 from . import kit
 from .base import (
     NOTIFICATION_RESULT,
@@ -33,6 +33,7 @@ from .base import (
     tool_output,
     wired,
 )
+from .stream_hooks import OPENING, POLICY, StreamHooks
 
 # Set by a parent Claude Code session; a child must not believe it is that session.
 PARENT_SESSION_ENV = [
@@ -432,7 +433,12 @@ def stream_json_prompt(prompt: str) -> str:
     return json.dumps(line) + "\n"
 
 
-def loadout_flags(
+def loadout_flags(loadout: Loadout, *args: Any, **options: Any) -> list[str]:
+    """CLI flags for a loadout: those of `flags_and_hooks`, in a turn without connections."""
+    return flags_and_hooks(loadout, *args, **options)[0]
+
+
+def flags_and_hooks(
     loadout: Loadout,
     canary: Path | None = None,
     search: bool = False,
@@ -447,8 +453,9 @@ def loadout_flags(
     warn_subjects: bool = False,
     attribution: bool = True,
     held: Sequence[str] = (),
-) -> list[str]:
-    """CLI flags for a loadout. Needed on every turn: `--resume` does not remember them.
+) -> tuple[list[str], StreamHooks | None]:
+    """CLI flags for a loadout. Needed on every turn: `--resume` does not remember them. And with
+    `held`, the hooks that the runner gives on the stream instead (stream_hooks.py).
 
     `memory` takes effect only with a `canary` (see agent_settings) and a caller that
     waits for it before the prompt; `cuadrilla chat` passes none, so it gets no Write/Edit.
@@ -467,7 +474,8 @@ def loadout_flags(
     `attribution`: False turns the CLI's own attribution off (no_attribution_settings).
     `held`: the MCP servers each of whose calls it asks for (RunContext.held). Seen with Claude Code
     2.1.358: an ask rule for a whole server asks for its reads too, in every permission mode, also
-    without permission checks, and wins over an allow rule.
+    without permission checks, and wins over an allow rule. A hook can answer what it asks, so only
+    cuadrilla's run then, and `canary` names the file that exists if anybody else's do.
     """
     if owned is not None and canary is None:
         raise ValueError("owned paths are enforced by hooks: a canary must prove they run")
@@ -504,6 +512,15 @@ def loadout_flags(
     if held:
         asks = {"ask": [f"mcp__{name}" for name in held]}
         settings["permissions"] = {**settings.get("permissions", {}), **asks}
+    own_hooks = None
+    if held:
+        if canary is None:
+            raise ValueError("calls are held only while no other hook can answer: name its file")
+        groups = dict(settings.get("hooks", {}))
+        groups.pop("SessionStart", None)  # the canary: these prove themselves in another way
+        own_hooks = StreamHooks(groups, canary)
+        settings["hooks"] = own_hooks.marker()
+        flags += ["--managed-settings", json.dumps(POLICY)]
     if not memory_rules:
         settings |= memory_rules_settings()
     if not attribution:
@@ -522,7 +539,7 @@ def loadout_flags(
         flags += ["--setting-sources", ",".join(loadout.setting_sources)]
     if not loadout.slash_commands:
         flags.append("--disable-slash-commands")
-    return flags
+    return flags, own_hooks
 
 
 class ClaudeProvider:
@@ -584,10 +601,11 @@ class ClaudeProvider:
             or owned is not None
             or bool(ctx.planning)
             or ctx.no_commit
+            or bool(ctx.held)
         )
         canary = ctx.scratch / f"hooks-ran-{uuid.uuid4().hex}" if guarded else None
         search, keep_own = tool_search(ctx.loadout, ctx.mcp is not None, ctx.wirings)
-        argv += loadout_flags(
+        flags, hooks = flags_and_hooks(
             ctx.loadout,
             canary,
             search,
@@ -603,6 +621,7 @@ class ClaudeProvider:
             attribution=ctx.attribution,
             held=ctx.held,
         )
+        argv += flags
         if ctx.model:
             argv += ["--model", ctx.model]
         if ctx.effort:
@@ -636,20 +655,19 @@ class ClaudeProvider:
             argv += ["--json-schema", json.dumps(ctx.output_schema)]
         own_env = TASK_TOOLS_ENV if ctx.loadout.tools is None else {}
         stdin = ctx.prompt
-        if (
-            canary or ctx.may or ctx.held
-        ):  # read only once the runner has seen the canary; or it may ask
+        if canary or ctx.may:  # read only once the runner has seen the canary; or it may ask
             argv += ["--input-format", "stream-json"]
             stdin = stream_json_prompt(ctx.prompt)
         return Invocation(
             argv=argv,
             stdin=stdin,
-            canary=canary,
+            canary=None if hooks else canary,
             env={**extra_env, **own_env, **(NO_BACKGROUND_ENV if ctx.lead else {})},
             unset_env=PARENT_SESSION_ENV,
             private_files=private_files,
             # Plan mode itself refuses what changes something, and the planning goes on.
             asks=(ctx.may is not None and not ctx.planning) or bool(ctx.held),
+            hooks=hooks,
         )
 
     @staticmethod
@@ -728,9 +746,17 @@ class Stream(kit.JsonLines):
             # Any other request of the CLI's gets a refusal too: it would wait for its answer.
             asked = data.get("request")
             asked = asked if isinstance(asked, dict) else {}
+            if asked.get("subtype") == "hook_callback":
+                call = HookCall(
+                    str(data.get("request_id")), str(asked.get("callback_id")), asked.get("input")
+                )
+                return [Event(HOOK_CALL, hook=call)]
             tool = str(asked.get("tool_name") or asked.get("subtype"))
             return [Event(ASK, ask=Ask.of(tool, asked.get("input"), data.get("request_id")))]
         if kind == "control_response":
+            reply = data.get("response")
+            if isinstance(reply, dict) and reply.get("request_id") == OPENING:
+                return [Event(HOOKS_TAKEN, is_error=reply.get("subtype") != "success")]
             offered = offered_tools(data)
             return [] if offered is None else [Event(MCP_TOOLS, offered=offered)]
         if kind == "assistant":

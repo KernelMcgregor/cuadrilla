@@ -1179,11 +1179,16 @@ describe("ChatPanel", () => {
       expect(screen.queryByRole("region", { name: "Waiting on you" })).toBeNull();
     });
 
+    it("says how much more the call sets than the value it shows", async () => {
+      const shown = await asked({ ...password, argument: "min_length", others: 2 });
+      expect(within(shown).getByText("The exact call: sets min_length and 2 more values")).toBeTruthy();
+    });
+
     it("says that the old text couldn't be read, and shows all of the new one", async () => {
       const shown = await asked(assistant);
       expect(within(shown).getByText("test")).toBeTruthy();
       expect(within(shown).getByText("support-assistant").tagName).toBe("STRONG");
-      expect(shown.textContent).toContain("The old text couldn't be read, so this can't be put back for you.");
+      expect(shown.textContent).toContain("The old text couldn’t be read, so this can’t be put back for you.");
       expect(shown.textContent).toContain("What looks like a secret is hidden here.");
       expect(shown.textContent).not.toContain("End.");
       await userEvent.click(within(shown).getByRole("button", { name: "Show all of After" }));
@@ -1193,7 +1198,7 @@ describe("ChatPanel", () => {
     it("opens the call when the agent didn't say what it changes", async () => {
       const shown = await asked({ ...password, setting: null, before: null, after: null, affects: null });
       expect(shown.querySelector("details")!.open).toBe(true);
-      expect(shown.textContent).toContain("The agent didn't say what this changes: look at the call.");
+      expect(shown.textContent).toContain("The agent didn’t say what this changes: look at the call.");
     });
 
     it("confirms the card as you saw it, once", async () => {

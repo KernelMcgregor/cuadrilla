@@ -55,7 +55,7 @@ export function OutsideChangeCard({
   }
   const off = busy || answered;
   const production = card.environment !== "test";
-  const { setting, before, after, affects } = card;
+  const { setting, before, after, affects, others = 0 } = card;
   const boxes = before !== null && after !== null && before.length <= SHORT && after.length <= SHORT;
 
   return (
@@ -101,12 +101,15 @@ export function OutsideChangeCard({
           <p className="outside-change-unknown">
             <Icon name="warning" size="sm" />
             {setting === null
-              ? "The agent didn't say what this changes: look at the call."
-              : `The old ${(after?.length ?? 0) > SHORT ? "text" : "value"} couldn't be read, so this can't be put back for you.`}
+              ? "The agent didn’t say what this changes: look at the call."
+              : `The old ${(after?.length ?? 0) > SHORT ? "text" : "value"} couldn’t be read, so this can’t be put back for you.`}
           </p>
         )}
         <details open={setting === null || after === null || undefined}>
-          <summary>The exact call</summary>
+          <summary>
+            The exact call
+            {others > 0 && `: sets ${card.argument} and ${others} more ${others === 1 ? "value" : "values"}`}
+          </summary>
           <pre className="quick-action-commands">{`${card.tool}\n${card.arguments}`}</pre>
           {card.hidden && <p className="about">What looks like a secret is hidden here.</p>}
         </details>

@@ -308,6 +308,20 @@ ASK = "ask"
 # runner asks for before it decides a held call (outside_changes.py).
 MCP_TOOLS = "mcp_tools"
 
+# Event kinds of a turn whose hooks the runner gives on the stream (providers/stream_hooks.py): the
+# program took them (`is_error`: it did not), and it asks for one to be run (`hook`).
+HOOKS_TAKEN = "hooks_taken"
+HOOK_CALL = "hook_call"
+
+
+@dataclass(frozen=True)
+class HookCall:
+    """`id`: of the program's request; `hook`: which one; `input`: what a hook reads on stdin."""
+
+    id: str
+    hook: str
+    input: Any
+
 
 @dataclass(frozen=True)
 class Ask:
@@ -386,6 +400,7 @@ class Event:
     ask: Ask | None = None  # on ask events
     # On mcp_tools events: {server: [{"name", "annotations"}]}.
     offered: dict[str, list[dict[str, Any]]] | None = None
+    hook: HookCall | None = None  # on hook_call events
     id: int = 0
     run_id: int = 0
     agent_id: str = ""

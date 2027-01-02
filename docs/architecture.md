@@ -291,6 +291,7 @@ services/agentd/src/agentd/
   memory_guard.py  hook that confines the `memory` key's file writes to the memory directory
   ownership_guard.py  hook that confines a worker's file writes to its owned paths
   plan_guard.py    hook that holds ExitPlanMode and hands the plan over for review
+  providers/stream_hooks.py  these hooks, run by the runner, where nobody else's may run
   run_commands.py  what a project runs to be tried: found in its files, kept once confirmed
   worktree_setup.py  what sets up a new worktree: found in the lockfiles, kept once confirmed
   launch.py        a worktree's `.claude/launch.json`: its dev servers

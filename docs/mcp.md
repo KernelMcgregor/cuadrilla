@@ -236,8 +236,12 @@ what the service is for, *test* or *production*. It starts as production, on *As
   arguments. One whose description alone changed stays as you marked it.
 - **The card** is in the chat and the Inbox: the service, test or production, the value now and
   after, and the exact call. The connection, the tool and its arguments, and so the new value, come from the
-  call. The setting's name, the value now and what it affects are the agent's words (`describe_change`,
+  call, and the card says how many more values the call sets than the one it shows. The setting's name, the value now and what it affects are the agent's words (`describe_change`,
   [agents.md](agents.md#changes-outside-the-code)).
+- **No other hook runs in such a turn.** A hook in a repository's `.claude/settings.json`, in a plugin or in your own
+  settings could answer Claude Code's question before you do. So a turn with a connection runs cuadrilla's own hooks and
+  nobody else's: a hook you rely on, such as one that refuses a command, is off in it. Where that can't be had, because an
+  organization manages Claude Code's settings on the computer, the turn doesn't start, and says why.
 - **Yours alone.** You answer the card in the desktop app, and the access can't be changed by an agent, a skill, a role or
   any file of a repository. A skill that would have it used without asking has a warning in Skills and tools,
   and no effect.

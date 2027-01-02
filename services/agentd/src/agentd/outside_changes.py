@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import sqlite3
 import unicodedata
 from collections.abc import Collection, Mapping, Sequence
@@ -41,7 +42,8 @@ EXPIRES = timedelta(hours=72)
 RAN_OUT = "ran out after 72 hours: nothing was changed"
 CALL_CHARS = 100_000  # of the arguments: what can't be shown in full can't be confirmed
 REPEATED_CHARS = 4000  # of the arguments, repeated to the agent once they are confirmed
-WORD_CHARS = 200  # of the setting's name and the unit
+WORD_CHARS = 200  # of the setting's name
+UNIT = re.compile(r"%|(?=.{1,20}$)[^\W\d_]+([ /][^\W\d_]+)?")
 TEXT_CHARS = 4000  # of the value before, and of what it affects
 PREFIX = "mcp__"
 
@@ -94,6 +96,9 @@ class Calls:
         found = connections.find(self.store, server, self.agent.project)
         if found is None or found.access == OFF:
             return Answer(False, f"The owner lets agents do nothing with {server}. {GO_ON}")
+        words = _take_words(
+            self.store, self.agent.id, found.name, tool
+        )  # of this call, however it ends
         now_said = _said((offered or {}).get(server, ()))
         connections.saw(self.store, server, now_said)
         if tool in now_said and connections.reads(self.store, server, tool):
@@ -111,14 +116,20 @@ class Calls:
         sealed = digest(server, tool, arguments)
         if _take_confirmed(self.store, self.agent, self.run_id, sealed, found.seal):
             return ALLOWED
-        return self._ask(found, tool, arguments, sealed)
+        return self._ask(found, tool, arguments, sealed, words)
 
-    def _ask(self, found: Connection, tool: str, arguments: dict[str, Any], sealed: str) -> Answer:
+    def _ask(
+        self,
+        found: Connection,
+        tool: str,
+        arguments: dict[str, Any],
+        sealed: str,
+        words: dict[str, Any] | None,
+    ) -> Answer:
         if card := _open_card(self.store, self.agent, sealed, found.seal):
             return Answer(False, WAITS.format(number=card.id))
         if len(json.dumps(arguments)) > CALL_CHARS:
             return Answer(False, f"Nothing was changed: {TOO_LONG}")
-        words = _take_words(self.store, self.agent.id, found.name, tool)
         if words is None and (found.name, tool) not in self._told:
             self._told.add((found.name, tool))
             return Answer(False, TELL_FIRST.format(connection=found.name, tool=tool))
@@ -183,8 +194,10 @@ def _open_card(store: Store, agent: Agent, call: str, seal: str) -> decisions.De
 
 
 def _take_confirmed(store: Store, agent: Agent, run_id: int, call: str, seal: str) -> bool:
-    """Whether the owner confirmed this call and it has not run: it is taken, before it runs, so
-    that one cut off is not run again by itself."""
+    """Whether the owner confirmed this call, this turn is the one that was told so, and it has not
+    run: it is taken, before it runs, so that one cut off is not run again by itself. A call that
+    turn doesn't make asks anew."""
+    told = store.get_run(run_id)
     with store.transaction() as conn:
         rows = conn.execute(
             "SELECT * FROM decisions WHERE agent_id = ? AND kind = ? AND state = ? AND answer = ?"
@@ -193,7 +206,7 @@ def _take_confirmed(store: Store, agent: Agent, run_id: int, call: str, seal: st
             (agent.id, KIND, decisions.ANSWERED, CONFIRM, _since()),
         ).fetchall()
         for decision in map(decisions.Decision.from_row, rows):
-            if _sealed(decision) == (call, seal):
+            if _sealed(decision) == (call, seal) and told and _about(decision) in told.prompt:
                 conn.execute(
                     "INSERT INTO confirmed_calls (decision_id, run_id, used_at) VALUES (?, ?, ?)",
                     (decision.id, run_id, now()),
@@ -211,6 +224,14 @@ def _checked(value: Any, name: str, limit: int, required: bool = False) -> str:
     if required and not value.strip():
         raise ValueError(f"{name} must not be empty")
     return value.strip()
+
+
+def _unit(value: Any) -> str:
+    """It stands beside the new value, which is the call's: a word that can't be read as another."""
+    unit = _checked(value, "unit", WORD_CHARS)
+    if unit and not UNIT.fullmatch(unit):
+        raise ValueError("unit is one or two words such as 'characters', or '%'")
+    return unit
 
 
 def describe(
@@ -233,7 +254,7 @@ def describe(
         "setting": _checked(setting, "setting", WORD_CHARS, required=True),
         "before": None if before is None else _checked(before, "before", TEXT_CHARS),
         "argument": _checked(argument, "argument", WORD_CHARS),
-        "unit": _checked(unit, "unit", WORD_CHARS),
+        "unit": _unit(unit),
         "affects": _checked(affects, "affects", TEXT_CHARS),
     }
     with store.transaction() as conn:
@@ -299,12 +320,20 @@ def _at(arguments: Any, path: str) -> Any:
     return arguments
 
 
+def _values(arguments: Any) -> int:
+    """How many values the call gives."""
+    if isinstance(arguments, dict | list) and arguments:
+        each = arguments.values() if isinstance(arguments, dict) else arguments
+        return sum(map(_values, each))
+    return 1
+
+
 def card_of(
     found: Connection, tool: str, arguments: dict[str, Any], words: dict[str, Any] | None, call: str
 ) -> dict[str, Any]:
     """What the app draws (`Decision.candidate`). `before`, `setting` and `affects`: the agent's
     words; None: it said none, or that the value couldn't be read. `after`: the argument it named,
-    as it is in the call."""
+    `argument`, as it is in the call, which gives `others` besides."""
     shown = redact(arguments)
     said = redact(words or {})
     unit = f" {said['unit']}" if said.get("unit") else ""
@@ -325,11 +354,18 @@ def card_of(
         "before": None if before is None else _plain(f"{before}{unit}"),
         "after": None if after is _MISSING else _plain(f"{after}{unit}"),
         "affects": _plain(said["affects"]) or None if words else None,
+        "argument": None if after is _MISSING else _plain(said["argument"]),
+        "others": 0 if after is _MISSING else max(0, _values(arguments) - 1),
         "call": call,
         "seal": found.seal,
     }
     version = hashlib.sha256(json.dumps(card, sort_keys=True).encode()).hexdigest()[:16]
     return {**card, "version": version}
+
+
+def _line(text: str) -> str:
+    """An agent's words on one line, which can't pass for a part of the card in Markdown."""
+    return re.sub(r"([`\[\]<>\\])", r"\\\1", " ".join(text.split()))
 
 
 def question_of(card: dict[str, Any]) -> tuple[str, list[str], None]:
@@ -339,10 +375,13 @@ def question_of(card: dict[str, Any]) -> tuple[str, list[str], None]:
         "Setting": card["setting"],
         "Now": card["before"] if card["before"] is not None else unknown,
         "After": card["after"],
+        "Besides": f"the call gives {others} more: {card['argument']} is the one above"
+        if (others := card["others"])
+        else None,
         "Affects": card["affects"],
     }
     lines = [f"{card['heading']} ({card['environment']})?"]
-    lines += [f"- {name}: {text}" for name, text in told.items() if text is not None]
+    lines += [f"- {name}: {_line(text)}" for name, text in told.items() if text is not None]
     if card["hidden"]:
         lines.append("- What looks like a secret in it is hidden")
     fence = decisions.fence(card["arguments"])
@@ -370,6 +409,12 @@ def ran_out(card: decisions.Decision) -> str:
     return f"{about}\nIt {RAN_OUT}. Go on without it, and say so; ask again only if it is needed."
 
 
+def _about(decision: decisions.Decision) -> str:
+    """The first line of the answer's message."""
+    card = decision.candidate or {}
+    return f"Decision #{decision.id} — {card.get('heading')} ({card.get('environment')})"
+
+
 def prepare(
     store: Store,
     decision: decisions.Decision,
@@ -384,7 +429,7 @@ def prepare(
     owner let agents do has changed since."""
     chosen = decisions.choose(decision.options, given)
     card = decision.candidate or {}
-    about = f"Decision #{decision.id} — {card['heading']} ({card['environment']})\n"
+    about = f"{_about(decision)}\n"
     if chosen != CONFIRM or overnight:
         said = "The owner said no: nothing was changed. Go on without it, and don't try it another way."
         if overnight:

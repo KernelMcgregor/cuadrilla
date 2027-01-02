@@ -635,13 +635,14 @@ and a call that changes something waits for you:
 
 1. The agent looks up the value there is, and says what it will change with
    `describe_change(connection, tool, setting, before, argument, unit, affects)`. `argument` names the argument of the
-   call that has the new value, such as `policy.min_length`.
+   call that has the new value, such as `policy.min_length`, and `unit` is a word or two, without digits.
 2. It makes the call. Nothing runs: a card asks you, and the agent is told to go on with the rest and end its
    turn. Several changes can wait at once, each on its card.
 3. You press **Change it**, and the agent makes the same call again. It runs once; with other arguments,
    it asks anew. **Cancel** refuses it, and so does any other text, which reaches the agent.
 
-A card runs out after 72 hours, and so does a call you confirmed and the agent never made. Without
+A card runs out after 72 hours. A call you confirmed counts in the turn that brings your answer: one that the agent
+doesn't make there asks anew. Without
 `describe_change` the card still comes, and says that the agent didn't say what changes.
 
 ## Archiving

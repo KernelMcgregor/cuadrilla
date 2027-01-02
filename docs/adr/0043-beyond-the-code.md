@@ -202,4 +202,9 @@ docs say so wherever they explain connections (#889).
 - Claude Code can be held (#874). It reports a tool's name and hints to its host, and not its description or
   arguments, so a change of those alone isn't seen in a turn: until that is solved (#904), only a new tool
   or another hint is a change again.
+- **Only cuadrilla's hooks run in a turn that has a connection** (#874). Claude Code lets any hook answer a permission
+  request, one in a repository's settings too, and the first answer counts. So the turn starts with the policy
+  `allowManagedHooksOnly`, and cuadrilla gives its own hooks on the stream. Your own hooks don't run in it either.
+  A proxy in front of each server would hold the calls without that, but couldn't use the sign-in that the program
+  keeps (#872). Where an organization's settings replace the policy, the turn doesn't start.
 - Two people on one project each choose their own access. Nothing is shared.
