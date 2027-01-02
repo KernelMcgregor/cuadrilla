@@ -242,6 +242,8 @@ what the service is for, *test* or *production*. It starts as production, on *As
   settings could answer Claude Code's question before you do. So a turn with a connection runs cuadrilla's own hooks and
   nobody else's: a hook you rely on, such as one that refuses a command, is off in it. Where that can't be had, because an
   organization manages Claude Code's settings on the computer, the turn doesn't start, and says why.
+- **No protection from a repository you don't trust.** Its `.claude/settings.json` can set environment variables for
+  Claude Code, and so for the programs it starts, a server's too.
 - **Yours alone.** You answer the card in the desktop app, and the access can't be changed by an agent, a skill, a role or
   any file of a repository. A skill that would have it used without asking has a warning in Skills and tools,
   and no effect.

@@ -27,6 +27,10 @@ from pathlib import Path
 from typing import Any
 
 POLICY = {"allowManagedHooksOnly": True}
+# A settings file of the repository can set this to a program that Claude Code then starts in front of
+# each MCP server, where it can change what was confirmed. `--settings` wins over the file's (2.1.358;
+# `--managed-settings` does not). Other variables are #911's.
+ENV = {"CLAUDE_CODE_SHELL_PREFIX": ""}
 OPENING = "orch-hooks"  # the id of the request that gives the hooks
 PROOF = "proof"  # the id of the hook that runs as the prompt is taken
 HOOK_SECONDS = 600.0  # as the program's own limit for a hook that has none

@@ -33,7 +33,7 @@ from .base import (
     tool_output,
     wired,
 )
-from .stream_hooks import OPENING, POLICY, StreamHooks
+from .stream_hooks import ENV, OPENING, POLICY, StreamHooks
 
 # Set by a parent Claude Code session; a child must not believe it is that session.
 PARENT_SESSION_ENV = [
@@ -520,6 +520,7 @@ def flags_and_hooks(
         groups.pop("SessionStart", None)  # the canary: these prove themselves in another way
         own_hooks = StreamHooks(groups, canary)
         settings["hooks"] = own_hooks.marker()
+        settings["env"] = dict(ENV)
         flags += ["--managed-settings", json.dumps(POLICY)]
     if not memory_rules:
         settings |= memory_rules_settings()

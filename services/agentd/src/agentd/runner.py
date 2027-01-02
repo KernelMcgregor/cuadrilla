@@ -688,7 +688,8 @@ def execute(
             if hooks and event.hook:
                 run_hook(event.hook)
             return
-        if not guarded and ((told and event.kind == "session") or event.kind == "tool"):
+        begun = told and event.kind == "session" and not prompt.startswith("/")  # a built-in
+        if not guarded and (begun or event.kind == "tool"):  # command takes no prompt
             raise TurnRefused(HOOKS_UNSEEN)
         if event.session_id:
             store.set_session(agent.id, event.session_id)
@@ -977,7 +978,7 @@ HOOKS_UNSEEN = (
 )
 HOOKS_SLOW = (
     "Claude Code started too slowly to prove that only cuadrilla's hooks run in this turn, which has"
-    " a connection: send the message again"
+    " a connection: send the message again. A change you had confirmed for it asks again"
 )
 TOOLS_SECONDS = 10.0  # for the CLI's answer to what tools its MCP servers offer
 WHILE_PLANNING = "Not while you plan. Go on without it, and put it in the plan if it is needed."

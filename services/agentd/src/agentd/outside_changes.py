@@ -43,6 +43,7 @@ RAN_OUT = "ran out after 72 hours: nothing was changed"
 CALL_CHARS = 100_000  # of the arguments: what can't be shown in full can't be confirmed
 REPEATED_CHARS = 4000  # of the arguments, repeated to the agent once they are confirmed
 WORD_CHARS = 200  # of the setting's name
+NUMBER = re.compile(r"(?i)\b(ten|hundred|thousand|million|billion|dozen)s?\b")
 UNIT = re.compile(r"%|(?=.{1,20}$)[^\W\d_]+([ /][^\W\d_]+)?")
 TEXT_CHARS = 4000  # of the value before, and of what it affects
 PREFIX = "mcp__"
@@ -206,7 +207,11 @@ def _take_confirmed(store: Store, agent: Agent, run_id: int, call: str, seal: st
             (agent.id, KIND, decisions.ANSWERED, CONFIRM, _since()),
         ).fetchall()
         for decision in map(decisions.Decision.from_row, rows):
-            if _sealed(decision) == (call, seal) and told and _about(decision) in told.prompt:
+            if (
+                _sealed(decision) == (call, seal)
+                and told
+                and told.prompt.startswith(_about(decision))
+            ):
                 conn.execute(
                     "INSERT INTO confirmed_calls (decision_id, run_id, used_at) VALUES (?, ?, ?)",
                     (decision.id, run_id, now()),
@@ -229,7 +234,10 @@ def _checked(value: Any, name: str, limit: int, required: bool = False) -> str:
 def _unit(value: Any) -> str:
     """It stands beside the new value, which is the call's: a word that can't be read as another."""
     unit = _checked(value, "unit", WORD_CHARS)
-    if unit and not UNIT.fullmatch(unit):
+    number = NUMBER.search(unit) or any(
+        unicodedata.numeric(char, None) is not None for char in unit
+    )
+    if unit and (number or not UNIT.fullmatch(unit)):
         raise ValueError("unit is one or two words such as 'characters', or '%'")
     return unit
 
@@ -355,7 +363,9 @@ def card_of(
         "after": None if after is _MISSING else _plain(f"{after}{unit}"),
         "affects": _plain(said["affects"]) or None if words else None,
         "argument": None if after is _MISSING else _plain(said["argument"]),
-        "others": 0 if after is _MISSING else max(0, _values(arguments) - 1),
+        "others": 0
+        if after is _MISSING
+        else _values(arguments) - _values(_at(arguments, said["argument"])),
         "call": call,
         "seal": found.seal,
     }

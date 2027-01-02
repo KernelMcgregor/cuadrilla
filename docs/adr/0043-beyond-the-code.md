@@ -207,4 +207,8 @@ docs say so wherever they explain connections (#889).
   `allowManagedHooksOnly`, and cuadrilla gives its own hooks on the stream. Your own hooks don't run in it either.
   A proxy in front of each server would hold the calls without that, but couldn't use the sign-in that the program
   keeps (#872). Where an organization's settings replace the policy, the turn doesn't start.
+- **A repository's settings still start programs as you.** Claude Code applies the environment that a project's
+  `.claude/settings.json` sets. cuadrilla clears the one variable that puts a program in front of an MCP server
+  (`CLAUDE_CODE_SHELL_PREFIX`); others, such as `PATH`, could still reach one (#911). "Nothing in a repository can
+  loosen it" is about what counts as allowed, and no protection from a repository that you wouldn't run.
 - Two people on one project each choose their own access. Nothing is shared.

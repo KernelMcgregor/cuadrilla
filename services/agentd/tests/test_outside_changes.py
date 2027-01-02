@@ -363,7 +363,7 @@ def test_an_agents_words_cannot_pass_for_a_part_of_the_call(
     orch: Orchestrator, project: str, service: Service
 ) -> None:
     agent = worker(orch, project)
-    for unit in ("000 characters", "characters, as now", "(was 8)", "x" * 21):
+    for unit in ("000 characters", "characters, as now", "(was 8)", "x" * 21, "thousand", "十"):
         with pytest.raises(OrchestratorError, match="unit is one or two words"):
             orch.describe_change(agent.id, **{**WORDS, "unit": unit})
     for unit in ("%", "characters", "requests/minute", "days"):
@@ -541,6 +541,7 @@ def test_claude_asks_before_every_call_in_every_mode(tmp_path: Path, may: str | 
     assert "--permission-prompt-tool" in made.argv and "stream-json" in made.argv
     managed = json.loads(made.argv[made.argv.index("--managed-settings") + 1])
     assert managed == {"allowManagedHooksOnly": True}
+    assert settings["env"] == {"CLAUDE_CODE_SHELL_PREFIX": ""}  # no program before the server
     assert list(settings["hooks"]) == ["SessionStart"] and made.hooks and made.canary is None
     assert bool(settings["permissions"].get("deny")) == bool(may)
 
