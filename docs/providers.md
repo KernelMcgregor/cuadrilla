@@ -611,8 +611,9 @@ command, file or page:
 A workflow's step waits meanwhile. The answer is yours to give. When the desktop app started the
 service, it takes the answer, and the answer for a workflow's step, only with a secret that the app
 holds and agents never get, so answer in the app: the browser dashboard is refused there. A
-service you started yourself can't tell. `cuadrilla decide` refuses inside an agent's turn, which
-guards against accidents only: agents run as you and can write the state's files
+service you started yourself can't tell. `cuadrilla decide` refuses both answers while the app's
+service runs, and says to answer in the app. Without that service it refuses inside an agent's turn
+only. Either way it is no sandbox: agents run as you and can write the state's files
 ([ADR 0028](adr/0028-permissions-per-harness.md)). [Overnight mode](overnight.md) answers *Don't allow it*, so it never raises what agents may
 do. OpenCode and Gemini CLI ask this way for shell commands only. Factory Droid asks about the
 call it stopped at. A command you allow there may also run with more arguments after it: Droid's

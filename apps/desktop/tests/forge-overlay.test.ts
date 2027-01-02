@@ -8,6 +8,7 @@ import {
 import { describe, expect, it, vi } from "vitest";
 
 import { parseRemote, PullReader, type PullDeps, summariseChecks } from "../src/main/forge";
+import { serviceChecks } from "../src/main/serviceChecks";
 
 describe("parseRemote", () => {
   it("reads GitHub and GitLab remotes over SSH and HTTPS", () => {
@@ -145,7 +146,43 @@ function deps(
   };
 }
 
+describe("serviceChecks", () => {
+  const watched = (state: string, error: string | null = null, head = "sha7") => ({
+    pull_checks: [{ chat: "lead-1", head, state, checks: [{ id: "run:1", state }], error }],
+  });
+
+  it("gives what agentd knows of a commit's checks", () => {
+    const states = ["not_started", "running", "passed", "failed", "none"];
+    expect(states.map((state) => serviceChecks(watched(state), "sha7")?.state)).toEqual([
+      "pending",
+      "pending",
+      "passed",
+      "failed",
+      "none",
+    ]);
+    const print = (state: string) => serviceChecks(watched(state), "sha7")?.print;
+    expect(print("not_started")).not.toBe(print("running"));
+  });
+
+  it("gives null for what agentd doesn't watch or couldn't read, and for an older agentd", () => {
+    expect(serviceChecks(watched("passed"), "sha8")).toBeNull();
+    expect(serviceChecks(watched("passed", "offline"), "sha7")).toBeNull();
+    expect(serviceChecks(watched("unheard of"), "sha7")).toBeNull();
+    expect(serviceChecks({ projects: [] }, "sha7")).toBeNull();
+    expect(serviceChecks(null, "sha7")).toBeNull();
+  });
+});
+
 describe("PullReader", () => {
+  it("takes the checks agentd watches from there, without asking the host", async () => {
+    const forge = fakeForge();
+    const known = (head: string) =>
+      head === "sha7" ? { state: "failed" as const, print: "" } : null;
+    const result = await new PullReader({ ...deps(forge), known }).read("/work/my-app");
+    expect(result.ok && result.pulls.map((each) => each.checks)).toEqual(["failed", "pending"]);
+    expect(vi.mocked(forge.listChecks).mock.calls.map(([, sha]) => sha)).toEqual(["sha8"]);
+  });
+
   it("gives each open pull request's number, checks and unresolved threads", async () => {
     const forge = fakeForge();
     const d = deps(forge);

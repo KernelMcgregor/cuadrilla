@@ -202,7 +202,7 @@ def test_the_state_holds_the_version_and_ping_nothing_new(orch: Orchestrator) ->
         state = client.get("/api/state").json()
         ping = client.get("/api/ping").json()
     assert state["version"] == __version__
-    assert set(ping) == {"tool", "version", "home"}
+    assert set(ping) == {"tool", "version", "home", "owner_secret"}
     assert str(Path(__file__).resolve().parent.parent) not in json.dumps(state)
 
 

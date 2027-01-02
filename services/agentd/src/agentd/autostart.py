@@ -29,6 +29,7 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from . import config
 
@@ -413,23 +414,30 @@ def get_local(url: str, timeout: float, limit: int = 65536) -> bytes:
 def ping(host: str, port: int, path: Path, timeout: float = PING_TIMEOUT) -> tuple[str, str]:
     """Who answers on host:port: ("ours", "") for this tool with this home, ("foreign", why)
     for anything else that answers, ("none", "") when nothing does."""
+    return identify(host, port, path, timeout)[:2]
+
+
+def identify(
+    host: str, port: int, path: Path, timeout: float = PING_TIMEOUT
+) -> tuple[str, str, dict[str, Any]]:
+    """`ping`'s answer, and what /api/ping reported when it is "ours" (else {})."""
     target = {"0.0.0.0": "127.0.0.1", "::": "::1", "": "127.0.0.1"}.get(host, host)
     netloc = f"[{target}]" if ":" in target else target
     try:
         body = get_local(f"http://{netloc}:{port}/api/ping", timeout)
     except urllib.error.HTTPError as exc:
-        return "foreign", f"/api/ping answered HTTP {exc.code}"
+        return "foreign", f"/api/ping answered HTTP {exc.code}", {}
     except OSError, ValueError:
-        return "none", ""
+        return "none", "", {}
     try:
         data = json.loads(body)
     except ValueError:
-        return "foreign", "/api/ping did not answer JSON"
+        return "foreign", "/api/ping did not answer JSON", {}
     if not isinstance(data, dict) or data.get("tool") != "orchestrator":
-        return "foreign", "not this tool"
+        return "foreign", "not this tool", {}
     if data.get("home") != home_hash(path)[:16]:
-        return "foreign", "this tool, but for another ORCH_HOME"
-    return "ours", ""
+        return "foreign", "this tool, but for another ORCH_HOME", {}
+    return "ours", "", data
 
 
 def status(label: str, platform: str | None = None) -> Status:

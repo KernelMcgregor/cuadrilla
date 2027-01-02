@@ -123,6 +123,7 @@ import {
   type StartReviewResult,
 } from "./reviews";
 import { type ServiceStatus, ServiceSupervisor } from "./service";
+import { serviceChecks } from "./serviceChecks";
 import { type BranchList, Branches, chatBranches, chatSwitchRefusal, remoteBranches, worktreeOf } from "./branches";
 import { type NewPullResult, openBranchPull } from "./branchPull";
 import {
@@ -951,7 +952,9 @@ async function main(): Promise<void> {
   // Its open pull requests, from the host of its origin remote; a failure is part of the answer.
   // The host: the user's sign-in, or recorded responses in an end-to-end run.
   const forge = recordedForge(process.env) ?? cliForge;
-  const pulls = new PullReader({ run: runGit, forge, now: Date.now });
+  // What agentd knows of a commit's checks; nothing of a service that isn't running.
+  const known = (head: string) => serviceChecks(stopLive === null ? null : liveState, head);
+  const pulls = new PullReader({ run: runGit, forge, now: Date.now, known });
   ipcMain.handle(
     "git:pulls",
     async (_event, project: unknown, repo: unknown, fresh: unknown): Promise<PullsResult> => {
@@ -1158,6 +1161,7 @@ async function main(): Promise<void> {
     run: runGit,
     forge,
     now: Date.now,
+    known,
     open: () => windows.all().flatMap((window) => windows.folderOf(window)?.path ?? []),
     repos: async (folder) => (await findRepos(folder)).map((repo) => repo.path),
     changed(folders, path, branches) {

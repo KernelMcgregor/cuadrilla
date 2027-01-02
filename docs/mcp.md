@@ -5,8 +5,11 @@
 > capabilities. Everything from [Design of the later phases](#design-of-the-later-phases) on
 > is **not built yet**: the commands, options, pages and endpoints it describes do not exist.
 > Facts are marked **[documented]** (in the public Claude Code or Codex docs; sources at the
-> end), **[observed]** (seen on one machine with Claude Code 2.1.322) or **[unverified]**.
-> The owner has decided the design's open questions; see [Decisions](#decisions).
+> end), **[observed]** (seen on one machine, with Claude Code 2.1.322 unless
+> another version is named) or **[unverified]**.
+> The owner has decided the design's open questions; see [Decisions](#decisions). M14 builds part of
+> the design, as **connections** ([ADR 0043](adr/0043-beyond-the-code.md)); see
+> [What M14 builds](#what-m14-builds).
 
 An *MCP server* gives a coding agent a set of tools, such as a ticket tracker's or a
 database's. Every Claude agent runs with `--strict-mcp-config`. It gets cuadrilla's own `orch`
@@ -29,6 +32,7 @@ on and off at the same levels as `chrome`: globally, per project, per role and p
   - [Safety](#safety)
   - [Storage](#storage)
   - [Phases](#phases)
+  - [What M14 builds](#what-m14-builds)
   - [Decisions](#decisions)
   - [Not verified yet](#not-verified-yet)
   - [Sources](#sources)
@@ -538,10 +542,11 @@ model turn **[observed]**:
 - The allowed tool was called once, without an error, and returned text. No other MCP tool
   was called, and no permission was denied.
 
-**Same name and URL.** Claude Code stores OAuth sign-ins per endpoint. **[documented]**
+**Same name and URL.** Claude Code stores OAuth sign-ins per server.
 cuadrilla keeps the server's name and its `type`, `url` and `headers` exactly as configured,
-so that the copy finds the stored sign-in. Whether the name is part of the key is
-**[unverified]**.
+so that the copy finds the stored sign-in. The name, the URL and the headers are all part of the
+key: with another one of any of them the turn reports `needs-auth` (Claude Code 2.1.358,
+[the spike](research/connections.md)). **[observed]**
 
 **Tool search.** With a restricted `--tools` list and no `ToolSearch` in it, Claude Code
 loads every MCP tool's schema into every request. The docs say so: leave it out of
@@ -601,7 +606,8 @@ allowlist. A tool the server adds after the last probe would get through. Two gu
   uses the hook mechanism the memory guard already has, with its canary. When hooks are off,
   the server is skipped, so the allowlist fails closed.
 
-**Permissions.** An allowlisted tool is *available*, not *approved*. As for `chrome`, nothing
+**Permissions.** (For a connection, its access decides instead:
+[ADR 0043](adr/0043-beyond-the-code.md#who-allows-it).) An allowlisted tool is *available*, not *approved*. As for `chrome`, nothing
 is added to `--allowedTools`. In `auto` mode (cuadrilla's default), an MCP call that no rule
 matches goes to the classifier. **[documented]** In a `-p` run without a mode it is denied.
 **[documented]** Tools a server marks as needing user interaction, and connector tools your
@@ -634,13 +640,16 @@ What Codex offers:
 
 `enabled_tools` is a real allowlist, so Codex needs no deny list.
 
+A token from `codex mcp login` is found for a server defined only through `-c`, under
+`--ignore-user-config`, if its name and URL are the same (Codex 0.180.0, with sign-ins kept in a file
+and no tool called; [the spike](research/connections.md)). **[observed]**
+
 What is open:
 
 - `codex exec` rejects MCP calls that need approval without a reviewer. cuadrilla's code says
   so in a comment and sets `approve` for the `orch` server for that reason. A user server
   would therefore run either with no approval gate (`approve`) or not at all.
-- Whether a token from `codex mcp login` is found for a server defined only through `-c`,
-  under `--ignore-user-config`. **[unverified]**
+- Whether it is found too when Codex keeps its sign-ins in the Keychain. **[unverified]**
 
 Codex is therefore a later phase. Until then a Codex agent skips MCP-server capabilities
 with a note.
@@ -863,7 +872,7 @@ Claude Code runs OAuth itself:
 
 1. You click **Sign in** on a server with status `needs auth`. The page says that your
    browser will open.
-2. cuadrilla runs `claude mcp login NAME`, with stdin closed and a 5-minute limit. For a
+2. cuadrilla runs `claude mcp login NAME` on a pseudo-terminal, with a 5-minute limit. For a
    local-scope server it runs in the project's checkout.
 3. Claude Code opens your browser at the server's sign-in page. You sign in, and the browser
    is sent back to Claude Code's local callback.
@@ -874,12 +883,12 @@ Claude Code runs OAuth itself:
 
 The fallback: if the browser cannot reach the callback, `claude mcp login` asks for the
 redirect URL to be pasted, which needs a terminal. The page then shows the command to copy:
-`claude mcp login jira`. Whether the command works without a terminal when the redirect
-succeeds is **[unverified]**.
+`claude mcp login jira`. Without a terminal the command refuses at once. On a pseudo-terminal it
+finishes by itself when the redirect succeeds (Claude Code 2.1.358,
+[the spike](research/connections.md)). **[observed]**
 
-A copy of the definition in a turn's configuration is expected to find the token, because
-tokens are kept per endpoint. **[documented]** Whether it finds it under another name, or
-when the definition differs, is **[unverified]**.
+An exact copy of the definition in a turn's configuration finds the token. Under another name, or
+with another URL or header, it does not (Claude Code 2.1.358). **[observed]**
 
 ## Safety
 
@@ -911,8 +920,9 @@ apply to every `mcp:` name. Adding, removing, allowlists and sign-in are the own
 not even the orchestrator agent may do them, since they change what code runs and with whose
 credentials.
 
-**The `auto` mode.** No MCP tool is pre-approved; the agent's permission mode decides each
-call. Do not combine MCP servers with `bypassPermissions`.
+**Who allows a call.** Until M14, the agent's permission mode: no MCP tool is pre-approved. From #874 on,
+the connection's access: reads run, and a change waits for your card, in every mode
+([ADR 0043](adr/0043-beyond-the-code.md#who-allows-it)). Do not combine MCP servers with `bypassPermissions`.
 
 **A guard rail, not a sandbox.** An agent with a shell can still edit `~/.claude.json` or
 cuadrilla's home, as it can every other setting.
@@ -1066,16 +1076,16 @@ Built: see [What works today](#what-works-today).
   the copy-the-command fallback.
 - Files: `core/mcp.py`, `providers/claude.py`, web, `cli.py`, tests with a fake `claude`
   (no browser), docs.
-- Risky: behaviour without a terminal **[unverified]**; it opens your browser, but only on
-  your click.
+- Risky: it needs a pseudo-terminal **[observed]**; it opens your browser, but only on your
+  click.
 
 **8. Codex**
 
 - Scope: `-c mcp_servers.<name>.*` wiring with `enabled_tools`; discovery through
   `codex mcp list --json` when `codex_user_config` is on; `codex mcp login`.
 - Files: `providers/codex.py`, `core/mcp.py`, tests, `docs/providers.md`.
-- Risky: no approval gate in `exec`; whether a token is found under
-  `--ignore-user-config` **[unverified]**.
+- Risky: no approval gate in `exec`; whether a token kept in the Keychain is found
+  **[unverified]**.
 
 **9. claude.ai connectors and plugin servers**
 
@@ -1092,6 +1102,26 @@ The connector part is a proposal made after the checks, not decided yet
 - Size: connectors M, an estimate; plugin servers not estimated.
 - Risky: both connector behaviours are observed, not documented, and may change with a
   Claude Code version.
+
+## What M14 builds
+
+M14 ([build plan](build-plan.md#m14-beyond-the-code)) makes an added server a **connection**: a service
+of a project, for test or production, with an access level that says what agents may do in it
+([ADR 0043](adr/0043-beyond-the-code.md)). It takes this from the phases:
+
+| # | phase | in M14 | left for later |
+|---|---|---|---|
+| 2 | Discovering your servers and their status | the status of connections, when the page opens and on **Check now** (#872) | finding the servers of your own Claude Code configuration and of a repository's `.mcp.json`, and the pin |
+| 3 | The probe | each connection's list of tools, with what the server says of them (#874, #876) | token cost and `cuadrilla mcp measure` |
+| 4 | The dashboard's MCP page | the endpoints (#872), and the page as **Settings › Connections** in the desktop app (#876) | a page in the browser dashboard |
+| 5 | Allowlists | nothing as designed: the access level and a mark per tool, read or change, do that work (#874) | choosing single tools, and `cuadrilla mcp tools` |
+| 6 | Adding from the page | picking a service or pasting its address, and typing its key (#872, #873, #876) | a form for local commands with their arguments and variables; `cuadrilla mcp add` does that |
+| 7 | Signing in | all of it, as the spike finds it works (#868, #872) | |
+| 8 | Codex | with the same access and card, or read only (#886). Decision 13 holds until the owner changes it there | |
+| 9 | claude.ai connectors and plugin servers | nothing | all of it |
+
+In none of the phases: keys from the Mac's Keychain, which the background service can read
+(#873; decision 3 holds, as only the variable's name is stored), and the record of outside changes (#882).
 
 ## Decisions
 
@@ -1129,7 +1159,10 @@ Any of them can still change during implementation, but only with the owner.
     tokens per request, and costs a search before the first use of each tool. Built as
     phase 0.
 11. **Pre-approving allowlisted tools.** *Decided:* no; the permission mode decides,
-    as for `chrome`.
+    as for `chrome`. *Since 2027-01-02:* for a connection's calls its access decides, not the
+    mode, as the approved screens show (62 to 64) and
+    [ADR 0043](adr/0043-beyond-the-code.md#who-allows-it) says. Being on an allowlist still
+    approves nothing.
 12. **The command.** *Decided:* `cuadrilla mcp`, mapping to `mcp:<name>`
     capabilities.
 13. **Codex.** It has no approval gate in `exec`. *Decided:* support a server for
@@ -1161,8 +1194,8 @@ this list:
   [Where added servers live](#where-added-servers-live) and
   [claude.ai connectors](#claudeai-connectors)).
 
-1. Whether a copied definition finds an OAuth token: same name and URL; another name.
-   Probe against a signed-in server.
+1. *Settled:* a copied definition finds an OAuth token only with the same name, URL and headers
+   ([the spike](research/connections.md)).
 2. What `--mcp-config` does with a `${VAR}` that is not set and has no default, and whether
    inline JSON expands like a file. Probe with a fake local stdio server, in a temporary
    directory.
@@ -1172,18 +1205,19 @@ this list:
 5. Whether a resumed conversation (a new process with `--resume`) keeps the cache when a
    server is added or removed, with deferred tools. Real turns.
 6. Whether a disallowed MCP tool leaves the deferred list too. Probe with context usage.
-7. How the `auto` classifier treats writing or destructive MCP tools. Real turns.
-8. Whether `claude mcp login` works without a terminal when the browser redirect succeeds.
-   Visible (it opens a browser): the owner does it.
+7. How the `auto` classifier treats writing or destructive MCP tools. Real turns. Seen once: it ran a
+   tool marked destructive without asking, and an `ask` rule held it ([the spike](research/connections.md)).
+8. *Settled:* `claude mcp login` needs a terminal, and a pseudo-terminal is enough
+   ([the spike](research/connections.md)).
 9. Whether `claude mcp list` writes to `~/.claude.json`, and how long it takes with stdio
    servers; and what sessions with servers in `--mcp-config` write there. The file changed
    within a second of the start of such sessions, but other sessions also write it. Needs
    a quiet machine, or a way to see which process writes. A model turn with
    `--no-session-persistence` also created an empty project directory under
    `~/.claude/projects` for its working directory **[observed]**.
-10. Codex: whether a token is found for a `-c`-defined server under
-    `--ignore-user-config`, and how `enabled_tools` and the approval modes behave in
-    `exec`. Real Codex turns.
+10. Codex: how `enabled_tools` and the approval modes behave in `exec`. Real Codex turns.
+    *Settled:* a token kept in a file is found for a `-c`-defined server under
+    `--ignore-user-config` ([the spike](research/connections.md)); one kept in the Keychain was not tried.
 
 ## Sources
 

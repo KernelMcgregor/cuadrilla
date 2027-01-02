@@ -54,7 +54,9 @@ What happens at a request for approval:
   the service and pass. The browser dashboard can't hold the secret, since anything on the machine
   can load it, so with the app's service it is refused there and says to answer in the app. A
   service started without the app holds none and can't tell. `cuadrilla decide` writes the state
-  itself, as any program of the owner's could, so it refuses inside a turn only.
+  itself, as any program of the owner's could. So a service that holds the secret records itself
+  in `run/owner-web.json`, and while it runs (`/api/ping` says whether it holds the secret), the
+  command refuses these two answers and says to answer in the app (#717). Without such a service it refuses inside a turn only.
 - **Overnight mode refuses.** It keeps what agents may do as it is ([ADR 0018](0018-overnight-mode.md)),
   and the agent goes on instead of waiting until morning.
 - **Read once per step** (table `step_permissions`), else once per turn, as ADR 0026 says.

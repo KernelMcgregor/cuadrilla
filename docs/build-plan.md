@@ -4,9 +4,9 @@ The order cuadrilla is built in. Each milestone ends with a test on a real repo 
 the next starts. Details for every step are in the
 [Agent IDE build plan](https://claude.ai/artifact/CSTxAmTwUrDRJD5RuQ5HCd); this file tracks status.
 
-**Status (2026-12-22):** M0 is done; M1 to M6 are built and wait on their gates. Current milestone:
-**M8**, the chat and folder redesign, which the real-work gates need, with **M9**, workflows,
-running beside it from wave 17.
+**Status (2027-01-02):** M0 is done. M1 to M6 are built and wait on their gates. M8 to M13 are built,
+the last of them released in 0.4.0, with a few follow-ups open. Current milestone: **M14**, beyond the code, for
+0.5.0, from wave 43.
 
 Every step is a GitHub issue under its milestone's epic, with "Blocked by" links and a `wave: N`
 label. The **Work order** issue (#69) lists them all by wave: anything in the same wave can run in
@@ -19,13 +19,16 @@ runtime lane (M1 to M3), which is the critical path.
 | M1: Agent runtime and message bus | Every agent on a team messages its siblings and lead: queued and blocking delivery, caps, budgets, digests | Built; gate #50 |
 | M2: Workflows, plan mode, dynamic sub-agents, skill routing | Workflow files, the lead sizing its team, reviewable plans, skills routed per agent | Built; gate #57 |
 | M3: Memory and questions | Project and user memory, question cards, answers and corrections becoming memory | Built; gate #62 |
-| M4: The IDE shell | Electron app: agent tree, sessions, terminals with take-over, plan review, dictation, token ledger | Built; gate #59 after M8 |
-| M5: Git integration | Branch graph, issues assigned to agents, PRs and review threads sent to agents, GitHub then GitLab | Built; gate #63 after M8 |
-| M6: Browser preview and select-to-chat | Per-worktree previews agents can drive, element selection mapped to source | Built; gate #64 after M8 |
-| M8: Chat and folder redesign | A window per folder, a chat per task, fixed layout, a designed look; any agent and model; one history; the behaviour behind each screen ([ADR 0013](adr/0013-folder-window-chat-task.md), [ADR 0014](adr/0014-any-agent-one-history.md), [ADR 0015](adr/0015-reviewed-design.md)) | In progress |
-| M9: Workflows | Workflows anyone can build: steps, gates, loops, parallel steps, sub-agents and endings, presets, a visual editor, overnight mode ([ADR 0016](adr/0016-workflows-with-steps.md)) | In progress |
-| M11: Hands-on to hands-off | An automation profile per project, the hands-on loop, Open PR, done means, Skills and tools ([ADR 0026](adr/0026-automation-profiles.md)) | In progress |
-| M13: Your codebase's agent | An agent that knows every repository in the folder, draws it, and does what you ask in a sentence; Git as free as VS Code's ([ADR 0035](adr/0035-codebase-agent.md)) | In progress |
+| M4: The IDE shell | Electron app: agent tree, sessions, terminals with take-over, plan review, dictation, token ledger | Built; gate #59 |
+| M5: Git integration | Branch graph, issues assigned to agents, PRs and review threads sent to agents, GitHub then GitLab | Built; gate #63 |
+| M6: Browser preview and select-to-chat | Per-worktree previews agents can drive, element selection mapped to source | Built; gate #64 |
+| M8: Chat and folder redesign | A window per folder, a chat per task, fixed layout, a designed look; any agent and model; one history; the behaviour behind each screen ([ADR 0013](adr/0013-folder-window-chat-task.md), [ADR 0014](adr/0014-any-agent-one-history.md), [ADR 0015](adr/0015-reviewed-design.md)) | Built |
+| M9: Workflows | Workflows anyone can build: steps, gates, loops, parallel steps, sub-agents and endings, presets, a visual editor, overnight mode ([ADR 0016](adr/0016-workflows-with-steps.md)) | Built |
+| M10: Match the design | Every screen rebuilt to its design image, checked by screenshot ([design/README.md](design/README.md)) | Built |
+| M11: Hands-on to hands-off | An automation profile per project, the hands-on loop, Open PR, done means, Skills and tools ([ADR 0026](adr/0026-automation-profiles.md)) | Built |
+| M12: Easy to follow | A beginner sees at a glance what happened, who did it and what to do next | Built |
+| M13: Your codebase's agent | An agent that knows every repository in the folder, draws it, and does what you ask in a sentence; Git as free as VS Code's ([ADR 0035](adr/0035-codebase-agent.md)) | Built |
+| M14: Beyond the code | What the project needs outside its code too: connected services, issues from a chat, CI that comes back to its chat, worktrees that are ready, chats that know of each other, proof of work ([ADR 0043](adr/0043-beyond-the-code.md)) | In progress; gate #890 |
 | M7: Dogfood, harden and ship | A month of daily use, crash recovery, a security review, packaging | Not started |
 
 ## M0: Foundations
@@ -98,3 +101,41 @@ does not touch them. Plan: the Workflows tab of the
 6. **Wave 22.** Trying a workflow on an issue, the lead's Auto pick, sharing and importing
    workflows, the docs, and overnight mode: one switch that lets agents act without asking
    until a time you set, with the guard rails still on and a summary in the morning.
+
+## M13: Your codebase's agent
+
+Built in waves 38 to 42 (epic #794). [ADR 0035](adr/0035-codebase-agent.md) has the decision, screens
+52 to 60 the design.
+
+1. **Git as free as VS Code's.** Commit to any branch in the repositories you tick
+   ([ADR 0036](adr/0036-commit-to-any-branch.md)), a pull request between any two branches, merge, rebase
+   and cherry-pick between them ([ADR 0038](adr/0038-move-work.md)), and the branch flow
+   ([ADR 0037](adr/0037-branch-flow.md)).
+2. **Quick actions.** The lead does Git and pull request work from a sentence
+   ([ADR 0039](adr/0039-quick-actions.md)).
+3. **Diagrams.** The plan, what changed ([ADR 0041](adr/0041-plan-and-delta-diagrams.md)) and the project
+   map ([ADR 0042](adr/0042-project-map.md)).
+4. **Dropped: the code graph.** Its spike said no-go ([research](research/code-graph.md)); the map works
+   from what the lead reads.
+
+## M14: Beyond the code
+
+Your codebase's agent does what the project needs, in the code or in the services around it (epic #891,
+for 0.5.0). [ADR 0043](adr/0043-beyond-the-code.md) says what agents may do outside the code and who
+allows it; screens 61 to 73 are the design.
+
+1. **Wave 43.** The design (#866), this decision (#867), a spike on real services (#868), the setup of a
+   new worktree (#869), and reading a pull request's checks in the service (#870). #717 blocks #874.
+2. **Wave 44.** Each worktree's env file (#871), connecting a service (#872), its keys in the Keychain
+   (#873), asking before an outside change (#874), and issues from a chat (#875).
+3. **Wave 45.** The Connections page (#876), a failed check back to its chat (#877), merges that wait for
+   the host's checks (#878), chats that change the same files (#879), and the browser tools' screen sizes
+   and recording (#880).
+4. **Wave 46.** The lead acts in the code and in services (#881), the record and putting a change back
+   (#882), services on the map (#883), messages between leads (#884), and proof of work (#885).
+5. **Wave 47.** Connections for Codex (#886), a work branch that breaks after a landing (#887), and the
+   end-to-end tests (#888).
+6. **Waves 48 and 49.** The docs (#889), then the gate (#890): a week of real requests before 0.5.0.
+
+Not in M14: schedules and triggers, deploys and production errors, and containers
+([ROADMAP.md](../ROADMAP.md)).

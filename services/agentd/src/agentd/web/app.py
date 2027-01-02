@@ -165,9 +165,17 @@ def manifest(request: Request) -> JSONResponse:
 
 def ping(request: Request) -> JSONResponse:
     """Who serves here, for `cuadrilla app` and `cuadrilla service status`: this tool, its version and
-    a digest of the home it serves (never the path itself). No store access."""
+    a digest of the home it serves (never the path itself); and for `cuadrilla decide`, whether it
+    holds the owner's secret (owner.py; never the secret itself). No store access."""
     home = hashlib.sha256(str(config.home().resolve()).encode()).hexdigest()[:16]
-    return JSONResponse({"tool": "orchestrator", "version": __version__, "home": home})
+    return JSONResponse(
+        {
+            "tool": "orchestrator",
+            "version": __version__,
+            "home": home,
+            "owner_secret": owner.held() is not None,
+        }
+    )
 
 
 def state(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
@@ -236,6 +244,8 @@ def state(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
         # The chats whose change waits for the owner to try it (core/ready.py): the desktop app
         # starts their Preview.
         "ready": orch.ready_to_test(),
+        # How the checks of the chats' open pull requests stand on their host (watch_pulls).
+        "pull_checks": orch.pull_checks(),
         # Overnight mode: on, until, and the morning summary not put away (core/overnight.py).
         "overnight": orch.overnight(),
         # The servers that run for the chats (watch_servers), for the Terminal and the Preview.
@@ -914,6 +924,7 @@ def port_holder(orch: Orchestrator, request: Request, body: dict) -> dict[str, A
 
 SERVERS_EVERY = 3.0  # seconds between two looks at what listens
 OVERNIGHT_EVERY = 15.0  # seconds between two of overnight mode's ticks
+PULLS_EVERY = 10.0  # seconds between two looks at which pull requests are due one
 
 
 async def watch_servers() -> None:
@@ -940,6 +951,19 @@ async def overnight_ticks() -> None:
             print(f"overnight mode's tick failed: {exc!r}", file=sys.stderr)
 
 
+async def watch_pulls() -> None:
+    """Keep up with the checks of the chats' pull requests while the server runs, with no page
+    open too."""
+    watch = None
+    while True:
+        await anyio.sleep(PULLS_EVERY)
+        try:
+            look = functools.partial(Orchestrator().watch_pulls, watch)
+            watch = await anyio.to_thread.run_sync(look, abandon_on_cancel=True)
+        except Exception as exc:  # a locked database, say: the next look tries again
+            print(f"looking at the pull requests' checks failed: {exc!r}", file=sys.stderr)
+
+
 @contextlib.asynccontextmanager
 async def lifespan(app: Starlette) -> AsyncIterator[None]:
     """Start checking the providers at once, in the background: the first page load then
@@ -948,6 +972,7 @@ async def lifespan(app: Starlette) -> AsyncIterator[None]:
     async with anyio.create_task_group() as tasks:
         tasks.start_soon(watch_servers)
         tasks.start_soon(overnight_ticks)
+        tasks.start_soon(watch_pulls)
         yield
         tasks.cancel_scope.cancel()
 

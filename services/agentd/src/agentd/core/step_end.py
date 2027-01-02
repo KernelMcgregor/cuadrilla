@@ -38,7 +38,18 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from .. import automation, branch_flow, copies, git, hosts, landing, repo_trees, rules, step_runs
+from .. import (
+    automation,
+    branch_flow,
+    copies,
+    git,
+    hosts,
+    landing,
+    pull_checks,
+    repo_trees,
+    rules,
+    step_runs,
+)
 from ..models import Agent, Project
 from ..step_runs import StepRun, WorkflowRun
 from ..store import Store
@@ -328,6 +339,7 @@ def _pull_request(store: Store, run: WorkflowRun, lead: Agent, project: Project)
             raise EndError(
                 _so_far(f"{exc}{f' ({each.name})' if each.name else ''}", opened)
             ) from None
+        pull_checks.opened(store, each.branch)
         opened.append(
             f"it opened the draft pull request {url} of `{each.branch}` into `{into}`{each.where}"
         )

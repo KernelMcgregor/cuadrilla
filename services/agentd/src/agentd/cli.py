@@ -16,7 +16,18 @@ from typing import Annotated, Any
 
 import typer
 
-from . import __version__, autostart, capabilities, config, loadout, providers, roles
+from . import (
+    __version__,
+    approvals,
+    autostart,
+    capabilities,
+    config,
+    loadout,
+    owner,
+    providers,
+    roles,
+    step_runs,
+)
 from . import mcp as mcp_servers
 from .core.access import Caller
 from .models import Agent
@@ -1081,9 +1092,19 @@ def decide(
         typer.Argument(help="An option number, or free text; one per question of a card."),
     ],
 ) -> None:
-    """Answer a decision; the agent receives it as a message from you."""
+    """Answer a decision; the agent receives it as a message from you.
+
+    While the service that the desktop app started runs, answer a workflow's step or a request
+    for approval in the app."""
+    o = orch()
+    asked = next((each for each in o.list_decisions() if each["id"] == decision_id), None)
+    if asked is not None and asked["kind"] in (step_runs.KIND, approvals.KIND):
+        from .gui.locate import app_answers
+
+        if app_answers():
+            raise fail(f"only the owner answers this: {owner.IN_THE_APP}")
     try:
-        result = orch().answer_decision(decision_id, answer)
+        result = o.answer_decision(decision_id, answer)
     except OrchestratorError as exc:
         raise fail(exc) from None
     chosen = "; ".join(result["decision"]["answers"])
