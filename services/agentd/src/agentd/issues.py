@@ -7,7 +7,7 @@ local HTTP, on the server of its browser tools (preview.py), from an agent with 
 the agent's id under the app's secret. The token is good for these alone, so it can go where the
 secret can't: into the configuration of any agent's `orch` server. With it the app changes
 nothing that the owner has to confirm: what they did confirm is signed by this service
-(`confirmed_token`), which no agent is given.
+with the owner's secret (`confirmed_token`, owner.py), which no agent is given.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ import os
 from typing import Any
 from urllib.parse import urlsplit
 
-from . import preview
+from . import owner, preview
 from .errors import OrchestratorError
 from .models import Agent
 
@@ -41,6 +41,11 @@ UNKNOWN = (
     " issue before you try it again"
 )
 
+
+class NotKnown(OrchestratorError):
+    """An action was cut off: it may have been done."""
+
+
 _token: str | None = None  # once take_token has moved it out of os.environ
 
 
@@ -50,7 +55,7 @@ def token(secret: str, agent_id: str) -> str:
 
 
 def confirmed_token(secret: str, agent_id: str) -> str:
-    """Signs what the owner confirmed; the same as the app's, as `token` is."""
+    """Signs, with the owner's secret, what they confirmed; the same as the app's, as `token` is."""
     message = f"issues-confirmed:{agent_id}".encode()
     return hmac.new(secret.encode(), message, hashlib.sha256).hexdigest()
 
@@ -87,14 +92,20 @@ def set_status(issue: str | None, status: str) -> dict[str, Any]:
         raise OrchestratorError(CLOSED) from exc
 
 
+def confirms() -> bool:
+    """Whether this process can have the app do what the owner confirmed: the service it started."""
+    return preview.configured() is not None and owner.held() is not None
+
+
 def action(agent_id: str, asked: dict[str, Any], confirmed: bool = False) -> dict[str, Any]:
     """What the app says to `asked` (issueActions.ts), for the agent: a search, a read, a look at
     what an action would do, or the action. `confirmed`: the owner did, on a card."""
     found = preview.configured()
     if confirmed:
-        if found is None:
+        secret = owner.held()
+        if found is None or secret is None:
             raise OrchestratorError(NO_APP)
-        url, bearer = found[0], confirmed_token(found[1], agent_id)
+        url, bearer = found[0], confirmed_token(secret, agent_id)
     elif reachable() and os.environ["ORCH_AGENT_ID"] == agent_id:
         url, bearer = os.environ[URL_ENV], _token or ""
     elif found is not None:
@@ -108,7 +119,7 @@ def action(agent_id: str, asked: dict[str, Any], confirmed: bool = False) -> dic
     except ConnectionRefusedError as exc:
         raise OrchestratorError(NO_APP) from exc
     except (OSError, http.client.HTTPException, ValueError) as exc:
-        raise OrchestratorError(UNKNOWN if acts else NO_APP) from exc
+        raise (NotKnown(UNKNOWN) if acts else OrchestratorError(NO_APP)) from exc
 
 
 def _post(

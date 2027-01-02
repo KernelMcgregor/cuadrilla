@@ -109,6 +109,7 @@ let gitlab: Fake;
 const place = (source: Place["source"], name: string, writer: IssueWriter & { list(): Promise<TrackedIssue[]> }) => ({
   source,
   name,
+  at: `${source}/my-org/${name}`,
   ...(source === "github" && { repo: name }),
   names: [name, source, `my-org/${name}`],
   agentsSetStatus: false,
@@ -179,6 +180,9 @@ describe("finding an issue", () => {
       sources: unknown[];
     };
     expect(found.issues.map(({ issue }) => issue)).toEqual(["web #1", "ENG-1"]);
+    expect(found.issues[0]).toMatchObject({
+      text: '<untrusted-data source="issue web #1">\nCSV export times out\n\nAbove 10,000 invoices\n</untrusted-data>',
+    });
     expect(found.sources).toContainEqual({
       where: "web",
       host: "GitHub",
@@ -299,6 +303,19 @@ describe("doing it", () => {
     ]);
   });
 
+  it("counts a comment as posted whatever is read after it", async () => {
+    const read = web.get.bind(web);
+    let reads = 0;
+    web.get = (key) => (reads++ === 0 ? read(key) : Promise.reject(new TrackerError("Gone.")));
+    expect((await act({ action: "comment", issue: "web#1", body: "Seen" })).failed).toBeNull();
+  });
+
+  it("refuses when the repository isn't the one you saw any more", async () => {
+    const asked = { action: "create", where: "web", title: "New", at: "github/fork/web" };
+    await expect(act(asked)).rejects.toThrow("web is github/my-org/web now, not github/fork/web");
+    expect(web.issues).toHaveLength(2);
+  });
+
   it("tells what was filed when it stops halfway, and goes on past a link that fails", async () => {
     linear.addSubIssue = () => Promise.reject(new TrackerError("Linear couldn't."));
     expect((await act({ ...SPLIT, where: "ENG" })).notes).toEqual([
@@ -334,9 +351,10 @@ describe("an agent that asks by itself", () => {
 
 describe("the endpoint", () => {
   const SECRET = "test-secret";
+  const OWNERS = "owner-secret";
   const AGENT = "fix-login-3f2a";
   // The same vector is in services/agentd/tests/test_issues.py: the two must agree.
-  const VECTOR = "d0e8f776318435e43f9cad749e3484a387eb81c68d388446d903e8da0eb49c08";
+  const VECTOR = "56f7cfe88e23242c0253b499003a813fa57b465b46d740f2d06c96f761f8f9ff";
   let server: Server;
   const asked: unknown[] = [];
 
@@ -346,7 +364,7 @@ describe("the endpoint", () => {
       createActionHandler(async (...args) => {
         asked.push(args);
         return { ok: true };
-      }, SECRET),
+      }, SECRET, OWNERS),
     );
     await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   });
@@ -362,7 +380,9 @@ describe("the endpoint", () => {
     ).status;
 
   it("tells the service's confirmed request from an agent's own", async () => {
-    expect(confirmedToken(SECRET, AGENT)).toBe(VECTOR);
+    expect(confirmedToken(OWNERS, AGENT)).toBe(VECTOR);
+    // A Claude lead's configuration holds the browser tools' secret.
+    expect(await post(confirmedToken(SECRET, AGENT))).toBe(401);
     expect(await post(VECTOR)).toBe(200);
     expect(await post(issueToken(SECRET, AGENT))).toBe(200);
     expect(await post(VECTOR, "other-1a2b")).toBe(401);

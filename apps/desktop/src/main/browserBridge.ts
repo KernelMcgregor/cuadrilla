@@ -33,11 +33,12 @@ export async function startBridge(
   host: PageHost,
   setIssueStatus: AgentStatusChange,
   issueAction: AgentIssueAction,
+  ownerSecret: string,
 ): Promise<BrowserBridge> {
   const secret = randomBytes(32).toString("hex");
   const browser = createHandler(host, secret);
   const issues = createIssueHandler(setIssueStatus, secret);
-  const actions = createActionHandler(issueAction, secret);
+  const actions = createActionHandler(issueAction, secret, ownerSecret);
   const server = createServer((request, response) => {
     const handler =
       request.url === ISSUE_STATUS_PATH ? issues : request.url === ISSUE_ACTION_PATH ? actions : browser;

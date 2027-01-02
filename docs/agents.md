@@ -649,8 +649,7 @@ names the repository or the team, and asks you when it can't tell. A repository 
 issues in its text, and so does what blocks an issue where your plan has no such link. A repository with its
 issues turned off is refused, and so is a label that isn't there.
 
-**The card** shows the draft, where it goes and whether anyone can read it there. You can change the draft before you
-confirm. It is checked again as you confirm: when the issue changed since, the card shows it as it is now and nothing
+**The card** shows the draft, where it goes and whether anyone can read it there. It is checked again as you confirm: when the issue changed since, the card shows it as it is now and nothing
 happens. Only you confirm; [overnight mode](overnight.md) leaves it for you, and a workflow's trial files nothing.
 What looks like a secret is taken out of the lead's text before you see it.
 

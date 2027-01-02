@@ -37,6 +37,8 @@ export interface Place {
   source: SourceKind;
   /** As an agent and the card name it: a repository, a team's key, or `local`. */
   name: string;
+  /** What it is for everyone, such as `github.com/my-org/web`: a fork goes by the same name. */
+  at: string;
   /** Its repository's directory, in a folder that holds several. */
   repo?: string;
   /** What else it goes by. */
@@ -81,6 +83,8 @@ interface Asked {
   labels: string[];
   unlabel: string[];
   issues: Draft[];
+  /** The place the owner saw (`Place.at`); null before they saw any. */
+  at: string | null;
 }
 
 /** Where an action goes and what is there now: what the card shows, and is checked against. */
@@ -89,6 +93,7 @@ export interface Look {
     source: SourceKind;
     name: string;
     host: string;
+    at: string;
     public: boolean | null;
     /** The labels there are; null: any can be given. */
     labels: string[] | null;
@@ -128,6 +133,7 @@ function parse(asked: Record<string, unknown>): Asked {
     body: typeof asked.body === "string" ? asked.body : null,
     labels: texts(asked.labels),
     unlabel: texts(asked.unlabel),
+    at: typeof asked.at === "string" ? asked.at : null,
     issues: drafts.map((each) => ({
       title: text(each?.title),
       body: text(each?.body),
@@ -168,7 +174,7 @@ export class IssueActions {
         throw new Error("the owner's OK is needed for this: use the issue_action tool, which asks them");
       }
     }
-    return this.act(found.place, found.key, request);
+    return this.act(found.place, found.now, request);
   }
 
   // -- finding ----------------------------------------------------------------------------------
@@ -185,10 +191,12 @@ export class IssueActions {
           issues: rank(query, issues).slice(0, FOUND).map((issue) => ({
             issue: labelOf(place, issue.key),
             where: place.name,
-            title: issue.title,
             state: issue.state,
             labels: issue.labels,
-            excerpt: issue.body.replace(/\s+/g, " ").trim().slice(0, EXCERPT),
+            text: asUntrusted(
+              `issue ${labelOf(place, issue.key)}`,
+              `${issue.title}\n\n${issue.body.replace(/\s+/g, " ").trim().slice(0, EXCERPT)}`,
+            ),
             url: issue.url,
           })),
         };
@@ -263,6 +271,7 @@ export class IssueActions {
         places.set(id, {
           source: "gitlab",
           name: single ? name : dir,
+          at: id,
           ...(!single && { repo: dir }),
           names: [...new Set([single ? name : dir, "gitlab", name, `${owner}/${name}`.toLowerCase()])],
           agentsSetStatus: false, // there is no such setting for GitLab, so it always asks
@@ -325,11 +334,14 @@ export class IssueActions {
     path: string,
     chat: string[],
     asked: Asked,
-  ): Promise<{ place: Place; key: string | null; look: Look }> {
+  ): Promise<{ place: Place; now: TrackedIssue | null; look: Look }> {
     const { place, key } =
       asked.action === "create"
         ? { place: pick((await this.places(path)).places, asked.where), key: null }
         : await this.issue(path, chat, asked.issue, asked.where);
+    if (asked.at !== null && asked.at !== place.at) {
+      throw new Error(`${place.name} is ${place.at} now, not ${asked.at}; nothing was changed`);
+    }
     const about = await place.writer.about();
     if (!about.enabled) {
       throw new Error(`${told(place)} has its issues turned off; nothing was changed`);
@@ -349,12 +361,13 @@ export class IssueActions {
     }
     return {
       place,
-      key,
+      now,
       look: {
         where: {
           source: place.source,
           name: place.name,
           host: HOSTS[place.source],
+          at: place.at,
           public: about.public,
           labels: about.labels,
         },
@@ -373,7 +386,7 @@ export class IssueActions {
 
   // -- doing it ---------------------------------------------------------------------------------
 
-  private async act(place: Place, key: string | null, asked: Asked): Promise<Done> {
+  private async act(place: Place, now: TrackedIssue | null, asked: Asked): Promise<Done> {
     const shown = (issue: TrackedIssue, url = issue.url) => ({
       label: labelOf(place, issue.key),
       title: issue.title,
@@ -382,11 +395,12 @@ export class IssueActions {
       key: issue.key,
       ...(place.repo !== undefined && { repo: place.repo }),
     });
-    if (key === null) return this.file(place, asked, shown);
+    if (now === null) return this.file(place, asked, shown);
+    const { key } = now;
     if (asked.action === "comment") {
       const { url } = await place.writer.comment(key, asked.body ?? "");
       place.changed();
-      return { done: [shown(await place.writer.get(key), url)], notes: [], failed: null };
+      return { done: [shown(now, url ?? now.url)], notes: [], failed: null };
     }
     const known = (await place.writer.about()).labels;
     const match = (names: string[]) => (known === null ? names : matchLabels(names, known));

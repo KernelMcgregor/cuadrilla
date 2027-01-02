@@ -33,7 +33,8 @@ export function issueToken(secret: string, agent: string): string {
   return createHmac("sha256", secret).update(`issues:${agent}`).digest("hex");
 }
 
-/** What the service signs an action with that the owner confirmed. No agent is given it. */
+/** What the service signs an action with that the owner confirmed. `secret`: the owner's
+ *  (agentd.ts), since the browser tools' reaches the configuration of a Claude lead. */
 export function confirmedToken(secret: string, agent: string): string {
   return createHmac("sha256", secret).update(`issues-confirmed:${agent}`).digest("hex");
 }
@@ -43,13 +44,13 @@ interface Caller {
   confirmed: boolean;
 }
 
-function callerOf(secret: string, request: IncomingMessage): Caller | null {
+function callerOf(secret: string, owners: string | null, request: IncomingMessage): Caller | null {
   const agent = request.headers[AGENT_HEADER];
   const bearer = /^Bearer ([0-9a-f]{64})$/.exec(request.headers.authorization ?? "");
   if (typeof agent !== "string" || agent === "" || bearer === null) return null;
   const given = Buffer.from(bearer[1], "hex");
   const is = (token: string) => timingSafeEqual(Buffer.from(token, "hex"), given);
-  if (is(confirmedToken(secret, agent))) return { agent, confirmed: true };
+  if (owners !== null && is(confirmedToken(owners, agent))) return { agent, confirmed: true };
   return is(issueToken(secret, agent)) ? { agent, confirmed: false } : null;
 }
 
@@ -58,12 +59,13 @@ type Reply = [status: number, body: unknown];
 /** Checks who asks, reads the JSON body and answers with what `act` gives, or why it failed. */
 function handler(
   secret: string,
+  owners: string | null,
   act: (caller: Caller, asked: Record<string, unknown>) => Promise<Reply>,
 ) {
   async function reply(request: IncomingMessage): Promise<Reply> {
     if (!isLocal(request)) return [403, { error: "only local, non-browser clients" }];
     if (request.method !== "POST") return [405, { error: "POST only" }];
-    const caller = callerOf(secret, request);
+    const caller = callerOf(secret, owners, request);
     if (caller === null) return [401, { error: "not signed for an agent" }];
     const body = await readBody(request);
     if (body === null) return [413, { error: "the request is too large" }];
@@ -92,7 +94,7 @@ function handler(
 }
 
 export function createIssueHandler(change: AgentStatusChange, secret: string) {
-  return handler(secret, async ({ agent }, { issue = null, status }) => {
+  return handler(secret, null, async ({ agent }, { issue = null, status }) => {
     if (typeof status !== "string" || (issue !== null && typeof issue !== "string")) {
       return [400, { error: "needs a status, and an issue or null" }];
     }
@@ -100,6 +102,7 @@ export function createIssueHandler(change: AgentStatusChange, secret: string) {
   });
 }
 
-export function createActionHandler(act: AgentIssueAction, secret: string) {
-  return handler(secret, async ({ agent, confirmed }, asked) => [200, await act(agent, asked, confirmed)]);
+/** `owners`: the owner's secret, which signs what they confirmed. */
+export function createActionHandler(act: AgentIssueAction, secret: string, owners: string) {
+  return handler(secret, owners, async ({ agent, confirmed }, asked) => [200, await act(agent, asked, confirmed)]);
 }

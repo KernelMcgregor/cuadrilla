@@ -27,6 +27,7 @@ class Desktop:
         self.asked: list[tuple[dict[str, Any], bool]] = []
         self.where = {
             **{"source": "github", "name": "web", "host": "GitHub", "public": True},
+            "at": "github.com/my-org/web",
             "labels": ["bug", "ui"],
         }
         self.issue = {
@@ -37,6 +38,7 @@ class Desktop:
         self.failed: str | None = None
         self.notes: list[str] = []
         self.closed = False
+        self.cut_off = False
 
     def action(
         self, agent_id: str, asked: dict[str, Any], confirmed: bool = False
@@ -47,6 +49,8 @@ class Desktop:
         if asked["do"] in ("search", "read"):
             return {"issues": [self.issue]}
         new = asked["action"] == "create"
+        if asked["do"] == "act" and self.cut_off:
+            raise issues.NotKnown(issues.UNKNOWN)
         if asked["do"] == "look":
             issue = None if new else dict(self.issue)
             return {"where": self.where, "issue": issue, "agents_set_status": self.sets_status}
@@ -71,6 +75,7 @@ class Desktop:
 def desktop(monkeypatch: pytest.MonkeyPatch) -> Desktop:
     desktop = Desktop()
     monkeypatch.setattr(issues, "action", desktop.action)
+    monkeypatch.setattr(issues, "confirms", lambda: True)
     return desktop
 
 
@@ -116,7 +121,7 @@ def test_a_new_issue_waits_on_a_card_and_is_filed_as_confirmed(
     [listed] = orch.list_decisions()
     assert listed["question"].splitlines()[:4] == [
         "New issue?",
-        "- Goes to: `web` on GitHub, which anyone can read",
+        "- Goes to: `web` on GitHub (`github.com/my-org/web`), which anyone can read",
         "- Title: CSV export times out",
         "- Labels: bug",
     ]
@@ -196,6 +201,61 @@ def test_a_repository_made_public_meanwhile_shows_anew(
     assert desktop.acted() == []
 
 
+def test_another_repository_of_the_same_name_shows_anew(
+    orch: Orchestrator, lead: Agent, desktop: Desktop
+) -> None:
+    asked = orch.issue_action(lead.id, "create", **DRAFT)
+    desktop.where = {**desktop.where, "at": "github.com/other/web"}
+    with pytest.raises(OrchestratorError, match="look again"):
+        orch.answer_decision(asked["decision_id"], "1")
+    assert desktop.acted() == []
+
+
+def test_a_second_ok_never_files_it_twice(
+    orch: Orchestrator, lead: Agent, desktop: Desktop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked = orch.issue_action(lead.id, "create", **DRAFT)
+    send = orch.send
+
+    def fails(*_: Any, **__: Any) -> Any:
+        raise RuntimeError("database is locked")
+
+    monkeypatch.setattr(orch, "send", fails)
+    with pytest.raises(RuntimeError):
+        orch.answer_decision(asked["decision_id"], "1")
+    monkeypatch.setattr(orch, "send", send)
+    done = orch.answer_decision(asked["decision_id"], "1")  # the card was open again
+    assert "isn't tried again" in told(orch, done)
+    assert desktop.acted() == [True]
+
+
+def test_what_was_cut_off_is_not_known(orch: Orchestrator, lead: Agent, desktop: Desktop) -> None:
+    asked = orch.issue_action(lead.id, "create", **DRAFT)
+    desktop.cut_off = True
+    said = told(orch, orch.answer_decision(asked["decision_id"], "1"))
+    assert "not known whether this was done" in said and "It failed" not in said
+
+
+def test_without_the_app_the_command_line_says_where_to_answer(
+    orch: Orchestrator, lead: Agent, desktop: Desktop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked = orch.issue_action(lead.id, "create", **DRAFT)
+    monkeypatch.setattr(issues, "confirms", lambda: False)
+    with pytest.raises(OrchestratorError, match=owner.IN_THE_APP):
+        orch.answer_decision(asked["decision_id"], "1")
+    assert card(orch, asked)
+
+
+def test_a_title_of_the_host_is_no_markdown_on_the_card(
+    orch: Orchestrator, lead: Agent, desktop: Desktop
+) -> None:
+    desktop.issue["title"] = "![x](https://example.com/p.png)"
+    orch.issue_action(lead.id, "comment", issue="12", body="See ``` here\n[//]: # (hidden)")
+    question = orch.list_decisions()[0]["question"]
+    assert r"\!\[x\](https://example.com/p.png)" in question
+    assert "````\nSee ``` here\n[//]: # (hidden)\n````" in question
+
+
 def test_a_cancelled_card_files_nothing(orch: Orchestrator, lead: Agent, desktop: Desktop) -> None:
     asked = orch.issue_action(lead.id, "create", **DRAFT)
     done = orch.answer_decision(asked["decision_id"], "Put it in Linear")
@@ -222,7 +282,8 @@ def test_an_epic_is_one_card_and_says_where_it_stopped(
     asked = orch.issue_action(lead.id, "create", issues=split, **DRAFT)
     shown = card(orch, asked)
     assert (shown["heading"], shown["confirm"]) == ("New epic with 2 issues", "File them")
-    assert "- 2. Progress (after 1)" in orch.list_decisions()[0]["question"]
+    question = orch.list_decisions()[0]["question"]
+    assert "**Issue 2:** Progress (after 1)" in question and "```\nShow it\n```" in question
     drafts = [{"title": "Stream rows"}, {}]
     shown = orch.redraft_issue(asked["decision_id"], {"issues": drafts})
     assert [each["title"] for each in shown["issues"]] == ["Stream rows", "Progress"]

@@ -622,6 +622,12 @@ export class Trackers {
       return {
         source: kind,
         name,
+        at:
+          kind === "github" && own
+            ? `github.com/${fullName(own)}`
+            : kind === "linear"
+              ? `linear.app team ${name}`
+              : name,
         ...(sync.repo !== undefined && { repo: sync.repo }),
         names: [...new Set([name, kind, ...others])],
         agentsSetStatus: settings[kind].agentsWrite,

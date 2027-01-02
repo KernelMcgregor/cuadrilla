@@ -163,6 +163,10 @@ const failed = (status: number) =>
 const CALL_TIMEOUT_MS = 30_000;
 /** A map is drawn when its page is first asked for (agentd's diagrams.DRAW_SECONDS). */
 const DRAW_TIMEOUT_MS = 70_000;
+/** An answer may do what it confirms before it returns: an epic's issues are a hundred requests. A
+ *  little more than the service waits for the app (issues.py, ACT_TIMEOUT). */
+const ANSWER_TIMEOUT_MS = 330_000;
+const ANSWER = /^\/api\/decisions\/\d+\/answer$/;
 const RETRY_MS = 2000;
 const MAX_RETRY_MS = 30_000;
 
@@ -187,7 +191,7 @@ export class AgentdClient {
     if (!allowed(method, path) || !allowedBody(method, path, body)) {
       throw new Error(`not allowed: ${method} ${path}`);
     }
-    return this.request(method, path, body);
+    return this.request(method, path, body, ANSWER.test(path) ? ANSWER_TIMEOUT_MS : CALL_TIMEOUT_MS);
   }
 
   /** The file of a diagram's page, drawn first when it has to be. The main process only: the

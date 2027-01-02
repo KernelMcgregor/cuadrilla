@@ -15,11 +15,14 @@ A workflow's trial reads, and changes nothing.
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
+import re
+from collections.abc import Callable
 from typing import Any
 
-from .. import automation, config, decisions, issues, permissions, plans, task_workflow
+from .. import automation, config, decisions, issues, owner, permissions, plans, task_workflow
 from ..errors import OrchestratorError
 from ..models import Agent, Project
 from ..redact import redact
@@ -85,7 +88,11 @@ def act(orch: Facade, agent_id: str, action: str, **asked: Any) -> dict[str, Any
         said, failed, done = _run(orch.store, agent, request, confirmed=False)
         if failed:
             raise OrchestratorError(" ".join(filter(None, (said, failed))))
-        return {"done": said, "issues": done}
+        # Without their titles, which are the host's text.
+        return {
+            "done": said,
+            "issues": [{key: each[key] for key in ("label", "url")} for each in done],
+        }
     return {"decision_id": _ask(orch.store, agent, request, look, asks).id, "asks": asks}
 
 
@@ -233,6 +240,7 @@ def _pinned(request: dict[str, Any], look: dict[str, Any]) -> dict[str, Any]:
     return {
         **request,
         "where": look["where"]["name"],
+        "at": look["where"]["at"],
         "issue": issue["label"] if issue else "",
     }
 
@@ -296,7 +304,7 @@ def _seen(action: str, look: dict[str, Any]) -> list[Any]:
     }.get(action, ())
     kept = [issue[key] for key in keys] if issue else []
     digest = hashlib.sha256(json.dumps(kept).encode()).hexdigest()[:16]
-    return [where["source"], where["name"], where["public"], digest]
+    return [where["source"], where["name"], where["at"], where["public"], digest]
 
 
 def version_of(card: dict[str, Any]) -> str:
@@ -306,24 +314,32 @@ def version_of(card: dict[str, Any]) -> str:
 
 
 def question_of(card: dict[str, Any]) -> str:
-    """The card as a text, for the Inbox, the dashboard and the command line."""
+    """The card as a text, for the Inbox, the dashboard and the command line: all that is posted.
+    The Inbox draws it as Markdown, so titles are escaped, and a text stands in a code block, where
+    nothing of it is hidden."""
     where, issue = card["where"], card["issue"]
     local = where["source"] == LOCAL
     reads = ", which anyone can read" if where["public"] else ""
-    goes = where["host"] if local else f"`{where['name']}` on {where['host']}{reads}"
+    goes = (
+        where["host"] if local else f"`{where['name']}` on {where['host']} (`{where['at']}`){reads}"
+    )
     lines = [f"{card['heading']}?", f"- Goes to: {goes}"]
     if issue:
-        lines.append(f"- Issue: {fit_line(issue['title'], TITLE_CHARS)}")
+        lines.append(f"- Issue: {_plain(issue['title'], TITLE_CHARS)}")
     if card["title"]:
-        lines.append(f"- Title: {card['title']}")
+        lines.append(f"- Title: {_plain(card['title'], TITLE_CHARS)}")
     for key, name in (("labels", "Labels"), ("unlabel", "Labels taken off")):
         if card[key]:
-            lines.append(f"- {name}: {', '.join(card[key])}")
+            lines.append(f"- {name}: {_plain(', '.join(card[key]), BODY_CHARS)}")
+    if card["body"]:
+        lines += ["", _block(card["body"])]
     for number, each in enumerate(card["issues"], 1):
         after = f" (after {', '.join(map(str, each['blocked_by']))})" if each["blocked_by"] else ""
-        lines.append(f"- {number}. {each['title']}{after}")
-    if card["body"]:
-        lines += ["", card["body"]]
+        lines += ["", f"**Issue {number}:** {_plain(each['title'], TITLE_CHARS)}{after}"]
+        if each["labels"]:
+            lines += ["", f"Labels: {_plain(', '.join(each['labels']), BODY_CHARS)}"]
+        if each["body"]:
+            lines += ["", _block(each["body"])]
     return "\n".join(lines)
 
 
@@ -362,6 +378,8 @@ def redraft(
     request = dict(card["request"])
     for key, value in _draft({**request, **draft}).items():
         if key in draft:
+            if request[key] and not value and key != "labels":
+                raise OrchestratorError(f"the {key} can't be empty")
             request[key] = value
     given = draft.get("issues")
     if given is not None:
@@ -409,6 +427,11 @@ def prepare(
         return chosen, decisions.Delivery(about + said)
     if version is not None and version != card["version"]:
         raise OrchestratorError(CHANGED)
+    if card["done"] is not None:  # done before, but the lead couldn't be told
+        said = "It was tried already and isn't tried again: see the chat, or search for the issue."
+        return chosen, decisions.Delivery(about + said)
+    if not issues.confirms():
+        raise OrchestratorError(f"only the desktop app can do this: {owner.IN_THE_APP}")
     request = card["request"]
     look = issues.action(agent.id, {"do": "look", **request})
     if _seen(request["action"], look) != card["seen"]:
@@ -421,11 +444,14 @@ def prepare(
     delivery = decisions.Delivery("")
 
     def run() -> None:
-        said, failed, done = _run(orch.store, agent, request, confirmed=True)
-        decisions.keep_outcome(orch.store, decision.id, {**card, "done": done})
+        # Kept before it is tried: an answer that fails after that opens the card again, and a
+        # second OK must not file it twice.
+        keep = functools.partial(_keep, orch.store, decision.id, card)
+        keep([])
+        said, failed, _ = _run(orch.store, agent, request, confirmed=True, keep=keep)
         outcome = " ".join(filter(None, (said, failed)))
         delivery.message = (
-            f"{about}The owner confirmed it, and {config.PROJECT_NAME} did it, not you. {outcome}\nThe chat"
+            f"{about}The owner confirmed it, and {config.PROJECT_NAME} ran it, not you. {outcome}\nThe chat"
             " shows this already: go on with what is left of what they asked, or end in one short line."
         )
 
@@ -433,19 +459,29 @@ def prepare(
     return chosen, delivery
 
 
+def _keep(store: Store, decision_id: int, card: dict[str, Any], done: list[dict[str, Any]]) -> None:
+    decisions.keep_outcome(store, decision_id, {**card, "done": done})
+
+
 def _run(
-    store: Store, agent: Agent, request: dict[str, Any], confirmed: bool
+    store: Store,
+    agent: Agent,
+    request: dict[str, Any],
+    confirmed: bool,
+    keep: Callable[[list[dict[str, Any]]], None] = lambda done: None,
 ) -> tuple[str, str, list[dict[str, Any]]]:
     """Do it and tell the chat: what was done, why it stopped ("": it didn't), and the issues."""
     action = request["action"]
     done: list[dict[str, Any]] = []
+    known = True
     try:
         reply = issues.action(agent.id, {"do": "act", **request}, confirmed)
         done = reply["done"]
+        keep(done)
         failed = reply["failed"] or ""
         notes = [f"{note.rstrip('.')}." for note in reply["notes"]]
     except OrchestratorError as exc:
-        failed, notes = str(exc), []
+        failed, notes, known = str(exc), [], not isinstance(exc, issues.NotKnown)
     text = ""
     if done:
         first, *rest = [_link(each) for each in done]
@@ -458,7 +494,8 @@ def _run(
     if text:
         git_steps.tell(store, lead, redact(text))
     if failed:
-        failed = f"It failed: {redact(fit_line(failed, 600)).rstrip('.')}."
+        why = redact(fit_line(failed, 600)).rstrip(".")
+        failed = f"It failed: {why}." if known else f"{why[0].upper()}{why[1:]}."
         git_steps.tell(store, lead, failed, failed=True)
     return text, failed, done
 
@@ -469,6 +506,12 @@ def _link(issue: dict[str, Any]) -> str:
     return f"[{label}]({url})" if url and not set(url) & set("()<> \n") else f"`{issue['label']}`"
 
 
-def _plain(text: str) -> str:
+def _block(text: str) -> str:
+    """The text in a code block that it can't end."""
+    fence = "`" * max(3, 1 + max(map(len, re.findall("`+", text)), default=0))
+    return f"{fence}\n{text}\n{fence}"
+
+
+def _plain(text: str, limit: int = 120) -> str:
     """A text that is no Markdown in the chat."""
-    return "".join(f"\\{char}" if char in "\\`*_[]<>!" else char for char in fit_line(text, 120))
+    return "".join(f"\\{char}" if char in "\\`*_[]<>!" else char for char in fit_line(text, limit))

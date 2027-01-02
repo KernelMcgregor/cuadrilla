@@ -256,7 +256,9 @@ export class GitHubIssueTracker implements IssueTracker {
       });
       this.note(headers);
       // A Project's status is read from it: closing the issue may have moved it there.
-      return this.options.status ? this.get(key) : this.map(data, openOrClosed(data));
+      // It is changed by then, so a failed read is no failure: the next read has its status.
+      if (this.options.status) return this.get(key).catch(() => this.map(data, null));
+      return this.map(data, openOrClosed(data));
     });
   }
 

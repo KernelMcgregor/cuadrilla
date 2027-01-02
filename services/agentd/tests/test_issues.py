@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from agentd import issues, mcp_server, preview, runner
+from agentd import issues, mcp_server, owner, preview, runner
 from agentd.errors import OrchestratorError
 from agentd.models import Agent
 from agentd.service import Orchestrator
@@ -21,7 +21,7 @@ AGENT = "fix-login-3f2a"
 # The same vector is in apps/desktop/tests/trackers.test.ts: the two must agree.
 VECTOR = "2b7661e19330fed6d23f3b304f1b96d18882acd523f49f3ef89893482ac075c0"
 # The same vector is in apps/desktop/tests/issue-actions.test.ts.
-CONFIRMED = "d0e8f776318435e43f9cad749e3484a387eb81c68d388446d903e8da0eb49c08"
+CONFIRMED = "56f7cfe88e23242c0253b499003a813fa57b465b46d740f2d06c96f761f8f9ff"
 
 
 def agent(provider: str = "claude") -> Agent:
@@ -131,10 +131,15 @@ def test_what_the_owner_confirmed_is_signed_by_the_service_alone(
     app.answer = (200, b'{"done": []}')
     asked = {"do": "act", "action": "close"}
     with pytest.raises(OrchestratorError, match="through the desktop app"):
-        issues.action(AGENT, asked, confirmed=True)  # an agent's own server has no secret
+        issues.action(AGENT, asked, confirmed=True)
     issues.action(AGENT, asked)
     monkeypatch.setenv(preview.URL_ENV, app.url)
     monkeypatch.setenv(preview.SECRET_ENV, SECRET)
+    assert not issues.confirms()
+    with pytest.raises(OrchestratorError, match="through the desktop app"):
+        issues.action(AGENT, asked, confirmed=True)  # all that a Claude lead's server has
+    monkeypatch.setenv(owner.ENV, "owner-secret")
+    assert issues.confirms()
     assert issues.action(AGENT, asked, confirmed=True) == {"done": []}
     assert [path for path, _, _ in app.asked] == ["/issues/action"] * 2
     bearers = [headers["authorization"] for _, _, headers in app.asked]
