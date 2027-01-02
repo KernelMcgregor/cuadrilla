@@ -63,6 +63,7 @@ from . import worktree_setup as setup_commands
 from .core import (
     auto_pick,
     bus,
+    connections,
     costs,
     done_means,
     folders,
@@ -79,6 +80,7 @@ from .models import (
     CHECKLIST,
     COMPACT,
     CONTEXT_FIELDS,
+    MCP_TOOLS,
     MESSAGE,
     NOTIFICATION,
     TOOL_DONE,
@@ -515,6 +517,7 @@ def execute(
     # Every kind of turn, compactions too: one is a turn of the same session, and the same
     # tools keep its prompt cache (an "off" wiring must reach it as well).
     granted = capabilities.resolve(store, agent)
+    held = connections.held(granted)
     preloaded, hidden = routed_skills(store, run.id, agent, lead=role.lead, on=granted.on)
     if not compact:
         done_means.turn_starts(store, agent)
@@ -578,6 +581,7 @@ def execute(
         and task_workflow.commits_refused(store, agent),
         stop_hook=() if compact else tuple(done_means.stop_hook(store, run.id, agent) or ()),
         may=approvals.level(store, agent),
+        held=held,
         allowed_commands=tuple(sorted(each.what for each in allowed if each.command)),
         protected_branches=tuple(branch_flow.protected_in(store, project)) if project else (),
         **settings.resolve(store, agent, role),
@@ -587,8 +591,14 @@ def execute(
     # Fail closed: a server whose variables the CLI would not get is left out of the turn.
     granted, unset = without_unset_servers(granted, _child_env(invocation, agent, token, ports))
     if unset:
-        ctx = dataclasses.replace(ctx, wirings=granted.wirings)
+        held = connections.held(granted)
+        ctx = dataclasses.replace(ctx, wirings=granted.wirings, held=held)
         invocation = provider.invocation(ctx)
+    if held and not invocation.asks:  # a provider that says it holds them, and does not
+        raise TurnRefused(CALLS_UNHELD.format(provider=agent.provider))
+    outside = connections.calls(
+        store, agent, run.id, granted, planning=bool(agent.plan_state) and not compact
+    )
     noted_capabilities = note_capabilities(store, run.id, agent.id, granted, timeline, unset)
     given = set(wired_servers(granted.wirings))  # the servers the turn has from capabilities
     plain_ctx = dataclasses.replace(ctx, loadout=dataclasses.replace(ctx.loadout, memory=False))
@@ -621,6 +631,29 @@ def execute(
     in_repos = repo_trees.Turn(store, trees, agent.id)
     commands: set[str] = set()  # the calls that run one, by id: any of them may change files
     refused: Ask | None = None  # what the turn stops for, to ask the owner
+    waiting: list[Ask] = []  # calls to a connection, until the CLI says what tools it offers
+    decide_by = 0.0
+
+    def hold(ask: Ask) -> None:
+        """Ask the CLI what the connection's tools are now, which decides the call."""
+        nonlocal decide_by
+        waiting.append(ask)
+        request = getattr(provider, "tools_request", None)
+        if request is None:
+            return decide(None)
+        decide_by = time.monotonic() + TOOLS_SECONDS
+        tell(child, request(), more=True)
+
+    def decide(offered: dict[str, list[dict[str, Any]]] | None) -> None:
+        """Answer the calls that wait (outside_changes.py)."""
+        while waiting:
+            ask = waiting.pop(0)
+            found = outside.decide(ask, offered) if refused is None else None
+            if found is None:  # the turn stops: nothing more of it runs
+                line = provider.answer_ask(ask, False)
+            else:
+                line = provider.answer_ask(ask, found.allowed, found.why)
+            tell(child, line, more=True)
 
     def handle(event: Event) -> None:
         nonlocal session_id, reported_model, noted_capabilities, context, first_context
@@ -634,6 +667,16 @@ def execute(
                 noted_capabilities = note_server_statuses(
                     store, run.id, noted_capabilities, given, event.mcp
                 )
+            return
+        if event.kind == MCP_TOOLS:
+            decide(event.offered)
+            return
+        if event.kind == ASK and event.ask and event.ask.id and outside.target(event.ask.tool):
+            hold(event.ask)
+            return
+        if event.kind == ASK and event.ask and event.ask.id and ctx.planning:
+            # As without a connection, when nothing answers it: the planning goes on.
+            tell(child, provider.answer_ask(event.ask, False, WHILE_PLANNING), more=True)
             return
         if event.kind == ASK and event.ask:
             # Once the turn stops, nothing more of it runs.
@@ -733,6 +776,8 @@ def execute(
             tell(child, invocation.stdin, more=invocation.asks)
             eof, exited_at, stop_by = False, None, None
             while True:
+                if waiting and time.monotonic() >= decide_by:
+                    decide(None)
                 if refused:
                     # The CLI that asked ends the turn itself, with its cost; no other does.
                     stop_by = stop_by or time.monotonic() + ASKED_GRACE_SECONDS
@@ -878,6 +923,12 @@ SESSION_LOST = (
 )
 
 
+CALLS_UNHELD = (
+    "{provider} takes MCP servers but does not ask before their calls: turn them off for this"
+    " agent, or use another provider"
+)
+TOOLS_SECONDS = 10.0  # for the CLI's answer to what tools its MCP servers offer
+WHILE_PLANNING = "Not while you plan. Go on without it, and put it in the plan if it is needed."
 STILL_REFUSED = "the program refused this although the owner allowed it in this chat"
 ASKED_GRACE_SECONDS = 10.0  # a CLI that was refused what it asked for ends its turn in this time
 

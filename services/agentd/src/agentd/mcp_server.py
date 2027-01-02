@@ -20,7 +20,7 @@ from . import board, capabilities, config, decisions, issues, messages, provider
 from .core.access import Caller
 from .core.delivery import delivery_floor as _delivery_floor  # noqa: F401 (old import path)
 from .core.delivery import wait_for_agents as _wait  # noqa: F401 (old import path)
-from .providers.kit import MESSAGING_TOOLS
+from .providers.kit import DESCRIBE_CHANGE, MESSAGING_TOOLS
 from .replies import clip, structured_page
 from .service import (
     ORCHESTRATOR_ID,
@@ -1072,6 +1072,32 @@ def propose_memory(
     return {"decision_id": asked.id, "next": MEMORY_NEXT}
 
 
+@server.tool(structured_output=False)
+def describe_change(
+    connection: str,
+    tool: str,
+    setting: str,
+    before: str | None = None,
+    argument: str = "",
+    unit: str = "",
+    affects: str = "",
+) -> dict[str, Any]:
+    """Before each call that changes something in a service (`tool` of `connection`, an MCP server):
+    what the user reads on the card that asks them. Plain words, not the tool's.
+    setting: what changes ("Shortest password"). before: its value now, looked up first; left out
+    if it can't be read. argument: the call's argument with the new value, `policy.min_length`.
+    unit: of both values. affects: who or what notices. Then make the call."""
+    orch = _orch()
+    caller = Caller.from_env(orch).agent()
+    if caller is None:
+        raise OrchestratorError("only an agent's turn asks before a change")
+    said = {"connection": connection, "tool": tool, "setting": setting, "before": before}
+    orch.describe_change(caller.id, **said, argument=argument, unit=unit, affects=affects)
+    return {"next": f"make the call to {tool} now"}
+
+
+_without_titles(DESCRIBE_CHANGE)
+_lean(DESCRIBE_CHANGE, "before", "argument", "unit", "affects")
 _without_titles("propose_memory")
 _lean("propose_memory", "paths", "recommendation", "provenance")
 _without_titles("post_message")
@@ -1129,18 +1155,27 @@ STEP_TEAM_TOOLS = (
 )
 
 
+def _has_connections(caller: str | None) -> bool:
+    try:
+        orch = _orch()
+        return bool(caller) and orch.has_connections(orch.agent(caller))
+    except OrchestratorError:  # unknown agent, or none
+        return False
+
+
 def removed_tools(caller: str | None) -> list[str]:
     """The tools a caller does not get: the orchestrator's tools for any agent but the
     orchestrator, step_result for any but the lead of a workflow step that declares results,
     make_agent for any but the lead of one whose sub-agents may be its own, pick_workflow for
     any but the lead of a chat on Auto that has yet to pick, draw_diagram and draw_map for any but a
     lead with Diagrams on, LEAD_TOOLS for the orchestrator and the
-    interactive session, and every tool but the messaging
+    interactive session, describe_change for any without a connection, and every tool but the messaging
     ones (and that one) for an agent that is not a lead (or that cannot be found: fail closed),
     but those that run agents (STEP_TEAM_TOOLS) for the agent of a parallel step that may start
     them."""
     if not caller or caller == ORCHESTRATOR_ID:
-        return [STEP_TOOL, MAKE_TOOL, PICK_TOOL, DRAW_TOOL, MAP_TOOL, *LEAD_TOOLS]
+        alone = [STEP_TOOL, MAKE_TOOL, PICK_TOOL, DRAW_TOOL, MAP_TOOL, *LEAD_TOOLS]
+        return [*alone, *([] if _has_connections(caller) else [DESCRIBE_CHANGE])]
     orch = _orch()
     try:
         lead = orch.gets_lead_tools(orch.agent(caller))
@@ -1153,11 +1188,14 @@ def removed_tools(caller: str | None) -> list[str]:
             *([] if orch.makes_agents(caller) else [MAKE_TOOL]),
             *([] if orch.picks_workflow(caller) else [PICK_TOOL]),
             *([] if orch.draws_diagrams(orch.agent(caller)) else [DRAW_TOOL, MAP_TOOL]),
+            *([] if _has_connections(caller) else [DESCRIBE_CHANGE]),
         ]
     every = [tool.name for tool in server._tool_manager.list_tools()]
     kept = {*MESSAGING_TOOLS, *([STEP_TOOL] if orch.step_results(caller) else [])}
     if orch.runs_step_team(caller):
         kept |= {*STEP_TEAM_TOOLS, *([MAKE_TOOL] if orch.makes_agents(caller) else [])}
+    if _has_connections(caller):
+        kept.add(DESCRIBE_CHANGE)
     return [name for name in every if name not in kept]  # a parallel step's agent gives results
 
 

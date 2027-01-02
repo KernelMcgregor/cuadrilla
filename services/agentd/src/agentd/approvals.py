@@ -13,7 +13,6 @@ workflow (table `step_permissions`), and once per turn outside one.
 
 from __future__ import annotations
 
-import re
 from typing import Any
 
 from . import automation, decisions, permissions, step_runs
@@ -97,9 +96,8 @@ def words(ask: Ask) -> str:
 
 def _code(text: str) -> str:
     """The text as a block of code: a card's question is drawn as Markdown, which would hide
-    characters of a command. The fence is longer than any run of backticks in it."""
-    longest = max((len(run) for run in re.findall("`+", text)), default=0)
-    fence = "`" * max(3, longest + 1)
+    characters of a command."""
+    fence = decisions.fence(text)
     return f"{fence}\n{text}\n{fence}"
 
 

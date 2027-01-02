@@ -185,6 +185,10 @@ class RunContext:
     # The shell commands the owner allowed in the chat, for a program that cannot ask in mid-turn
     # (it refuses, and the runner asks): allowed beside the level.
     allowed_commands: tuple[str, ...] = ()
+    # The connections of the turn (connections.py): the MCP servers each of whose calls the program
+    # asks for first, whatever its mode and its own rules allow. A provider that takes MCP servers
+    # from capabilities holds them (Invocation.asks), or the turn is refused.
+    held: tuple[str, ...] = ()
     # The project's release branches (branch_flow.py), which no agent pushes to.
     protected_branches: tuple[str, ...] = ()
 
@@ -330,8 +334,9 @@ class Provider(Protocol):
     #                                   passed on to what starts more turns; default ()
     #   reports_context: bool | None    whether its turns report the conversation's size;
     #                                   None: not said
-    #   carries_mcp_servers: bool       whether it takes MCP servers from capabilities;
-    #                                   default False
+    #   carries_mcp_servers: bool       whether it takes MCP servers from capabilities and asks
+    #                                   before each of their calls (RunContext.held), which needs
+    #                                   `answer_ask`; default False
     #   enforces_ownership: bool        whether it confines an agent's edits to its owned
     #                                   paths (ownership_guard.py); default False, and an
     #                                   agent with owned paths cannot run on it
@@ -339,9 +344,13 @@ class Provider(Protocol):
     #                                   a routed vendored skill comes with its set's
     #                                   [claude.<skill>] overlay (skill_routing.preload);
     #                                   default False
-    #   answer_ask(ask: Ask, allowed: bool) -> str
+    #   answer_ask(ask: Ask, allowed: bool, why: str = "") -> str
     #                                   the stdin line that answers a request of a turn whose
-    #                                   Invocation has `asks`; refused, the CLI ends the turn
+    #                                   Invocation has `asks`; refused, the CLI ends the turn, or
+    #                                   with `why` tells the agent that and goes on
+    #   tools_request() -> str          the stdin line that asks what tools the turn's MCP
+    #                                   servers offer, answered with an `mcp_tools` event; none:
+    #                                   no tool of theirs is known to only look things up
     #   quick_turn: QuickTurn | None    how it runs a small question on a cheap model; None
     #                                   (default): it gets none, and its chats keep their first
     #                                   line as the title

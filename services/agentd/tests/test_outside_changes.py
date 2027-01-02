@@ -1,0 +1,526 @@
+"""Changes outside the code (outside_changes.py, connections.py, ADR 0043): a turn's calls to an MCP
+server are held and decided by what the owner lets agents do, in every permission mode. The fake
+Claude Code asks as the real one does, and fakecli/service.py is the service behind the server."""
+
+from __future__ import annotations
+
+import json
+import sys
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+from fakeprovider import FakeClaude
+from starlette.testclient import TestClient
+
+from agentd import (
+    connections,
+    decisions,
+    mcp,
+    mcp_server,
+    outside_changes,
+    owner,
+    providers,
+    step_runs,
+)
+from agentd.core import overnight as overnight_ops
+from agentd.errors import OrchestratorError
+from agentd.models import Agent, Ask, RunStatus
+from agentd.outside_changes import CANCEL, CONFIRM, Calls
+from agentd.permissions import ALL_BUT_DENIED, EDIT, SAFE_COMMANDS
+from agentd.providers.base import RunContext
+from agentd.providers.claude import ClaudeProvider
+from agentd.service import Orchestrator
+from agentd.web.app import app
+
+READ = "CALL mcp__sign-in__get_policy {}"
+LONGER = {"policy": {"min_length": 12}}
+CHANGE = f"CALL mcp__sign-in__set_policy {json.dumps(LONGER)}"
+SAID = {"connection": "sign-in", "tool": "set_policy", "setting": "Shortest password"}
+WORDS = {**SAID, "before": "8", "argument": "policy.min_length", "unit": "characters"}
+DESCRIBE = f"CALL describe_change {json.dumps({**WORDS, 'affects': 'New passwords only.'})}"
+SERVICE = Path(__file__).parent / "fakecli" / "service.py"
+
+
+class Service:
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        hints = {"get_policy": {"readOnlyHint": True}, "set_policy": {}}
+        self.write({"policy": {"min_length": 8}, "tools": hints, "calls": []})
+
+    def write(self, state: dict) -> None:
+        self.path.write_text(json.dumps(state))
+
+    def read(self) -> dict:
+        return json.loads(self.path.read_text())
+
+    @property
+    def length(self) -> int:
+        return self.read()["policy"]["min_length"]
+
+
+@pytest.fixture
+def service(
+    orch: Orchestrator, project: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Service:
+    """The service, and its connection `sign-in`, on for the project, whose tools the owner has
+    looked at."""
+    monkeypatch.setenv(
+        "ORCH_PROVIDERS", "fake=fakeprovider:FakeProvider,claude=fakeprovider:FakeClaude"
+    )
+    monkeypatch.setitem(providers.PROVIDERS, "claude", FakeClaude())
+    found = Service(tmp_path / "service.json")
+    orch.mcp_add("sign-in", command=sys.executable, args=[str(SERVICE), str(found.path)])
+    orch.set_capability("mcp:sign-in", True, project=project)
+    said = {"get_policy": {"readOnly": True}, "set_policy": {}}
+    connections.saw(orch.store, "sign-in", {k: connections.said_of(v) for k, v in said.items()})
+    look(orch, project)
+    return found
+
+
+def look(orch: Orchestrator, project: str, **marks: str) -> None:
+    shown = orch.project_connection(project, "sign-in")["tools"]
+    looked = [{"name": t["name"], "said": t["said"], "mark": marks.get(t["name"])} for t in shown]
+    orch.look_at_tools(project, "sign-in", looked)
+
+
+def turn(orch: Orchestrator, agent_id: str, *lines: str) -> str:
+    """The result of a turn that does `lines`; none: of the one that runs."""
+    if lines:
+        orch.send(agent_id, "\n".join(lines))
+    done, _ = orch.wait([agent_id], timeout=60)
+    assert done, "agent did not finish in time"
+    run = orch.store.runs_of(agent_id)[-1]
+    assert run.status is RunStatus.DONE, run.error
+    return run.result or ""
+
+
+def cards(orch: Orchestrator) -> list[dict]:
+    return [each for each in orch.list_decisions() if each["kind"] == outside_changes.KIND]
+
+
+def worker(orch: Orchestrator, project: str, **fields) -> Agent:
+    return orch.create_agent(project, role="worker", provider="claude", **fields)
+
+
+def asked(orch: Orchestrator, agent: Agent) -> dict:
+    turn(orch, agent.id, DESCRIBE, CHANGE)
+    (card,) = cards(orch)
+    return card
+
+
+# -- what each access lets through ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("preset", ["hands-on", "autopilot"])
+def test_a_read_runs_and_a_change_waits_in_every_mode(
+    orch: Orchestrator, project: str, service: Service, preset: str
+) -> None:
+    orch.set_automation_profile(project, preset=preset)
+    agent = worker(orch, project)
+
+    said = turn(orch, agent.id, READ, DESCRIBE, CHANGE)
+
+    assert '{"min_length": 8}' in said and "waits for the owner's OK" in said
+    assert service.read()["calls"] == [["get_policy", {}]] and service.length == 8
+    (card,) = cards(orch)
+    assert card["options"] == [CONFIRM, CANCEL]
+    assert card["without_answer"] == "Nothing is changed until you answer."
+    shown = card["candidate"]
+    assert (shown["connection"], shown["environment"]) == ("sign-in", "production")
+    assert (shown["setting"], shown["before"], shown["after"]) == (
+        "Shortest password", "8 characters", "12 characters",
+    )  # fmt: skip
+    assert shown["affects"] == "New passwords only." and shown["tool"] == "set_policy"
+    assert json.loads(shown["arguments"]) == LONGER
+    assert "call" not in shown and "seal" not in shown
+
+
+def test_the_confirmed_call_runs_once_as_it_was(
+    orch: Orchestrator, project: str, service: Service
+) -> None:
+    agent = worker(orch, project)
+    card = asked(orch, agent)
+
+    orch.answer_decision(card["id"], CONFIRM, version=card["candidate"]["version"])
+    turn(orch, agent.id)
+    assert "The owner confirmed it" in orch.store.runs_of(agent.id)[-1].prompt
+    longest = CHANGE.replace("12", "64")
+    said = turn(orch, agent.id, DESCRIBE, longest, CHANGE, CHANGE)
+
+    assert service.read()["calls"] == [["set_policy", LONGER]] and service.length == 12
+    assert (
+        said.count("waits for the owner's OK") == 1
+    )  # the longest; the repeat is asked to describe
+    assert "Nothing was changed yet: the owner is asked first" in said
+
+
+def test_read_only_refuses_changes_and_off_leaves_the_connection_out(
+    orch: Orchestrator, project: str, service: Service
+) -> None:
+    orch.set_connection(project, "sign-in", access="read")
+    agent = worker(orch, project)
+    said = turn(orch, agent.id, READ, DESCRIBE, CHANGE)
+    assert '{"min_length": 8}' in said and "only look things up" in said
+    assert service.length == 8 and cards(orch) == []
+
+    orch.set_connection(project, "sign-in", access="off")
+    assert "no MCP server sign-in" in turn(orch, agent.id, READ)
+
+
+def test_allow_changes_is_for_test_only(orch: Orchestrator, project: str, service: Service) -> None:
+    with pytest.raises(OrchestratorError, match="production always asks"):
+        orch.set_connection(project, "sign-in", access="allow")
+    orch.set_connection(project, "sign-in", access="allow", environment="test")
+    agent = worker(orch, project)
+    turn(orch, agent.id, CHANGE)
+    assert service.length == 12 and cards(orch) == []
+
+    shown = orch.set_connection(project, "sign-in", environment="production")
+    assert shown["access"] == "ask" and shown["always_asks"]
+    turn(orch, agent.id, DESCRIBE, CHANGE.replace("12", "20"))
+    assert service.length == 12 and len(cards(orch)) == 1
+
+
+def test_allow_written_for_production_still_asks(
+    orch: Orchestrator, project: str, service: Service
+) -> None:
+    """By older or other code: what is stored is not what counts."""
+    orch.set_connection(project, "sign-in", access="allow", environment="test")
+    with orch.store.connection() as conn:
+        conn.execute("DELETE FROM connections")
+    assert orch.project_connection(project, "sign-in")["access"] == "ask"
+
+
+# -- what counts as a read ------------------------------------------------------------------------
+
+
+def test_a_tool_is_a_change_until_the_owner_looked_and_again_when_its_hint_changes(
+    orch: Orchestrator, project: str, service: Service
+) -> None:
+    agent = worker(orch, project)
+    state = service.read()
+    state["tools"]["get_users"] = {"readOnlyHint": True}  # new
+    state["tools"]["get_policy"]["openWorldHint"] = True  # another hint than the owner saw
+    service.write(state)
+
+    said = turn(orch, agent.id, READ, "CALL mcp__sign-in__get_users {}")
+    assert said.count("the owner is asked first") == 2 and service.read()["calls"] == []
+    unseen = {t["name"] for t in orch.project_connection(project, "sign-in")["tools"] if t["look"]}
+    assert unseen == {"get_policy", "get_users"}
+
+    look(orch, project, get_users="change")
+    said = turn(orch, agent.id, READ, "CALL mcp__sign-in__get_users {}")
+    assert said.count("the owner is asked first") == 1
+    assert service.read()["calls"] == [["get_policy", {}]]
+
+
+def test_nothing_is_a_read_when_the_program_does_not_say(
+    orch: Orchestrator, project: str, service: Service, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    agent = worker(orch, project)
+    calls = Calls(orch.store, agent, 1, ("sign-in",))
+    ask = Ask.of("mcp__sign-in__get_policy", {}, "1")
+    offered = {"sign-in": [{"name": "get_policy", "annotations": {"readOnly": True}}]}
+    assert calls.decide(ask, offered).allowed
+    assert not calls.decide(ask, None).allowed
+    assert not calls.decide(ask, {"sign-in": offered["sign-in"] * 2}).allowed  # which of the two?
+
+
+def test_a_program_that_never_answers_gets_an_answer(
+    orch: Orchestrator, project: str, service: Service, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FAKE_MCP_TOOLS", "none")
+    agent = worker(orch, project)
+    assert "the owner is asked first" in turn(orch, agent.id, READ)
+    assert service.read()["calls"] == []
+
+
+# -- when nothing changes, whatever the access ----------------------------------------------------
+
+
+def test_planning_a_read_only_step_and_a_trial_change_nothing(
+    orch: Orchestrator, project: str, service: Service
+) -> None:
+    orch.set_connection(project, "sign-in", access="allow", environment="test")
+    agent = worker(orch, project)
+    ask = Ask.of("mcp__sign-in__set_policy", LONGER, "1")
+    for reason, why in outside_changes.NOT_NOW.items():
+        answer = Calls(orch.store, agent, 1, ("sign-in",), reason).decide(ask, {})
+        assert not answer.allowed and why in answer.why
+    assert cards(orch) == []
+
+
+def test_a_trials_agents_change_nothing(orch: Orchestrator, project: str, service: Service) -> None:
+    from agentd import capabilities
+    from agentd.core import connections as ops
+
+    chat = orch.start_chat(project, "Try it", workflow="solo", trial=True)["chat"]["id"]
+    agent = orch.agent(chat)
+    assert step_runs.latest(orch.store, chat).trial
+    granted = capabilities.resolve(orch.store, agent)
+    assert ops.calls(orch.store, agent, 1, granted, planning=False).not_now == "trial"
+    assert ops.calls(orch.store, agent, 1, granted, planning=True).not_now == "planning"
+    orch.wait([chat], timeout=60)
+
+
+# -- the card -------------------------------------------------------------------------------------
+
+
+def test_the_agent_is_asked_once_to_describe_and_then_the_card_says_what_it_can(
+    orch: Orchestrator, project: str, service: Service
+) -> None:
+    agent = worker(orch, project)
+    said = turn(orch, agent.id, CHANGE, CHANGE)
+    assert "describe_change" in said
+    (card,) = cards(orch)
+    shown = card["candidate"]
+    assert (shown["setting"], shown["before"], shown["after"]) == (None, None, None)
+    assert "- Now: not known" in card["question"] and "set_policy" in card["question"]
+
+
+def test_an_old_value_that_could_not_be_read_is_said(
+    orch: Orchestrator, project: str, service: Service
+) -> None:
+    agent = worker(orch, project)
+    words = {**SAID, "argument": "policy.min_length"}
+    turn(orch, agent.id, f"CALL describe_change {json.dumps(words)}", CHANGE)
+    (card,) = cards(orch)
+    assert card["candidate"]["before"] is None and card["candidate"]["after"] == "12"
+    assert "it couldn't be read" in card["question"]
+
+
+def test_the_new_value_comes_from_the_call_and_not_from_the_agent(
+    orch: Orchestrator, project: str, service: Service
+) -> None:
+    agent = worker(orch, project)
+    with pytest.raises(OrchestratorError, match="there is no connection"):
+        orch.describe_change(agent.id, **{**SAID, "connection": "other"})
+    turn(orch, agent.id, DESCRIBE, CHANGE.replace("12", "1"))
+    (card,) = cards(orch)
+    assert card["candidate"]["after"] == "1 characters"
+
+
+def test_secrets_are_hidden_and_what_does_not_show_is_written_out(
+    orch: Orchestrator, project: str, service: Service
+) -> None:
+    agent = worker(orch, project)
+    token = "ghp_" + "a1B2" * 9
+    given = {"policy": {"text": "safe\u202etxet"}, "token": token}
+    calls = Calls(orch.store, agent, 1, ("sign-in",))
+    ask = Ask.of("mcp__sign-in__set_policy", given, "1")
+    for _ in range(2):
+        assert not calls.decide(ask, {}).allowed
+    (card,) = cards(orch)
+    assert token not in json.dumps(card) and card["candidate"]["hidden"]
+    assert "\u202e" not in card["question"] and "\\u202e" in card["candidate"]["arguments"]
+    with orch.store.connection() as conn:
+        rows = [tuple(row) for row in conn.execute("SELECT * FROM decisions")]
+    assert token not in str(rows)
+
+
+def test_what_cannot_be_shown_is_refused(
+    orch: Orchestrator, project: str, service: Service
+) -> None:
+    calls = Calls(orch.store, worker(orch, project), 1, ("sign-in",))
+    given = {"text": "x" * outside_changes.CALL_CHARS}
+    answer = calls.decide(Ask.of("mcp__sign-in__set_policy", given, "1"), {})
+    assert "too long" in answer.why and cards(orch) == []
+
+
+def test_several_changes_wait_at_once_and_each_is_described(
+    orch: Orchestrator, project: str, service: Service
+) -> None:
+    agent = worker(orch, project)
+    other = DESCRIBE.replace("Shortest password", "Longest password")
+    said = turn(orch, agent.id, DESCRIBE, other, CHANGE, other, CHANGE.replace("12", "64"), CHANGE)
+    assert "have not made that call" in said
+    settings = [card["candidate"]["setting"] for card in cards(orch)]
+    assert settings == ["Shortest password", "Longest password"]  # the last call waits already
+
+
+# -- only the owner, and what they saw --------------------------------------------------------------
+
+
+def test_an_agent_can_neither_confirm_nor_change_the_access(
+    orch: Orchestrator, project: str, service: Service, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    agent = worker(orch, project)
+    card = asked(orch, agent)
+    with monkeypatch.context() as patch:
+        patch.setenv("ORCH_TURN", "1-abc")
+        with pytest.raises(OrchestratorError, match="only the owner"):
+            orch.answer_decision(card["id"], CONFIRM)
+
+    monkeypatch.setenv(owner.ENV, "s3cret")
+    client = TestClient(app, base_url="http://localhost")
+    origin = {"origin": "http://localhost"}
+    at = f"/api/projects/{project}/connections/sign-in"
+    tools = orch.project_connection(project, "sign-in")["tools"]
+    marked = {"tools": [{"name": "set_policy", "said": tools[1]["said"], "mark": "read"}]}
+    posts = [
+        (f"/api/decisions/{card['id']}/answer", {"answer": CONFIRM}),
+        (at, {"access": "allow", "environment": "test"}),
+        (f"{at}/tools", marked),
+    ]
+    for path, body in posts:
+        for headers in (origin, {**origin, owner.HEADER: "guess"}):
+            reply = client.post(path, json=body, headers=headers)
+            assert reply.status_code == 400 and "only the owner" in reply.json()["error"]
+    assert decisions.get(orch.store, card["id"]).state == decisions.OPEN
+    assert orch.project_connection(project, "sign-in")["access"] == "ask"
+
+    proven = {**origin, owner.HEADER: "s3cret"}
+    for path, body in posts:
+        reply = client.post(path, json=body, headers=proven)
+        assert reply.status_code == 200, reply.text
+    (shown,) = client.get(f"/api/projects/{project}/connections").json()["connections"]
+    assert (shown["access"], shown["environment"]) == ("allow", "test")
+    assert [t["reads"] for t in shown["tools"]] == [True, True]
+    turn(orch, agent.id)
+
+
+def test_another_agents_call_is_not_the_confirmed_one(
+    orch: Orchestrator, project: str, service: Service
+) -> None:
+    agent, other = worker(orch, project), worker(orch, project)
+    orch.answer_decision(asked(orch, agent)["id"], CONFIRM)
+    turn(orch, agent.id)
+    turn(orch, other.id, CHANGE)
+    assert service.length == 8
+
+
+def test_what_changed_since_the_card_was_drawn_is_not_confirmed(
+    orch: Orchestrator, project: str, service: Service
+) -> None:
+    agent = worker(orch, project)
+    card = asked(orch, agent)
+    with pytest.raises(OrchestratorError, match="another card"):
+        orch.answer_decision(card["id"], CONFIRM, version="0")
+    orch.set_connection(project, "sign-in", access="read")
+    with pytest.raises(OrchestratorError, match="may no longer change"):
+        orch.answer_decision(card["id"], CONFIRM)
+    orch.set_connection(project, "sign-in", access="ask", environment="test")
+    with pytest.raises(OrchestratorError, match="has changed since"):
+        orch.answer_decision(card["id"], CONFIRM)
+    orch.answer_decision(card["id"], CANCEL)
+    turn(orch, agent.id)
+    assert "The owner said no" in orch.store.runs_of(agent.id)[-1].prompt
+
+
+def test_a_confirmed_call_does_not_run_once_the_access_is_taken_away(
+    orch: Orchestrator, project: str, service: Service
+) -> None:
+    agent = worker(orch, project)
+    orch.answer_decision(asked(orch, agent)["id"], CONFIRM)
+    turn(orch, agent.id)
+    orch.set_connection(project, "sign-in", access="read")
+    turn(orch, agent.id, CHANGE)
+    assert service.length == 8
+
+
+def test_any_other_words_refuse_and_reach_the_agent(
+    orch: Orchestrator, project: str, service: Service
+) -> None:
+    agent = worker(orch, project)
+    orch.answer_decision(asked(orch, agent)["id"], "Make it 10.")
+    turn(orch, agent.id)
+    prompt = orch.store.runs_of(agent.id)[-1].prompt
+    assert "The owner said no" in prompt and "The owner says: Make it 10." in prompt
+    turn(orch, agent.id, CHANGE)
+    assert service.length == 8
+
+
+# -- time, and overnight mode -----------------------------------------------------------------------
+
+
+def age(orch: Orchestrator, decision_id: int) -> None:
+    then = (datetime.now(UTC) - timedelta(hours=73)).isoformat(timespec="seconds")
+    with orch.store.connection() as conn:
+        conn.execute("UPDATE decisions SET created_at = ? WHERE id = ?", (then, decision_id))
+
+
+def test_a_card_runs_out_after_72_hours_and_its_agent_hears_of_it(
+    orch: Orchestrator, project: str, service: Service
+) -> None:
+    agent = worker(orch, project)
+    card = asked(orch, agent)
+    orch.overnight_tick()
+    assert len(cards(orch)) == 1
+    age(orch, card["id"])
+    with pytest.raises(OrchestratorError, match="ran out after 72 hours"):
+        orch.answer_decision(card["id"], CONFIRM)
+
+    orch.overnight_tick()
+
+    closed = decisions.get(orch.store, card["id"])
+    assert (closed.state, closed.note) == (decisions.WITHDRAWN, outside_changes.RAN_OUT)
+    turn(orch, agent.id)
+    assert "ran out after 72 hours" in orch.store.runs_of(agent.id)[-1].prompt
+
+
+def test_a_confirmed_call_runs_out_too(orch: Orchestrator, project: str, service: Service) -> None:
+    agent = worker(orch, project)
+    card = asked(orch, agent)
+    orch.answer_decision(card["id"], CONFIRM)
+    turn(orch, agent.id)
+    age(orch, card["id"])
+    turn(orch, agent.id, CHANGE)
+    assert service.length == 8
+
+
+def test_overnight_mode_refuses_and_the_summary_lists_it(
+    orch: Orchestrator, project: str, service: Service
+) -> None:
+    agent = worker(orch, project)
+    card = asked(orch, agent)
+    orch.start_overnight((datetime.now(UTC) + timedelta(hours=8)).isoformat())
+
+    overnight_ops.tick(orch, lambda store, run: None)
+
+    closed = decisions.get(orch.store, card["id"])
+    assert (closed.answer, closed.answered_by) == (CANCEL, "overnight")
+    turn(orch, agent.id)
+    assert "Overnight mode answered for the owner." in orch.store.runs_of(agent.id)[-1].prompt
+    turn(orch, agent.id, CHANGE)
+    assert service.length == 8
+    summary = json.dumps(overnight_ops.stop(orch).to_dict())
+    assert "Change sign-in" in summary
+
+
+# -- what the program and the agent get --------------------------------------------------------------
+
+
+@pytest.mark.parametrize("may", [EDIT, SAFE_COMMANDS, ALL_BUT_DENIED, None])
+def test_claude_asks_before_every_call_in_every_mode(tmp_path: Path, may: str | None) -> None:
+    agent = Agent(id="a-1", project="my-app", name="a", role="worker", provider="claude", cwd="/w")
+    ctx = RunContext(agent=agent, prompt="do it", system_prompt="ROLE", scratch=tmp_path)
+    ctx.may, ctx.held = may, ("sign-in",)
+    made = ClaudeProvider().invocation(ctx)
+    settings = json.loads(made.argv[made.argv.index("--settings") + 1])
+    assert settings["permissions"]["ask"] == ["mcp__sign-in"] and made.asks
+    assert "--permission-prompt-tool" in made.argv and "stream-json" in made.argv
+    assert bool(settings["permissions"].get("deny")) == bool(may)
+
+
+def test_only_an_agent_with_a_connection_gets_the_tool(
+    orch: Orchestrator, project: str, service: Service
+) -> None:
+    for role in ("worker", "lead"):
+        agent = orch.create_agent(project, role=role, provider="claude")
+        assert "describe_change" not in mcp_server.removed_tools(agent.id)
+    orch.set_connection(project, "sign-in", access="off")
+    for role in ("worker", "lead"):
+        agent = orch.create_agent(project, role=role, provider="claude")
+        assert "describe_change" in mcp_server.removed_tools(agent.id)
+    assert "describe_change" in mcp_server.removed_tools(None)
+
+
+def test_a_removed_connection_leaves_nothing_to_a_later_one(
+    orch: Orchestrator, project: str, service: Service
+) -> None:
+    orch.set_connection(project, "sign-in", access="allow", environment="test")
+    orch.mcp_remove("sign-in")
+    mcp.add(orch.store, mcp.server("sign-in", command="other"))
+    shown = orch.project_connection(project, "sign-in")
+    assert (shown["access"], shown["environment"], shown["tools"]) == ("ask", "production", [])

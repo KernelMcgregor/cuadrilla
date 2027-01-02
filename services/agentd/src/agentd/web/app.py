@@ -674,7 +674,7 @@ def answer_decision(orch: Orchestrator, request: Request, body: dict) -> dict[st
     question card with `answers`, one per question."""
     given = body["answers"] if "answers" in body else body.get("answer")
     proof = request.headers.get(owner.HEADER)  # the desktop app's, for a step or an approval
-    version = body.get("version")  # of a quick action's card
+    version = body.get("version")  # of a quick action's card, or a change's
     if version is not None and not isinstance(version, str):
         raise OrchestratorError("'version' is a text")
     number = request.path_params["decision_id"]
@@ -698,6 +698,26 @@ def retitle_quick_action(orch: Orchestrator, request: Request, body: dict) -> di
         raise OrchestratorError("'title' is a text")
     proof = request.headers.get(owner.HEADER)
     return orch.retitle_quick_action(request.path_params["decision_id"], title, proof)
+
+
+def project_connections(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """The connections (MCP servers) as the project's agents have them."""
+    return {"connections": orch.project_connections(request.path_params["name"])}
+
+
+def set_connection(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """Set the `access` of the project's agents to a connection, and what it is for
+    (`environment`): the owner's alone."""
+    name, server = request.path_params["name"], request.path_params["server"]
+    proof = request.headers.get(owner.HEADER)
+    return orch.set_connection(name, server, body.get("access"), body.get("environment"), proof)
+
+
+def look_at_tools(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """Say which `tools` of a connection only look things up: the owner's alone."""
+    name, server = request.path_params["name"], request.path_params["server"]
+    proof = request.headers.get(owner.HEADER)
+    return orch.look_at_tools(name, server, body.get("tools"), proof)
 
 
 SQLITE_MAX_INT = 2**63 - 1  # a larger id makes sqlite3 raise OverflowError
@@ -1037,6 +1057,11 @@ app = Starlette(
             "/api/decisions/{decision_id:int}/title", api(retitle_quick_action), methods=["POST"]
         ),
         Route("/api/decisions/{decision_id:int}/plan", api(decision_plan)),
+        Route("/api/projects/{name}/connections", api(project_connections)),
+        Route("/api/projects/{name}/connections/{server}", api(set_connection), methods=["POST"]),
+        Route(
+            "/api/projects/{name}/connections/{server}/tools", api(look_at_tools), methods=["POST"]
+        ),
         Route("/api/decisions/{decision_id:int}/plan", api(save_decision_plan), methods=["POST"]),
         Route("/api/notices/poll", api(poll_notices), methods=["POST"]),
         Route("/api/notices/{notice_id:int}/claim", api(claim_notice), methods=["POST"]),

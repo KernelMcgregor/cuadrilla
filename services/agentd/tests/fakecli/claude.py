@@ -17,6 +17,10 @@
   (`mcp__<server>__<tool>`: on that server) over stdio (mcpclient.py, one server process
   for the turn); the outcome is the reply's text on one line (JSON compacted), or
   `error: <text>`.
+  A call to a server that an ask rule of `--settings` names (`mcp__<server>`) asks first, as
+  Claude Code 2.1.358 does in every mode: `can_use_tool`, then it answers `mcp_status` requests
+  with its servers' tools (FAKE_MCP_TOOLS=none: never) until it is allowed, or refused (the
+  outcome is `refused: <message>`, and the turn goes on, or ends with `interrupt`).
 - `RUN <command>` goes through its permission rules first, as Claude Code 2.1.330 does: a deny
   rule of `--settings` refuses it in every mode; in a mode that asks (`acceptEdits`, or
   FAKE_CLAUDE_ASKS=1) with `--permission-prompt-tool stdio` it writes a `can_use_tool` request and
@@ -114,11 +118,67 @@ class Dialect:
             return f"error: no MCP server {server}"
         if server not in self.started:
             self.started[server] = mcpclient.Server(self.servers[server])
+        if refused := self.held(server, name, arguments):
+            return refused
         reply = self.started[server].call_tool(tool, arguments)
         text = " ".join(reply["text"].split())  # one line of outcome
         with contextlib.suppress(ValueError):
             text = json.dumps(json.loads(reply["text"]))
         return f"error: {text}" if reply.get("error") else text
+
+    def held(self, server: str, name: str, arguments: dict) -> str | None:
+        """Why the call doesn't run; None: it runs."""
+        rules = json.loads(self.option("--settings") or "{}").get("permissions", {}).get("ask", [])
+        if f"mcp__{server}" not in rules:
+            return None
+        assert self.hosted(), "nothing answers its permission prompts"
+        asked = f"call-{time.monotonic_ns()}"
+        request = {"subtype": "can_use_tool", "tool_name": name, "input": arguments}
+        self.say({"type": "control_request", "request_id": asked, "request": request})
+        while True:
+            line = json.loads(sys.stdin.readline())
+            if line["type"] == "control_request":
+                assert line["request"] == {"subtype": "mcp_status"}
+                if os.environ.get("FAKE_MCP_TOOLS") != "none":
+                    self.say(self.status(line["request_id"]))
+                continue
+            assert line["response"]["request_id"] == asked
+            answer = line["response"]["response"]
+            if answer["behavior"] == "allow":
+                assert answer["updatedInput"] == arguments
+                return None
+            if not answer["interrupt"]:
+                return f"refused: {answer['message']}"
+            for each in self.result("", True, None):
+                self.say(each)
+            self.ended()
+            sys.exit(1)
+
+    def status(self, request: str) -> dict:
+        servers = [
+            {
+                "name": name,
+                "status": "connected",
+                "tools": [
+                    {
+                        "name": tool["name"],
+                        "annotations": {
+                            key.removesuffix("Hint"): on
+                            for key, on in tool.get("annotations", {}).items()
+                        },
+                    }
+                    for tool in started.tools()
+                ],
+            }
+            for name, started in self.started.items()
+            if name != "orch"
+        ]
+        answer = {"subtype": "success", "request_id": request, "response": {"mcpServers": servers}}
+        return {"type": "control_response", "response": answer}
+
+    @staticmethod
+    def say(line: dict) -> None:
+        print(json.dumps(line), flush=True)
 
     def finish(self) -> None:
         for server in self.started.values():

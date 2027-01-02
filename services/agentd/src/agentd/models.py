@@ -304,6 +304,10 @@ class ToolCall:
 # there. The runner answers it from what the owner allowed (approvals.py) or stops the turn.
 ASK = "ask"
 
+# Event kind of the program's answer to what tools its MCP servers offer now (`offered`), which the
+# runner asks for before it decides a held call (outside_changes.py).
+MCP_TOOLS = "mcp_tools"
+
 
 @dataclass(frozen=True)
 class Ask:
@@ -380,6 +384,8 @@ class Event:
     call: ToolCall | None = None  # on tool, tool_result and tool_done events
     checklist: Checklist | None = None  # on checklist events
     ask: Ask | None = None  # on ask events
+    # On mcp_tools events: {server: [{"name", "annotations"}]}.
+    offered: dict[str, list[dict[str, Any]]] | None = None
     id: int = 0
     run_id: int = 0
     agent_id: str = ""

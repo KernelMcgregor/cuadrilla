@@ -24,7 +24,8 @@ checked and delivered by plans.prepare, passed to `answer` as `prepare`. One of 
 asks where a memory candidate goes (Decision.candidate; core/memories.py), and its answer
 writes it. One of kind 'permission' asks for what the chat's profile does not allow
 (approvals.py), and one of kind 'quick_action' before cuadrilla changes branches or pull requests
-for a lead (core/quick_actions.py).
+for a lead (core/quick_actions.py), and one of kind 'outside_change' before an agent changes
+something in a service (outside_changes.py).
 """
 
 from __future__ import annotations
@@ -44,6 +45,7 @@ from .textfmt import fit_line
 OPEN, ANSWERED, WITHDRAWN = "open", "answered", "withdrawn"
 PERMISSION = "permission"  # the kind of a request for approval (approvals.py)
 QUICK_ACTION = "quick_action"  # the kind of a quick action's card (core/quick_actions.py)
+OUTSIDE_CHANGE = "outside_change"  # the kind of a change outside the code (outside_changes.py)
 QUESTION_CHARS = 500
 OPTION_CHARS = 100
 MAX_OPTIONS = 6
@@ -52,6 +54,7 @@ ANSWER_CHARS = 4000
 MAX_QUESTIONS = 6  # in one decision (a question card)
 FIELDS = ("question", "options", "recommendation")  # of each question of a card
 REMOVED = "the agent was removed"
+CARDS = (QUICK_ACTION, OUTSIDE_CHANGE)  # the app draws their `candidate`
 
 
 @dataclass
@@ -69,7 +72,7 @@ class Decision:
     run_id: int | None = None
     note: str | None = None
     # 'plan': a plan review (plans.py); 'memory'; 'step'; 'permission' (approvals.py);
-    # 'quick_action'; None: a question.
+    # 'quick_action'; 'outside_change'; None: a question.
     kind: str | None = None
     plan_path: str | None = None
     # Every question (a card of one for a single question), each {question, options,
@@ -78,7 +81,7 @@ class Decision:
     answers: list[str] = field(default_factory=list)
     for_message: int | None = None  # the team message a lead forwarded (its sender is told)
     # kind 'memory': the entry proposed (memories); kind 'permission': the request (approvals);
-    # kind 'quick_action': the card (core/quick_actions.py).
+    # kind 'quick_action': the card (core/quick_actions.py), as of 'outside_change'.
     candidate: dict[str, Any] | None = None
     answered_by: str | None = None  # 'overnight': overnight mode answered (overnight.py)
 
@@ -99,11 +102,11 @@ class Decision:
         data = asdict(self)
         if self.kind == PERMISSION:  # its question shows it, without its secrets
             data["candidate"] = None
-        elif self.kind == QUICK_ACTION and self.candidate:  # without what it is done from
+        elif self.kind in CARDS and self.candidate:  # without what it is done from
             data["candidate"] = {
                 key: value
                 for key, value in self.candidate.items()
-                if key not in ("request", "asked", "seen")
+                if key not in ("request", "asked", "seen", "call", "seal")
             }
         return data
 
@@ -138,6 +141,12 @@ def check(question: Any, options: Any, recommendation: Any) -> tuple[str, list[s
         cleaned,
         _text(recommendation, "recommendation", RECOMMENDATION_CHARS, False) or None,
     )
+
+
+def fence(text: str) -> str:
+    """The fence of a Markdown code block with the text: longer than any run of backticks in it, so
+    that all of it shows."""
+    return "`" * max(3, 1 + max((len(run) for run in re.findall("`+", text)), default=0))
 
 
 def item(question: str, options: list[str], recommendation: str | None) -> dict[str, Any]:
@@ -262,7 +271,7 @@ def announce(store: Store, decision_id: int) -> Decision:
     more = f" (and {several - 1} more)" if several > 1 else ""
     # These have what they are about below their first line, however long that is.
     asked = decision.question
-    asked = asked.partition("\n")[0] if decision.kind in (PERMISSION, QUICK_ACTION) else asked
+    asked = asked.partition("\n")[0] if decision.kind in (PERMISSION, *CARDS) else asked
     text = f"Decision needed ({where}): {asked}{more}"
     desktop.show(store, text, decision.agent_id, decision.id)
     return decision

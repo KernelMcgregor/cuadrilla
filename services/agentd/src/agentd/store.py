@@ -409,6 +409,49 @@ CREATE TABLE IF NOT EXISTS mcp_servers (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+-- Connections (connections.py): MCP servers that reach a service the project uses. What each is for
+-- ('test' | 'production'; no row: production), and what agents may do with it in a project ('off' |
+-- 'read' | 'ask' | 'allow'; no row: ask; project '': agents of none). On this machine only, never
+-- read from a repository. Tables of their own, unknown to older code (which holds no call).
+CREATE TABLE IF NOT EXISTS connections (
+    server TEXT PRIMARY KEY,
+    environment TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS connection_access (
+    server TEXT NOT NULL,
+    project TEXT NOT NULL,
+    access TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (server, project)
+);
+-- The tools of each, as its server last offered them. said: what the server says of the tool
+-- (JSON, its annotations); looked: what it said when the owner last looked (NULL: never), so that
+-- another `said` is a tool to look at again; mark: the owner's word, 'read' | 'change' (NULL: none).
+CREATE TABLE IF NOT EXISTS connection_tools (
+    server TEXT NOT NULL,
+    tool TEXT NOT NULL,
+    said TEXT NOT NULL,
+    looked TEXT,
+    mark TEXT,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (server, tool)
+);
+-- Changes outside the code (outside_changes.py): what an agent says of the call it makes next (JSON),
+-- until the call's card takes it; and the confirmed calls that ran, each once.
+CREATE TABLE IF NOT EXISTS change_words (
+    agent_id TEXT NOT NULL,
+    server TEXT NOT NULL,
+    tool TEXT NOT NULL,
+    words TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (agent_id, server, tool)
+);
+CREATE TABLE IF NOT EXISTS confirmed_calls (
+    decision_id INTEGER PRIMARY KEY,
+    run_id INTEGER,
+    used_at TEXT NOT NULL
+);
 -- Agents the user has taken over (core/takeover.py): while a row exists no turn of the agent
 -- starts (Store.may_start) and its messages queue; handing back deletes the row. by: who
 -- holds it ('cli', 'desktop'). A table of its own, unknown to older code (whose runners do
@@ -1169,6 +1212,12 @@ def subtree_sql(column: str = "?") -> str:
     )
 
 
+def _forget_connection(conn: sqlite3.Connection, server: str) -> None:
+    """Forget what the owner allowed of the MCP server: a later one of its name starts anew."""
+    for table in ("connections", "connection_access", "connection_tools", "change_words"):
+        conn.execute(f"DELETE FROM {table} WHERE server = ?", (server,))
+
+
 class Store:
     # Called as on_run_end(run_id, agent_id, recheck) when reconcile ended a run (or
     # deleted a notification that never started: recheck, the agent may still be due one,
@@ -1447,6 +1496,7 @@ class Store:
             conn.execute("DELETE FROM skill_overrules WHERE project = ?", (name,))
             conn.execute("DELETE FROM run_commands WHERE project = ?", (name,))
             conn.execute("DELETE FROM setup_commands WHERE project = ?", (name,))
+            conn.execute("DELETE FROM connection_access WHERE project = ?", (name,))
             conn.execute("DELETE FROM chat_merges WHERE project = ?", (name,))
             conn.execute("DELETE FROM applied_files WHERE project = ?", (name,))
             conn.execute("DELETE FROM project_map_asks WHERE project = ?", (name,))
@@ -1698,6 +1748,7 @@ class Store:
             conn.execute("DELETE FROM agent_pauses WHERE agent_id = ?", (agent_id,))
             conn.execute("DELETE FROM checklists WHERE agent_id = ?", (agent_id,))
             conn.execute("DELETE FROM agent_repos WHERE agent_id = ?", (agent_id,))
+            conn.execute("DELETE FROM change_words WHERE agent_id = ?", (agent_id,))
             conn.execute("DELETE FROM worktree_setups WHERE agent_id = ?", (agent_id,))
             conn.execute("DELETE FROM applied_files WHERE chat_id = ?", (agent_id,))
             conn.execute("UPDATE agents SET parent_id = NULL WHERE parent_id = ?", (agent_id,))
@@ -2707,6 +2758,7 @@ class Store:
         stamp = now()
         try:
             with self._conn() as conn:
+                _forget_connection(conn, name)  # of one that older code removed
                 conn.execute(
                     "INSERT INTO mcp_servers (name, origin, transport, definition, reaches,"
                     " created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -2720,6 +2772,7 @@ class Store:
 
     def remove_mcp_server(self, name: str) -> bool:
         with self._conn() as conn:
+            _forget_connection(conn, name)
             return conn.execute("DELETE FROM mcp_servers WHERE name = ?", (name,)).rowcount > 0
 
     def recent_run_capabilities(self, containing: str, limit: int = 500) -> list[str]:

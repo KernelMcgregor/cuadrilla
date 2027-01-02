@@ -392,8 +392,11 @@ def test_the_registry_holds_one_entry_per_server(store: Store) -> None:
 def test_every_provider_that_carries_mcp_servers_gets_the_entry(
     store: Store, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Claude by its `carries_mcp_servers`; a plugin with it too, one without it not."""
-    carrier = type("Carrier", (), {"carries_mcp_servers": True})()
+    """Claude by its `carries_mcp_servers`; a plugin with it too, one without it not, and none
+    that can't hold their calls."""
+    carrier = type("Carrier", (), {"carries_mcp_servers": True, "answer_ask": None})()
+    unheld = type("Unheld", (), {"carries_mcp_servers": True})()
+    monkeypatch.setitem(providers.PROVIDERS, "unheld", unheld)
     monkeypatch.setitem(providers.PROVIDERS, "my-cli", carrier)
     monkeypatch.setitem(providers.PROVIDERS, "bare", object())
     mcp.add(store, docs_db())

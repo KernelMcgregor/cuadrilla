@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +19,7 @@ from . import (
     devserver,
     git,
     messages,
+    outside_changes,
     overnight,
     owner,
     plans,
@@ -73,6 +75,7 @@ from .core import automation as automation_ops
 from .core import branch_flow as flow_ops
 from .core import code_view as code_views
 from .core import commit_files as commit_ops
+from .core import connections as connection_ops
 from .core import devservers as dev_server_ops
 from .core import diagrams as diagram_ops
 from .core import inventory as inventories
@@ -424,8 +427,8 @@ class Orchestrator:
         question's answers are then proposed for memory (memories.propose_answers), unless
         `by` says who answered instead of the owner (overnight.BY). `proof`: what the caller
         gave of the owner's secret, which an answer for a workflow's step or to a request for
-        approval needs from a service that holds one (owner.py). `version`: of the quick action's
-        card that was answered (core/quick_actions.py)."""
+        approval needs from a service that holds one (owner.py). `version`: of the card that was
+        answered, a quick action's or a change's outside the code (outside_changes.py)."""
         asked = decisions.get(self.store, decision_id)
         owners = by == overnight.BY or owner.confirmed(proof)
         prepare = None
@@ -476,6 +479,20 @@ class Orchestrator:
 
             def prepare(decision: decisions.Decision, _: Agent, given: Any) -> Any:
                 return approvals.prepare(decision, given, overnight=by == overnight.BY)
+
+        elif asked is not None and asked.kind == outside_changes.KIND:
+            if by != overnight.BY:
+                open_pr.owner_only(proof)
+            if isinstance(answer, list):  # the command line gives a list of answers
+                if len(answer) != 1:
+                    raise OrchestratorError("a change takes one answer")
+                answer = answer[0]
+
+            def prepare(decision: decisions.Decision, agent: Agent, given: Any) -> Any:
+                by_night = by == overnight.BY
+                return outside_changes.prepare(
+                    self.store, decision, agent, given, version, by_night
+                )
 
         elif asked is not None and asked.kind == quick_actions.KIND:
             open_pr.owner_only(proof)
@@ -549,7 +566,12 @@ class Orchestrator:
         return self.overnight()
 
     def overnight_tick(self) -> overnight.Window | None:
-        """Overnight mode's tick (core/overnight.py): the window it ended, if any."""
+        """Overnight mode's tick (core/overnight.py): the window it ended, if any. Cards that
+        waited too long run out with it, whether or not it is on."""
+        try:
+            connection_ops.run_out(self)
+        except Exception as exc:  # a locked database, say: the next tick tries again
+            print(f"running out changes failed: {exc!r}", file=sys.stderr)
         return overnight_ops.tick(self, self._launch)
 
     def review_plan(
@@ -858,6 +880,13 @@ class Orchestrator:
     mcp_show = mcp_entries.show
     mcp_add = mcp_entries.add
     mcp_remove = mcp_entries.remove
+    # What agents may do with each, and the changes they ask for (core/connections.py)
+    project_connection = connection_ops.project_connection
+    project_connections = connection_ops.project_connections
+    set_connection = connection_ops.set_connection
+    look_at_tools = connection_ops.look_at_tools
+    has_connections = connection_ops.has_connections
+    describe_change = connection_ops.describe_change
 
     # -- observation (core/views.py) --------------------------------------
 
