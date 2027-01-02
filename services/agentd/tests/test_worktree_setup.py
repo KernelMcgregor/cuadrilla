@@ -269,6 +269,19 @@ def test_a_new_worktree_is_set_up_once_before_its_first_turn(
     assert ran(tree) == 1
 
 
+def test_a_project_that_is_itself_a_worktree_is_left_alone(
+    orch: Orchestrator, one: str, repo: Path, tmp_path: Path
+) -> None:
+    mine = tmp_path / "mine"
+    run_git(repo, "worktree", "add", "-q", "-b", "mine", str(mine))
+    orch.add_project(str(mine), "mine", "fake")
+    orch.confirm_project_setup("mine", "", COUNT)
+    started = orch.start_chat("mine", "hello", provider="fake")
+    assert orch.wait([started["chat"]["id"]], timeout=60)[0]
+    lead = orch.agent(started["chat"]["id"])
+    assert Path(lead.cwd) == mine and ran(mine) == 0
+
+
 def test_one_that_is_brought_back_is_set_up_again(orch: Orchestrator, one: str) -> None:
     orch.confirm_project_setup(one, "", COUNT)
     _, agent, _ = worker(orch, one)
@@ -355,9 +368,9 @@ def test_nothing_of_the_services_own_reaches_the_command(
     orch: Orchestrator, folder: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     lead, root, run = chat(orch, folder)
+    orch.confirm_project_setup(folder, "backend", "env > .fake-env")
     for name in (owner.ENV, running.preview.SECRET_ENV, "VIRTUAL_ENV"):
         monkeypatch.setenv(name, "kept-apart")
-    orch.confirm_project_setup(folder, "backend", "env > .fake-env")
     trees = running.repo_trees.read(orch.store, lead)
     running.before_turn(orch.store, run, lead, orch.project(folder), trees)
     assert "kept-apart" not in (root / "backend" / ".fake-env").read_text()
@@ -387,9 +400,16 @@ def test_a_lead_is_told_and_the_chat_waits(orch: Orchestrator, folder: str) -> N
     (view,) = orch.chat_list(folder)
     assert (view["state"], view["setup_failed"]) == ("waiting", ["frontend"])
 
-    # It isn't run again with each message, but stays told.
+    # A teammate's message is no answer of the owner's.
+    mate = orch.create_agent(folder, parent_id=lead.id)
+    finish(orch, orch.send(lead.id, "Which port?", sender=mate.id))
+    until(lambda: orch.chat_list(folder)[0]["state"] == "waiting")
+    assert orch.chat_list(folder)[0]["setup_failed"] == ["frontend"]
+
+    # It isn't run again with each message, but stays told, without asking once more.
     again = finish(orch, orch.send(lead.id, "And now?"))
     assert ran(root / "frontend") == 1 and "exit 3" in prompt_of(again)
+    assert "request_decision" not in prompt_of(again)
     until(lambda: orch.chat_list(folder)[0]["state"] == "in_review")
     assert orch.chat_list(folder)[0]["setup_failed"] == []
 
