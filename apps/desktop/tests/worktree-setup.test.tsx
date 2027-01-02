@@ -17,6 +17,7 @@ const CHAT = "/api/projects/my-app/chats/lead-1a2b/setup";
 
 let repos: RepoSetup[];
 const call = vi.fn(async (method: string, path: string, body?: unknown): Promise<unknown> => {
+  if (path.endsWith("/env-files")) return { repos: [] };
   if (path.startsWith(`${CHAT}/output`)) return { text: "first line\nlast line", cut: false };
   if (method === "POST" && path === PATH) {
     const { repo, command } = body as { repo: string; command: string };

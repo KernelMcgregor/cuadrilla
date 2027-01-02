@@ -230,6 +230,21 @@ describe("ChatHeader", () => {
     expect(screen.getByRole("form", { name: "Model of Lead" })).toBeTruthy();
   });
 
+  it("gives the chat another env file, and says when it can't", async () => {
+    const path = "/api/projects/my-app/chats/lead-1a2b/env-files";
+    const env = { repo: "", name: "my-app", mode: "mine", by: null, why: "", own: true };
+    call.mockImplementation(async (method: string, at: string) => {
+      if (at !== path) return {};
+      if (method === "POST") throw new Error("only the owner chooses env files");
+      return { repos: [{ ...env, files: [".env"], left: {}, outdated: [], edited: [] }] };
+    });
+    show({ ...CHAT, state: "in_review" }, [{ ...LEAD, status: "done" }, CORE]);
+    await userEvent.click(await screen.findByRole("button", { name: "Chat actions" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Give it its own env file" }));
+    expect(call).toHaveBeenCalledWith("POST", path, { repo: "", mode: "own" });
+    expect((await screen.findByRole("alert")).textContent).toContain("only the owner chooses env files");
+  });
+
   it("shows an archived chat, whose agents the live state leaves out", () => {
     show({ ...CHAT, state: "in_review", archived: true }, []);
     expect(screen.getByRole("heading", { name: "Fix the login" })).toBeTruthy();

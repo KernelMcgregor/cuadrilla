@@ -1146,7 +1146,6 @@ SCREENS.push(
     },
   },
   {
-    // Without the env files (#871).
     name: "68-worktrees",
     scene: "setup",
     uses: ["settings", "setup"],
@@ -1156,12 +1155,12 @@ SCREENS.push(
       await dialog.getByRole("button", { name: "Worktrees" }).click();
       await expect(dialog.getByText("You chose this")).toBeVisible();
       await expect(dialog.getByText("Found in uv.lock.")).toBeVisible();
+      await expect(dialog.getByText("12 values")).toBeVisible();
       await fitsEveryWidth(page, app, ".worktree-settings");
       await page.mouse.move(0, 0);
     },
   },
   {
-    // Without the env files (#871).
     name: "69-worktree-setup",
     scene: "setup",
     uses: ["chat", "chats", "setup"],
@@ -1169,6 +1168,7 @@ SCREENS.push(
       await chat(page, "Paid-on date for invoices");
       const card = page.getByRole("region", { name: "Setting up this chat’s copy" });
       await expect(card).toContainText("1 of 2 ready");
+      await expect(page.getByRole("button", { name: "Use mine instead" })).toBeVisible();
       await expect(page.getByRole("button", { name: "Yes, update it" })).toBeEnabled();
       await fitsEveryWidth(page, app, ".setup-card");
       await page.mouse.move(0, 0);

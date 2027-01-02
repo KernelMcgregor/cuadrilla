@@ -452,7 +452,7 @@ share `chats/NoChat.tsx` while no chat is open.
 Settings (`src/renderer/settings/`) opens from the gear at the foot of the left bar, with ⌘,
 (Ctrl+, elsewhere) or **Settings…** in the app menu (the File menu elsewhere), or a "Settings:"
 command of the palette. Its sections are on the left, the open project's before those of all
-projects; everything but the run commands and the worktrees' setup is saved as you go, as `docs/design/22` and `31` draw it.
+projects; everything but the run commands and the worktrees' setup command is saved as you go, as `docs/design/22` and `31` draw it.
 
 - **Automation**, under the project's name: [below](#automation).
 - **General:** overnight mode, the same switch as the top bar's (`POST /api/overnight`; what it
@@ -470,7 +470,7 @@ projects; everything but the run commands and the worktrees' setup is saved as y
   releases go into, the **Release** button, and what chats' branches begin with
   ([docs/automation.md](../../docs/automation.md#where-chats-start-and-land)).
 - **Worktrees:** what sets up each chat's own copy of a repository ([Setting up a chat's
-  copy](#setting-up-a-chats-copy)), kept only with **Use this**.
+  copy](#setting-up-a-chats-copy)), kept only with **Use this**, and which env file it gets.
 - **Run commands:** what the project runs to be tried ([Run commands](#run-commands)), kept only with **Confirm** or **Save**.
 - **Automation defaults:** your own [automation profile](#automation), which every project
   without one of its own follows.
@@ -981,7 +981,7 @@ finds the commands in the project's files ([where](../../docs/configuration.md#r
 A chat's worktree is a bare checkout until a command makes it ready
 ([ADR 0043](../../docs/adr/0043-worktree-setup.md),
 [what is found](../../docs/configuration.md#setting-up-worktrees)); `src/renderer/setup/` shows both
-sides of it, as `docs/design/68` and `69` draw them without the env files, which are #871's.
+sides of it, as `docs/design/68` and `69` draw them.
 
 - **Choose it** in Settings › **Worktrees**: a command per repository, filled in with what was found
   in its lockfiles. It doesn't run before you choose **Use this**. An empty one sets nothing up.
@@ -991,6 +991,13 @@ sides of it, as `docs/design/68` and `69` draw them without the env files, which
   **Skip it** and **Try again**. What the lead asks about it is answered in its turn, when the
   question has options. Otherwise the bar over the chat leads to it, as to any other. The chat list says
   *Setup failed in frontend*.
+- **Its env file** ([ADR 0044](../../docs/adr/0044-env-files.md),
+  [what is found](../../docs/configuration.md#env-files-in-worktrees)): **Copy mine**, with a tick for each
+  file, **Its own**, from a file such as `.env.example`, or **Let the lead decide**. It is saved as you click
+  and holds for new copies. The page shows how many values a file has, and never one of them.
+- **In the chat,** a line says what the lead picked and why, with **Use mine instead** or **Give it its own**.
+  The chat's menu has the same for any chat. When your file changes later, a line offers it; until you
+  take it, the chat keeps the old one. A file that Git would commit there is left out, and a line says so.
 
 ## Source control
 

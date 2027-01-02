@@ -272,8 +272,7 @@ in a repository, such as a skill, can change these settings.
 | 73 | The project map with the services around the code (#883) | [73-map-services.png](73-map-services.png) |
 
 Each is built with the issue it names, and is shot as its nearest screen until then. 68 and 69 came with #869,
-without their env files, which are #871's: the **Env file** rows and the note at the foot of 68, and in 69 the
-bar about the env file and *its own env file*. *What agents changed*
+and their env files with #871. *What agents changed*
 (66) is a tab of Connections. A service that fails or needs you says so in its row (62), with the one step
 that mends it. In 71, the notice that another chat changes the same files comes with #879 and the messages
 with #884; the number of messages is an example.
