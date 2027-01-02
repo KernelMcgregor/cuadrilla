@@ -8133,6 +8133,104 @@ div.chat-settings-row {
   font-size: var(--text-sm);
 }
 
+.quick-action > header .ui-badge + .ui-badge {
+  margin-left: 0;
+}
+
+.outside-change > header .ui-badge:not([data-tone]) {
+  background: var(--surface-said);
+}
+
+.outside-change > header .ui-badge[data-tone="failed"] {
+  background: var(--diff-del);
+  color: var(--failed);
+}
+
+.outside-change dl {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr);
+  gap: 9px 24px;
+  margin: 0;
+}
+
+.outside-change dt {
+  color: var(--text-muted);
+}
+
+.outside-change dd {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.outside-change dd > button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+}
+
+.outside-change-values {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 9px;
+}
+
+.outside-change-values > .ui-icon {
+  color: var(--text-muted);
+}
+
+.outside-change-values > div {
+  display: grid;
+  gap: 4px;
+  align-self: stretch;
+  padding: 9px 12px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-row);
+}
+
+.outside-change-values > [data-after] {
+  border-color: var(--text);
+}
+
+.outside-change-values span {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.outside-change dd strong,
+.outside-change-values strong {
+  font-weight: var(--weight-strong);
+}
+
+.outside-change-values strong {
+  font-size: var(--text-lg);
+}
+
+.outside-change-unknown {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--line-waiting);
+  border-radius: var(--radius-row);
+  background: var(--surface-waiting);
+  color: var(--waiting);
+}
+
+.outside-change-unknown > .ui-icon {
+  flex: none;
+}
+
+.outside-change details > pre,
+.outside-change details > p {
+  margin: 6px 0 0;
+}
+
 .chat .turn-asks {
   display: grid;
   gap: 8px;

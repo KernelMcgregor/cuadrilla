@@ -28,6 +28,7 @@ committed it (screens 41 to 47); `easy-working`, that chat while one of them sti
 with commits to push in the other (screen 52); `conflicts`, `easy` once main has changed the same lines and its merge into the chat's
 branch stopped (screen 47); `release`, Ethera with a third repo and a develop that is ahead of main
 (screen 53); `quick-action`, that folder where you asked a chat for its pull requests (screen 56);
+`outside-change`, Ethera where a chat asks for two changes outside the code (screen 64);
 `move`, `easy` with a develop that chats start from and a release/2.5, so that there are branches to
 move work between (screen 54); `diagram-plan` and `diagram-changed`, the chat of `easy` while its plan
 waits for you and once it is done, with their diagrams (screens 57 and 58, diagram.py); `diagram-map`, the map of Ethera (screen 59);
@@ -71,6 +72,7 @@ SCENES = (
     "release",
     "move",
     "quick-action",
+    "outside-change",
     "diagram-plan",
     "diagram-changed",
     "diagram-map",
@@ -101,7 +103,7 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
         now = now.replace(hour=14, minute=45) - timedelta(days=3)
     if scene == "easy-working":  # the same day, before it ended
         now = now.replace(hour=13, minute=28)
-    if scene == "quick-action":  # just after you asked
+    if scene in ("quick-action", "outside-change"):  # just after you asked
         now = now.replace(hour=14, minute=2, second=30)
     user, home, bin_ = dir_ / "user", dir_ / "home", dir_ / "bin"
     src = user / "src"
@@ -165,6 +167,11 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
         project = Project("Ethera", str(hands_on), "", "claude", ts_ago(now, 60 * 24 * 12))
         store.add_project(project)
         scenes.quick_action(Seed(store, project, now), hands_on)
+        folder = hands_on
+    elif scene == "outside-change":
+        project = Project("Ethera", str(hands_on), "", "claude", ts_ago(now, 60 * 24 * 12))
+        store.add_project(project)
+        scenes.outside_change(Seed(store, project, now), hands_on)
         folder = hands_on
     elif scene == "setup":
         project = Project("Ethera", str(hands_on), "", "claude", ts_ago(now, 60 * 24 * 12))

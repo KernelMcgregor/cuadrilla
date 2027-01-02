@@ -125,7 +125,7 @@ class Calls:
         card = decisions.record_card(
             self.store,
             self.agent,
-            [decisions.item(*_question(card := card_of(found, tool, arguments, words, sealed)))],
+            [decisions.item(*question_of(card := card_of(found, tool, arguments, words, sealed)))],
             KIND,
             candidate=card,
         )
@@ -332,7 +332,7 @@ def card_of(
     return {**card, "version": version}
 
 
-def _question(card: dict[str, Any]) -> tuple[str, list[str], None]:
+def question_of(card: dict[str, Any]) -> tuple[str, list[str], None]:
     """The card as a text, for the dashboard and the command line, with its two answers."""
     unknown = "not known: it couldn't be read" if card["setting"] else "not known"
     told = {

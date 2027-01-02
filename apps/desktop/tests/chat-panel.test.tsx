@@ -1118,6 +1118,92 @@ describe("ChatPanel", () => {
     });
   });
 
+  describe("changes outside the code that wait for your OK", () => {
+    const password = {
+      heading: "Change sign-in",
+      confirm: "Change it",
+      asks: "Production always asks.",
+      connection: "sign-in",
+      environment: "production",
+      tool: "set_policy",
+      arguments: '{\n  "min_length": 10\n}',
+      hidden: false,
+      setting: "Shortest password",
+      before: "8 characters",
+      after: "10 characters",
+      affects: "New passwords only.",
+      version: "c3d4",
+    };
+    const text = `Answer billing questions first. ${"Link the invoice page. ".repeat(4)}End.`;
+    const assistant = {
+      ...password,
+      heading: "Change assistant",
+      connection: "assistant",
+      environment: "test",
+      asks: "You asked to be asked.",
+      setting: "Instructions of **support-assistant**",
+      before: null,
+      after: text,
+      affects: null,
+      hidden: true,
+    };
+    const asked = async (...cards: object[]) => {
+      const plain = call.getMockImplementation() as (method: string, path: string) => unknown;
+      call.mockImplementation(async (method: string, path: string) => {
+        if (path.startsWith("/api/decisions/")) return {};
+        const reply = (await plain(method, path)) as { chats?: { state: string }[] };
+        if (path === "/api/projects/my-app/chats") reply.chats![0].state = "waiting";
+        return reply;
+      });
+      await open();
+      const decisions = cards.map((candidate, n) => ({
+        id: 8 + n,
+        agent_id: "lead-1a2b",
+        kind: "outside_change",
+        question: "?",
+        candidate,
+      }));
+      act(() => pushState({ ...STATE, decisions }));
+      return screen.findByRole("region", { name: (cards[0] as { heading: string }).heading });
+    };
+
+    it("says where, what it is now and what it becomes, and opens the exact call", async () => {
+      const shown = await asked(password, assistant);
+      expect(within(shown).getByText("production")).toBeTruthy();
+      expect(shown.textContent).toContain("SettingShortest passwordNow8 charactersAfter10 characters");
+      expect(shown.textContent).toContain("AffectsNew passwords only.");
+      const exact = shown.querySelector("details")!;
+      expect(exact.open).toBe(false);
+      expect(exact.textContent).toContain('set_policy\n{\n  "min_length": 10\n}');
+      expect(screen.getByRole("region", { name: "Change assistant" })).toBeTruthy();
+      expect(screen.queryByRole("region", { name: "Waiting on you" })).toBeNull();
+    });
+
+    it("says that the old text couldn't be read, and shows all of the new one", async () => {
+      const shown = await asked(assistant);
+      expect(within(shown).getByText("test")).toBeTruthy();
+      expect(within(shown).getByText("support-assistant").tagName).toBe("STRONG");
+      expect(shown.textContent).toContain("The old text couldn't be read, so this can't be put back for you.");
+      expect(shown.textContent).toContain("What looks like a secret is hidden here.");
+      expect(shown.textContent).not.toContain("End.");
+      await userEvent.click(within(shown).getByRole("button", { name: "Show all of After" }));
+      expect(shown.textContent).toContain("End.");
+    });
+
+    it("opens the call when the agent didn't say what it changes", async () => {
+      const shown = await asked({ ...password, setting: null, before: null, after: null, affects: null });
+      expect(shown.querySelector("details")!.open).toBe(true);
+      expect(shown.textContent).toContain("The agent didn't say what this changes: look at the call.");
+    });
+
+    it("confirms the card as you saw it, once", async () => {
+      const shown = await asked(password);
+      await userEvent.click(within(shown).getByRole("button", { name: "Change it" }));
+      expect(call).toHaveBeenCalledWith("POST", "/api/decisions/8/answer", { answer: "Change it", version: "c3d4" });
+      expect((within(shown).getByRole("button", { name: "Cancel" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+  });
+
   it("says that the change is ready to test while the chat waits for your answer", async () => {
     const plain = call.getMockImplementation() as (method: string, path: string) => unknown;
     call.mockImplementation(async (method: string, path: string) => {

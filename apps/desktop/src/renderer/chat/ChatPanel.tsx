@@ -31,6 +31,7 @@ import { Icon } from "../design/Icon";
 import { useNewEdits } from "../design/motion";
 import { repoOfCommit } from "../graph/asked";
 import { openDecisions } from "../inbox/inbox";
+import { OutsideChangeCard, outsideChangeOf } from "./OutsideChangeCard";
 import { QuickActionCard, quickActionOf } from "./QuickActionCard";
 import type { TabId } from "../layout/model";
 import { useOpenCommit, useReveal, useTry } from "../layout/reveal";
@@ -381,15 +382,19 @@ function Conversation({
   const grouped = showing === null || showing === chat.id;
   const rows = grouped ? turns(shown, entries, seen, record?.more) : shown;
   const groups = rows.filter((row): row is Turn => row.type === "turn");
-  // A quick action's card is in the conversation, under the latest turn of who asks for it.
+  // A quick action's card, or a change's outside the code, is in the conversation, under the latest turn of who asks for it.
   const family = new Set(teamOf(chat.id, agents).map((each) => each.id));
   const waiting =
     chat.state === "waiting" && !chat.archived
       ? openDecisions(state).filter((each) => family.has(each.agent_id))
       : [];
   const actions = waiting.flatMap((decision) => {
-    const card = quickActionOf(decision);
-    return card ? [{ decision, card }] : [];
+    const action = quickActionOf(decision);
+    const change = outsideChangeOf(decision);
+    if (action) return [{ decision, card: <QuickActionCard key={decision.id} decision={decision} card={action} /> }];
+    return change
+      ? [{ decision, card: <OutsideChangeCard key={decision.id} decision={decision} card={change} /> }]
+      : [];
   });
   const lastTurn = new Map(groups.map((turn) => [turn.agentId, turn.key]));
   const { setups, run: setUpFor, again: readSetup } = useChatSetup(`${base}/setup`, state, starts);
@@ -443,10 +448,7 @@ function Conversation({
   const asked = waiting.find(
     (each) => each !== aboutSetup && !actions.some(({ decision }) => decision === each),
   );
-  const cardsOf = (these: typeof actions) =>
-    these.map(({ decision, card }) => (
-      <QuickActionCard key={decision.id} decision={decision} card={card} />
-    ));
+  const cardsOf = (these: typeof actions) => these.map(({ card }) => card);
   const loose = actions.filter(({ decision }) => !lastTurn.has(decision.agent_id));
   const inRepos = chat.repos ?? [];
   // A file may be in a repository the chat did not change when its list was read.

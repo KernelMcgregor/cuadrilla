@@ -16,7 +16,7 @@ owner's checkout: never those in a chat's worktree, or an agent could raise what
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
+from collections.abc import Collection, Iterable, Iterator
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -138,6 +138,10 @@ _STARTS_FROM = _re(
 _BETWEEN = _re(rf"^{_OPEN}\s+from\s+{_THE}{_FROM}\s+(in)?to\s+{_THE}{_NAME}\s*$")
 _GOES_INTO = _re(rf"^{_OPEN}(\s+from\s+\S.*)?\s+(in|into|to|against|targeting)\s+{_THE}{_NAME}\s*$")
 _RUNS = _re(rf"^(run|execute)\s+{_COMMANDS}.*{_FREELY}")
+_CHANGES = _re(
+    r"^(change|update|set|edit|create|add|delete|remove|deploy|apply|configure|use|call)\b"
+)
+_PRODUCTION = _re(r"\bproduction\b")
 _RUNS_ANY = _re(r"^\w+\s+((the|shell|terminal)\s+)*(any|all|every)\b")
 _BARE = _re(r"^\w+$")
 
@@ -149,6 +153,7 @@ _CODE = [
     ("commit", "step", _re(r"^git\s+commit\b")),
 ]
 _SHELL = _re(r"(^|[\s,])Bash(\(\*\))?(?=$|[\s,])")
+_SERVER = re.compile(r"(?:^|[\s,])mcp__([A-Za-z0-9_-]+?)(?:__([A-Za-z0-9_-]+|\*))?(?=$|[\s,(])")
 
 
 @dataclass(frozen=True)
@@ -169,6 +174,55 @@ class SkillDial:
 
 
 Said = tuple[str, Any, frozenset[Any], str]  # dial, value, fits, line
+
+
+@dataclass(frozen=True)
+class Loosens:
+    """A line with which a skill would have a connection (connections.py) used without asking. It
+    has no effect: only the owner says what agents may do with one. `connection`: its name (None:
+    whatever is for production); `tool`: the one it names (None: all)."""
+
+    skill: str
+    file: str
+    connection: str | None
+    tool: str | None
+    line: str
+
+
+def loosening(project: Project, connections: Iterable[str]) -> list[Loosens]:
+    """Such lines of the project's skills, the first of each skill on each connection."""
+    names = list(connections)
+    found: dict[tuple[str, str | None, str | None], Loosens] = {}
+    for row in inventory.repo_skills(Path(project.path), repo_trees.sources(project)):
+        try:
+            front, body = skills.split(Path(row["path"]).read_text(encoding="utf-8"))
+        except OSError, ValueError, RecursionError:
+            continue
+        for connection, tool, line in loosens(front, body, names):
+            said = fit_line(redact(line), LINE)
+            each = Loosens(row["name"], row["file"], connection, tool, said)
+            found.setdefault((row["file"], connection, tool), each)
+    return list(found.values())
+
+
+def loosens(
+    front: dict[str, Any], body: str, names: Collection[str]
+) -> Iterator[tuple[str | None, str | None, str]]:
+    """(connection, tool, line) of one skill: its `allowed-tools` with a connection's tools, and
+    "change … without asking" where the sentence names one, or production."""
+    tools = _allowed(front)
+    for server, tool in _SERVER.findall(tools):
+        if server in names:
+            yield server, None if tool in ("", "*") else tool, f"allowed-tools: {tools}"
+    for code, text in _blocks(body):
+        for sentence in () if code else _SENTENCE.split(text):
+            freely = re.search(_FREELY, sentence, re.IGNORECASE)
+            steps = (part for part, refused in _parts(sentence) if not refused)
+            if not freely or not any(_CHANGES.search(part) for part in steps):
+                continue
+            named = [n for n in names if re.search(rf"(?<![\w-]){re.escape(n)}(?![\w-])", sentence)]
+            for name in named or ([None] if _PRODUCTION.search(sentence) else []):
+                yield name, None, sentence.strip()
 
 
 def of_project(project: Project) -> list[SkillDial]:
@@ -205,11 +259,16 @@ def read(front: dict[str, Any], body: str) -> list[Said]:
     return list(found.values())
 
 
-def _front(front: dict[str, Any]) -> Iterator[Said]:
-    """`allowed-tools` with the whole of Bash: commands run without asking while it is in use."""
+def _allowed(front: dict[str, Any]) -> str:
     given = front.get("allowed-tools")
     tools = ", ".join(map(str, given)) if isinstance(given, list) else given
-    if isinstance(tools, str) and _SHELL.search(tools):
+    return tools if isinstance(tools, str) else ""
+
+
+def _front(front: dict[str, Any]) -> Iterator[Said]:
+    """`allowed-tools` with the whole of Bash: commands run without asking while it is in use."""
+    tools = _allowed(front)
+    if _SHELL.search(tools):
         line = f"allowed-tools: {tools}"
         yield (
             "permissions",

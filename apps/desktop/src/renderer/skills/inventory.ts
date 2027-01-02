@@ -95,7 +95,9 @@ export type Warning =
   | { kind: "same_name"; name: string; files: string[] }
   | { kind: "one_harness"; name: string; files: string[]; missing: string[] }
   /** It says otherwise than the project's automation profile: both values of the dial. */
-  | { kind: "profile"; name: string; files: string[]; dial: string; value: string; profile: string };
+  | { kind: "profile"; name: string; files: string[]; dial: string; value: string; profile: string }
+  /** It would have a connection (null: whatever is production) used without asking, to no effect. */
+  | { kind: "connection"; name: string; files: string[]; connection: string | null; line: string };
 
 export interface Problem {
   file: string | null;
@@ -261,7 +263,10 @@ export function warningsOf(skill: SkillRow, inventory: Inventory): string[] {
       const does = SKILL_DOES[warning.dial]?.[warning.value];
       const yours = PROFILE_SAYS[warning.dial]?.[warning.profile];
       if (does && yours) said.push(`${does}; your profile says ${yours}`);
-    } else if (skill.source.kind === "repo") {
+    } else if (warning.kind === "connection") {
+      const which = warning.connection ?? "production";
+      said.push(`Wants changes to ${which} made without asking; what you set for it still holds`);
+    } else if (warning.kind === "one_harness" && skill.source.kind === "repo") {
       // One of yours is for the programs you use: its badges say which. The repo's is the team's.
       const missing = warning.missing.map((id) => harnessName(inventory.harnesses, id));
       const where = folderOf(skill.file).replace(/\/[^/]*$/, "");

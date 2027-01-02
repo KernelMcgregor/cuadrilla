@@ -25,8 +25,10 @@ from typing import Any
 from agentd import (
     applied,
     automation,
+    connections,
     copies,
     decisions,
+    outside_changes,
     run_commands,
     workflow_picks,
     worktree_setup,
@@ -1434,6 +1436,90 @@ def quick_action(seed: Seed, folder: Path) -> None:
             "UPDATE decisions SET created_at = ?, run_id = ? WHERE id = ?",
             (seed.at(0.3), run, asked_as),
         )
+
+
+def outside_change(seed: Seed, folder: Path) -> None:
+    """A chat asked for two changes outside the code (screen 64), whose cards wait for your OK: one
+    in production, and one in test whose old text could not be read; and the other chats."""
+    places = Path(seed.store.path).parent / "worktrees" / seed.project.name
+    day = 60 * 24
+    for id_, title, minutes, state in [
+        ("trial-banner", "Fix the trial banner on mobile", 180, "waiting"),
+        ("stripe-retries", "Stripe webhook retries", day, "review"),
+        ("rename-team", "Rename workspace to team", day * 3, "done"),
+        ("slow-signup", "Why is signup slow?", day * 4, "done"),
+    ]:
+        lead = seed.agent(
+            id_, "lead", "lead", "claude", SONNET, places / id_, minutes + 10, branch="",
+            title=title,
+        )  # fmt: skip
+        run = seed.run(lead, title, minutes + 10, minutes, cost=0.2, model=SONNET, tokens=6000)
+        seed.record(lead, lead, run, minutes + 10, "message", "user", f"{title}.")
+        if state == "waiting":
+            seed.asks(lead, run, minutes, TRIAL_PLAN, ["Go ahead", "Change it"])
+        if state == "done":
+            seed.done(lead, minutes)
+
+    seats = seed.agent(
+        "billing-seats", "lead", "lead", "claude", SONNET, places / "billing-seats", 20, branch="",
+        title="Team seats on the billing page",
+    )  # fmt: skip
+    run = seed.run(seats, "Team seats.", 20, 12, cost=0.1, model=SONNET, tokens=4000)
+    seed.record(seats, seats, run, 20, "message", "user", "Show the team's seats on billing.")
+    picker = seed.agent(
+        "seat-picker", "Seat picker", "worker", "codex", GPT, places / "billing-seats", 12,
+        parent=seats, purpose="Picks the number of seats",
+    )  # fmt: skip
+    brief = "Add the seat picker."
+    run = seed.run(picker, brief, 12, None, cost=0.1, model=GPT, tokens=5000, sender=seats)
+    seed.record(seats, picker, run, 12, "team", seats, brief, recipient=picker)
+    steps = [("Read the page", "done"), ("Seat picker", "in_progress"), ("Price", "pending")]
+    seed.checklist(picker, 0, [*steps, ("Tests", "pending")])
+
+    asked = (
+        "make the minimum password 10 characters in production, and have the support assistant"
+        " answer billing questions first"
+    )
+    chat = seed.agent(
+        "longer-passwords", "lead", "lead", "claude", OPUS, places / "longer-passwords", 0.4,
+        branch="", title="Longer passwords and billing first",
+    )  # fmt: skip
+    workflow_picks.open_pick(seed.store, chat)
+    workflow_picks.choose(seed.store, chat, workflow_picks.NONE, "")
+    run = seed.run(chat, asked, 0.4, 0.17, cost=0.05, model=OPUS, tokens=4000)
+    seed.record(chat, chat, run, 0.4, "message", "user", asked)
+    said = (
+        "WorkOS is at 8 characters now. I checked the code too: the sign-up form still says “at"
+        " least 8”. I’ll fix that after this, if you like."
+    )
+    seed.record(chat, chat, run, 0.17, "reply", chat, said)
+    answers = (
+        "Answer billing questions first. Link the invoice page when someone asks for a receipt."
+    )
+    for name, environment, tool, arguments, words in [
+        (
+            "WorkOS", connections.PRODUCTION, "update_password_policy", {"minimum_length": 10},
+            {
+                "setting": "Minimum password length", "before": "8", "argument": "minimum_length",
+                "unit": "characters",
+                "affects": "New passwords only. People who sign in today keep theirs.",
+            },
+        ),
+        (
+            "Microsoft-Foundry", connections.TEST, "agent_update",
+            {"agent": "support-assistant", "instructions": answers},
+            {"setting": "Instructions of **support-assistant**", "argument": "instructions", "affects": ""},
+        ),
+    ]:  # fmt: skip
+        found = connections.Connection(name, environment, connections.ASK, "")
+        card = outside_changes.card_of(found, tool, arguments, words, name)
+        agent = seed.store.get_agent(chat)
+        assert agent
+        question = decisions.item(*outside_changes.question_of(card))
+        with seed.store.connection() as conn:
+            number = decisions.insert(conn, agent, [question], outside_changes.KIND, candidate=card)
+            # Asked at the real time: a card of the scene's, days ago, would have run out.
+            conn.execute("UPDATE decisions SET run_id = ? WHERE id = ?", (run, number))
 
 
 def by_task(seed: Seed, folder: Path) -> None:

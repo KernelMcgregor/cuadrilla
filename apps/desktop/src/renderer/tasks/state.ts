@@ -134,6 +134,31 @@ export interface QuickActionRepo {
   skipped: string | null;
 }
 
+/** A change's outside the code (`card_of` in services/agentd/src/agentd/outside_changes.py). */
+export interface OutsideChange {
+  heading: string;
+  /** Its button, and the answer that does it. */
+  confirm: string;
+  /** Why it asks: "Production always asks." */
+  asks: string;
+  connection: string;
+  /** `test`, or `production`. */
+  environment: string;
+  tool: string;
+  /** The call's, as JSON, less what looks like a secret (`hidden`: something did). */
+  arguments: string;
+  hidden: boolean;
+  /** The agent's words; null: it gave none. */
+  setting: string | null;
+  /** Null: it couldn't be read. */
+  before: string | null;
+  /** From the call; null: the agent didn't say which argument it is. */
+  after: string | null;
+  affects: string | null;
+  /** Goes with the answer, which is for the card as you saw it. */
+  version: string;
+}
+
 export interface DecisionView {
   id: number;
   agent_id: string;
@@ -153,7 +178,7 @@ export interface DecisionView {
   /** Every question, the first one included; several for a question card. */
   questions?: { question: string; options: string[]; recommendation: string | null }[];
   /** A memory card: the entry proposed; a quick action: its card. */
-  candidate?: MemoryEntry | QuickAction | null;
+  candidate?: MemoryEntry | QuickAction | OutsideChange | null;
   agent_name?: string;
   /** `archived` (an answer restores it), `gone`, or null. */
   agent_state?: string | null;
