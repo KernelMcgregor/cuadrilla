@@ -316,7 +316,9 @@ services/agentd/src/agentd/
   inventory.py     what shapes a project's agents, read from those files on each call
   skill_lines.py   what a project's skills say on an automation profile's dials
   skill_routing.py the skills of a sub-agent's slice, preloaded; the rest hidden
-  redact.py        tokens of well-known formats, left out of tool input and output
+  redact.py        tokens of well-known formats, left out of tool input and output; a turn's keys
+  keychain.py      the system's store of secrets: the Mac's Keychain, the Secret Service
+  mcp_keys.py      which variables of an MCP server have a key there, and a turn's keys
   keep_awake.py    sleep inhibitor
   desktop.py       desktop notifications: the one route of a notice (cuadrilla's window, its
                    launcher's app, a page, notify-send, `osascript`), its helper and trace

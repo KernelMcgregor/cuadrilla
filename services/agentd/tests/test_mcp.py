@@ -555,6 +555,7 @@ def test_the_owner_adds_and_lists_a_server(orch: Orchestrator) -> None:
         "transport": "stdio",
         "definition": STDIO_ENTRY,
         "own_reaches": "the docs database",
+        "keys": [{"variable": "DOCS_DB_URL", "set": False, "set_at": None}],
         "tools": None,
         "last_status": None,
         "agents": {},
