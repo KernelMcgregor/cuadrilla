@@ -48,6 +48,8 @@ def isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # desktop paths need them unset (the fake osascript and notify-send keep them off the desktop).
     monkeypatch.delenv("ORCH_TURN_HOME", raising=False)
     monkeypatch.delenv("ORCH_DESKTOP_NOTIFICATIONS", raising=False)
+    # Nor the real Keychain: a test of the keys puts a fake in its place (fake_keychain.py).
+    monkeypatch.setenv("ORCH_KEYCHAIN", "off")
     monkeypatch.setenv("ORCH_NOTIFY_DELAY", "0")  # notifications start without the delay
 
 

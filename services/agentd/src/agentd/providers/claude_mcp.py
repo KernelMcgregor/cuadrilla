@@ -21,11 +21,11 @@ import tempfile
 import termios
 import threading
 import time
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
-from ..redact import redact
+from ..redact import without
 from .base import REFERENCE, brief, server_references
 from .claude import PARENT_SESSION_ENV, config_entry
 from .locate import run_cli, search_path
@@ -143,9 +143,12 @@ def _end(child: subprocess.Popen[Any]) -> None:
             child.wait(timeout=5)
 
 
-def status(name: str, entry: Mapping[str, Any], env: Mapping[str, str]) -> tuple[str, str | None]:
+def status(
+    name: str, entry: Mapping[str, Any], env: Mapping[str, str], secrets: Iterable[str] = ()
+) -> tuple[str, str | None]:
     """(status, why) of one server, as a turn would find it: Claude Code starts with only that
-    server, is asked for its status until it has one, and ends. No model is called."""
+    server, is asked for its status until it has one, and ends. No model is called.
+    `secrets`: the keys that stand in `entry`, which `why` leaves out."""
     env = _environment(env)
     missing = [each for each in server_references(entry) if each not in env]
     if missing:
@@ -182,7 +185,8 @@ def status(name: str, entry: Mapping[str, Any], env: Mapping[str, str]) -> tuple
                 with contextlib.suppress(OSError):
                     if pipe:
                         pipe.close()
-    return found, _told(why, entry, env)
+    given = [env[each] for each in server_references(entry) if env.get(each)]
+    return found, brief(without([*secrets, *given], str(why)), WHY_CHARS) if why else None
 
 
 def _ask(child: subprocess.Popen[str], name: str) -> tuple[str, str | None]:
@@ -241,13 +245,3 @@ def _server(line: str, request: str, name: str) -> dict[str, Any] | None:
         return next((each for each in servers if each["name"] == name), {"status": "not listed"})
     except ValueError, KeyError, TypeError, AttributeError:
         return None
-
-
-def _told(why: Any, entry: Mapping[str, Any], env: Mapping[str, str]) -> str | None:
-    """The reason in one line, without the value of any variable the server uses."""
-    if not why:
-        return None
-    text = str(why)
-    for value in filter(None, (env.get(each) for each in server_references(entry))):
-        text = text.replace(value, "…")
-    return brief(redact(text), WHY_CHARS)

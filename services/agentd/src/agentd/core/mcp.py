@@ -10,15 +10,19 @@ off or back to inherit goes through the capability operations (core/grants.py) w
 Removing a server also removes every level that names it (global, each project, their roles,
 each agent's own setting), so that a later server of the same name starts with none; adding
 one removes any such level left behind as well (a level written by older code, or a removal
-that stopped half way).
+that stopped half way). Its keys go the same way (mcp_keys.py): a later server of that name could
+send them somewhere else.
+
+A key is the owner's alone too, and no function here gives one back.
 """
 
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from typing import Any, Protocol
 
-from .. import capabilities, config, connections, settings
+from .. import capabilities, config, connections, keychain, mcp_keys, owner, settings
 from .. import mcp as mcp_servers
 from ..errors import OrchestratorError
 from ..models import Agent, Project
@@ -98,6 +102,7 @@ def add(
         raise OrchestratorError(_taken(server.name))
     _clear_levels(orch.store, server.capability)
     connections.forget(orch.store, server.name)
+    mcp_keys.clear(orch.store, server.name)
     try:
         mcp_servers.add(orch.store, server)
     except ValueError:
@@ -111,7 +116,8 @@ def remove(orch: Facade, name: str, granter: Agent | None = None) -> dict[str, A
     the owner); any agent is refused. Returns the server as show() gave it before, with
     `cleared`: where a level was removed ("global", "project my-app", "role reviewer",
     "role reviewer of project my-app", "agent fix-login-3f2a"), and `note`: what is left for the
-    owner to do, or null."""
+    owner to do, or null. Its keys leave the keychain first: when one can't, the server and its
+    levels stay."""
     _owner_only(granter, "remove")
     wanted = mcp_servers.server_name(name) if isinstance(name, str) else name
     row = orch.store.get_mcp_server(wanted) if isinstance(wanted, str) else None
@@ -122,12 +128,71 @@ def remove(orch: Facade, name: str, granter: Agent | None = None) -> dict[str, A
         before = orch.mcp_show(wanted)
     except OrchestratorError:  # a row that cannot be read as a server: removed all the same
         before = {"name": mcp_servers.capability_name(wanted), "server": wanted}
+    for variable in mcp_keys.stored(orch.store, wanted).get(wanted, {}):
+        _keychain(wanted, variable, mcp_keys.remove, orch.store, wanted, variable)
     cleared = _clear_levels(orch.store, mcp_servers.capability_name(wanted))
     # First the server: a sign-in just starting then sees that it is gone, and undoes its part.
     orch.store.remove_mcp_server(wanted)
     note = connection_ops.leave(orch.store, wanted)
     connections.forget(orch.store, wanted)
     return {**before, "cleared": cleared, "note": note}
+
+
+def set_key(
+    orch: Facade,
+    name: str,
+    variable: Any,
+    value: Any,
+    granter: Agent | None = None,
+    proof: str | None = None,
+) -> dict[str, Any]:
+    """Keep `value` in the keychain as the server's `variable`, in place of the key before; its
+    turns get it from the next one on. `granter`: as for `add`; `proof`: the owner's secret
+    (owner.py). Returns show(name), which says that there is a key and never what it is."""
+    server = _for_key(orch, name, variable, granter, proof)
+    _keychain(server.name, variable, mcp_keys.save, orch.store, server, variable, value)
+    return orch.mcp_show(server.name)
+
+
+def remove_key(
+    orch: Facade, name: str, variable: Any, granter: Agent | None = None, proof: str | None = None
+) -> dict[str, Any]:
+    """Remove the server's key for `variable`, as `set_key` keeps one: the variable then comes
+    from the environment again. Returns show(name)."""
+    server = _for_key(orch, name, variable, granter, proof)
+    if variable not in mcp_keys.stored(orch.store, server.name).get(server.name, {}):
+        raise OrchestratorError(f"{server.name} has no key for {variable}")
+    _keychain(server.name, variable, mcp_keys.remove, orch.store, server.name, variable)
+    return orch.mcp_show(server.name)
+
+
+def _for_key(
+    orch: Facade, name: Any, variable: Any, granter: Agent | None, proof: str | None
+) -> mcp_servers.Server:
+    """The server whose `variable` the owner gives a key, or takes it from."""
+    if granter is not None:
+        raise OrchestratorError(
+            f"{granter.id} cannot change the keys of MCP servers: they are the owner's alone"
+        )
+    if not owner.confirmed(proof):
+        raise OrchestratorError(f"only the owner changes a connection's keys: {owner.IN_THE_APP}")
+    server = mcp_servers.find(orch.store, name) if isinstance(name, str) else None
+    if server is None:
+        added = ", ".join(each.name for each in mcp_servers.servers(orch.store)) or "none"
+        raise OrchestratorError(f"unknown MCP server {name!r} (added: {added})")
+    named = [each["variable"] for each in mcp_keys.shown(server, {})]
+    if variable not in named:
+        raise OrchestratorError(
+            f"{server.name} names no such variable (it names: {', '.join(named) or 'none'})"
+        )
+    return server
+
+
+def _keychain(server: str, variable: str, change: Callable[..., None], *given: Any) -> None:
+    try:
+        change(*given)
+    except keychain.KeychainError as exc:
+        raise OrchestratorError(f"the key {variable} of {server}: {exc}") from None
 
 
 def _owner_only(granter: Agent | None, action: str) -> None:

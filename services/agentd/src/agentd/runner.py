@@ -22,7 +22,7 @@ import sys
 import threading
 import time
 import uuid
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -42,6 +42,7 @@ from . import (
     keep_awake,
     loadout,
     mcp,
+    mcp_keys,
     memory_prompt,
     messages,
     notify,
@@ -50,6 +51,7 @@ from . import (
     preview,
     providers,
     record,
+    redact,
     repo_trees,
     roles,
     run_commands,
@@ -588,8 +590,12 @@ def execute(
     invocation = provider.invocation(ctx)
     ports = chat_ports.environment(store, agent.id)
     # Fail closed: a server whose variables the CLI would not get is left out of the turn.
-    granted, unset = without_unset_servers(granted, _child_env(invocation, agent, token, ports))
-    if unset:
+    # A key of a server goes in the turn's private file only, and nothing kept of the turn has it.
+    keys = mcp_keys.take(store, wired_servers(granted.wirings))
+    redact.hide(keys.secrets())
+    env = _child_env(invocation, agent, token, ports)
+    granted, unset = without_unset_servers(granted, env, keys)
+    if unset or keys.values:
         ctx = dataclasses.replace(ctx, wirings=granted.wirings)
         invocation = provider.invocation(ctx)
     noted_capabilities = note_capabilities(store, run.id, agent.id, granted, timeline, unset)
@@ -648,11 +654,12 @@ def execute(
             return
         if event.kind == ASK and event.ask:
             # Once the turn stops, nothing more of it runs.
-            known = event.ask in allowed and refused is None
+            asked = dataclasses.replace(event.ask, what=redact.conceal(event.ask.what))
+            known = asked in allowed and refused is None
             if event.ask.id is not None:  # the CLI waits for the answer
                 tell(child, provider.answer_ask(event.ask, known), more=True)
             if not known:
-                refused = refused or event.ask
+                refused = refused or asked
             elif event.ask.id is None:  # not asked again: the answer would change nothing
                 store.add_event(run.id, agent.id, "info", STILL_REFUSED)
             return
@@ -696,6 +703,7 @@ def execute(
         taking,  # the last snapshot, once the turn's processes are gone
         # Removed when the block ends, however it ends: by then the turn's processes are.
         PrivateFiles(store, run.id, invocation.private_files) as private,
+        concealed_file(stderr_path),
         open(scratch / "stream.jsonl", "w", encoding="utf-8") as raw,
         open(stderr_path, "w", encoding="utf-8") as stderr,
     ):
@@ -767,9 +775,11 @@ def execute(
                 # A stop waits for the line to be handled: after a lead's answer it only
                 # ends the turn sooner, and the answer is kept.
                 with _stop_noted() as stopped:
-                    raw.write(line)
+                    said = redact.conceal(line)
+                    raw.write(said)
                     raw.flush()
-                    for event in stream.feed(line):
+                    # What it asks leave for is answered with its input as it was.
+                    for event in stream.feed(line if asks_leave(line) else said):
                         handle(event)
                     if answered:  # it asks nothing any more: the CLI ends once stdin does
                         with contextlib.suppress(OSError):
@@ -887,6 +897,31 @@ SESSION_LOST = (
     "The {provider} session of this chat no longer exists: a new one started from a summary of"
     " the chat's record"
 )
+
+
+def asks_leave(line: str) -> bool:
+    """Whether the line of a CLI's stream is a request that waits for an answer; not one that only
+    quotes such a line, as a tool's result may."""
+    if '"control_request"' not in line:
+        return False
+    try:
+        data = json.loads(line)
+    except ValueError:
+        return False
+    return isinstance(data, dict) and data.get("type") == "control_request"
+
+
+@contextlib.contextmanager
+def concealed_file(path: Path) -> Iterator[None]:
+    """Takes the turn's keys (redact.hide) out of a file that the CLI wrote itself, once it is
+    closed."""
+    try:
+        yield
+    finally:
+        with contextlib.suppress(OSError):
+            text = path.read_text(encoding="utf-8", errors="replace")
+            if (clean := redact.conceal(text)) != text:
+                path.write_text(clean, encoding="utf-8")
 
 
 STILL_REFUSED = "the program refused this although the owner allowed it in this chat"
@@ -1018,24 +1053,32 @@ def unset_note(names: list[str]) -> str:
 
 
 def without_unset_servers(
-    granted: capabilities.Resolution, env: dict[str, str]
+    granted: capabilities.Resolution,
+    env: dict[str, str],
+    keys: mcp_keys.Taken = mcp_keys.NONE,
 ) -> tuple[capabilities.Resolution, dict[str, str]]:
     """The resolution without the MCP servers that reference a variable `env` (what the
     CLI's process gets) does not have, and {server name: why} for those. Their capability
     is skipped with the note why (the turn's log line says it); a wiring left without
     servers brings no MCP tools (no ToolSearch for it), and one left with nothing is
-    dropped. Nothing changes when every server's variables are set."""
-    unset = {
-        name: unset_note(missing)
-        for name, entry in wired_servers(granted.wirings).items()
-        if (missing := [ref for ref in server_references(entry) if ref not in env])
-    }
-    if not unset:
+    dropped. A variable with a key (`keys`) is set, and its value is put in the server's entry; a
+    server whose key could not be read is left out too. Nothing changes without keys when every
+    server's variables are set."""
+    unset = dict(keys.problems)
+    for name, entry in wired_servers(granted.wirings).items():
+        have = {*env, *keys.values.get(name, {})}
+        if missing := [ref for ref in server_references(entry) if ref not in have]:
+            unset.setdefault(name, unset_note(missing))
+    if not unset and not keys.values:
         return granted, {}
     wirings = []
     for wiring in granted.wirings:
-        kept = {name: e for name, e in wiring.mcp_servers.items() if name not in unset}
-        if len(kept) < len(wiring.mcp_servers):
+        kept = {
+            name: mcp_keys.filled(e, keys.values[name]) if name in keys.values else e
+            for name, e in wiring.mcp_servers.items()
+            if name not in unset
+        }
+        if kept != wiring.mcp_servers:
             wiring = dataclasses.replace(
                 wiring, mcp_servers=kept, mcp_tools=wiring.mcp_tools and bool(kept)
             )

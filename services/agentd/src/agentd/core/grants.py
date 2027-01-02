@@ -23,7 +23,7 @@ from __future__ import annotations
 import json
 from typing import Any, Protocol
 
-from .. import capabilities, config, connections, settings
+from .. import capabilities, config, connections, mcp_keys, settings
 from .. import mcp as mcp_servers
 from ..errors import OrchestratorError
 from ..models import Agent, Project
@@ -71,7 +71,8 @@ def capability_list(
     null: inherit) and the global role settings (`roles`: {role: bool}). With `project` also
     `project` and `project_roles`, that project's. `kind`: "builtin", or "mcp" for an MCP
     server's, which also has `server`, `origin`, `transport`, `definition` (as shown:
-    mcp.Server.shown), `own_reaches` (the owner's line, or null), `tools` (null: all) and
+    mcp.Server.shown), `own_reaches` (the owner's line, or null), `keys` (its variables and
+    whether each has a key: mcp_keys.shown), `tools` (null: all) and
     `last_status` (what the latest turn that had it, or a check since, found: Claude Code's word
     and, after `: `, why; or null)."""
     name = orch.project(project).name if project else None
@@ -82,6 +83,7 @@ def capability_list(
     statuses: dict[str, str | None] = dict(_latest_statuses(orch.store)) if servers else {}
     for known, found_last in connections.every(orch.store).items():
         statuses[known] = found_last.last_status
+    keys = mcp_keys.stored(orch.store) if servers else {}
     entries = []
     for capability in capabilities.registry(orch.store).values():
         status, reason = capabilities.status(capability, found)
@@ -108,6 +110,7 @@ def capability_list(
                 "transport": server.transport,
                 "definition": server.shown(),
                 "own_reaches": server.own_reaches,
+                "keys": mcp_keys.shown(server, keys.get(server.name, {})),
                 "tools": None,
                 "last_status": statuses.get(server.name),
             }

@@ -8,7 +8,7 @@ serving (`take`), so no runner, turn or command it starts inherits it.
 
 A service that holds it refuses, without it, an answer for a workflow's step, to a request for
 approval or to one to sign in, a change of a project's run commands, and everything about its
-connections (core/connections.py). A service that doesn't hold it (one started without the app)
+connections (core/connections.py) and their keys. A service that doesn't hold it (one started without the app)
 can't tell. `cuadrilla decide` writes the state itself, so it asks the running service whether it
 holds the secret (/api/ping) and then refuses those answers too; without such a service it refuses
 inside a turn only. An agent can still write the state's files, as any program of the owner's can.

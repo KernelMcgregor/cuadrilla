@@ -870,6 +870,8 @@ class Orchestrator:
     mcp_show = mcp_entries.show
     mcp_add = mcp_entries.add
     mcp_remove = mcp_entries.remove
+    mcp_set_key = mcp_entries.set_key
+    mcp_remove_key = mcp_entries.remove_key
     mcp_login = connection_ops.mcp_login
     mcp_check = connection_ops.mcp_check
 

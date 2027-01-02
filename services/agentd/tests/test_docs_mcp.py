@@ -1,6 +1,7 @@
 """docs/mcp.md and the `cuadrilla mcp` reference in docs/usage.md: every `cuadrilla mcp` command
 line they show as working names a subcommand and options that exist; what later phases plan
-(`mcp tools`, `mcp measure`, the `/api/mcp` endpoints) exists nowhere in the command, stands only in mcp.md's design part, and is marked
+(`mcp tools`, `mcp measure`, the `/api/mcp` endpoints but those of the keys) exists nowhere in the
+command, stands only in mcp.md's design part, and is marked
 planned where its command lines are listed. No home, no subprocess."""
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ import typer.main
 from test_docs_links import anchors
 
 from agentd import capabilities, cli, mcp
+from agentd.web.app import app
 
 ROOT = Path(__file__).resolve().parents[3]  # the repository: README.md and docs/
 DOC = ROOT / "docs" / "mcp.md"
@@ -23,7 +25,7 @@ GROUP = typer.main.get_command(cli.app).commands["mcp"]
 PLANNED = {
     "mcp tools": re.compile(r"\bmcp tools\b"),
     "mcp measure": re.compile(r"\bmcp measure\b"),
-    "/api/mcp": re.compile(r"/api/mcp\b"),
+    "/api/mcp": re.compile(r"/api/mcp\b(?!/servers/<name>/keys\b)"),  # those of the keys are built
 }
 
 
@@ -129,6 +131,15 @@ def test_what_later_phases_plan_stands_only_in_the_design(planned: str) -> None:
     for line in listed:
         if pattern.search(line):
             assert "# planned" in line, line
+
+
+def test_every_endpoint_shown_as_working_exists() -> None:
+    shown = set(re.findall(r"`POST (/api/mcp/[^`]+)`", built_part()))
+    assert shown == {
+        route.path.replace("{name}", "<name>")
+        for route in app.routes
+        if getattr(route, "path", "").startswith("/api/mcp/")
+    }
 
 
 def test_the_phases_table_marks_phase_1_built() -> None:

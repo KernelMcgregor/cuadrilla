@@ -2555,6 +2555,11 @@ def definition_lines(entry: dict) -> list[tuple[str, str]]:
     return [("url", f"{shown.get('url')} (origin only)"), ("headers", headers or "none")]
 
 
+def key_text(keys: list[dict]) -> str:
+    """`DOCS_DB_URL set, DOCS_TEAM none`."""
+    return ", ".join(f"{key['variable']} {'set' if key['set'] else 'none'}" for key in keys)
+
+
 @mcp_app.command("show")
 def mcp_show(
     name: str,
@@ -2574,6 +2579,7 @@ def mcp_show(
         ("name", f"{entry['server']}  (capability {entry['name']})"),
         ("transport", entry["transport"]),
         *definition_lines(entry),
+        *([("keys", key_text(entry["keys"]))] if entry["keys"] else []),
         ("reaches", entry["reaches"]),
         ("global", on_off_text(entry["global"], entry["default"])),
         *([("project", on_off_text(entry["project"]))] if project else []),
@@ -2596,12 +2602,13 @@ def not_in_chat(action: str) -> None:
     whose credentials: the owner's alone, so not a command the `chat` session's model runs
     (CHAT_ENV)."""
     if os.environ.get(CHAT_ENV):
-        what = {"login": "signing in to", "--refresh": "checking"}.get(
-            action, "adding and removing"
-        )
+        what = {
+            "login": "signing in to MCP servers",
+            "--refresh": "checking MCP servers",
+        }.get(action, "adding and removing MCP servers and their keys")
         raise fail(
             f"`{CLI} mcp {action}` is refused in a `{CLI} chat` session: {what}"
-            " MCP servers is the owner's alone; run the command in your own shell"
+            " is the owner's alone; run the command in your own shell"
         )
 
 
@@ -2639,8 +2646,9 @@ def mcp_add(
     ] = None,
 ) -> None:
     """Add an MCP server: a command (stdio) or a URL (HTTP). Env and header values are
-    `${VAR}` references, read from the environment of the process that runs the turns;
-    {project} stores no secret. It is off until you turn it on. Only the owner adds servers:
+    `${VAR}` references: `{cli} mcp key` keeps their values in the system's keychain, and
+    one without comes from the environment of the process that runs the turns. {project}'s
+    database holds no secret. It is off until you turn it on. Only the owner adds servers:
     refused in an agent's turn."""
     not_in_chat("add")
     o = orch()
@@ -2652,15 +2660,62 @@ def mcp_add(
     except OrchestratorError as exc:
         raise fail(exc) from None
     typer.echo(f"added {entry['server']} ({entry['transport']}): {entry['reaches']}")
+    for key in entry["keys"]:
+        typer.echo(
+            f"it needs {key['variable']}: `{CLI} mcp key {entry['server']} {key['variable']}`"
+            " keeps its value in the keychain"
+        )
     typer.echo(
         f"it is off until a level turns it on: `{CLI} mcp on {entry['server']}`"
         " (globally; --project P, --role R or --agent A for less)"
     )
 
 
+@mcp_app.command("key")
+def mcp_key(
+    name: str,
+    variable: Annotated[
+        str | None,
+        typer.Argument(help="The variable it is for; not needed when the server names only one."),
+    ] = None,
+    remove: Annotated[
+        bool, typer.Option("--remove", help="Remove the key instead of setting it.")
+    ] = False,
+) -> None:
+    """Keep the key of an MCP server in the system's keychain: the value of a `${VAR}` that its
+    env or headers name. It is asked for without showing it, or read from a pipe; a new one
+    takes the place of the one before. Turns of the server get it, whatever started them. Only
+    the owner sets keys: refused in an agent's turn."""
+    not_in_chat("key")
+    o = orch()
+    try:
+        entry = o.mcp_show(name)
+        names = [each["variable"] for each in entry["keys"]]
+        if variable is None:
+            if len(names) != 1:
+                raise fail(
+                    f"{entry['server']} names {', '.join(names)}: say which one"
+                    if names
+                    else f"{entry['server']} names no variable, so it takes no key"
+                )
+            variable = names[0]
+        if remove:
+            o.mcp_remove_key(entry["server"], variable, calling_agent(o))
+            typer.echo(f"removed the key {variable} of {entry['server']}")
+            return
+        if sys.stdin.isatty():
+            value = typer.prompt(f"{variable} of {entry['server']}", hide_input=True)
+        else:
+            value = sys.stdin.readline()
+        o.mcp_set_key(entry["server"], variable, value, calling_agent(o))
+    except OrchestratorError as exc:
+        raise fail(exc) from None
+    typer.echo(f"kept the key {variable} of {entry['server']} in the keychain")
+
+
 @mcp_app.command("remove")
 def mcp_remove(name: str) -> None:
-    """Remove an MCP server, and its setting at every level (global, projects, roles,
+    """Remove an MCP server, its keys, and its setting at every level (global, projects, roles,
     agents). Only the owner removes servers: refused in an agent's turn."""
     not_in_chat("remove")
     o = orch()

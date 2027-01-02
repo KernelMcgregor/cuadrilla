@@ -27,7 +27,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
-from .. import config, connections, decisions, devserver, owner, preview, record
+from .. import config, connections, decisions, devserver, mcp_keys, owner, preview, record
 from .. import mcp as mcp_servers
 from ..connections import KIND, Connection
 from ..errors import NeedsClaudeCode, OrchestratorError
@@ -88,10 +88,10 @@ def project_connections(
 ) -> dict[str, Any]:
     """{project, connections, services}. `connections`: those of the project, and every server added
     on the command line: [{name, service, title, line, environment, project, transport, target,
-    reaches, state, why, checked_at, signs_in, sign_in_command, in_claude_code}]. `state`: connected,
+    reaches, state, why, checked_at, signs_in, keys, sign_in_command, in_claude_code}]. `state`: connected,
     needs_sign_in, failed (`why`), off (its leads don't have it), unchecked, or signing_in;
-    `environment`: one that nobody set counts as production; `signs_in`: browser, or program
-    (`sign_in_command`, where known); `in_claude_code`: signing in adds it there first otherwise.
+    `environment`: one that nobody set counts as production; `signs_in`: browser, key (one
+    of `keys` is set) or program (`sign_in_command`, where known); `in_claude_code`: signing in adds it there first otherwise.
     `services`: those ready to pick, each with the environments it is connected for (`connected`)."""
     _owner_only(proof)
     project = orch.project(project_name)
@@ -146,7 +146,8 @@ def _view(found: Connection, entry: Mapping[str, Any]) -> dict[str, Any]:
         state, why = connections.SIGNING_IN, None
     elif not _on(entry):
         state, why = connections.OFF, None
-    remote = entry["transport"] == mcp_servers.HTTP
+    way = connections.BROWSER if entry["transport"] == mcp_servers.HTTP else connections.PROGRAM
+    with_key = any(each["set"] for each in entry["keys"])
     return {
         "name": found.name,
         "service": found.service,
@@ -160,7 +161,8 @@ def _view(found: Connection, entry: Mapping[str, Any]) -> dict[str, Any]:
         "state": state,
         "why": why,
         "checked_at": found.checked_at,
-        "signs_in": connections.BROWSER if remote else connections.PROGRAM,
+        "signs_in": connections.KEY if with_key else way,
+        "keys": entry["keys"],
         "sign_in_command": service.sign_in_command if service else None,
         "in_claude_code": found.in_claude,
     }
@@ -339,7 +341,12 @@ def _check(orch: Facade, name: str) -> str:
         server = mcp_servers.find(orch.store, name)
         if server is None:
             return connections.FAILED
-        status, why = claude_mcp.status(server.name, server.entry(), environment())
+        keys = mcp_keys.take(orch.store, {name: server.entry()})  # as a turn gets them
+        if name in keys.problems:
+            status, why = connections.SKIPPED, keys.problems[name]
+        else:
+            entry = mcp_keys.filled(server.entry(), keys.values.get(name, {}))
+            status, why = claude_mcp.status(name, entry, environment(), keys.secrets())
         if mcp_servers.find(orch.store, name) is None:  # disconnected meanwhile
             return status
         connections.note(orch.store, name, status, why)
@@ -410,6 +417,12 @@ def _start(orch: Facade, name: str, claude_code: bool) -> _SignIn:
         raise OrchestratorError(
             f"{found.label} is a program on this machine with a sign-in of its own: {how},"
             " then check again"
+        )
+    if with_key := mcp_keys.stored(orch.store, name).get(name):
+        # Nor could a turn find the sign-in: its headers, with the key in them, differ.
+        raise OrchestratorError(
+            f"{found.label} has a key ({', '.join(with_key)}) and no sign-in: give it a new one,"
+            f" in the app or with `{config.CLI_NAME} mcp key {name}`, then check again"
         )
     key, running = _key(name), _SignIn()
     with _starting:

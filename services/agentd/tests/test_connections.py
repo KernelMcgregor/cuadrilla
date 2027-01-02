@@ -14,11 +14,22 @@ from typing import Any
 
 import click
 import pytest
+from fake_keychain import FakeKeychain
 from fakeprovider import FakeClaude
 from starlette.testclient import TestClient
 from typer.testing import CliRunner
 
-from agentd import cli, connections, decisions, devserver, mcp, overnight, owner, providers
+from agentd import (
+    cli,
+    connections,
+    decisions,
+    devserver,
+    keychain,
+    mcp,
+    overnight,
+    owner,
+    providers,
+)
 from agentd.core import connections as operations
 from agentd.core import done_means
 from agentd.core import overnight as overnight_ops
@@ -76,6 +87,7 @@ if argv[:1] == ["mcp"]:
 path = argv[argv.index("--mcp-config") + 1]
 assert "--strict-mcp-config" in argv and os.stat(path).st_mode & 0o777 == 0o600
 ((name, entry),) = json.loads(Path(path).read_text())["mcpServers"].items()
+(home / "entry.json").write_text(json.dumps(entry))
 asked = 0
 for line in sys.stdin:
     request = json.loads(line)
@@ -127,6 +139,14 @@ def claude(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Claude:
     monkeypatch.setattr(claude_mcp, "ASK_AGAIN_SECONDS", 0.01)
     monkeypatch.delenv(devserver.TURN_ENV, raising=False)
     return Claude(home)
+
+
+@pytest.fixture
+def keys(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakeKeychain:
+    (tmp_path / "keychain").mkdir()
+    found = FakeKeychain(tmp_path / "keychain")
+    monkeypatch.setenv(keychain.ENV, str(found.program))
+    return found
 
 
 def until(check: Callable[[], Any], seconds: float = 60) -> Any:
@@ -302,7 +322,7 @@ def test_a_check_reads_each_status_and_the_command_shows_the_same(
 
     assert {each["name"]: (each["state"], each["why"]) for each in found} == {
         name: ("needs_sign_in", None),
-        "down-test": ("failed", "refused …"),
+        "down-test": ("failed", "refused [redacted]"),
         "local-test": ("connected", None),
         "gone-test": ("failed", "not-there is not installed"),
         "unset-test": ("failed", "NOT_SET is not set"),
@@ -312,11 +332,42 @@ def test_a_check_reads_each_status_and_the_command_shows_the_same(
     shown = {entry["server"]: entry["last_status"] for entry in orch.mcp_list()}
     assert shown == {
         name: "needs-auth",
-        "down-test": "failed: refused …",
+        "down-test": "failed: refused [redacted]",
         "local-test": "connected",
         "gone-test": "failed: not-there is not installed",
         "unset-test": "skipped: NOT_SET is not set",
     }
+
+
+def test_a_server_with_a_key_is_checked_with_it_and_has_no_sign_in(
+    orch: Orchestrator, project: str, claude: Claude, keys: FakeKeychain
+) -> None:
+    asked = {"url": URL, "headers": {"Authorization": "${DOCS_TOKEN}"}, "environment": "test"}
+    name = orch.connect(project, {**asked, "title": "Docs"})["name"]
+    orch.mcp_set_key(name, "DOCS_TOKEN", "Bearer placeholder-key")
+    claude.set("status", {name: {"status": "failed", "error": "refused placeholder-key"}})
+
+    orch.check_connections(project)
+    found = one(orch, project, name)
+    assert (found["state"], found["why"]) == ("failed", "refused [redacted]")
+    assert found["signs_in"] == "key" and found["keys"][0]["set"] is True
+    # The server got the key, in the private file only.
+    entry = claude.read("entry.json")
+    assert entry["headers"] == {"Authorization": "Bearer placeholder-key"}
+    assert all("DOCS_TOKEN" not in call["env"] for call in claude.calls)
+
+    with pytest.raises(OrchestratorError, match=f"mcp key {name}"):
+        orch.sign_in(project, name, claude_code=True)
+    assert claude.read("config.json") is None  # where a key would stay in plain text
+
+    (keys.folder / "locked").touch()
+    orch.check_connections(project, now=True)
+    assert "no key DOCS_TOKEN" in one(orch, project, name)["why"]
+    with pytest.raises(OrchestratorError, match="keychain"):
+        orch.disconnect(project, name)
+    (keys.folder / "locked").unlink()
+    orch.disconnect(project, name)
+    assert orch.mcp_list() == []
 
 
 def test_opening_the_page_reads_only_what_is_old(

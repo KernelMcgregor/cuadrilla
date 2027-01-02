@@ -27,6 +27,7 @@ TITLE_CHARS = 60
 # How a service signs in (services.json): `claude mcp login` opens the browser; a program of its
 # own did it (`sign_in_command`); or there is no way yet (`unavailable` says why).
 BROWSER, PROGRAM, UNAVAILABLE = "browser", "program", "unavailable"
+KEY = "key"  # a server with a key (mcp_keys.py) in place of a sign-in
 
 # A server's status, in Claude Code's own words; SKIPPED is a turn's or a check's that left it out.
 CONNECTED, NEEDS_AUTH, FAILED, SKIPPED = "connected", "needs-auth", "failed", "skipped"

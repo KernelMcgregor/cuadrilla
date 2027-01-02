@@ -43,10 +43,10 @@ Phase 1 of the [phases](#phases): servers added in cuadrilla, a local command (s
 remote URL (HTTP), turned on and off as capabilities, and passed to Claude agents' turns; and from
 M14, [connections](#connections): a service with its status and your sign-in.
 
-> **The background service does not pass your variables on.** A server whose definition
-> references a variable (`${DOCS_DB_URL}`) gets it only in turns started by a process that
-> has it set. The background service keeps a few variables only, so its turns skip such a
-> server. What works today, and why: [The variables](#the-variables).
+> **A server that needs a key:** type it once with `cuadrilla mcp key NAME`. It goes to your Mac's
+> Keychain, and every turn that has the server gets it, also one that the background service
+> starts ([Keys](#keys)). A variable without a key must be set where the turn starts
+> ([The variables](#the-variables)).
 
 ### Adding a server
 
@@ -60,6 +60,7 @@ cuadrilla mcp add remote-docs --url https://mcp.example.com/mcp \
 ```
 $ cuadrilla mcp add docs-db --command docs-db-mcp --arg --read-only --env 'DOCS_DB_URL=${DOCS_DB_URL}' --reaches "the docs database, read-only"
 added docs-db (stdio): runs docs-db-mcp on this machine as you, with your files, your network and the environment it is given; the docs database, read-only
+it needs DOCS_DB_URL: `cuadrilla mcp key docs-db DOCS_DB_URL` keeps its value in the keychain
 it is off until a level turns it on: `cuadrilla mcp on docs-db` (globally; --project P, --role R or --agent A for less)
 ```
 
@@ -78,15 +79,14 @@ it is off until a level turns it on: `cuadrilla mcp on docs-db` (globally; --pro
   `--header 'Name: ${VAR}'` (repeatable).
 - **Arguments** are stored and shown as written. One that starts with `-` is taken as the
   value: `--arg --read-only` and `--arg=--read-only` both work.
-- **No secret is stored.** Three things are checked: every `--env` value, every `--header`
+- **No secret is stored in the database.** Three things are checked: every `--env` value, every `--header`
   value and every query parameter value of the URL (`?team=${DOCS_TEAM}`) must be exactly one
   `${VAR}` reference. A literal value is refused (`put the value in an environment variable of the
   service and write ${VAR}`), and so are `${VAR:-default}` and text around the reference.
   For a header such as `Authorization: Bearer …`, put the whole value, `Bearer` included, into
   the variable. The command, the arguments and the URL's path are stored as given and not
   checked: keep secrets out of them. A URL with a fragment (`#…`) is refused. Where the
-  variable must be set:
-  [The variables](#the-variables).
+  values come from: [Keys](#keys) and [The variables](#the-variables).
 - **`--reaches`** adds your own line on what the server reaches, after the one cuadrilla
   writes; one line, at most 300 characters.
 - **A new server is off** at every level until you turn it on.
@@ -128,6 +128,7 @@ transport    stdio
 command      docs-db-mcp
 args         --read-only
 env          DOCS_DB_URL=${DOCS_DB_URL}
+keys         DOCS_DB_URL set
 reaches      runs docs-db-mcp on this machine as you, with your files, your network and the environment it is given; the docs database, read-only
 global       off (default)
 project      on
@@ -140,7 +141,7 @@ agents       fix-login-3f2a on
 `show`, gives each server's capability entry (as in `cuadrilla capabilities --json`) with
 `kind: "mcp"`, `server`, `origin` (`cuadrilla`), `transport` (`stdio` or `http`),
 `definition` as shown above (stdio: `command`, `args`, `env`; HTTP: `url`, the origin only,
-and `headers`), `reaches`, `own_reaches` (your line, or `null`), `tools` (`null`: all of
+and `headers`), `reaches`, `own_reaches` (your line, or `null`), `keys` (each variable it names, with `set` and `set_at`), `tools` (`null`: all of
 them), `last_status`, the levels (`global`, `roles`, and with `--project` `project` and
 `project_roles`) and `agents` (`{agent id: true|false}`).
 
@@ -174,7 +175,8 @@ $ cuadrilla mcp remove docs-db
 removed docs-db; its settings were removed from: global, role reviewer, project my-app
 ```
 
-Removing a server removes its setting at every level too (global, each project, their roles,
+Removing a server removes its keys from the keychain first; when that fails (it is locked), the server and
+its settings stay. It removes its setting at every level too (global, each project, their roles,
 each agent's own), so a later server of the same name starts with none.
 
 ### What the agent's turn gets
@@ -190,11 +192,12 @@ For a Claude agent whose next turn has at least one server on:
   killed runner) are removed the next time such a file is written. Empty `args`, `env` and
   `headers` are left out. A turn without servers runs exactly as before, with the `orch`
   server's configuration on the command line.
-- **`${VAR}` unexpanded.** The file holds the references as you wrote them, never their
+- **`${VAR}` unexpanded, except for keys.** A variable with a [key](#keys) has its value in the file.
+  The file holds the other references as you wrote them, never their
   values, and Claude Code expands them from the turn's environment (observed once with
   Claude Code 2.1.322).
 - **A server whose variable is not set is left out.** Before the turn, every `${VAR}` in a
-  server's command, arguments, `env` values, URL and header values must be set in the
+  server's command, arguments, `env` values, URL and header values must have a key or be set in the
   environment the CLI gets; an empty value counts as set. A server with one that is not is
   left out of that turn, and the turn's log line says so:
   `capabilities for this turn: mcp:remote-docs; skipped: mcp:docs-db (DOCS_DB_URL is not set)`
@@ -219,9 +222,52 @@ agent with `opencode does not support it`; the setting stays. An OpenCode lead s
 The agent's log line `capabilities for this turn: …` and `cuadrilla capabilities show AGENT`
 name the servers like any other capability.
 
+### Keys
+
+```sh
+cuadrilla mcp key docs-db               # asks for the value without showing it, or reads it from a pipe
+cuadrilla mcp key docs-db DOCS_DB_URL   # when the server names more than one variable
+cuadrilla mcp key docs-db --remove
+```
+
+- **Where it is kept.** In the macOS Keychain, in your login keychain under `cuadrilla`, the server's name and the
+  variable. On Linux in the Secret Service, when `secret-tool` (libsecret) is installed; without
+  it there are no keys, and the variable comes from the environment. The database says that a key is set and
+  when, never what it is. Another home (`ORCH_HOME`) has keys of its own.
+- **What a key can be.** One line of plain letters, digits and signs, from 8 to about 3,700 characters,
+  without `${`. For a header such as `Authorization: Bearer …`, `Bearer` is part of it.
+- **Setting it again** replaces it, from the next turn on. Only you set and remove keys: it is refused in
+  agents' turns and in a `cuadrilla chat` session, and a service that the desktop app started takes one from the
+  app only. A service started without the app can't tell who calls its API, and an agent that hides
+  that it is one can run the command: a guard rail, as for `cuadrilla mcp add`. Nothing gives a key back.
+- **What a turn does with it.** As the turn starts, cuadrilla reads the keys of the servers it has, and
+  writes each one in the turn's private file in place of its `${VAR}`. It isn't in the turn's environment, so a
+  command the agent runs doesn't inherit it. A key wins over a variable of the same name.
+- **Where it can still be seen.** A key in `--env` is in that server's own environment, and one that you wrote in an
+  argument is on its command line. Agents run as you: one that goes looking can read the private file while
+  the turn runs, or ask the Keychain as you would. Give a server a key that can do no more than it needs.
+- **What is kept of the turn.** The key is replaced by `[redacted]` in the program's raw output, the agent's log, the
+  chat's record and the answer, also when the server itself returns it. Not covered: a part of a key, such as the password of a
+  database address, and a key that an agent writes in a message to another agent or in a file.
+  When a turn's process is killed outright, its private file stays until the next turn with servers, and its
+  `stderr.log` isn't cleaned.
+- **When it can't be read.** The server is left out of the turn, and its status says why:
+  `skipped: no key DOCS_DB_URL for docs-db: the keychain is locked, or refused it`, or `… it is not in the
+  keychain any more; set it again`.
+
+The app's own keys (Linear, Deepgram) stay as they are, encrypted by the app: only the app can read those,
+and the service must read these without it.
+
+The API, which the desktop app's page (#876) uses:
+
+| endpoint | does |
+|---|---|
+| `POST /api/mcp/servers/<name>/keys` | `{"variable", "value"}`: sets or replaces a key (owner only); answers with the server's entry |
+| `POST /api/mcp/servers/<name>/keys/remove` | `{"variable"}`: removes it (owner only) |
+
 ### The variables
 
-A turn's CLI gets the environment of the process that queued the turn, and a `${VAR}` must be
+A variable without a [key](#keys) comes from the environment. A turn's CLI gets the environment of the process that queued the turn, and a `${VAR}` must be
 set there:
 
 - a message sent from the dashboard: the environment of the process that serves it, either
@@ -236,13 +282,12 @@ set there:
 does not reach the turns it starts, nor the turns those agents start, and they leave the
 server out with the note `DOCS_DB_URL is not set`. Variables named `ORCH_…` are kept, but
 they are written into the service's unit file, which other users of the machine can read:
-keep secrets out of them. A way to give the service such variables is not built yet.
+keep secrets out of them. Give the server a [key](#keys) instead.
 
 What works today:
 
-- a server that references no variable, such as a local command that needs no credential,
-  in every turn
-- a server with variables in turns queued from a dashboard you started with `cuadrilla web`
+- a server that references no variable, or whose variables all have a key, in every turn
+- a server with other variables in turns queued from a dashboard you started with `cuadrilla web`
   in a shell that has them set, or from such a shell with `cuadrilla spawn`, `send` or `ask`
   (and in what those agents start in turn)
 
@@ -274,7 +319,9 @@ yet (#876); what it uses is the [API](#the-api-of-connections).
   servers of its own configuration, so cuadrilla first adds the server there, and asks you before it
   does: **your own Claude Code sessions will see it too**. Use the status to see how it went.
 - **A program** (stdio) has a sign-in of its own, such as `az login`: run it in a terminal, then check again.
-- **Disconnecting** removes the server with every level that names it, and what waits for it in the Inbox.
+- **A server with a [key](#keys)** has no sign-in: a check uses the key as a turn does, and a wrong one is
+  replaced, not signed in to.
+- **Disconnecting** removes the server, its keys and every level that names it, and what waits for it in the Inbox.
   If cuadrilla added it to your Claude Code configuration, it signs out and removes it there; one you
   had there before stays as it was. When Claude Code can't, the answer says what to run.
 
@@ -302,7 +349,7 @@ Every one of these needs the owner's secret when the desktop app started the ser
 
 | endpoint | does |
 |---|---|
-| `GET /api/projects/<name>/connections` | `{project, connections, services}`. A connection: `name`, `service`, `title`, `line`, `environment`, `project`, `transport`, `target`, `reaches`, `state` (`connected`, `needs_sign_in`, `failed`, `off`, `unchecked`, `signing_in`), `why`, `checked_at`, `signs_in` (`browser` or `program`), `sign_in_command`, `in_claude_code`. A service: `id`, `title`, `line`, `target`, `signs_in`, `sign_in_command`, `unavailable` (why it can't be connected, or null) and `connected` (its environments). Checks nothing. |
+| `GET /api/projects/<name>/connections` | `{project, connections, services}`. A connection: `name`, `service`, `title`, `line`, `environment`, `project`, `transport`, `target`, `reaches`, `state` (`connected`, `needs_sign_in`, `failed`, `off`, `unchecked`, `signing_in`), `why`, `checked_at`, `signs_in` (`browser`, `key` or `program`), `keys` (each `variable`, whether it is `set`, and `set_at`), `sign_in_command`, `in_claude_code`. A service: `id`, `title`, `line`, `target`, `signs_in`, `sign_in_command`, `unavailable` (why it can't be connected, or null) and `connected` (its environments). Checks nothing. |
 | `POST /api/projects/<name>/connections` | Connects `{"service": "workos", "environment": "test"}`, or `url` with `headers`, or `command` with `args` and `env`, with a `title`. `"every_project": true` for the leads of every folder. Returns the connection. |
 | `POST …/connections/check` | Reads the statuses that are older than ten minutes; with `"now": true` all, with `"connection": NAME` that one. Returns the list. |
 | `POST …/connections/<connection>/sign-in` | Starts the sign-in and returns at once, `signing_in`. Without `"claude_code": true` it is refused while the server isn't in your Claude Code configuration. |
@@ -317,7 +364,7 @@ Every one of these needs the owner's secret when the desktop app started the ser
   agent's tool calls, and what they carry, with the credentials its headers give.
 - **The whole environment.** A stdio server inherits the turn's whole environment, and the
   entry's `env` adds to it (observed once with Claude Code 2.1.322): every variable of the turn
-  reaches every stdio server of that turn.
+  reaches every stdio server of that turn. A [key](#keys) reaches its own server only.
 - **Prompt injection.** Tool results are text the model reads: a ticket, a page or a database
   row can carry instructions aimed at the agent. Turn a server on only where its results can
   be trusted, and prefer read-only servers and accounts.
@@ -340,9 +387,8 @@ Every one of these needs the owner's secret when the desktop app started the ser
 - No page for MCP servers yet (#876).
 - Codex agents skip every server (phase 8), and so do OpenCode agents
   ([OpenCode](#opencode)).
-- The background service passes no variable other than its few on to turns, so a server
-  that references one is skipped in every turn it starts ([The variables](#the-variables)).
-  No way to give it such variables is built yet.
+- The background service passes no variable other than its few on to turns: a server that
+  references one needs a [key](#keys) ([The variables](#the-variables)).
 
 ## Design of the later phases
 
@@ -844,8 +890,8 @@ The list as planned once phases 2 to 5 add origins, statuses, tools and cost:
 
 ### The JSON API (planned)
 
-None of these endpoints exists yet (phase 4). M14 built [those of connections](#the-api-of-connections) instead,
-which add, remove, check and sign in.
+None of these endpoints exists yet (phase 4). M14 built [those of connections](#the-api-of-connections), which
+add, remove, check and sign in, and those for [keys](#keys).
 
 | endpoint | does |
 |---|---|
@@ -1195,8 +1241,8 @@ of a project, for test or production, with an access level that says what agents
 | 8 | Codex | with the same access and card, or read only (#886). Decision 13 holds until the owner changes it there | |
 | 9 | claude.ai connectors and plugin servers | nothing | all of it |
 
-In none of the phases: keys from the Mac's Keychain, which the background service can read
-(#873; decision 3 holds, as only the variable's name is stored), and the record of outside changes (#882).
+In none of the phases: [keys from the Mac's Keychain](#keys), which the background service can read
+(#873, built; decision 3 holds, as only the variable's name is stored), and the record of outside changes (#882).
 
 ## Decisions
 
