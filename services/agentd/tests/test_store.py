@@ -361,6 +361,7 @@ def test_a_master_era_database_gets_every_new_table_and_column(tmp_path: Path) -
         "checks_settling",
         "agent_repos",
         "chat_merges",
+        "mcp_keys",
         "applied_files",
     } <= tables
     assert store.paused("a-1") is None

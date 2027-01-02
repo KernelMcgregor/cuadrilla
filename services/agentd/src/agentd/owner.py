@@ -7,7 +7,7 @@ sends it in HEADER on its calls. The service takes it out of its environment whe
 serving (`take`), so no runner, turn or command it starts inherits it.
 
 A service that holds it refuses, without it, an answer for a workflow's step or to a request for
-approval, and a change of a project's run commands. A service that doesn't hold it (one started
+approval, and a change of a project's run commands or of a connection's keys. A service that doesn't hold it (one started
 without the app) can't tell. `cuadrilla decide` writes the state itself, so it asks the running
 service whether it holds the secret (/api/ping) and then refuses those two answers too;
 without such a service it refuses inside a turn only. An agent can still write the state's files,
