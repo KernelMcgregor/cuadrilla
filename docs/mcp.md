@@ -540,8 +540,9 @@ model turn **[observed]**:
 
 **Same name and URL.** Claude Code stores OAuth sign-ins per endpoint. **[documented]**
 cuadrilla keeps the server's name and its `type`, `url` and `headers` exactly as configured,
-so that the copy finds the stored sign-in. Whether the name is part of the key is
-**[unverified]**.
+so that the copy finds the stored sign-in. The name, the URL and the headers are all part of the
+key: with another one of any of them the turn reports `needs-auth` (Claude Code 2.1.358,
+[the spike](research/connections.md)). **[observed]**
 
 **Tool search.** With a restricted `--tools` list and no `ToolSearch` in it, Claude Code
 loads every MCP tool's schema into every request. The docs say so: leave it out of
@@ -863,7 +864,7 @@ Claude Code runs OAuth itself:
 
 1. You click **Sign in** on a server with status `needs auth`. The page says that your
    browser will open.
-2. cuadrilla runs `claude mcp login NAME`, with stdin closed and a 5-minute limit. For a
+2. cuadrilla runs `claude mcp login NAME` on a pseudo-terminal, with a 5-minute limit. For a
    local-scope server it runs in the project's checkout.
 3. Claude Code opens your browser at the server's sign-in page. You sign in, and the browser
    is sent back to Claude Code's local callback.
@@ -874,12 +875,12 @@ Claude Code runs OAuth itself:
 
 The fallback: if the browser cannot reach the callback, `claude mcp login` asks for the
 redirect URL to be pasted, which needs a terminal. The page then shows the command to copy:
-`claude mcp login jira`. Whether the command works without a terminal when the redirect
-succeeds is **[unverified]**.
+`claude mcp login jira`. Without a terminal the command refuses at once. On a pseudo-terminal it
+finishes by itself when the redirect succeeds (Claude Code 2.1.358,
+[the spike](research/connections.md)). **[observed]**
 
-A copy of the definition in a turn's configuration is expected to find the token, because
-tokens are kept per endpoint. **[documented]** Whether it finds it under another name, or
-when the definition differs, is **[unverified]**.
+An exact copy of the definition in a turn's configuration finds the token. Under another name, or
+with another URL or header, it does not. **[observed]**
 
 ## Safety
 
@@ -1161,8 +1162,8 @@ this list:
   [Where added servers live](#where-added-servers-live) and
   [claude.ai connectors](#claudeai-connectors)).
 
-1. Whether a copied definition finds an OAuth token: same name and URL; another name.
-   Probe against a signed-in server.
+1. *Settled:* a copied definition finds an OAuth token only with the same name, URL and headers
+   ([the spike](research/connections.md)).
 2. What `--mcp-config` does with a `${VAR}` that is not set and has no default, and whether
    inline JSON expands like a file. Probe with a fake local stdio server, in a temporary
    directory.
@@ -1173,8 +1174,8 @@ this list:
    server is added or removed, with deferred tools. Real turns.
 6. Whether a disallowed MCP tool leaves the deferred list too. Probe with context usage.
 7. How the `auto` classifier treats writing or destructive MCP tools. Real turns.
-8. Whether `claude mcp login` works without a terminal when the browser redirect succeeds.
-   Visible (it opens a browser): the owner does it.
+8. *Settled:* `claude mcp login` needs a terminal, and a pseudo-terminal is enough
+   ([the spike](research/connections.md)).
 9. Whether `claude mcp list` writes to `~/.claude.json`, and how long it takes with stdio
    servers; and what sessions with servers in `--mcp-config` write there. The file changed
    within a second of the start of such sessions, but other sessions also write it. Needs
