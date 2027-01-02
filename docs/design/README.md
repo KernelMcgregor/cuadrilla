@@ -247,6 +247,38 @@ with #790. **Code graph** isn't built: #792 was closed after its spike. What 60 
 where *Installed* is while it installs, when it is off, and when Node is missing, where the switch
 can't be turned on.
 
+## Added for beyond the code (M14)
+
+Approved by the owner on 2027-01-02 for M14 (#866). The same made-up project of two repos. The services
+in the images stand in for any service a project uses; their settings, tools and values are made up.
+
+**Production always asks**, whatever a service's access is set to: *Allow changes* is for test only. Nothing
+in a repository, such as a skill, can change these settings.
+
+| # | Screen | Image |
+| --- | --- | --- |
+| 61 | Connections before any: what it is for, and the services found in the code (#876) | [61-connections-empty.png](61-connections-empty.png) |
+| 62 | Connections: each service, test or production, its status and what agents may do (#876) | [62-connections.png](62-connections.png) |
+| 63 | One service: what agents may do, and which of its tools change something (#874, #876) | [63-connection-detail.png](63-connection-detail.png) |
+| 64 | Changing a service: what it is now, what it becomes, and your OK (#874) | [64-outside-change.png](64-outside-change.png) |
+| 65 | One request that changes the code and a service, in a safe order (#881) | [65-code-and-service.png](65-code-and-service.png) |
+| 66 | What agents changed outside the code, and how to put it back (#882) | [66-changes-outside.png](66-changes-outside.png) |
+| 67 | An issue filed from a chat: a draft you can edit, then your OK (#875) | [67-issue-draft.png](67-issue-draft.png) |
+| 68 | Worktrees: what sets up each new copy, and which env file it gets (#869, #871) | [68-worktrees.png](68-worktrees.png) |
+| 69 | A chat whose copy failed to set up, and the env file picked for it (#869, #871) | [69-worktree-setup.png](69-worktree-setup.png) |
+| 70 | A failed check goes back to the lead, and the merge waits (#877, #878) | [70-checks-back.png](70-checks-back.png) |
+| 71 | Two chats on the same files, and what their leads tell each other (#879, #884) | [71-chats-talk.png](71-chats-talk.png) |
+| 72 | Tried in the app: each step, the screen sizes and the recording (#885) | [72-tried-in-app.png](72-tried-in-app.png) |
+| 73 | The project map with the services around the code (#883) | [73-map-services.png](73-map-services.png) |
+
+Each is built with the issue it names, and is shot as its nearest screen until then. *What agents changed*
+(66) is a tab of Connections. A service that fails or needs you says so in its row (62), with the one step
+that mends it. In 71, the notice that another chat changes the same files comes with #879 and the messages
+with #884; the number of messages is an example.
+
+Where 59 and 73 differ, 73 wins: **Services** is under **Repos**, and a picked service says which code uses it,
+what agents may do in it and what they last changed.
+
 ## What they settle
 
 - **Chats.** A window is a folder and a chat is a task. A chat is Working, Waiting on you, In
