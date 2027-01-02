@@ -20,6 +20,7 @@ import { useMove } from "../move/MoveDialog";
 import { readyOf } from "../preview/ReadyBar";
 import type { AgentView, LiveState } from "../tasks/state";
 import { AgentMarks, useAgentActions } from "../team/AgentActions";
+import { envItems, useChatEnv } from "../setup/envFiles";
 import { shownName } from "../team/team";
 import { workflowTitle } from "../workflows/library";
 import { showsRun } from "../workflows/runs";
@@ -46,8 +47,15 @@ export function ChatHeader({
   const lead = team.find((agent) => agent.id === chat.id);
   const { act, rename, failed, dialog } = useChatActions(project);
   const move = useMove(project);
+  const env = useChatEnv(project, chat.id, chat.state);
+  const [envFailed, setEnvFailed] = useState<string | null>(null);
+  const useEnv = (repo: string, mode: "mine" | "own") => {
+    setEnvFailed(null);
+    env.use(repo, mode).catch((failure: unknown) => setEnvFailed(problem(failure)));
+  };
   const items = [
     ...useChatMoves(chat, project, state, move.ask),
+    ...(chat.archived ? [] : envItems(env.repos, useEnv)),
     ...chatItems(chat, (action, body) => void act(chat, action, body), () => rename(chat)),
   ];
   const stop = useStop(chat.id, team);
@@ -79,7 +87,7 @@ export function ChatHeader({
   const { unfinished } = useConflicts();
   const merging = titled && unfinished.some(({ place }) => place.chat === chat.id) ? doing(unfinished) : null;
   const [refused, setRefused] = useState<string | null>(null);
-  const error = refused ?? stop.error ?? failed?.text ?? null;
+  const error = refused ?? stop.error ?? failed?.text ?? envFailed;
 
   return (
     <header className="chat-header" data-narrow={narrow || undefined}>

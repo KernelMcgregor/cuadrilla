@@ -10322,7 +10322,7 @@ button.member-name:focus-visible {
   font-size: var(--text-sm);
 }
 
-:is(.issues-side, .changes, .open-pull-repo, .map-side) input[type="checkbox"] {
+:is(.issues-side, .changes, .open-pull-repo, .map-side, .worktree-env) input[type="checkbox"] {
   display: grid;
   flex: none;
   place-items: center;
@@ -10335,13 +10335,13 @@ button.member-name:focus-visible {
   appearance: none;
 }
 
-:is(.issues-side, .changes, .open-pull-repo, .map-side) input[type="checkbox"]:is(:checked, :indeterminate) {
+:is(.issues-side, .changes, .open-pull-repo, .map-side, .worktree-env) input[type="checkbox"]:is(:checked, :indeterminate) {
   border-color: var(--accent);
   background: var(--accent);
 }
 
 /* The tick. */
-:is(.issues-side, .changes, .open-pull-repo, .map-side) input[type="checkbox"]:is(:checked, :indeterminate)::before {
+:is(.issues-side, .changes, .open-pull-repo, .map-side, .worktree-env) input[type="checkbox"]:is(:checked, :indeterminate)::before {
   width: 3px;
   height: 6px;
   margin-top: -2px;
@@ -10351,7 +10351,7 @@ button.member-name:focus-visible {
   transform: rotate(45deg);
 }
 
-:is(.issues-side, .changes, .open-pull-repo, .map-side) input[type="checkbox"]:focus-visible {
+:is(.issues-side, .changes, .open-pull-repo, .map-side, .worktree-env) input[type="checkbox"]:focus-visible {
   outline-offset: 2px;
 }
 
@@ -15045,8 +15045,11 @@ button.member-name:focus-visible {
 /* Settings > Worktrees (docs/design/68). */
 
 .worktree-settings {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 15px;
+  box-sizing: border-box;
+  min-height: 100%;
   padding-top: 14px;
   color: var(--text-muted);
 }
@@ -15087,7 +15090,7 @@ button.member-name:focus-visible {
   width: 120px;
 }
 
-.worktree-repo input {
+.worktree-repo > label > input {
   flex: 1;
   min-width: 0;
   height: 32px;
@@ -15129,7 +15132,110 @@ button.member-name:focus-visible {
   overflow-wrap: anywhere;
 }
 
-/* Setting up a chat's copy (docs/design/69). */
+.worktree-env {
+  display: flex;
+  grid-column: 1 / -1;
+}
+
+.worktree-env > span {
+  flex: none;
+  width: 120px;
+  line-height: 28px;
+}
+
+.worktree-env > div {
+  display: grid;
+  flex: 1;
+  justify-items: start;
+  gap: 9px;
+  min-width: 0;
+}
+
+.worktree-env p {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 19px;
+}
+
+.worktree-env code {
+  color: var(--text);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.worktree-env label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.worktree-env label > span {
+  font-size: var(--text-sm);
+}
+
+.worktree-settings > footer {
+  display: flex;
+  gap: 9px;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: var(--text-sm);
+}
+
+.worktree-settings > footer > .ui-icon {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* The designs draw the key with its bow at the bottom left; Lucide's is the other way round. */
+.ui-icon[data-icon="secret"] {
+  transform: rotate(180deg);
+}
+
+.worktree-settings > footer > p {
+  margin: 0;
+  line-height: 18px;
+}
+
+/* Setting up a chat's copy (docs/design/69), and the env file picked for it. */
+
+.env-bar {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  box-sizing: border-box;
+  min-height: 46px;
+  padding: 7px 13px 7px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text-muted);
+}
+
+.env-bar > :is(.ui-icon, .ui-button) {
+  flex: none;
+}
+
+.env-bar > .ui-icon {
+  color: var(--text);
+}
+
+.env-bar > p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.env-bar strong {
+  color: var(--text);
+  font-weight: var(--weight-strong);
+}
+
+.env-bar .error {
+  display: block;
+  color: var(--failed);
+}
 
 .setup-card {
   box-sizing: border-box;

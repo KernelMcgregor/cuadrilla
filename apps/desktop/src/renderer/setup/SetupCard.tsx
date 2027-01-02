@@ -19,11 +19,14 @@ const SAID: Record<string, string> = {
 
 export function SetupCard({
   setups,
+  ownEnv,
   path,
   started,
   onAnswer,
 }: {
   setups: readonly Setup[];
+  /** The repositories that have an env file of their own here. */
+  ownEnv?: ReadonlySet<string>;
   /** The chat's setup in the service. */
   path: string;
   /** A worker of the chat has worked already, before this failed. */
@@ -84,6 +87,7 @@ export function SetupCard({
             <span>
               <code>{each.command}</code>
               {SAID[each.state]}
+              {ownEnv?.has(each.repo) && " · its own env file"}
             </span>
             <span className="took">{each.state === "skipped" ? "" : took(each.seconds)}</span>
             {each.state === "failed" && (
